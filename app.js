@@ -10,18 +10,20 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 1;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.3.15';
+var APP_VERSION = '1.3.16';
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
+/* v1.3.16: 답변 비교 시 위에서부터 차례로 눌러볼 수 있도록 활용도·가성비·성능 기준 우선순위로 정렬.
+   모델 ID·라벨·태그는 그대로 두고 배열 순서만 바꾼다. */
 var MODELS = [
   { id: 'google/gemini-3.8-flash', label: '플래시 3.8', tag: '묘사·설정 파악 최상급' },
-  { id: 'google/gemini-3-flash-preview', label: '플래시 3', tag: '가볍고 빠름' },
+  { id: 'deepseek/deepseek-v4-pro', label: '딥시크 V4 프로', tag: '상위·심리·서사' },
+  { id: 'deepseek/deepseek-v4-flash', label: '딥시크 V4 플래시', tag: '초가성비' },
   { id: 'google/gemini-4-hydrogen', label: '하이드로젠 4', tag: '4세대 상위' },
   { id: 'google/gemini-3.1-pro-preview', label: '프로 3.1', tag: '중량급 최신' },
   { id: 'anthropic/claude-sonnet-5', label: '클로드 소넷 5', tag: '문체·캐릭터 연기' },
-  { id: 'deepseek/deepseek-v4-pro', label: '딥시크 V4 프로', tag: '상위·심리·서사' },
-  { id: 'deepseek/deepseek-v4-flash', label: '딥시크 V4 플래시', tag: '초가성비' },
+  { id: 'google/gemini-3-flash-preview', label: '플래시 3', tag: '가볍고 빠름' },
   { id: 'google/gemini-2.5-flash-lite', label: '플래시 2.5 라이트', tag: '저가 균형' }
 ];
 var CUSTOM_MODEL_VALUE = '__custom__';

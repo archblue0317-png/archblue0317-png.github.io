@@ -639,7 +639,7 @@ def main():
     check("topbar is opaque with no backdrop blur",
           "backdrop-filter" not in css
           and "--header-bg: #141518;" in css and "--header-bg: #f7f4ee;" in css)
-    check("cache buster app.js?v=26", bool(re.search(r'src="app\.js\?v=26"', html)))
+    check("cache buster app.js?v=27", bool(re.search(r'src="app\.js\?v=27"', html)))
     # --- iOS 26 홈 화면 PWA 상단 흐림 근본 수정: 문서 스크롤 + 불투명 sticky 헤더/푸터 ---
     m_htmlbody = re.search(r"html,\s*body\s*\{([^}]*)\}", css, re.S)
     check("html, body rule has no overflow lock / fixed height",
@@ -927,9 +927,9 @@ def main():
     section("10. 최신 버전 새로고침 버튼 (v1.2.0)")
     check("html has btnForceReload with label 🔄 최신 버전 새로고침",
           'id="btnForceReload"' in html and "🔄 최신 버전 새로고침" in html)
-    check("html has version caption 버전 v1.3.15 (#appVersion)",
-          'id="appVersion"' in html and "버전 v1.3.15" in html)
-    check("app.js APP_VERSION bumped to 1.3.15", "var APP_VERSION = '1.3.15';" in app_src)
+    check("html has version caption 버전 v1.3.16 (#appVersion)",
+          'id="appVersion"' in html and "버전 v1.3.16" in html)
+    check("app.js APP_VERSION bumped to 1.3.16", "var APP_VERSION = '1.3.16';" in app_src)
     check("app.js binds btnForceReload click → forceReload",
           "dom.btnForceReload.addEventListener('click', function () { forceReload(); })" in app_src)
     check("forceReload clears CacheStorage and updates service workers",
@@ -2607,13 +2607,13 @@ def main():
     # ------------------------------------------------------------------
     section("22. v1.3.8 — 일회성 인물 사실 방지 · 알려진 사실 AI 압축")
 
-    check("v1.3.8: README has facts-compact bullet + current version line (style.css?v=20 · app.js?v=26)",
+    check("v1.3.8: README has facts-compact bullet + current version line (style.css?v=20 · app.js?v=27)",
           "v1.3.8" in readme and "인물 사실 압축" in readme
-          and "style.css?v=20" in readme and "app.js?v=26" in readme)
-    check("v1.3.8: index.html cache busters style.css?v=20 · app.js?v=26 + caption 버전 v1.3.15",
-          'href="style.css?v=20"' in html and 'src="app.js?v=26"' in html
-          and 'id="appVersion"' in html and "버전 v1.3.15" in html)
-    check("v1.3.8: app.js APP_VERSION = 1.3.15", "var APP_VERSION = '1.3.15';" in app_src)
+          and "style.css?v=20" in readme and "app.js?v=27" in readme)
+    check("v1.3.8: index.html cache busters style.css?v=20 · app.js?v=27 + caption 버전 v1.3.16",
+          'href="style.css?v=20"' in html and 'src="app.js?v=27"' in html
+          and 'id="appVersion"' in html and "버전 v1.3.16" in html)
+    check("v1.3.8: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.3.16';" in app_src)
 
     prompt_rule_138 = ("`entity_updates`의 `new_facts`에는 '간식을 먹어봄', '인사를 나눔', '잠깐 대화를 함' 같은 "
                        "일회성 자잘한 행동이나 이미 지나간 소소한 장면은 절대 적지 마라. "
@@ -2811,13 +2811,13 @@ def main():
     section("23. v1.3.9 — 입력 툴바 상단 배치 (iOS 키보드 보조 바 대응)")
 
     readme_v139 = open(os.path.join(WEB, "README.md"), encoding="utf-8").read()
-    check("v1.3.9: README has toolbar-top bullet + current version line (style.css?v=20 · app.js?v=26)",
+    check("v1.3.9: README has toolbar-top bullet + current version line (style.css?v=20 · app.js?v=27)",
           "v1.3.9" in readme_v139 and "입력 툴바 상단 배치" in readme_v139
-          and "style.css?v=20" in readme_v139 and "app.js?v=26" in readme_v139)
-    check("v1.3.9: index.html cache busters style.css?v=20 · app.js?v=26 + caption 버전 v1.3.15",
-          'href="style.css?v=20"' in html and 'src="app.js?v=26"' in html
-          and 'id="appVersion"' in html and "버전 v1.3.15" in html)
-    check("v1.3.9: app.js APP_VERSION = 1.3.15", "var APP_VERSION = '1.3.15';" in app_src)
+          and "style.css?v=20" in readme_v139 and "app.js?v=27" in readme_v139)
+    check("v1.3.9: index.html cache busters style.css?v=20 · app.js?v=27 + caption 버전 v1.3.16",
+          'href="style.css?v=20"' in html and 'src="app.js?v=27"' in html
+          and 'id="appVersion"' in html and "버전 v1.3.16" in html)
+    check("v1.3.9: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.3.16';" in app_src)
 
     m_composer_v139 = re.search(r'<footer id="composer">(.*?)</footer>', html, re.S)
     composer_v139 = m_composer_v139.group(1) if m_composer_v139 else ""
@@ -2863,13 +2863,13 @@ def main():
     # ------------------------------------------------------------------
     section("24. v1.3.10 — 입력창 높이·위치 개선 (하단 여백 24px · 기본 2줄 52px)")
 
-    check("v1.3.10: README has input height/position bullet + current version line (style.css?v=20 · app.js?v=26)",
+    check("v1.3.10: README has input height/position bullet + current version line (style.css?v=20 · app.js?v=27)",
           "v1.3.10" in readme and "입력창 높이·위치 개선" in readme
-          and "style.css?v=20" in readme and "app.js?v=26" in readme)
-    check("v1.3.10: index.html cache busters style.css?v=20 · app.js?v=26 + caption 버전 v1.3.15",
-          'href="style.css?v=20"' in html and 'src="app.js?v=26"' in html
-          and 'id="appVersion"' in html and "버전 v1.3.15" in html)
-    check("v1.3.10: app.js APP_VERSION = 1.3.15", "var APP_VERSION = '1.3.15';" in app_src)
+          and "style.css?v=20" in readme and "app.js?v=27" in readme)
+    check("v1.3.10: index.html cache busters style.css?v=20 · app.js?v=27 + caption 버전 v1.3.16",
+          'href="style.css?v=20"' in html and 'src="app.js?v=27"' in html
+          and 'id="appVersion"' in html and "버전 v1.3.16" in html)
+    check("v1.3.10: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.3.16';" in app_src)
 
     # (1) #composer 하단 여백 24px
     m_composer_css_v1310 = re.search(r"\n#composer\s*\{([^}]*)\}", css, re.S)
@@ -2912,13 +2912,13 @@ def main():
     # ------------------------------------------------------------------
     section("25. v1.3.11 — 제미나이 안전 필터 완화 (safety_settings BLOCK_NONE) · 필터 중단 안내")
 
-    check("v1.3.11: README has 제미나이 안전 필터 완화 bullet + current version line (style.css?v=20 · app.js?v=26)",
+    check("v1.3.11: README has 제미나이 안전 필터 완화 bullet + current version line (style.css?v=20 · app.js?v=27)",
           "v1.3.11" in readme and "제미나이 안전 필터 완화" in readme
-          and "style.css?v=20" in readme and "app.js?v=26" in readme)
-    check("v1.3.11: index.html cache busters style.css?v=20 · app.js?v=26 + caption 버전 v1.3.15",
-          'href="style.css?v=20"' in html and 'src="app.js?v=26"' in html
-          and 'id="appVersion"' in html and "버전 v1.3.15" in html)
-    check("v1.3.11: app.js APP_VERSION = 1.3.15", "var APP_VERSION = '1.3.15';" in app_src)
+          and "style.css?v=20" in readme and "app.js?v=27" in readme)
+    check("v1.3.11: index.html cache busters style.css?v=20 · app.js?v=27 + caption 버전 v1.3.16",
+          'href="style.css?v=20"' in html and 'src="app.js?v=27"' in html
+          and 'id="appVersion"' in html and "버전 v1.3.16" in html)
+    check("v1.3.11: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.3.16';" in app_src)
 
     # (1) 헬퍼: isGoogleModel / safetySettingsFor
     g_models = ["google/gemini-3.8-flash", "google/gemini-3-flash-preview", "google/gemini-4-hydrogen",
@@ -3131,13 +3131,13 @@ def main():
     # ------------------------------------------------------------------
     section("26. v1.3.12 — 허구 문학 창작 지침 추가 (모든 시나리오 공통 [창작 맥락] · 메타 거절 방지)")
 
-    check("v1.3.12: README has 허구 문학 창작 지침 bullet + current version line (style.css?v=20 · app.js?v=26)",
+    check("v1.3.12: README has 허구 문학 창작 지침 bullet + current version line (style.css?v=20 · app.js?v=27)",
           "v1.3.12" in readme and "허구 문학 창작 지침 추가" in readme
-          and "style.css?v=20" in readme and "app.js?v=26" in readme)
-    check("v1.3.12: index.html cache busters style.css?v=20 · app.js?v=26 + caption 버전 v1.3.15",
-          'href="style.css?v=20"' in html and 'src="app.js?v=26"' in html
-          and 'id="appVersion"' in html and "버전 v1.3.15" in html)
-    check("v1.3.12: app.js APP_VERSION = 1.3.15", "var APP_VERSION = '1.3.15';" in app_src)
+          and "style.css?v=20" in readme and "app.js?v=27" in readme)
+    check("v1.3.12: index.html cache busters style.css?v=20 · app.js?v=27 + caption 버전 v1.3.16",
+          'href="style.css?v=20"' in html and 'src="app.js?v=27"' in html
+          and 'id="appVersion"' in html and "버전 v1.3.16" in html)
+    check("v1.3.12: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.3.16';" in app_src)
 
     # (1) 공통 창작 맥락 상수 내용
     framing = js("__StoryWeb.FICTION_CREATIVE_FRAMING")
@@ -3235,29 +3235,30 @@ def main():
     NEW_PRO25 = "google/gemini-2.5-pro-preview"
     PRO31 = "google/gemini-3.1-pro-preview"
     DEEPSEEK_PRO = "deepseek/deepseek-v4-pro"
-    EXPECTED_MODELS_V1315 = [
+    # v1.3.16: 활용도·가성비·성능 기준 우선순위 순 (모델 ID·라벨은 그대로, 순서만 변경)
+    EXPECTED_MODELS_V1316 = [
         ("google/gemini-3.8-flash", "플래시 3.8"),
-        ("google/gemini-3-flash-preview", "플래시 3"),
+        (DEEPSEEK_PRO, "딥시크 V4 프로"),
+        ("deepseek/deepseek-v4-flash", "딥시크 V4 플래시"),
         ("google/gemini-4-hydrogen", "하이드로젠 4"),
         (PRO31, "프로 3.1"),
         ("anthropic/claude-sonnet-5", "클로드 소넷 5"),
-        (DEEPSEEK_PRO, "딥시크 V4 프로"),
-        ("deepseek/deepseek-v4-flash", "딥시크 V4 플래시"),
+        ("google/gemini-3-flash-preview", "플래시 3"),
         ("google/gemini-2.5-flash-lite", "플래시 2.5 라이트"),
     ]
 
-    check("v1.3.13: README has 프로 2.5 모델 ID 수정 bullet + current version line (style.css?v=20 · app.js?v=26)",
+    check("v1.3.13: README has 프로 2.5 모델 ID 수정 bullet + current version line (style.css?v=20 · app.js?v=27)",
           "v1.3.13" in readme and "프로 2.5 모델 ID 수정" in readme
-          and "style.css?v=20" in readme and "app.js?v=26" in readme)
-    check("v1.3.13: index.html cache busters style.css?v=20 · app.js?v=26 + caption 버전 v1.3.15",
-          'href="style.css?v=20"' in html and 'src="app.js?v=26"' in html
-          and 'id="appVersion"' in html and "버전 v1.3.15" in html)
-    check("v1.3.13: app.js APP_VERSION = 1.3.15", "var APP_VERSION = '1.3.15';" in app_src)
+          and "style.css?v=20" in readme and "app.js?v=27" in readme)
+    check("v1.3.13: index.html cache busters style.css?v=20 · app.js?v=27 + caption 버전 v1.3.16",
+          'href="style.css?v=20"' in html and 'src="app.js?v=27"' in html
+          and 'id="appVersion"' in html and "버전 v1.3.16" in html)
+    check("v1.3.13: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.3.16';" in app_src)
 
     # (1) MODELS 배열: 8개 모델, 프로 2.5 제거 · 딥시크 V4 프로 추가 (v1.3.15)
     models_v1313 = jsjson("__StoryWeb.MODELS")
-    check("v1.3.13: MODELS has the 8 models with unchanged order & labels (v1.3.15 list)",
-          [(m["id"], m["label"]) for m in models_v1313] == EXPECTED_MODELS_V1315,
+    check("v1.3.13: MODELS has the 8 models in the v1.3.16 order with unchanged ids & labels",
+          [(m["id"], m["label"]) for m in models_v1313] == EXPECTED_MODELS_V1316,
           json.dumps(models_v1313, ensure_ascii=False))
     check("v1.3.13/1.3.15: 프로 2.5 ids are no longer selectable in MODELS",
           all(m["id"] not in (OLD_PRO25, NEW_PRO25) and m["label"] != "프로 2.5" for m in models_v1313))
@@ -3291,7 +3292,7 @@ def main():
           js("__StoryWeb.migrateModelId('" + OLD_PRO25 + "')") == PRO31)
     check("v1.3.15: migrateModelId(google/gemini-2.5-pro-preview) → google/gemini-3.1-pro-preview",
           js("__StoryWeb.migrateModelId('" + NEW_PRO25 + "')") == PRO31)
-    for mid, _label in EXPECTED_MODELS_V1315:
+    for mid, _label in EXPECTED_MODELS_V1316:
         check("v1.3.13: migrateModelId leaves " + mid + " unchanged",
               js("__StoryWeb.migrateModelId('" + mid + "')") == mid)
     check("v1.3.13: migrateModelId is safe for null / undefined / empty",
@@ -3304,7 +3305,7 @@ def main():
           js("__StoryWeb.modelLabel('" + NEW_PRO25 + "')") == "프로 2.5")
     check("v1.3.13: modelLabel(old 프로 2.5 id recorded on older messages) → 프로 2.5",
           js("__StoryWeb.modelLabel('" + OLD_PRO25 + "')") == "프로 2.5")
-    for mid, label in EXPECTED_MODELS_V1315:
+    for mid, label in EXPECTED_MODELS_V1316:
         check("v1.3.13: modelLabel(" + mid + ") → " + label,
               js("__StoryWeb.modelLabel('" + mid + "')") == label)
     check("v1.3.13: modelLabel unknown custom id stays raw",
@@ -3441,15 +3442,15 @@ def main():
     # ------------------------------------------------------------------
     section("28. v1.3.14 — 장면 건너뛰기 방지 문구 다듬기 (프로 2.5 필수 추론 분기는 v1.3.15에서 정리)")
 
-    check("v1.3.14: README has 프로 2.5 필수 추론 처리 · 장면 건너뛰기 방지 bullet + current version line (style.css?v=20 · app.js?v=26)",
+    check("v1.3.14: README has 프로 2.5 필수 추론 처리 · 장면 건너뛰기 방지 bullet + current version line (style.css?v=20 · app.js?v=27)",
           "v1.3.14" in readme and "프로 2.5 필수 추론 처리" in readme
           and "장면 건너뛰기 방지 문구 다듬기" in readme
-          and "`APP_VERSION = 1.3.15`" in readme
-          and "style.css?v=20" in readme and "app.js?v=26" in readme)
-    check("v1.3.14: index.html cache busters style.css?v=20 · app.js?v=26 + caption 버전 v1.3.15",
-          'href="style.css?v=20"' in html and 'src="app.js?v=26"' in html
-          and 'id="appVersion"' in html and "버전 v1.3.15" in html)
-    check("v1.3.14: app.js APP_VERSION = 1.3.15", "var APP_VERSION = '1.3.15';" in app_src)
+          and "`APP_VERSION = 1.3.16`" in readme
+          and "style.css?v=20" in readme and "app.js?v=27" in readme)
+    check("v1.3.14: index.html cache busters style.css?v=20 · app.js?v=27 + caption 버전 v1.3.16",
+          'href="style.css?v=20"' in html and 'src="app.js?v=27"' in html
+          and 'id="appVersion"' in html and "버전 v1.3.16" in html)
+    check("v1.3.14: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.3.16';" in app_src)
 
     # (1) 설정 시트 Reasoning(추론) 자동 안내 문구: v1.3.15에서 원래 문구로 원복
     check("v1.3.14/1.3.15: index.html auto option is back to '자동 (Gemini 3/3.8/4 → minimal · 그 외 → none)'",
@@ -3659,16 +3660,16 @@ def main():
           "v1.3.15" in readme
           and "딥시크 V4 프로 추가" in readme and "프로 2.5 제거" in readme
           and "구 프로 2.5 설정 자동 보정" in readme)
-    check("v1.3.15: README version line is `APP_VERSION = 1.3.15` with style.css?v=20 · app.js?v=26",
-          "`APP_VERSION = 1.3.15`" in readme
-          and "style.css?v=20" in readme and "app.js?v=26" in readme)
+    check("v1.3.15: README version line is `APP_VERSION = 1.3.16` with style.css?v=20 · app.js?v=27",
+          "`APP_VERSION = 1.3.16`" in readme
+          and "style.css?v=20" in readme and "app.js?v=27" in readme)
     check("v1.3.15: README feature list names 딥시크 V4 프로 and no longer lists 프로 2.5 in the model switcher",
           "딥시크 V4 프로 · 딥시크 V4 플래시" in readme
           and "프로 2.5/3.1" not in readme)
-    check("v1.3.15: index.html cache busters style.css?v=20 · app.js?v=26 + caption 버전 v1.3.15",
-          'href="style.css?v=20"' in html and 'src="app.js?v=26"' in html
-          and 'id="appVersion"' in html and "버전 v1.3.15" in html)
-    check("v1.3.15: app.js APP_VERSION = 1.3.15", "var APP_VERSION = '1.3.15';" in app_src)
+    check("v1.3.15: index.html cache busters style.css?v=20 · app.js?v=27 + caption 버전 v1.3.16",
+          'href="style.css?v=20"' in html and 'src="app.js?v=27"' in html
+          and 'id="appVersion"' in html and "버전 v1.3.16" in html)
+    check("v1.3.15: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.3.16';" in app_src)
 
     # (2) MODELS 목록: 딥시크 V4 프로 포함 · gemini-2.5-pro* 미포함 · 총 8개
     models_v1315 = jsjson("__StoryWeb.MODELS")
@@ -3681,10 +3682,10 @@ def main():
           all(m["id"] not in ("google/gemini-2.5-pro", NEW_PRO25) and m["label"] != "프로 2.5"
               for m in models_v1315),
           json.dumps(models_v1315, ensure_ascii=False))
-    check("v1.3.15: 딥시크 V4 프로 sits right before 딥시크 V4 플래시 in MODELS",
+    check("v1.3.16: 딥시크 V4 프로 sits right after 플래시 3.8 and right before 딥시크 V4 플래시 in MODELS",
           [m["id"] for m in models_v1315].index(DEEPSEEK_PRO) + 1 == [m["id"] for m in models_v1315].index("deepseek/deepseek-v4-flash")
           and [m["id"] for m in models_v1315].index(DEEPSEEK_PRO) > 0
-          and [m["id"] for m in models_v1315][[m["id"] for m in models_v1315].index(DEEPSEEK_PRO) - 1] == "anthropic/claude-sonnet-5")
+          and [m["id"] for m in models_v1315][[m["id"] for m in models_v1315].index(DEEPSEEK_PRO) - 1] == "google/gemini-3.8-flash")
     check("v1.3.15: MODELS ids are all unique", len(set(m["id"] for m in models_v1315)) == 8)
 
     # (3) 딥시크 V4 프로 요청: auto → none · safety_settings 미포함 · google 모델 아님
@@ -3806,6 +3807,57 @@ def main():
                       "keys": sorted(sent_dspro_stream.keys())}))
     check("v1.3.15 stream: busy/streaming flags are cleared after the 딥시크 V4 프로 stream",
           sctx.eval("__StoryWeb.state.busy === false && __StoryWeb.state.streaming === false"))
+
+    # ------------------------------------------------------------------
+    section("30. v1.3.16 — 모델 목록 활용순 정렬 (MODELS 배열 순서 · 버전·캐시 버스터)")
+
+    EXPECTED_MODELS_V1316_ORDER = [
+        ("google/gemini-3.8-flash", "플래시 3.8", "묘사·설정 파악 최상급"),
+        ("deepseek/deepseek-v4-pro", "딥시크 V4 프로", "상위·심리·서사"),
+        ("deepseek/deepseek-v4-flash", "딥시크 V4 플래시", "초가성비"),
+        ("google/gemini-4-hydrogen", "하이드로젠 4", "4세대 상위"),
+        ("google/gemini-3.1-pro-preview", "프로 3.1", "중량급 최신"),
+        ("anthropic/claude-sonnet-5", "클로드 소넷 5", "문체·캐릭터 연기"),
+        ("google/gemini-3-flash-preview", "플래시 3", "가볍고 빠름"),
+        ("google/gemini-2.5-flash-lite", "플래시 2.5 라이트", "저가 균형"),
+    ]
+
+    # (1) README · 버전 · 캐시 버스터
+    check("v1.3.16: README has 모델 목록 활용순 정렬 bullet",
+          "v1.3.16" in readme and "모델 목록 활용순 정렬" in readme)
+    check("v1.3.16: README version line is `APP_VERSION = 1.3.16` with style.css?v=20 · app.js?v=27",
+          "`APP_VERSION = 1.3.16`" in readme
+          and "style.css?v=20" in readme and "app.js?v=27" in readme)
+    check("v1.3.16: README model switcher feature line follows the new order",
+          "플래시 3.8 · 딥시크 V4 프로 · 딥시크 V4 플래시 · 하이드로젠 4 · 프로 3.1 · 클로드 소넷 5 · 플래시 3 · 플래시 2.5 라이트 + 직접 입력" in readme)
+    check("v1.3.16: index.html cache busters style.css?v=20 · app.js?v=27 + caption 버전 v1.3.16",
+          'href="style.css?v=20"' in html and 'src="app.js?v=27"' in html
+          and 'id="appVersion"' in html and "버전 v1.3.16" in html)
+    check("v1.3.16: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.3.16';" in app_src)
+
+    # (2) MODELS 배열: 정확한 순서(id·label·tag) · 개수·유일성
+    models_v1316 = jsjson("__StoryWeb.MODELS")
+    check("v1.3.16: MODELS is exactly the 8 models in the new 활용순 order (id·label·tag unchanged)",
+          [(m["id"], m["label"], m["tag"]) for m in models_v1316] == EXPECTED_MODELS_V1316_ORDER,
+          json.dumps(models_v1316, ensure_ascii=False))
+    check("v1.3.16: MODELS has exactly 8 unique ids", len(models_v1316) == 8
+          and len(set(m["id"] for m in models_v1316)) == 8)
+    check("v1.3.16: default model stays 플래시 3.8 (MODELS[0])",
+          bool(models_v1316) and models_v1316[0]["id"] == "google/gemini-3.8-flash")
+    check("v1.3.16: a fresh app context still defaults to google/gemini-3.8-flash",
+          make_story_ctx(app_src).eval("__StoryWeb.state.settings.model") == "google/gemini-3.8-flash")
+
+    # (3) 모델 드롭다운도 같은 순서로 나열된다
+    rctx = make_story_ctx(app_src)
+    rctx.eval("__StoryWeb.dom.modelSelect = { innerHTML:'', value:'', title:'' }; __StoryWeb.renderModelSelect();")
+    rsel_html = rctx.eval("__StoryWeb.dom.modelSelect.innerHTML")
+    opt_ids_v1316 = re.findall(r'<option value="([^"]+)">', rsel_html)
+    check("v1.3.16: renderModelSelect lists the 8 models in the new order, then ✏️ 직접 입력…",
+          opt_ids_v1316 == [mid for mid, _l, _t in EXPECTED_MODELS_V1316_ORDER] + ["__custom__"],
+          str(opt_ids_v1316))
+    check("v1.3.16: renderModelSelect puts 딥시크 V4 프로 right after 플래시 3.8 and before 딥시크 V4 플래시",
+          '>플래시 3.8</option><option value="deepseek/deepseek-v4-pro">딥시크 V4 프로</option>'
+          '<option value="deepseek/deepseek-v4-flash">딥시크 V4 플래시</option>' in rsel_html)
 
     # ------------------------------------------------------------------
     print("\n============================================")
