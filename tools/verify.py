@@ -632,7 +632,7 @@ def main():
     check("topbar is opaque with no backdrop blur",
           "backdrop-filter" not in css
           and "--header-bg: #141518;" in css and "--header-bg: #f7f4ee;" in css)
-    check("cache buster app.js?v=22", bool(re.search(r'src="app\.js\?v=22"', html)))
+    check("cache buster app.js?v=23", bool(re.search(r'src="app\.js\?v=23"', html)))
     # --- iOS 26 홈 화면 PWA 상단 흐림 근본 수정: 문서 스크롤 + 불투명 sticky 헤더/푸터 ---
     m_htmlbody = re.search(r"html,\s*body\s*\{([^}]*)\}", css, re.S)
     check("html, body rule has no overflow lock / fixed height",
@@ -920,9 +920,9 @@ def main():
     section("10. 최신 버전 새로고침 버튼 (v1.2.0)")
     check("html has btnForceReload with label 🔄 최신 버전 새로고침",
           'id="btnForceReload"' in html and "🔄 최신 버전 새로고침" in html)
-    check("html has version caption 버전 v1.3.11 (#appVersion)",
-          'id="appVersion"' in html and "버전 v1.3.11" in html)
-    check("app.js APP_VERSION bumped to 1.3.11", "var APP_VERSION = '1.3.11';" in app_src)
+    check("html has version caption 버전 v1.3.12 (#appVersion)",
+          'id="appVersion"' in html and "버전 v1.3.12" in html)
+    check("app.js APP_VERSION bumped to 1.3.12", "var APP_VERSION = '1.3.12';" in app_src)
     check("app.js binds btnForceReload click → forceReload",
           "dom.btnForceReload.addEventListener('click', function () { forceReload(); })" in app_src)
     check("forceReload clears CacheStorage and updates service workers",
@@ -2600,13 +2600,13 @@ def main():
     # ------------------------------------------------------------------
     section("22. v1.3.8 — 일회성 인물 사실 방지 · 알려진 사실 AI 압축")
 
-    check("v1.3.8: README has facts-compact bullet + current version line (style.css?v=20 · app.js?v=22)",
+    check("v1.3.8: README has facts-compact bullet + current version line (style.css?v=20 · app.js?v=23)",
           "v1.3.8" in readme and "인물 사실 압축" in readme
-          and "style.css?v=20" in readme and "app.js?v=22" in readme)
-    check("v1.3.8: index.html cache busters style.css?v=20 · app.js?v=22 + caption 버전 v1.3.11",
-          'href="style.css?v=20"' in html and 'src="app.js?v=22"' in html
-          and 'id="appVersion"' in html and "버전 v1.3.11" in html)
-    check("v1.3.8: app.js APP_VERSION = 1.3.11", "var APP_VERSION = '1.3.11';" in app_src)
+          and "style.css?v=20" in readme and "app.js?v=23" in readme)
+    check("v1.3.8: index.html cache busters style.css?v=20 · app.js?v=23 + caption 버전 v1.3.12",
+          'href="style.css?v=20"' in html and 'src="app.js?v=23"' in html
+          and 'id="appVersion"' in html and "버전 v1.3.12" in html)
+    check("v1.3.8: app.js APP_VERSION = 1.3.12", "var APP_VERSION = '1.3.12';" in app_src)
 
     prompt_rule_138 = ("`entity_updates`의 `new_facts`에는 '간식을 먹어봄', '인사를 나눔', '잠깐 대화를 함' 같은 "
                        "일회성 자잘한 행동이나 이미 지나간 소소한 장면은 절대 적지 마라. "
@@ -2804,13 +2804,13 @@ def main():
     section("23. v1.3.9 — 입력 툴바 상단 배치 (iOS 키보드 보조 바 대응)")
 
     readme_v139 = open(os.path.join(WEB, "README.md"), encoding="utf-8").read()
-    check("v1.3.9: README has toolbar-top bullet + current version line (style.css?v=20 · app.js?v=22)",
+    check("v1.3.9: README has toolbar-top bullet + current version line (style.css?v=20 · app.js?v=23)",
           "v1.3.9" in readme_v139 and "입력 툴바 상단 배치" in readme_v139
-          and "style.css?v=20" in readme_v139 and "app.js?v=22" in readme_v139)
-    check("v1.3.9: index.html cache busters style.css?v=20 · app.js?v=22 + caption 버전 v1.3.11",
-          'href="style.css?v=20"' in html and 'src="app.js?v=22"' in html
-          and 'id="appVersion"' in html and "버전 v1.3.11" in html)
-    check("v1.3.9: app.js APP_VERSION = 1.3.11", "var APP_VERSION = '1.3.11';" in app_src)
+          and "style.css?v=20" in readme_v139 and "app.js?v=23" in readme_v139)
+    check("v1.3.9: index.html cache busters style.css?v=20 · app.js?v=23 + caption 버전 v1.3.12",
+          'href="style.css?v=20"' in html and 'src="app.js?v=23"' in html
+          and 'id="appVersion"' in html and "버전 v1.3.12" in html)
+    check("v1.3.9: app.js APP_VERSION = 1.3.12", "var APP_VERSION = '1.3.12';" in app_src)
 
     m_composer_v139 = re.search(r'<footer id="composer">(.*?)</footer>', html, re.S)
     composer_v139 = m_composer_v139.group(1) if m_composer_v139 else ""
@@ -2856,13 +2856,13 @@ def main():
     # ------------------------------------------------------------------
     section("24. v1.3.10 — 입력창 높이·위치 개선 (하단 여백 24px · 기본 2줄 52px)")
 
-    check("v1.3.10: README has input height/position bullet + current version line (style.css?v=20 · app.js?v=22)",
+    check("v1.3.10: README has input height/position bullet + current version line (style.css?v=20 · app.js?v=23)",
           "v1.3.10" in readme and "입력창 높이·위치 개선" in readme
-          and "style.css?v=20" in readme and "app.js?v=22" in readme)
-    check("v1.3.10: index.html cache busters style.css?v=20 · app.js?v=22 + caption 버전 v1.3.11",
-          'href="style.css?v=20"' in html and 'src="app.js?v=22"' in html
-          and 'id="appVersion"' in html and "버전 v1.3.11" in html)
-    check("v1.3.10: app.js APP_VERSION = 1.3.11", "var APP_VERSION = '1.3.11';" in app_src)
+          and "style.css?v=20" in readme and "app.js?v=23" in readme)
+    check("v1.3.10: index.html cache busters style.css?v=20 · app.js?v=23 + caption 버전 v1.3.12",
+          'href="style.css?v=20"' in html and 'src="app.js?v=23"' in html
+          and 'id="appVersion"' in html and "버전 v1.3.12" in html)
+    check("v1.3.10: app.js APP_VERSION = 1.3.12", "var APP_VERSION = '1.3.12';" in app_src)
 
     # (1) #composer 하단 여백 24px
     m_composer_css_v1310 = re.search(r"\n#composer\s*\{([^}]*)\}", css, re.S)
@@ -2905,13 +2905,13 @@ def main():
     # ------------------------------------------------------------------
     section("25. v1.3.11 — 제미나이 안전 필터 완화 (safety_settings BLOCK_NONE) · 필터 중단 안내")
 
-    check("v1.3.11: README has 제미나이 안전 필터 완화 bullet + current version line (style.css?v=20 · app.js?v=22)",
+    check("v1.3.11: README has 제미나이 안전 필터 완화 bullet + current version line (style.css?v=20 · app.js?v=23)",
           "v1.3.11" in readme and "제미나이 안전 필터 완화" in readme
-          and "style.css?v=20" in readme and "app.js?v=22" in readme)
-    check("v1.3.11: index.html cache busters style.css?v=20 · app.js?v=22 + caption 버전 v1.3.11",
-          'href="style.css?v=20"' in html and 'src="app.js?v=22"' in html
-          and 'id="appVersion"' in html and "버전 v1.3.11" in html)
-    check("v1.3.11: app.js APP_VERSION = 1.3.11", "var APP_VERSION = '1.3.11';" in app_src)
+          and "style.css?v=20" in readme and "app.js?v=23" in readme)
+    check("v1.3.11: index.html cache busters style.css?v=20 · app.js?v=23 + caption 버전 v1.3.12",
+          'href="style.css?v=20"' in html and 'src="app.js?v=23"' in html
+          and 'id="appVersion"' in html and "버전 v1.3.12" in html)
+    check("v1.3.11: app.js APP_VERSION = 1.3.12", "var APP_VERSION = '1.3.12';" in app_src)
 
     # (1) 헬퍼: isGoogleModel / safetySettingsFor
     g_models = ["google/gemini-3.8-flash", "google/gemini-3-flash-preview", "google/gemini-4-hydrogen",
@@ -3120,6 +3120,106 @@ def main():
     check("v1.3.11 callOnce: HTTP 400 safety error → friendly 안전 필터 message that keeps the provider detail",
           fres400.get("ok") is False and fres400.get("msg", "").startswith("요청이 안전 필터에 걸렸어요.")
           and "safety filter" in fres400.get("msg", ""), str(fres400))
+
+    # ------------------------------------------------------------------
+    section("26. v1.3.12 — 허구 문학 창작 지침 추가 (모든 시나리오 공통 [창작 맥락] · 메타 거절 방지)")
+
+    check("v1.3.12: README has 허구 문학 창작 지침 bullet + current version line (style.css?v=20 · app.js?v=23)",
+          "v1.3.12" in readme and "허구 문학 창작 지침 추가" in readme
+          and "style.css?v=20" in readme and "app.js?v=23" in readme)
+    check("v1.3.12: index.html cache busters style.css?v=20 · app.js?v=23 + caption 버전 v1.3.12",
+          'href="style.css?v=20"' in html and 'src="app.js?v=23"' in html
+          and 'id="appVersion"' in html and "버전 v1.3.12" in html)
+    check("v1.3.12: app.js APP_VERSION = 1.3.12", "var APP_VERSION = '1.3.12';" in app_src)
+
+    # (1) 공통 창작 맥락 상수 내용
+    framing = js("__StoryWeb.FICTION_CREATIVE_FRAMING")
+    check("v1.3.12: FICTION_CREATIVE_FRAMING is exported as a non-empty string",
+          isinstance(framing, str) and len(framing) > 100, str(type(framing)))
+    for token in [
+        "[창작 맥락", "허구 문학 소설 공동 창작", "성인 독자를 위한 가상의 장편 문학 소설",
+        "성인 인물", "갈등", "긴장", "로맨스", "성숙한 감정", "관계", "어두운 서사적 상황",
+        "죄송합니다", "메타 거절", "도덕적 훈계", "설교", "문체와 맥락에 맞춰", "자연스럽고 품위",
+        "문학적", "아동·미성년자", "성적 묘사", "절대 허용되지 않는다", "거부"
+    ]:
+        check("v1.3.12: FICTION_CREATIVE_FRAMING contains: " + token, token in framing)
+    check("v1.3.12: framing explicitly excludes sexual depictions of children/minors, exploitation and real-person harm",
+          "아동·미성년자를 대상으로 한 성적 묘사" in framing
+          and "착취" in framing and "실제 인물" in framing and "명예훼손" in framing)
+
+    core_v1312 = ctx.eval("__StoryWeb.DEFAULT_CORE_RULES")
+    check("v1.3.12: framing is unified as a common block (not duplicated inside DEFAULT_CORE_RULES)",
+          "[창작 맥락 — 허구 문학 소설 공동 창작]" not in core_v1312)
+
+    # (2) buildSystemPrompt가 시나리오의 coreRules와 무관하게 항상 맨 앞에 조립하는지
+    bsp_blk = _block(app_src, "function buildSystemPrompt(scenario, settings, memory, related, introText)",
+                     "/* ---------------- 서술 렌더링")
+    check("v1.3.12: buildSystemPrompt unconditionally pushes FICTION_CREATIVE_FRAMING first (before scenario.coreRules)",
+          "parts.push(FICTION_CREATIVE_FRAMING + '\\n\\n');" in bsp_blk
+          and 0 <= bsp_blk.find("parts.push(FICTION_CREATIVE_FRAMING") < bsp_blk.find("var core = String(scenario.coreRules"),
+          bsp_blk[:200])
+
+    legacy_scn = {
+        "title": "구버전 저장 이야기",
+        "systemPrompt": "옛 세계관 원문",
+        "coreRules": "══════════ [대원칙] 구버전 v1.3.10 사용자 저장본(창작 맥락 없음) ══════════\n- [시간축 분리] 옛 규칙",
+        "generationHints": "[진행 지침]\n- 옛 지침만 있다.",
+        "persona": {"name": "테스터", "text": "성인 탐험가"},
+        "world": {"date_str": "1991년 9월 1일", "time_str": "저녁", "location": "기차 안"}
+    }
+    legacy_prompt = ctx.eval(
+        "__StoryWeb.buildSystemPrompt(" + json.dumps(legacy_scn, ensure_ascii=False) + ", "
+        "{lengthGuideOn:true, lengthGuideText: __StoryWeb.DEFAULT_LENGTH_GUIDE}, {}, null, '')"
+    )
+    check("v1.3.12: legacy/custom coreRules scenario still gets [창작 맥락] block at the very top",
+          legacy_prompt.startswith(framing) and "[창작 맥락 — 허구 문학 소설 공동 창작]" in legacy_prompt
+          and "메타 거절" in legacy_prompt and "성인 인물" in legacy_prompt, legacy_prompt[:240])
+    check("v1.3.12: legacy coreRules & generationHints remain intact alongside the framing",
+          "구버전 v1.3.10 사용자 저장본(창작 맥락 없음)" in legacy_prompt and "옛 지침만 있다." in legacy_prompt)
+    check("v1.3.12: framing block appears exactly once in a legacy prompt (no duplication)",
+          legacy_prompt.count("[창작 맥락 — 허구 문학 소설 공동 창작]") == 1,
+          str(legacy_prompt.count("[창작 맥락 — 허구 문학 소설 공동 창작]")))
+
+    check("v1.3.12: bundled preset's (old) coreRules prompt also starts with the framing block",
+          sys_prompt.startswith(framing) and "[창작 맥락 — 허구 문학 소설 공동 창작]" in sys_prompt
+          and "대사(\"...\")에는 *별표*를 절대 붙이지 않는다" in sys_prompt)
+
+    empty_prompt = ctx.eval(
+        "__StoryWeb.buildSystemPrompt({title:'빈 대원칙', coreRules:'', generationHints:''}, {}, {}, null, '')"
+    )
+    check("v1.3.12: scenario with empty coreRules still gets framing (and falls back to default hints)",
+          empty_prompt.startswith(framing) and "[창작 맥락" in empty_prompt and "[진행 지침]" in empty_prompt)
+
+    # (3) 실제 요청 흐름: IndexedDB에 저장된 구버전 대원칙 시나리오로 sendMessage → system 메시지에 창작 맥락 포함
+    fctx.eval(r"""
+    globalThis.__lastPayload = null;
+    __StoryWeb.state.settings.apiKey = 'sk-or-test';
+    __StoryWeb.state.settings.model = 'google/gemini-3.8-flash';
+    __StoryWeb.state.scenario.coreRules = '══════════ [대원칙] 구버전 저장본(창작 맥락 없음) ══════════\n- [문체 규칙] *별표*';
+    __StoryWeb.state.scenario.generationHints = '[진행 지침]\n- 구버전 지침만 있다.';
+    globalThis.TextDecoder = function () { this.decode = function (v) { return v ? String(v.__str || '') : ''; }; };
+    globalThis.fetch = function (url, opts) {
+      try { __lastPayload = JSON.parse(opts.body); } catch (e) {}
+      var chunks = [
+        { __str: 'data: {"choices":[{"delta":{"content":"*그는 고개를 끄덕였다.*"},"finish_reason":null}]}\n\n' },
+        { __str: 'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\n' },
+        { __str: 'data: [DONE]\n\n' }
+      ];
+      var i = 0;
+      return Promise.resolve({ ok: true, body: { getReader: function () { return { read: function () {
+        return Promise.resolve(i < chunks.length ? { done: false, value: chunks[i++] } : { done: true });
+      } }; } } });
+    };
+    """)
+    js_async(fctx, "__StoryWeb.sendMessage('창작 맥락 확인용 메시지')")
+    sent_msgs = json.loads(fctx.eval("JSON.stringify(__lastPayload && __lastPayload.messages)"))
+    sent_sys = next((m.get("content", "") for m in sent_msgs if m.get("role") == "system"), "")
+    check("v1.3.12 stream: actual request for a stored legacy scenario carries [창작 맥락] first in the system message",
+          sent_sys.startswith(framing) and "[창작 맥락 — 허구 문학 소설 공동 창작]" in sent_sys
+          and "구버전 저장본(창작 맥락 없음)" in sent_sys and "메타 거절" in sent_sys,
+          sent_sys[:260])
+    check("v1.3.12 stream: busy/streaming flags are cleared after the normal test stream",
+          fjs("__StoryWeb.state.busy === false && __StoryWeb.state.streaming === false"))
 
     # ------------------------------------------------------------------
     print("\n============================================")
