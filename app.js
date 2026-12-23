@@ -10,7 +10,7 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 1;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.3.7';
+var APP_VERSION = '1.3.8';
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
@@ -99,6 +99,7 @@ var SUMMARIZER_PROMPT = `너는 오픈월드 시뮬레이터의 '기억 관리�
 규칙:
 - 대화에 실제 나온 사실만 간결히 기록. 원작·시나리오상 인물 본질(예: 톰 리들의 계산적·지배적 성격)을 순화하지 말고 사건에 따라 서서히 갱신.
 - 기존 인물 목록에 이미 있는 인물이라면 반드시 기존 \`name\`을 글자 그대로 재사용하고, 이름 뒤에 \`(1938)\`, \`(Su Li)\`, \`(mirror)\` 같은 괄호 부연을 절대 붙이지 마라.
+- \`entity_updates\`의 \`new_facts\`에는 '간식을 먹어봄', '인사를 나눔', '잠깐 대화를 함' 같은 일회성 자잘한 행동이나 이미 지나간 소소한 장면은 절대 적지 마라. 앞으로의 전개·관계·비밀·소지·목표·배경에 계속 영향을 주는 핵심 사실만 기록하라.
 - new_events 최대 3개, foreshadowing_add 최대 2개.
 - chronicle은 [연대기로 압축할 오래된 요약]이 주어졌을 때만 작성, 없으면 null.
 - 반드시 닫히는 중괄호 } 까지 완전한 JSON만 출력.`;
@@ -765,6 +766,7 @@ var state = {
   busy: false,
   streaming: false,
   summarizing: false,
+  compacting: false,
   controller: null,
   streamTargetId: null,
   streamText: '',
@@ -1443,10 +1445,10 @@ function updateBusyUI() {
   var generating = state.busy || state.streaming;
   dom.btnSend.hidden = generating;
   dom.btnStop.hidden = !state.streaming;
-  dom.btnSend.disabled = generating || state.summarizing;
-  dom.btnSuggest.disabled = generating || state.summarizing || state.suggestLoading;
-  dom.btnSummarize.disabled = state.summarizing || generating;
-  if (dom.btnExpandSend) dom.btnExpandSend.disabled = generating || state.summarizing;
+  dom.btnSend.disabled = generating || state.summarizing || state.compacting;
+  dom.btnSuggest.disabled = generating || state.summarizing || state.suggestLoading || state.compacting;
+  dom.btnSummarize.disabled = state.summarizing || generating || state.compacting;
+  if (dom.btnExpandSend) dom.btnExpandSend.disabled = generating || state.summarizing || state.compacting;
 }
 
 function updateMemBadge() {
@@ -1862,7 +1864,7 @@ function touchScenario() {
 }
 
 async function sendMessage(text) {
-  if (state.busy || state.streaming || state.summarizing) return;
+  if (state.busy || state.streaming || state.summarizing || state.compacting) return;
   state.busy = true;
   state.editingId = null;
   updateBusyUI();
@@ -2655,7 +2657,7 @@ async function onSuggestClick() {
 /* ---------------- 장편 기억 엔진: 8턴 자동 요약 / 수동 정리 ---------------- */
 
 function maybeAutoSummarize() {
-  if (!state.scenario || state.summarizing) return;
+  if (!state.scenario || state.summarizing || state.compacting) return;
   if (pendingTurns() >= 8) {
     summarizePending(false);
   }
@@ -2669,6 +2671,10 @@ async function summarizePending(manual) {
   }
   if (state.busy || state.streaming) {
     if (manual) showToast('생성이 끝난 뒤에 기억을 정리할 수 있어요.');
+    return;
+  }
+  if (state.compacting) {
+    if (manual) showToast('인물 사실을 압축하는 중이에요. 끝난 뒤에 기억을 정리할 수 있어요.', '', 2400);
     return;
   }
   if (!ensureApiKey()) return;
@@ -3148,6 +3154,149 @@ async function mergeDuplicateEntities() {
   return mergedCount;
 }
 
+/* ---------------- v1.3.8: 인물 알려진 사실 AI 압축 ---------------- */
+
+var FACT_COMPACT_MIN_FACTS = 6;
+var FACT_COMPACT_MAX_FACTS = 10;
+var FACT_COMPACT_BATCH_SIZE = 8;
+var FACT_COMPACT_PROMPT = `너는 오픈월드 시뮬레이터의 '인물 사실 정리 도우미'다. 아래에 주어진 인물들의 '알려진 사실' 목록을 읽고, 앞으로의 서술에 계속 쓰일 핵심만 남겨 다듬어라. 설명 문장이나 코드 펜스 없이 JSON 객체 하나로만 출력한다.
+
+출력 형식:
+{"entities":[{"id":1,"facts":["..."]}]}
+
+규칙:
+- 일회성 행동(음식 먹기, 단순 이동·인사, 잠깐 대화 등)과 이미 지나가 무의미해진 장면·추측은 과감히 삭제하라.
+- 서로 겹치는 문장은 하나로 합쳐 중복을 없애라.
+- 최신 상태·관계·비밀·중요 사건을 맨 위에 배치하라.
+- 원문에 없는 내용을 지어내지 말고, 주어진 사실에 근거해 간결한 한국어 문장으로 정리하라.
+- 각 인물의 facts는 핵심 5~10줄, 최대 10줄 이내의 간결한 한국어 문장으로 반환하라. (원래 5줄 이하로 줄일 수 있으면 더 짧아도 된다)
+- 요청한 모든 인물의 id를 빠뜨리지 말고, 반드시 닫히는 중괄호 } 까지 완전한 JSON만 출력하라.`;
+
+function entityFactCount(e) {
+  if (!e || !Array.isArray(e.facts)) return 0;
+  var n = 0;
+  for (var i = 0; i < e.facts.length; i++) {
+    if (String(e.facts[i] == null ? '' : e.facts[i]).trim()) n++;
+  }
+  return n;
+}
+
+function compactEligibleEntities(list) {
+  return (list || []).filter(function (e) { return entityFactCount(e) >= FACT_COMPACT_MIN_FACTS; });
+}
+
+function buildFactCompactPrompt(batch) {
+  var lines = ['[압축할 인물 목록]'];
+  (batch || []).forEach(function (e) {
+    lines.push('- id=' + e.id + ' | 이름: ' + (e.name || '') + ' | 분류: ' + (e.category || 'current'));
+    if (e.traits) lines.push('  성격/특징: ' + clip(e.traits, 300));
+    if (e.attitude) lines.push('  관계성/태도: ' + clip(e.attitude, 300));
+    lines.push('  알려진 사실:');
+    (e.facts || []).forEach(function (f, idx) {
+      var s = String(f == null ? '' : f).trim();
+      if (s) lines.push('  ' + (idx + 1) + '. ' + clip(s, 400));
+    });
+  });
+  lines.push('');
+  lines.push('위 ' + (batch || []).length + '명의 인물 사실을 각각 정리해 {"entities":[{"id":...,"facts":[...]}]} JSON 하나로만 출력하라.');
+  return lines.join('\n');
+}
+
+// 일괄(entityId 없음): facts 6줄 이상인 인물들을 8명씩 묶어 압축한다.
+// 단건(entityId 지정): 그 인물 1명만 압축한다. JSON 파싱 실패 시 원래 facts 를 보존한다.
+async function compactEntityFacts(entityId) {
+  if (state.compacting) {
+    showToast('이미 인물 사실을 정리하고 있어요.', '', 1800);
+    return 0;
+  }
+  if (state.busy || state.streaming) {
+    showToast('지금 생성 중이에요. 끝난 뒤에 사실을 압축해 주세요.', '', 2400);
+    return 0;
+  }
+  if (state.summarizing) {
+    showToast('기억 정리를 마친 뒤에 사실을 압축해 주세요.', '', 2400);
+    return 0;
+  }
+
+  var all = state.memory.entities || [];
+  var targets = [];
+  var single = (entityId != null && entityId !== '');
+  if (single) {
+    var eid = parseInt(entityId, 10);
+    for (var i0 = 0; i0 < all.length; i0++) {
+      if (all[i0].id === eid) {
+        if (entityFactCount(all[i0]) >= FACT_COMPACT_MIN_FACTS) targets.push(all[i0]);
+        break;
+      }
+    }
+    if (!targets.length) {
+      showToast('이 인물은 알려진 사실이 ' + FACT_COMPACT_MIN_FACTS + '줄 미만이라 압축할 내용이 없어요.', '', 2000);
+      return 0;
+    }
+  } else {
+    targets = compactEligibleEntities(all);
+    if (!targets.length) {
+      showToast('알려진 사실이 ' + FACT_COMPACT_MIN_FACTS + '줄 이상 쌓인 인물이 없어요.', '', 2000);
+      return 0;
+    }
+  }
+  if (!ensureApiKey()) return 0;
+
+  state.compacting = true;
+  updateBusyUI();
+  var changed = 0;
+  var parseErrors = 0;
+  try {
+    for (var off = 0; off < targets.length; off += FACT_COMPACT_BATCH_SIZE) {
+      var batch = targets.slice(off, off + FACT_COMPACT_BATCH_SIZE);
+      var batchIds = {};
+      batch.forEach(function (e) { batchIds[e.id] = 1; });
+      var res = await callOnce(
+        [{ role: 'system', content: FACT_COMPACT_PROMPT }, { role: 'user', content: buildFactCompactPrompt(batch) }],
+        { temperature: 0.2, maxTokens: 3600, reasoningMode: 'minimal', reasoningExclude: true }
+      );
+      var parsed = extractJson(res && res.content);
+      var items = (parsed && typeof parsed === 'object' && Array.isArray(parsed.entities)) ? parsed.entities : null;
+      if (!items) {
+        parseErrors++;
+        showToast('사실 압축 응답을 해석하지 못했어요. 원래 사실을 그대로 두었어요.', 'error', 4000);
+        continue;
+      }
+      var ts = nowIso();
+      for (var i = 0; i < items.length; i++) {
+        var it = items[i];
+        if (!it || typeof it !== 'object') continue;
+        var id = parseInt(it.id, 10);
+        if (isNaN(id) || !batchIds[id]) continue;
+        var ent = null;
+        for (var j = 0; j < state.memory.entities.length; j++) {
+          if (state.memory.entities[j].id === id) { ent = state.memory.entities[j]; break; }
+        }
+        if (!ent) continue;
+        var rawFacts = (it.facts != null) ? it.facts : it.new_facts;
+        var compacted = splitFacts(rawFacts).map(function (f) { return String(f).trim(); })
+          .filter(Boolean).slice(0, FACT_COMPACT_MAX_FACTS);
+        if (!compacted.length) continue;
+        ent.facts = compacted;
+        ent.updatedAt = ts;
+        try { await dbPut('entities', ent); changed++; } catch (eSave) { console.error('entity facts 저장 실패', eSave); }
+      }
+    }
+  } catch (e) {
+    showToast('사실 압축 실패: ' + (e.message || String(e)), 'error', 5200);
+  } finally {
+    state.compacting = false;
+    updateBusyUI();
+  }
+  if (changed > 0) {
+    renderMemoryTab();
+    showToast('인물 ' + changed + '명의 사실을 핵심만 남기고 정돈했어요', 'ok', 2400);
+  } else if (!parseErrors) {
+    showToast('압축할 사실을 받지 못했어요. 원래 사실을 그대로 두었어요.', 'error', 3600);
+  }
+  return changed;
+}
+
 function entityRichness(e) {
   if (!e) return 0;
   var facts = Array.isArray(e.facts) ? e.facts.filter(function (f) { return String(f == null ? '' : f).trim(); }).length : 0;
@@ -3239,6 +3388,7 @@ function memEntitiesHtml() {
   if (dupGroups.length) {
     html += '<button class="btn tiny merge-dup-btn" type="button" data-mem-act="merge-duplicates">🔗 중복 인물 합치기 (' + dupGroups.length + '쌍)</button>';
   }
+  html += '<button class="btn tiny compact-facts-btn" type="button" data-mem-act="compact-facts">✨ 사실 압축</button>';
   if (!list.length) html += '<p class="empty">아직 기록된 인물이 없어요.</p>';
   list.forEach(function (e) {
     var cat = e.category || 'current';
@@ -3261,6 +3411,7 @@ function memEntitiesHtml() {
     html += '<label class="field"><span>첫 등장 턴</span><input type="number" inputmode="numeric" data-ent="firstTurn" value="' + (e.firstTurn || 0) + '"></label>';
     html += '<div class="mem-actions"><label class="check-field"><input type="checkbox" data-ent="active"' + (e.active !== 0 ? ' checked' : '') + '><span>프롬프트에 사용</span></label>' +
       '<button class="btn primary tiny" type="button" data-mem-act="save-entity">저장</button>' +
+      (entityFactCount(e) >= FACT_COMPACT_MIN_FACTS ? '<button class="btn tiny compact-one-btn" type="button" data-mem-act="compact-entity-facts" title="일회성·중복 사실을 걸러 핵심만 남기기">✨ 압축</button>' : '') +
       '<button class="btn tiny danger-ghost" type="button" data-mem-act="del-entity">삭제</button></div>';
     html += '</div>';
   });
@@ -3463,6 +3614,37 @@ async function onMemoryClick(e) {
         '합치기', false);
       if (!okMerge) return;
       await mergeDuplicateEntities();
+      return;
+    }
+
+    if (act === 'compact-facts') {
+      if (state.busy || state.streaming) {
+        showToast('지금 생성 중이에요. 끝난 뒤에 사실을 압축해 주세요.', '', 2400);
+        return;
+      }
+      if (state.summarizing) {
+        showToast('기억 정리를 마친 뒤에 사실을 압축해 주세요.', '', 2400);
+        return;
+      }
+      if (!ensureApiKey()) return;
+      var compactTargets = compactEligibleEntities(state.memory.entities || []);
+      if (!compactTargets.length) {
+        showToast('알려진 사실이 ' + FACT_COMPACT_MIN_FACTS + '줄 이상 쌓인 인물이 없어요.', '', 2000);
+        return;
+      }
+      var okCompact = await confirmModal('사실 압축',
+        '사실이 ' + FACT_COMPACT_MIN_FACTS + '줄 이상 쌓인 인물 ' + compactTargets.length + '명의 일회성·중복 내용을 걸러 핵심만 남깁니다.',
+        '압축', false);
+      if (!okCompact) return;
+      await compactEntityFacts();
+      return;
+    }
+
+    if (act === 'compact-entity-facts') {
+      var ccard = btn.closest('[data-entity-id]');
+      var ceid = parseInt(ccard ? ccard.getAttribute('data-entity-id') : '', 10);
+      if (isNaN(ceid)) return;
+      await compactEntityFacts(ceid);
       return;
     }
 
@@ -3768,7 +3950,7 @@ async function switchScenario(id, opts) {
   opts = opts || {};
   id = Number(id);
   if (!isFinite(id) || id <= 0) return false;
-  if (state.busy || state.streaming || state.summarizing) {
+  if (state.busy || state.streaming || state.summarizing || state.compacting) {
     showToast('생성 중이거나 기억 정리 중에는 이야기를 바꿀 수 없어요.', '', 2600);
     return false;
   }
@@ -3796,7 +3978,7 @@ async function switchScenario(id, opts) {
 async function deleteScenario(id) {
   id = Number(id);
   if (!isFinite(id) || id <= 0) return { ok: false };
-  if (state.busy || state.streaming || state.summarizing) {
+  if (state.busy || state.streaming || state.summarizing || state.compacting) {
     showToast('생성 중이거나 기억 정리 중에는 이야기를 삭제할 수 없어요.', '', 2600);
     return { ok: false };
   }
@@ -3831,7 +4013,7 @@ async function deleteScenario(id) {
 }
 
 async function deleteScenarioFlow(id) {
-  if (state.busy || state.streaming || state.summarizing) {
+  if (state.busy || state.streaming || state.summarizing || state.compacting) {
     showToast('생성 중이거나 기억 정리 중에는 이야기를 삭제할 수 없어요.', '', 2600);
     return;
   }
@@ -3918,7 +4100,7 @@ function openNewStorySheet() {
 }
 
 async function submitNewStory() {
-  if (state.busy || state.streaming || state.summarizing) {
+  if (state.busy || state.streaming || state.summarizing || state.compacting) {
     showToast('생성 중이거나 기억 정리 중에는 새 이야기를 만들 수 없어요.', '', 2600);
     return;
   }
@@ -4026,7 +4208,7 @@ async function applyPreset(preset) {
 }
 
 async function loadPresetFlow() {
-  if (state.busy || state.streaming || state.summarizing) {
+  if (state.busy || state.streaming || state.summarizing || state.compacting) {
     showToast('생성 중이거나 기억 정리 중에는 프리셋을 불러올 수 없어요.', '', 2600);
     return;
   }
@@ -4175,7 +4357,7 @@ async function onImportFile(e) {
   if (dom.fileImport) dom.fileImport.value = '';
   if (dom.fileImport3) dom.fileImport3.value = '';
   if (!file) return;
-  if (state.busy || state.streaming || state.summarizing) {
+  if (state.busy || state.streaming || state.summarizing || state.compacting) {
     showToast('생성 중이거나 기억 정리 중에는 가져올 수 없어요.', '', 2600);
     return;
   }
@@ -4342,7 +4524,7 @@ function clearAppCaches() {
 
 // 🔄 최신 버전 새로고침: 저장 데이터는 그대로 두고 서버에서 새 문서를 강제로 받아온다.
 function forceReload() {
-  if (state.busy || state.streaming || state.summarizing) {
+  if (state.busy || state.streaming || state.summarizing || state.compacting) {
     showToast('지금 생성 중이에요. 끝나거나 기억 정리를 마친 뒤에 새로고침해 주세요.', '', 2800);
     return Promise.resolve(false);
   }
@@ -4623,6 +4805,14 @@ if (typeof globalThis !== 'undefined') {
     pickMergedEntityText: pickMergedEntityText,
     collectMergedFacts: collectMergedFacts,
     mergeDuplicateEntities: mergeDuplicateEntities,
+    FACT_COMPACT_MIN_FACTS: FACT_COMPACT_MIN_FACTS,
+    FACT_COMPACT_MAX_FACTS: FACT_COMPACT_MAX_FACTS,
+    FACT_COMPACT_BATCH_SIZE: FACT_COMPACT_BATCH_SIZE,
+    FACT_COMPACT_PROMPT: FACT_COMPACT_PROMPT,
+    entityFactCount: entityFactCount,
+    compactEligibleEntities: compactEligibleEntities,
+    buildFactCompactPrompt: buildFactCompactPrompt,
+    compactEntityFacts: compactEntityFacts,
     entityRichness: entityRichness,
     sortEntitiesForSheet: sortEntitiesForSheet,
     sortEventsForSheet: sortEventsForSheet,

@@ -628,11 +628,11 @@ def main():
     check("no other SCENARIO_ID identifier references",
           "SCENARIO_ID" not in app_src.replace("LEGACY_SCENARIO_ID", "S").replace("ACTIVE_SCENARIO_KEY", "A"),
           str(re.findall(r"[A-Za-z_]*SCENARIO_ID", app_src)))
-    check("cache buster style.css?v=17", bool(re.search(r'href="style\.css\?v=17"', html)))
+    check("cache buster style.css?v=18", bool(re.search(r'href="style\.css\?v=18"', html)))
     check("topbar is opaque with no backdrop blur",
           "backdrop-filter" not in css
           and "--header-bg: #141518;" in css and "--header-bg: #f7f4ee;" in css)
-    check("cache buster app.js?v=18", bool(re.search(r'src="app\.js\?v=18"', html)))
+    check("cache buster app.js?v=19", bool(re.search(r'src="app\.js\?v=19"', html)))
     # --- iOS 26 홈 화면 PWA 상단 흐림 근본 수정: 문서 스크롤 + 불투명 sticky 헤더/푸터 ---
     m_htmlbody = re.search(r"html,\s*body\s*\{([^}]*)\}", css, re.S)
     check("html, body rule has no overflow lock / fixed height",
@@ -920,9 +920,9 @@ def main():
     section("10. 최신 버전 새로고침 버튼 (v1.2.0)")
     check("html has btnForceReload with label 🔄 최신 버전 새로고침",
           'id="btnForceReload"' in html and "🔄 최신 버전 새로고침" in html)
-    check("html has version caption 버전 v1.3.7 (#appVersion)",
-          'id="appVersion"' in html and "버전 v1.3.7" in html)
-    check("app.js APP_VERSION bumped to 1.3.7", "var APP_VERSION = '1.3.7';" in app_src)
+    check("html has version caption 버전 v1.3.8 (#appVersion)",
+          'id="appVersion"' in html and "버전 v1.3.8" in html)
+    check("app.js APP_VERSION bumped to 1.3.8", "var APP_VERSION = '1.3.8';" in app_src)
     check("app.js binds btnForceReload click → forceReload",
           "dom.btnForceReload.addEventListener('click', function () { forceReload(); })" in app_src)
     check("forceReload clears CacheStorage and updates service workers",
@@ -1607,8 +1607,8 @@ def main():
     check("visualViewport sync keeps the modal fitted above the iOS keyboard",
           "window.visualViewport" in app_src and "vv.height" in app_src and "vv.offsetTop" in app_src
           and "window.visualViewport.addEventListener('resize', syncExpandViewport);" in app_src)
-    check("updateBusyUI also disables #btnExpandSend while generating/summarizing",
-          "if (dom.btnExpandSend) dom.btnExpandSend.disabled = generating || state.summarizing;" in app_src)
+    check("updateBusyUI also disables #btnExpandSend while generating/summarizing/compacting",
+          "if (dom.btnExpandSend) dom.btnExpandSend.disabled = generating || state.summarizing || state.compacting;" in app_src)
 
     # (5) 기능 테스트: 초안 동기화 · *행동* 감싸기 · 닫기 보존 · 전송
     fctx.eval(r"""
@@ -2346,13 +2346,8 @@ def main():
     section("21. v1.3.7 — 중복 인물 방지 · 일괄 합치기")
 
     readme = open(os.path.join(WEB, "README.md"), encoding="utf-8").read()
-    check("v1.3.7: README has duplicate-entity bullet + version line (style.css?v=17 · app.js?v=18)",
-          "v1.3.7" in readme and "style.css?v=17" in readme and "app.js?v=18" in readme
-          and "중복 인물" in readme and "2단 입력창" in readme)
-    check("v1.3.7: index.html cache busters style.css?v=17 · app.js?v=18 + caption 버전 v1.3.7",
-          'href="style.css?v=17"' in html and 'src="app.js?v=18"' in html
-          and 'id="appVersion"' in html and "버전 v1.3.7" in html)
-    check("v1.3.7: app.js APP_VERSION = 1.3.7", "var APP_VERSION = '1.3.7';" in app_src)
+    check("v1.3.7: README keeps duplicate-entity and 2-row composer bullets",
+          "v1.3.7" in readme and "중복 인물" in readme and "2단 입력창" in readme)
     prompt_rule = ("기존 인물 목록에 이미 있는 인물이라면 반드시 기존 `name`을 글자 그대로 재사용하고, "
                    "이름 뒤에 `(1938)`, `(Su Li)`, `(mirror)` 같은 괄호 부연을 절대 붙이지 마라.")
     check("v1.3.7: SUMMARIZER_PROMPT forbids parenthetical suffixes on existing entity names",
@@ -2601,6 +2596,209 @@ def main():
     check("mergeDuplicateEntities when nothing to merge returns 0 and toasts 합칠 중복 인물이 없어요",
           removed_again == 0 and nj("__toasts")[-1:] == ["합칠 중복 인물이 없어요."],
           str((removed_again, nj("__toasts")[-2:])))
+
+    # ------------------------------------------------------------------
+    section("22. v1.3.8 — 일회성 인물 사실 방지 · 알려진 사실 AI 압축")
+
+    check("v1.3.8: README has facts-compact bullet + version line (style.css?v=18 · app.js?v=19)",
+          "v1.3.8" in readme and "인물 사실 압축" in readme
+          and "style.css?v=18" in readme and "app.js?v=19" in readme)
+    check("v1.3.8: index.html cache busters style.css?v=18 · app.js?v=19 + caption 버전 v1.3.8",
+          'href="style.css?v=18"' in html and 'src="app.js?v=19"' in html
+          and 'id="appVersion"' in html and "버전 v1.3.8" in html)
+    check("v1.3.8: app.js APP_VERSION = 1.3.8", "var APP_VERSION = '1.3.8';" in app_src)
+
+    prompt_rule_138 = ("`entity_updates`의 `new_facts`에는 '간식을 먹어봄', '인사를 나눔', '잠깐 대화를 함' 같은 "
+                       "일회성 자잘한 행동이나 이미 지나간 소소한 장면은 절대 적지 마라. "
+                       "앞으로의 전개·관계·비밀·소지·목표·배경에 계속 영향을 주는 핵심 사실만 기록하라.")
+    check("v1.3.8: SUMMARIZER_PROMPT forbids one-off trivial facts in new_facts",
+          njs("__StoryWeb.SUMMARIZER_PROMPT.indexOf(" + json.dumps(prompt_rule_138, ensure_ascii=False) + ") !== -1") is True)
+    check("v1.3.8: FACT_COMPACT_PROMPT includes one-off cleanup, newest-first, 5~10/max 10 rules",
+          all(t in njs("__StoryWeb.FACT_COMPACT_PROMPT") for t in
+              ["일회성 행동", "겹치는 문장", "최신 상태·관계·비밀·중요 사건을 맨 위", "핵심 5~10줄", "최대 10줄"]) and
+          '{"entities":[{"id":1,"facts":["..."]}]}' in njs("__StoryWeb.FACT_COMPACT_PROMPT"))
+
+    m_ent_v138 = _block(app_src, "function memEntitiesHtml()", "function memEventsHtml()")
+    check("v1.3.8: entities tab shows top ✨ 사실 압축 button + per-card ✨ 압축 only for facts >= 6",
+          'data-mem-act="compact-facts"' in m_ent_v138 and "✨ 사실 압축" in m_ent_v138
+          and 'data-mem-act="compact-entity-facts"' in m_ent_v138 and "✨ 압축" in m_ent_v138
+          and "entityFactCount(e) >= FACT_COMPACT_MIN_FACTS" in m_ent_v138, m_ent_v138[:500])
+    m_mc_v138 = _block(app_src, "async function onMemoryClick(e)", "async function onMemInputChange")
+    check("v1.3.8: onMemoryClick compact-facts checks API key + modal target count then calls compactEntityFacts",
+          "act === 'compact-facts'" in m_mc_v138 and "ensureApiKey()" in m_mc_v138
+          and "await confirmModal('사실 압축'" in m_mc_v138
+          and "명의 일회성·중복 내용을 걸러 핵심만 남깁니다." in m_mc_v138
+          and "await compactEntityFacts();" in m_mc_v138
+          and "act === 'compact-entity-facts'" in m_mc_v138 and "await compactEntityFacts(ceid);" in m_mc_v138,
+          m_mc_v138[:400])
+    m_cf_v138 = _block(app_src, "async function compactEntityFacts(entityId)", "function entityRichness(e)")
+    check("v1.3.8: compactEntityFacts guards busy/streaming/summarizing/compacting, saves with dbPut, caps 10",
+          all(t in m_cf_v138 for t in ["state.compacting", "state.busy || state.streaming", "state.summarizing",
+                                       "FACT_COMPACT_BATCH_SIZE", "reasoningMode: 'minimal'", "reasoningExclude: true",
+                                       "slice(0, FACT_COMPACT_MAX_FACTS)", "dbPut('entities', ent)",
+                                       "원래 사실을 그대로 두었어요"]), m_cf_v138[:400])
+    check("v1.3.8: css styles .compact-facts-btn and .compact-one-btn",
+          ".compact-facts-btn {" in css and ".compact-one-btn {" in css
+          and "justify-content: center;" in css)
+    check("v1.3.8: __StoryWeb exports fact-compact helpers",
+          all(t in app_src for t in ["FACT_COMPACT_PROMPT: FACT_COMPACT_PROMPT,",
+                                      "entityFactCount: entityFactCount,",
+                                      "compactEligibleEntities: compactEligibleEntities,",
+                                      "compactEntityFacts: compactEntityFacts,"]))
+
+    nctx.eval(r"""
+    globalThis.__fetchLog = [];
+    globalThis.__fetchQueue = [];
+    globalThis.fetch = function(url, opts){
+      __fetchLog.push(JSON.parse(opts.body));
+      var content = __fetchQueue.shift();
+      return Promise.resolve({
+        ok: true, status: 200,
+        json: function(){ return Promise.resolve({ choices: [{ message: { content: content } }],
+          usage: { prompt_tokens: 1, completion_tokens: 1 } }); }
+      });
+    };
+    __StoryWeb.state.settings.apiKey = 'sk-test-v138';
+    __StoryWeb.state.settings.model = 'google/gemini-3.8-flash';
+    """)
+    sid_c = js_async(nctx, "__StoryWeb.createScenario({title:'사실 압축 테스트'})")
+    c_ids = js_async(nctx, r"""(function(){
+      var sid = __StoryWeb.state.activeScenarioId;
+      return Promise.all([
+        __StoryWeb.dbAdd('entities', {scenarioId:sid, name:'해리 포터', category:'current', traits:'용감', attitude:'우호적',
+          facts:['해리는 호그와트 학생이다','간식을 경험해 봤다','인사를 나눴다','볼드모트의 흔적이 있다','간식을 경험해 봤다','해리는 뱀파슬리를 할 수 있다','퀴디치 선수다'], firstTurn:1, active:1}),
+        __StoryWeb.dbAdd('entities', {scenarioId:sid, name:'헤르미온느', category:'current', traits:'총명', attitude:'친절',
+          facts:['헤르미온느는 모범생이다','책을 좋아한다','해리와 친구다','머글 출신이다','마법 공부를 잘한다','도서관에서 조용히 지냈다'], firstTurn:2, active:1}),
+        __StoryWeb.dbAdd('entities', {scenarioId:sid, name:'론 위즐리', category:'current', traits:'의리', attitude:'친구',
+          facts:['론은 위즐리 가문이다','해리의 친구다','체스를 좋아한다'], firstTurn:3, active:1})
+      ]);
+    })()""")
+    js_async(nctx, "__StoryWeb.loadMemory()")
+
+    c_html = njs("__StoryWeb.memEntitiesHtml()")
+    check("v1.3.8: entities HTML shows ✨ 사실 압축 top button and exactly 2 per-card ✨ 압축 buttons (facts 7 and 6, not 3)",
+          "✨ 사실 압축" in c_html and 'data-mem-act="compact-facts"' in c_html
+          and c_html.count('data-mem-act="compact-entity-facts"') == 2
+          and c_html.count(">✨ 압축</button>") == 2,
+          str((c_html.count('data-mem-act="compact-entity-facts"'), c_html.count("✨ 압축"))))
+
+    bulk_resp = {"entities": [
+        {"id": c_ids[0], "facts": ["해리는 호그와트 학생이며 뱀파슬리를 할 수 있다", "볼드모트의 흔적이 있다", "퀴디치 선수다"]},
+        {"id": c_ids[1], "facts": ["헤르미온느는 머글 출신 모범생이다", "해리와 친구다"]}
+    ]}
+    bulk_payload = json.dumps(bulk_resp, ensure_ascii=False)
+    njs("__fetchQueue.push(" + json.dumps(bulk_payload, ensure_ascii=False) +
+        "); __fetchLog.length = 0; __toasts.length = 0; true")
+    changed_bulk = js_async(nctx, "__StoryWeb.compactEntityFacts()")
+    log_bulk = nj("__fetchLog")
+    prompt_bulk = log_bulk[0]["messages"][1]["content"] if log_bulk else ""
+    check("v1.3.8 bulk: returns 2 and requests once for only the two facts>=6 entities (id1/id2, not id3)",
+          changed_bulk == 2 and len(log_bulk) == 1
+          and ("id=%d" % c_ids[0]) in prompt_bulk and ("id=%d" % c_ids[1]) in prompt_bulk
+          and ("id=%d" % c_ids[2]) not in prompt_bulk and "론 위즐리" not in prompt_bulk,
+          str((changed_bulk, len(log_bulk), prompt_bulk[:300])))
+    check("v1.3.8 bulk: uses current model with reasoning minimal + exclude true",
+          bool(log_bulk) and log_bulk[0].get("model") == "google/gemini-3.8-flash"
+          and log_bulk[0].get("reasoning", {}).get("effort") == "minimal"
+          and log_bulk[0].get("reasoning", {}).get("exclude") is True, str(log_bulk[0].get("reasoning")))
+    c_after = js_async(nctx, "__entsOf(%d)" % sid_c)
+    harry_after = c_after["byName"].get("해리 포터", {})
+    hermi_after = c_after["byName"].get("헤르미온느", {})
+    ron_after = c_after["byName"].get("론 위즐리", {})
+    check("v1.3.8 bulk: IndexedDB facts replaced for the 2 targets (간식을 경험해 봤다 removed)",
+          harry_after.get("facts") == bulk_resp["entities"][0]["facts"]
+          and "간식을 경험해 봤다" not in harry_after.get("facts", [])
+          and hermi_after.get("facts") == bulk_resp["entities"][1]["facts"],
+          str(harry_after.get("facts")))
+    check("v1.3.8 bulk: facts<=5 entity (론, 3 facts) untouched in IndexedDB and state",
+          ron_after.get("facts") == ["론은 위즐리 가문이다", "해리의 친구다", "체스를 좋아한다"],
+          str(ron_after.get("facts")))
+    check("v1.3.8 bulk: state.memory.entities updated, render/toast says 인물 2명의 사실을 핵심만 남기고 정돈했어요",
+          njs("__StoryWeb.state.memory.entities.filter(function(e){return e.name==='해리 포터';})[0].facts.indexOf('간식을 경험해 봤다') === -1") is True
+          and nj("__toasts")[-1:] == ["인물 2명의 사실을 핵심만 남기고 정돈했어요"],
+          str(nj("__toasts")[-2:]))
+
+    # 단건: 사실 6줄 이상인 인물이 둘 있어도 지정한 id 1명만 요청하고, 응답이 12줄이면 최대 10줄로 자른다
+    js_async(nctx, r"""(function(){
+      var es = __StoryWeb.state.memory.entities;
+      function setFacts(id, facts){ for (var i = 0; i < es.length; i++) if (es[i].id === id) { es[i].facts = facts; return __StoryWeb.dbPut('entities', es[i]); } return Promise.resolve(); }
+      return Promise.all([
+        setFacts(%d, ['H1','H2','H3','H4','H5','H6','H7']),
+        setFacts(%d, ['M1','M2','M3','M4','M5','M6'])
+      ]);
+    })()""" % (c_ids[0], c_ids[1]))
+    js_async(nctx, "__StoryWeb.loadMemory()")
+    single_facts = ["핵심 %d" % i for i in range(1, 13)]
+    single_resp = {"entities": [{"id": c_ids[0], "facts": single_facts}]}
+    njs("__fetchQueue.push(" + json.dumps(json.dumps(single_resp, ensure_ascii=False), ensure_ascii=False) +
+        "); __fetchLog.length = 0; __toasts.length = 0; true")
+    changed_single = js_async(nctx, "__StoryWeb.compactEntityFacts(%d)" % c_ids[0])
+    log_single = nj("__fetchLog")
+    prompt_single = log_single[0]["messages"][1]["content"] if log_single else ""
+    check("v1.3.8 single: requests only the specified id even though another entity has facts>=6",
+          changed_single == 1 and len(log_single) == 1
+          and ("id=%d" % c_ids[0]) in prompt_single and ("id=%d" % c_ids[1]) not in prompt_single,
+          str((changed_single, len(log_single))))
+    c_single = js_async(nctx, "__entsOf(%d)" % sid_c)
+    check("v1.3.8 single: response facts capped at 10 and saved to IndexedDB",
+          c_single["byName"].get("해리 포터", {}).get("facts") == single_facts[:10]
+          and len(c_single["byName"].get("해리 포터", {}).get("facts", [])) == 10, str(c_single["byName"].get("해리 포터", {}).get("facts")))
+    check("v1.3.8 single: other entity's 6 facts untouched",
+          c_single["byName"].get("헤르미온느", {}).get("facts") == ["M1", "M2", "M3", "M4", "M5", "M6"],
+          str(c_single["byName"].get("헤르미온느", {}).get("facts")))
+    check("v1.3.8 single: toast says 인물 1명의 사실을 핵심만 남기고 정돈했어요",
+          nj("__toasts")[-1:] == ["인물 1명의 사실을 핵심만 남기고 정돈했어요"], str(nj("__toasts")[-2:]))
+
+    # JSON 파싱 실패: 원래 facts 를 보존하고 에러 토스트
+    njs("__fetchQueue.push('죄송합니다. JSON 형식으로 만들 수 없습니다.'); __fetchLog.length = 0; __toasts.length = 0; true")
+    failed_parse = js_async(nctx, "__StoryWeb.compactEntityFacts(%d)" % c_ids[1])
+    c_fail = js_async(nctx, "__entsOf(%d)" % sid_c)
+    check("v1.3.8 parse failure: returns 0, original facts preserved in IndexedDB and state, error toast",
+          failed_parse == 0
+          and c_fail["byName"].get("헤르미온느", {}).get("facts") == ["M1", "M2", "M3", "M4", "M5", "M6"]
+          and njs("__StoryWeb.state.memory.entities.filter(function(e){return e.name==='헤르미온느';})[0].facts.join('|') === 'M1|M2|M3|M4|M5|M6'") is True
+          and any("해석하지 못했어요" in t and "원래 사실을 그대로" in t for t in nj("__toasts")),
+          str((failed_parse, nj("__toasts")[-2:])))
+
+    # busy/streaming/summarizing 가드: API 를 호출하지 않는다
+    before_guard_fetches = njs("__fetchLog.length")
+    for guard_flag in ["busy", "streaming", "summarizing"]:
+        njs("__StoryWeb.state.%s = true; __toasts.length = 0; true" % guard_flag)
+        r_guard = js_async(nctx, "__StoryWeb.compactEntityFacts()")
+        check("v1.3.8 guard: %s blocks compactEntityFacts without calling fetch" % guard_flag,
+              r_guard == 0 and njs("__fetchLog.length") == before_guard_fetches and len(nj("__toasts")) > 0,
+              str((r_guard, njs("__fetchLog.length"), before_guard_fetches)))
+        njs("__StoryWeb.state.%s = false; true" % guard_flag)
+
+    # 8명씩 배치: 9명이면 요청 2번(8 + 1)
+    sid_batch = js_async(nctx, "__StoryWeb.createScenario({title:'사실 압축 배치 테스트'})")
+    batch_ids = js_async(nctx, r"""(function(){
+      var sid = __StoryWeb.state.activeScenarioId;
+      var jobs = [];
+      for (var i = 0; i < 9; i++) {
+        jobs.push(__StoryWeb.dbAdd('entities', {scenarioId:sid, name:'배치 인물 ' + (i + 1), category:'current', traits:'', attitude:'',
+          facts:['F1','F2','F3','F4','F5','F6'], firstTurn:i + 1, active:1}));
+      }
+      return Promise.all(jobs);
+    })()""")
+    js_async(nctx, "__StoryWeb.loadMemory()")
+    batch_resp1 = {"entities": [{"id": batch_ids[i], "facts": ["핵심 A", "핵심 B"]} for i in range(8)]}
+    batch_resp2 = {"entities": [{"id": batch_ids[8], "facts": ["핵심 C"]}]}
+    njs("__fetchQueue.push(" + json.dumps(json.dumps(batch_resp1, ensure_ascii=False), ensure_ascii=False) +
+        ", " + json.dumps(json.dumps(batch_resp2, ensure_ascii=False), ensure_ascii=False) +
+        "); __fetchLog.length = 0; __toasts.length = 0; true")
+    changed_batch = js_async(nctx, "__StoryWeb.compactEntityFacts()")
+    log_batch = nj("__fetchLog")
+    p1 = log_batch[0]["messages"][1]["content"] if len(log_batch) > 0 else ""
+    p2 = log_batch[1]["messages"][1]["content"] if len(log_batch) > 1 else ""
+    check("v1.3.8 batch: 9 eligible entities processed in 2 requests (8 + 1) and all 9 updated",
+          changed_batch == 9 and len(log_batch) == 2 and p1.count("- id=") == 8 and p2.count("- id=") == 1,
+          str((changed_batch, len(log_batch), p1.count("- id="), p2.count("- id="))))
+    c_batch = js_async(nctx, "__entsOf(%d)" % sid_batch)
+    check("v1.3.8 batch: all 9 cards replaced (last card 핵심 C, toast 인물 9명…)",
+          c_batch["byName"].get("배치 인물 9", {}).get("facts") == ["핵심 C"]
+          and nj("__toasts")[-1:] == ["인물 9명의 사실을 핵심만 남기고 정돈했어요"],
+          str((c_batch["byName"].get("배치 인물 9", {}).get("facts"), nj("__toasts")[-1:])))
 
     # ------------------------------------------------------------------
     print("\n============================================")
