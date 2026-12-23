@@ -628,11 +628,11 @@ def main():
     check("no other SCENARIO_ID identifier references",
           "SCENARIO_ID" not in app_src.replace("LEGACY_SCENARIO_ID", "S").replace("ACTIVE_SCENARIO_KEY", "A"),
           str(re.findall(r"[A-Za-z_]*SCENARIO_ID", app_src)))
-    check("cache buster style.css?v=19", bool(re.search(r'href="style\.css\?v=19"', html)))
+    check("cache buster style.css?v=20", bool(re.search(r'href="style\.css\?v=20"', html)))
     check("topbar is opaque with no backdrop blur",
           "backdrop-filter" not in css
           and "--header-bg: #141518;" in css and "--header-bg: #f7f4ee;" in css)
-    check("cache buster app.js?v=20", bool(re.search(r'src="app\.js\?v=20"', html)))
+    check("cache buster app.js?v=21", bool(re.search(r'src="app\.js\?v=21"', html)))
     # --- iOS 26 홈 화면 PWA 상단 흐림 근본 수정: 문서 스크롤 + 불투명 sticky 헤더/푸터 ---
     m_htmlbody = re.search(r"html,\s*body\s*\{([^}]*)\}", css, re.S)
     check("html, body rule has no overflow lock / fixed height",
@@ -920,9 +920,9 @@ def main():
     section("10. 최신 버전 새로고침 버튼 (v1.2.0)")
     check("html has btnForceReload with label 🔄 최신 버전 새로고침",
           'id="btnForceReload"' in html and "🔄 최신 버전 새로고침" in html)
-    check("html has version caption 버전 v1.3.9 (#appVersion)",
-          'id="appVersion"' in html and "버전 v1.3.9" in html)
-    check("app.js APP_VERSION bumped to 1.3.9", "var APP_VERSION = '1.3.9';" in app_src)
+    check("html has version caption 버전 v1.3.10 (#appVersion)",
+          'id="appVersion"' in html and "버전 v1.3.10" in html)
+    check("app.js APP_VERSION bumped to 1.3.10", "var APP_VERSION = '1.3.10';" in app_src)
     check("app.js binds btnForceReload click → forceReload",
           "dom.btnForceReload.addEventListener('click', function () { forceReload(); })" in app_src)
     check("forceReload clears CacheStorage and updates service workers",
@@ -1441,10 +1441,10 @@ def main():
 
     # (3) 순수 함수 clampInputHeight
     clamp_vals = [js("__StoryWeb.clampInputHeight(" + v + ")") for v in ["10", "24", "40", "149.6", "150", "300", "NaN", "0", "-5", "'x'"]]
-    check("clampInputHeight clamps to [24, 150] and rounds",
-          clamp_vals == [24, 24, 40, 150, 150, 150, 24, 24, 24, 24], str(clamp_vals))
-    check("__StoryWeb exposes INPUT_MIN_HEIGHT 24 / INPUT_MAX_HEIGHT 150",
-          js("__StoryWeb.INPUT_MIN_HEIGHT") == 24 and js("__StoryWeb.INPUT_MAX_HEIGHT") == 150)
+    check("clampInputHeight clamps to [52, 150] and rounds",
+          clamp_vals == [52, 52, 52, 150, 150, 150, 52, 52, 52, 52], str(clamp_vals))
+    check("__StoryWeb exposes INPUT_MIN_HEIGHT 52 / INPUT_MAX_HEIGHT 150",
+          js("__StoryWeb.INPUT_MIN_HEIGHT") == 52 and js("__StoryWeb.INPUT_MAX_HEIGHT") == 150)
 
     # (4) resize 핸들러는 여전히 autoGrowInput을 부르지만(높이가 그대로면 no-op) 접지 않는다
     check("window resize handler still calls autoGrowInput (safe: no write when height unchanged)",
@@ -2600,13 +2600,13 @@ def main():
     # ------------------------------------------------------------------
     section("22. v1.3.8 — 일회성 인물 사실 방지 · 알려진 사실 AI 압축")
 
-    check("v1.3.8: README has facts-compact bullet + current version line (style.css?v=19 · app.js?v=20)",
+    check("v1.3.8: README has facts-compact bullet + current version line (style.css?v=20 · app.js?v=21)",
           "v1.3.8" in readme and "인물 사실 압축" in readme
-          and "style.css?v=19" in readme and "app.js?v=20" in readme)
-    check("v1.3.8: index.html cache busters style.css?v=19 · app.js?v=20 + caption 버전 v1.3.9",
-          'href="style.css?v=19"' in html and 'src="app.js?v=20"' in html
-          and 'id="appVersion"' in html and "버전 v1.3.9" in html)
-    check("v1.3.8: app.js APP_VERSION = 1.3.9", "var APP_VERSION = '1.3.9';" in app_src)
+          and "style.css?v=20" in readme and "app.js?v=21" in readme)
+    check("v1.3.8: index.html cache busters style.css?v=20 · app.js?v=21 + caption 버전 v1.3.10",
+          'href="style.css?v=20"' in html and 'src="app.js?v=21"' in html
+          and 'id="appVersion"' in html and "버전 v1.3.10" in html)
+    check("v1.3.8: app.js APP_VERSION = 1.3.10", "var APP_VERSION = '1.3.10';" in app_src)
 
     prompt_rule_138 = ("`entity_updates`의 `new_facts`에는 '간식을 먹어봄', '인사를 나눔', '잠깐 대화를 함' 같은 "
                        "일회성 자잘한 행동이나 이미 지나간 소소한 장면은 절대 적지 마라. "
@@ -2804,13 +2804,13 @@ def main():
     section("23. v1.3.9 — 입력 툴바 상단 배치 (iOS 키보드 보조 바 대응)")
 
     readme_v139 = open(os.path.join(WEB, "README.md"), encoding="utf-8").read()
-    check("v1.3.9: README has toolbar-top bullet + version line (style.css?v=19 · app.js?v=20)",
+    check("v1.3.9: README has toolbar-top bullet + current version line (style.css?v=20 · app.js?v=21)",
           "v1.3.9" in readme_v139 and "입력 툴바 상단 배치" in readme_v139
-          and "style.css?v=19" in readme_v139 and "app.js?v=20" in readme_v139)
-    check("v1.3.9: index.html cache busters style.css?v=19 · app.js?v=20 + caption 버전 v1.3.9",
-          'href="style.css?v=19"' in html and 'src="app.js?v=20"' in html
-          and 'id="appVersion"' in html and "버전 v1.3.9" in html)
-    check("v1.3.9: app.js APP_VERSION = 1.3.9", "var APP_VERSION = '1.3.9';" in app_src)
+          and "style.css?v=20" in readme_v139 and "app.js?v=21" in readme_v139)
+    check("v1.3.9: index.html cache busters style.css?v=20 · app.js?v=21 + caption 버전 v1.3.10",
+          'href="style.css?v=20"' in html and 'src="app.js?v=21"' in html
+          and 'id="appVersion"' in html and "버전 v1.3.10" in html)
+    check("v1.3.9: app.js APP_VERSION = 1.3.10", "var APP_VERSION = '1.3.10';" in app_src)
 
     m_composer_v139 = re.search(r'<footer id="composer">(.*?)</footer>', html, re.S)
     composer_v139 = m_composer_v139.group(1) if m_composer_v139 else ""
@@ -2845,13 +2845,62 @@ def main():
           tb_css_v139)
     m_input_css_v139 = re.search(r"\n#input\s*\{([^}]*)\}", css, re.S)
     input_css_v139 = m_input_css_v139.group(1) if m_input_css_v139 else ""
-    check("v1.3.9: #input keeps full width / border-box / flex 0 0 auto with compact padding 0 4px",
+    check("v1.3.9: #input keeps full width / border-box / flex 0 0 auto (padding 되 v1.3.10으로 4px 4px 6px)",
           "width: 100%;" in input_css_v139 and "box-sizing: border-box;" in input_css_v139
-          and "flex: 0 0 auto;" in input_css_v139 and "padding: 0 4px;" in input_css_v139,
+          and "flex: 0 0 auto;" in input_css_v139 and "padding: 4px 4px 6px;" in input_css_v139,
           input_css_v139)
     check("v1.3.9: single-border focus-within and 16px mobile input unchanged",
           ".input-row:focus-within { border-color: var(--accent); }" in css
           and "#composer #input { font-size: 16px; }" in css)
+
+    # ------------------------------------------------------------------
+    section("24. v1.3.10 — 입력창 높이·위치 개선 (하단 여백 24px · 기본 2줄 52px)")
+
+    check("v1.3.10: README has input height/position bullet + current version line (style.css?v=20 · app.js?v=21)",
+          "v1.3.10" in readme and "입력창 높이·위치 개선" in readme
+          and "style.css?v=20" in readme and "app.js?v=21" in readme)
+    check("v1.3.10: index.html cache busters style.css?v=20 · app.js?v=21 + caption 버전 v1.3.10",
+          'href="style.css?v=20"' in html and 'src="app.js?v=21"' in html
+          and 'id="appVersion"' in html and "버전 v1.3.10" in html)
+    check("v1.3.10: app.js APP_VERSION = 1.3.10", "var APP_VERSION = '1.3.10';" in app_src)
+
+    # (1) #composer 하단 여백 24px
+    m_composer_css_v1310 = re.search(r"\n#composer\s*\{([^}]*)\}", css, re.S)
+    composer_css_v1310 = m_composer_css_v1310.group(1) if m_composer_css_v1310 else ""
+    check("v1.3.10: #composer bottom padding = calc(24px + env(safe-area-inset-bottom, 0px))",
+          "padding: 8px 10px calc(24px + env(safe-area-inset-bottom, 0px));" in composer_css_v1310
+          and "calc(8px + env(safe-area-inset-bottom" not in composer_css_v1310,
+          composer_css_v1310)
+
+    # (2) #input 기본 2줄 — rows="2" + CSS min-height 52px + 여유 패딩
+    check("v1.3.10: index.html textarea#input has rows=\"2\"",
+          '<textarea id="input" rows="2"' in html)
+    m_input_css_v1310 = re.search(r"\n#input\s*\{([^}]*)\}", css, re.S)
+    input_css_v1310 = m_input_css_v1310.group(1) if m_input_css_v1310 else ""
+    check("v1.3.10: #input has min-height: 52px and padding: 4px 4px 6px",
+          "min-height: 52px;" in input_css_v1310 and "padding: 4px 4px 6px;" in input_css_v1310,
+          input_css_v1310)
+    check("v1.3.10: #input keeps 16px font and 150px max-height, mirror min-height stays 0",
+          "font-size: 16px;" in input_css_v1310 and "max-height: 150px;" in input_css_v1310
+          and re.search(r"\n\.input-mirror\s*\{([^}]*)\}", css, re.S) is not None
+          and "min-height: 0;" in re.search(r"\n\.input-mirror\s*\{([^}]*)\}", css, re.S).group(1))
+
+    # (3) app.js — INPUT_MIN_HEIGHT 52로 2줄 최소 높이 보장, 미러 측정 유지
+    check("v1.3.10: app.js INPUT_MIN_HEIGHT = 52 (matches CSS min-height 52px)",
+          "var INPUT_MIN_HEIGHT = 52;" in app_src)
+    check("v1.3.10: clampInputHeight floors empty / 1-line heights at 52 and keeps max 150",
+          js("__StoryWeb.clampInputHeight(0)") == 52 and js("__StoryWeb.clampInputHeight(34)") == 52
+          and js("__StoryWeb.clampInputHeight(52)") == 52 and js("__StoryWeb.clampInputHeight(58)") == 58
+          and js("__StoryWeb.clampInputHeight(400)") == 150)
+    ag_fn_v1310 = _block(app_src, "function autoGrowInput()", "function wrapActionMark")
+    check("v1.3.10: autoGrowInput still measures via offscreen mirror and writes only on height change",
+          "var targetH = measureInputHeight();" in ag_fn_v1310
+          and "Math.abs(targetH - currentH) < 0.5" in ag_fn_v1310
+          and "ta.style.height = targetH + 'px';" in ag_fn_v1310
+          and "clampInputHeight(mirror.scrollHeight)" in _block(app_src, "function measureInputHeight()", "function autoGrowInput()"))
+    check("v1.3.10: toolbar still above #input, single-border focus and controls intact",
+          html.find('class="composer-toolbar"') < html.find('id="input"')
+          and all(t in html for t in ['id="btnExpandInput"', 'id="btnAction"', 'id="btnSuggest"', 'id="btnSend"', 'id="btnStop"']))
 
     # ------------------------------------------------------------------
     print("\n============================================")

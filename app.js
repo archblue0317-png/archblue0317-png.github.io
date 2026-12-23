@@ -10,7 +10,7 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 1;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.3.9';
+var APP_VERSION = '1.3.10';
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
@@ -1952,8 +1952,10 @@ function onInputKeydown(e) {
    높이가 실제로 바뀔 때만 한 번 쓴다(라이브 입력창은 절대 접지 않는다).
    v1.3.4: 높이를 쓴 직후 window.scrollTo로 scrollY를 되돌리던 코드를 뺐다.
    iOS 키보드가 열린 상태에서는 WebKit의 커서 추적 스크롤과 서로 밀어내며
-   5줄 이상에서 화면이 튀었기 때문이다. 이제 스크롤은 iOS에 맡긴다. */
-var INPUT_MIN_HEIGHT = 24;
+   5줄 이상에서 화면이 튀었기 때문이다. 이제 스크롤은 iOS에 맡긴다.
+   v1.3.10: 빈 입력창·1줄일 때도 2줄 최소 높이(52px) 아래로 줄지 않게 INPUT_MIN_HEIGHT를 52로 맞춘다
+   (CSS #input min-height: 52px와 동일, 오프스크린 미러 측정 방식은 그대로). */
+var INPUT_MIN_HEIGHT = 52;
 var INPUT_MAX_HEIGHT = 150;
 var inputMirrorEl = null;
 var lastInputHeight = 0;
