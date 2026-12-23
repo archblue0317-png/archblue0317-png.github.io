@@ -628,7 +628,7 @@ def main():
     check("no other SCENARIO_ID identifier references",
           "SCENARIO_ID" not in app_src.replace("LEGACY_SCENARIO_ID", "S").replace("ACTIVE_SCENARIO_KEY", "A"),
           str(re.findall(r"[A-Za-z_]*SCENARIO_ID", app_src)))
-    check("cache buster style.css?v=16", bool(re.search(r'href="style\.css\?v=16"', html)))
+    check("cache buster style.css?v=17", bool(re.search(r'href="style\.css\?v=17"', html)))
     check("topbar is opaque with no backdrop blur",
           "backdrop-filter" not in css
           and "--header-bg: #141518;" in css and "--header-bg: #f7f4ee;" in css)
@@ -1530,9 +1530,11 @@ def main():
     check("#composer has compact monochrome ⤢ button #btnExpandInput",
           'id="btnExpandInput"' in composer_html and "⤢" in composer_html
           and 'aria-label="넓게 쓰기"' in composer_html and 'class="mini-btn expand-btn"' in composer_html)
-    check("⤢ button sits inside .input-row right before *행동*",
-          composer_html.find('id="btnExpandInput"') != -1
-          and composer_html.find('id="btnExpandInput"') < composer_html.find('id="btnAction"') < composer_html.find('id="input"'))
+    check("v1.3.6: ⤢ button sits inside .input-row toolbar-left right before *행동*",
+          composer_html.find('id="input"') != -1
+          and composer_html.find('id="input"') < composer_html.find('class="composer-toolbar"')
+          and composer_html.find('class="toolbar-left"') < composer_html.find('id="btnExpandInput"') < composer_html.find('id="btnAction"')
+          and composer_html.find('id="btnAction"') < composer_html.find('class="toolbar-right"') < composer_html.find('id="btnSuggest"'))
     check("html has #expandModal > #expandComposerSheet with #expandInput and header/footer buttons",
           all(t in html for t in ['id="expandModal"', 'id="expandComposerSheet"', 'id="expandInput"',
                                   'id="btnExpandAction"', 'id="btnExpandClose"', 'id="btnExpandSend"']))
@@ -2344,11 +2346,11 @@ def main():
     section("21. v1.3.7 — 중복 인물 방지 · 일괄 합치기")
 
     readme = open(os.path.join(WEB, "README.md"), encoding="utf-8").read()
-    check("v1.3.7: README has duplicate-entity bullet + version line (style.css?v=16 · app.js?v=18)",
-          "v1.3.7" in readme and "style.css?v=16" in readme and "app.js?v=18" in readme
-          and "중복 인물" in readme)
-    check("v1.3.7: index.html cache busters style.css?v=16 · app.js?v=18 + caption 버전 v1.3.7",
-          'href="style.css?v=16"' in html and 'src="app.js?v=18"' in html
+    check("v1.3.7: README has duplicate-entity bullet + version line (style.css?v=17 · app.js?v=18)",
+          "v1.3.7" in readme and "style.css?v=17" in readme and "app.js?v=18" in readme
+          and "중복 인물" in readme and "2단 입력창" in readme)
+    check("v1.3.7: index.html cache busters style.css?v=17 · app.js?v=18 + caption 버전 v1.3.7",
+          'href="style.css?v=17"' in html and 'src="app.js?v=18"' in html
           and 'id="appVersion"' in html and "버전 v1.3.7" in html)
     check("v1.3.7: app.js APP_VERSION = 1.3.7", "var APP_VERSION = '1.3.7';" in app_src)
     prompt_rule = ("기존 인물 목록에 이미 있는 인물이라면 반드시 기존 `name`을 글자 그대로 재사용하고, "
@@ -2372,6 +2374,41 @@ def main():
                                       "findDuplicateEntityGroups: findDuplicateEntityGroups,",
                                       "pickPrimaryEntity: pickPrimaryEntity,",
                                       "mergeDuplicateEntities: mergeDuplicateEntities,"]))
+
+    # (1b) 2단 입력창 레이아웃 (v1.3.7)
+    m_composer2 = re.search(r'<footer id="composer">(.*?)</footer>', html, re.S)
+    composer_html2 = m_composer2.group(1) if m_composer2 else ""
+    check("v1.3.7: composer HTML is 2 rows — #input first (full-width row), then .composer-toolbar",
+          'class="input-row"' in composer_html2
+          and composer_html2.find('id="input"') != -1
+          and 0 <= composer_html2.find('id="input"') < composer_html2.find('class="composer-toolbar"')
+          and composer_html2.find('id="btnExpandInput"') != -1)
+    check("v1.3.7: toolbar-left = ⤢ then *행동*, toolbar-right = 💡 then ➤ then ⏹ 정지",
+          composer_html2.find('class="toolbar-left"') < composer_html2.find('id="btnExpandInput"')
+          < composer_html2.find('id="btnAction"') < composer_html2.find('class="toolbar-right"')
+          < composer_html2.find('id="btnSuggest"') < composer_html2.find('id="btnSend"')
+          < composer_html2.find('id="btnStop"'), composer_html2)
+    m_irow_css = re.search(r"\.input-row\s*\{([^}]*)\}", css, re.S)
+    irow_css = m_irow_css.group(1) if m_irow_css else ""
+    check("v1.3.7: .input-row is a vertical (column) box containing input + toolbar",
+          "display: flex;" in irow_css and "flex-direction: column;" in irow_css
+          and "align-items: stretch;" in irow_css, irow_css)
+    m_inp_css2 = re.search(r"\n#input\s*\{([^}]*)\}", css, re.S)
+    inp_css2 = m_inp_css2.group(1) if m_inp_css2 else ""
+    check("v1.3.7: #input takes full box width (width: 100%, box-sizing: border-box) and no flex:1 squeeze",
+          "width: 100%;" in inp_css2 and "box-sizing: border-box;" in inp_css2
+          and "flex: 1 1 auto" not in inp_css2 and "flex: 0 0 auto;" in inp_css2, inp_css2)
+    m_tb_css = re.search(r"\.composer-toolbar\s*\{([^}]*)\}", css, re.S)
+    tb_css = m_tb_css.group(1) if m_tb_css else ""
+    check("v1.3.7: .composer-toolbar is a flex row with space-between; left/right groups are flex rows",
+          "display: flex;" in tb_css and "justify-content: space-between;" in tb_css
+          and ".toolbar-left,\n.toolbar-right {" in css and "margin-right: auto;" in css, tb_css)
+    check("v1.3.7: composer keeps single-border focus-within and 16px mobile input",
+          ".input-row:focus-within { border-color: var(--accent); }" in css
+          and "#composer #input { font-size: 16px; }" in css)
+    check("v1.3.7: autoGrowInput mirror measurement unchanged (copies computed #input width)",
+          "var w = cs.width;" in _block(app_src, "function measureInputHeight()", "function autoGrowInput()")
+          and "mirror.style[p] = cs[p];" in app_src)
 
     nctx = make_story_ctx(app_src)
 

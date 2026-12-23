@@ -16,7 +16,7 @@
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
   <title>스토리 스튜디오</title>
-  <link rel="stylesheet" href="style.css?v=16">
+  <link rel="stylesheet" href="style.css?v=17">
 </head>
 <body>
 <div id="app">
@@ -49,15 +49,21 @@
     <!-- 💡 추천 대답 3개 (온디맨드) -->
     <div id="suggestBar" class="suggest-bar" hidden></div>
 
-    <!-- 입력창: 1겹 플랫 -->
+    <!-- 입력창: 1겹 플랫 · 2단 구조(v1.3.7: 위 입력칸 가로 100%, 아래 버튼 툴바) -->
     <footer id="composer">
       <div class="input-row">
-        <button id="btnExpandInput" class="mini-btn expand-btn" type="button" title="넓게 쓰기" aria-label="넓게 쓰기">⤢</button>
-        <button id="btnAction" class="mini-btn" type="button" title="행동·심리를 *별표*로 감싸기">*행동*</button>
         <textarea id="input" rows="1" placeholder="행동이나 대사를 입력하세요…" enterkeyhint="send" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
-        <button id="btnSuggest" class="mini-btn" type="button" title="추천 대답 3개" aria-label="추천 대답">💡</button>
-        <button id="btnSend" class="send-btn" type="button" aria-label="전송" title="전송">➤</button>
-        <button id="btnStop" class="stop-btn" type="button" hidden>⏹ 정지</button>
+        <div class="composer-toolbar">
+          <div class="toolbar-left">
+            <button id="btnExpandInput" class="mini-btn expand-btn" type="button" title="넓게 쓰기" aria-label="넓게 쓰기">⤢</button>
+            <button id="btnAction" class="mini-btn" type="button" title="행동·심리를 *별표*로 감싸기">*행동*</button>
+          </div>
+          <div class="toolbar-right">
+            <button id="btnSuggest" class="mini-btn" type="button" title="추천 대답 3개" aria-label="추천 대답">💡</button>
+            <button id="btnSend" class="send-btn" type="button" aria-label="전송" title="전송">➤</button>
+            <button id="btnStop" class="stop-btn" type="button" hidden>⏹ 정지</button>
+          </div>
+        </div>
       </div>
     </footer>
   </div>
