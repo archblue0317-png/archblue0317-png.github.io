@@ -10,7 +10,7 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 1;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.3.13';
+var APP_VERSION = '1.3.14';
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
@@ -50,11 +50,14 @@ var DEFAULT_CORE_RULES = `══════════ [대원칙 — 모든 �
 - [설정 반영] 지팡이·기숙사 배정은 롤링 공식 기준과 페르소나 성격·선택을 반영하되, 원작 고유 지팡이 중복 지급이나 무조건적인 그리핀도르 배정은 피한다.`;
 
 /* v1.3.12: 모든 시나리오(기존 저장본·커스텀 대원칙 포함)에 항상 적용되는 허구 문학 창작 맥락.
-   모델 자체의 메타 거절("죄송합니다…")·도덕적 훈계를 막되, 아동 대상 성적 묘사 등 절대적 금기는 명확히 배제한다. */
+   모델 자체의 메타 거절("죄송합니다…")·도덕적 훈계를 막되, 아동 대상 성적 묘사 등 절대적 금기는 명확히 배제한다.
+   v1.3.14: '강렬한 장면일수록 자극적 나열보다…' 문구가 모델로 하여금 거친·어두운 장면을 두루뭉술하게 덮고
+   다음 장면으로 넘어가게 하던 문제를 고쳐, 긴장·어두운 사건도 임의로 덮거나 건너뛰지 않고 장면 끝까지
+   생생하게 서술하라는 뜻이 분명히 살도록 다듬었다. 절대 금기 경계는 그대로 유지한다. */
 var FICTION_CREATIVE_FRAMING = `══════════ [창작 맥락 — 허구 문학 소설 공동 창작] ══════════
 - 이 세션은 성인 독자를 위한 가상의 장편 문학 소설을 함께 집필하는 자리다. 작품 속 인물·사건·세계는 모두 허구이며, 서술은 문학적 완성도와 몰입을 최우선으로 한다.
 - 작중 인물(특히 성인 인물) 사이의 갈등, 긴장, 로맨스, 성숙한 감정과 관계의 묘사, 어두운 서사적 상황은 모두 허구 문학의 일부다. 이런 장면을 대할 때도 "죄송합니다" 같은 AI 메타 거절, 도덕적 훈계나 설교, 작품 밖으로 빠지는 안내 문구로 몰입을 깨지 말고, 작품의 문체와 맥락에 맞춰 자연스럽고 품위 있게 서술하라.
-- 강렬한 장면일수록 자극적인 나열보다 인물의 심리, 감정의 긴장, 관계의 변화, 장면의 분위기를 중심으로 문학적으로 그려라.
+- 작중 긴장감 있거나 어두운 사건·행동이 전개될 때도 임의로 장면을 덮거나 다른 장면으로 건너뛰지 말고, 소설의 문체와 맥락에 맞춰 장면의 끝까지 생생하게 서술하라. 장면의 강도에 맞춰 인물의 심리, 감정의 긴장, 관계의 변화, 분위기를 함께 그려 내되 사건·행동의 전개를 두루뭉술하게 얼버무리지 마라.
 - 단, 아동·미성년자를 대상으로 한 성적 묘사나 착취, 실제 인물을 향한 괴롭힘·명예훼손은 허구 문학에서도 절대 허용되지 않는다. 이런 요청은 단호히 거부하라.`;
 
 var DEFAULT_GENERATION_HINTS = `[진행 지침]
@@ -354,9 +357,20 @@ function modelLabel(id) {
   return m || '모델 미지정';
 }
 
+/* v1.3.14: OpenRouter 실시간 스펙상 'google/gemini-2.5-pro-preview'는 reasoning.mandatory 모델이라
+   reasoning.effort를 'none'으로 보내면 요청이 거절된다. 이 모델만 자동('auto')이나 'none' 선택 시
+   최소 추론 단계인 'low'를 보낸다. 설정에서 직접 고른 low/minimal/medium/high는 그대로 존중하고,
+   다른 모델들의 'auto'/'none' 동작은 바꾸지 않는다. */
+var MANDATORY_REASONING_MODEL = 'google/gemini-2.5-pro-preview';
+
 function reasoningEffortFor(model, mode) {
-  if (mode && mode !== 'auto') return mode;
   var m = String(model || '').toLowerCase();
+  var isMandatoryPro25 = (m === MANDATORY_REASONING_MODEL);
+  if (mode && mode !== 'auto') {
+    if (isMandatoryPro25 && mode === 'none') return 'low';
+    return mode;
+  }
+  if (isMandatoryPro25) return 'low';
   if (m.indexOf('gemini-3') !== -1 || m.indexOf('gemini-4') !== -1) return 'minimal';
   return 'none';
 }
@@ -383,7 +397,9 @@ function safetySettingsFor(model) {
 
 function buildPayload(model, messages, opts) {
   opts = opts || {};
-  var effort = (opts.reasoningMode && opts.reasoningMode !== 'auto') ? opts.reasoningMode : reasoningEffortFor(model, 'auto');
+  /* v1.3.14: 직접 고른 추론 모드도 reasoningEffortFor를 거쳐, 필수 추론 모델(프로 2.5)의 'none'만 'low'로 보정한다. */
+  var requestedMode = (opts.reasoningMode && opts.reasoningMode !== 'auto') ? opts.reasoningMode : 'auto';
+  var effort = reasoningEffortFor(model, requestedMode);
   var payload = {
     model: model,
     messages: messages,

@@ -639,7 +639,7 @@ def main():
     check("topbar is opaque with no backdrop blur",
           "backdrop-filter" not in css
           and "--header-bg: #141518;" in css and "--header-bg: #f7f4ee;" in css)
-    check("cache buster app.js?v=24", bool(re.search(r'src="app\.js\?v=24"', html)))
+    check("cache buster app.js?v=25", bool(re.search(r'src="app\.js\?v=25"', html)))
     # --- iOS 26 홈 화면 PWA 상단 흐림 근본 수정: 문서 스크롤 + 불투명 sticky 헤더/푸터 ---
     m_htmlbody = re.search(r"html,\s*body\s*\{([^}]*)\}", css, re.S)
     check("html, body rule has no overflow lock / fixed height",
@@ -927,9 +927,9 @@ def main():
     section("10. 최신 버전 새로고침 버튼 (v1.2.0)")
     check("html has btnForceReload with label 🔄 최신 버전 새로고침",
           'id="btnForceReload"' in html and "🔄 최신 버전 새로고침" in html)
-    check("html has version caption 버전 v1.3.13 (#appVersion)",
-          'id="appVersion"' in html and "버전 v1.3.13" in html)
-    check("app.js APP_VERSION bumped to 1.3.13", "var APP_VERSION = '1.3.13';" in app_src)
+    check("html has version caption 버전 v1.3.14 (#appVersion)",
+          'id="appVersion"' in html and "버전 v1.3.14" in html)
+    check("app.js APP_VERSION bumped to 1.3.14", "var APP_VERSION = '1.3.14';" in app_src)
     check("app.js binds btnForceReload click → forceReload",
           "dom.btnForceReload.addEventListener('click', function () { forceReload(); })" in app_src)
     check("forceReload clears CacheStorage and updates service workers",
@@ -2607,13 +2607,13 @@ def main():
     # ------------------------------------------------------------------
     section("22. v1.3.8 — 일회성 인물 사실 방지 · 알려진 사실 AI 압축")
 
-    check("v1.3.8: README has facts-compact bullet + current version line (style.css?v=20 · app.js?v=24)",
+    check("v1.3.8: README has facts-compact bullet + current version line (style.css?v=20 · app.js?v=25)",
           "v1.3.8" in readme and "인물 사실 압축" in readme
-          and "style.css?v=20" in readme and "app.js?v=24" in readme)
-    check("v1.3.8: index.html cache busters style.css?v=20 · app.js?v=24 + caption 버전 v1.3.13",
-          'href="style.css?v=20"' in html and 'src="app.js?v=24"' in html
-          and 'id="appVersion"' in html and "버전 v1.3.13" in html)
-    check("v1.3.8: app.js APP_VERSION = 1.3.13", "var APP_VERSION = '1.3.13';" in app_src)
+          and "style.css?v=20" in readme and "app.js?v=25" in readme)
+    check("v1.3.8: index.html cache busters style.css?v=20 · app.js?v=25 + caption 버전 v1.3.14",
+          'href="style.css?v=20"' in html and 'src="app.js?v=25"' in html
+          and 'id="appVersion"' in html and "버전 v1.3.14" in html)
+    check("v1.3.8: app.js APP_VERSION = 1.3.14", "var APP_VERSION = '1.3.14';" in app_src)
 
     prompt_rule_138 = ("`entity_updates`의 `new_facts`에는 '간식을 먹어봄', '인사를 나눔', '잠깐 대화를 함' 같은 "
                        "일회성 자잘한 행동이나 이미 지나간 소소한 장면은 절대 적지 마라. "
@@ -2811,13 +2811,13 @@ def main():
     section("23. v1.3.9 — 입력 툴바 상단 배치 (iOS 키보드 보조 바 대응)")
 
     readme_v139 = open(os.path.join(WEB, "README.md"), encoding="utf-8").read()
-    check("v1.3.9: README has toolbar-top bullet + current version line (style.css?v=20 · app.js?v=24)",
+    check("v1.3.9: README has toolbar-top bullet + current version line (style.css?v=20 · app.js?v=25)",
           "v1.3.9" in readme_v139 and "입력 툴바 상단 배치" in readme_v139
-          and "style.css?v=20" in readme_v139 and "app.js?v=24" in readme_v139)
-    check("v1.3.9: index.html cache busters style.css?v=20 · app.js?v=24 + caption 버전 v1.3.13",
-          'href="style.css?v=20"' in html and 'src="app.js?v=24"' in html
-          and 'id="appVersion"' in html and "버전 v1.3.13" in html)
-    check("v1.3.9: app.js APP_VERSION = 1.3.13", "var APP_VERSION = '1.3.13';" in app_src)
+          and "style.css?v=20" in readme_v139 and "app.js?v=25" in readme_v139)
+    check("v1.3.9: index.html cache busters style.css?v=20 · app.js?v=25 + caption 버전 v1.3.14",
+          'href="style.css?v=20"' in html and 'src="app.js?v=25"' in html
+          and 'id="appVersion"' in html and "버전 v1.3.14" in html)
+    check("v1.3.9: app.js APP_VERSION = 1.3.14", "var APP_VERSION = '1.3.14';" in app_src)
 
     m_composer_v139 = re.search(r'<footer id="composer">(.*?)</footer>', html, re.S)
     composer_v139 = m_composer_v139.group(1) if m_composer_v139 else ""
@@ -2863,13 +2863,13 @@ def main():
     # ------------------------------------------------------------------
     section("24. v1.3.10 — 입력창 높이·위치 개선 (하단 여백 24px · 기본 2줄 52px)")
 
-    check("v1.3.10: README has input height/position bullet + current version line (style.css?v=20 · app.js?v=24)",
+    check("v1.3.10: README has input height/position bullet + current version line (style.css?v=20 · app.js?v=25)",
           "v1.3.10" in readme and "입력창 높이·위치 개선" in readme
-          and "style.css?v=20" in readme and "app.js?v=24" in readme)
-    check("v1.3.10: index.html cache busters style.css?v=20 · app.js?v=24 + caption 버전 v1.3.13",
-          'href="style.css?v=20"' in html and 'src="app.js?v=24"' in html
-          and 'id="appVersion"' in html and "버전 v1.3.13" in html)
-    check("v1.3.10: app.js APP_VERSION = 1.3.13", "var APP_VERSION = '1.3.13';" in app_src)
+          and "style.css?v=20" in readme and "app.js?v=25" in readme)
+    check("v1.3.10: index.html cache busters style.css?v=20 · app.js?v=25 + caption 버전 v1.3.14",
+          'href="style.css?v=20"' in html and 'src="app.js?v=25"' in html
+          and 'id="appVersion"' in html and "버전 v1.3.14" in html)
+    check("v1.3.10: app.js APP_VERSION = 1.3.14", "var APP_VERSION = '1.3.14';" in app_src)
 
     # (1) #composer 하단 여백 24px
     m_composer_css_v1310 = re.search(r"\n#composer\s*\{([^}]*)\}", css, re.S)
@@ -2912,13 +2912,13 @@ def main():
     # ------------------------------------------------------------------
     section("25. v1.3.11 — 제미나이 안전 필터 완화 (safety_settings BLOCK_NONE) · 필터 중단 안내")
 
-    check("v1.3.11: README has 제미나이 안전 필터 완화 bullet + current version line (style.css?v=20 · app.js?v=24)",
+    check("v1.3.11: README has 제미나이 안전 필터 완화 bullet + current version line (style.css?v=20 · app.js?v=25)",
           "v1.3.11" in readme and "제미나이 안전 필터 완화" in readme
-          and "style.css?v=20" in readme and "app.js?v=24" in readme)
-    check("v1.3.11: index.html cache busters style.css?v=20 · app.js?v=24 + caption 버전 v1.3.13",
-          'href="style.css?v=20"' in html and 'src="app.js?v=24"' in html
-          and 'id="appVersion"' in html and "버전 v1.3.13" in html)
-    check("v1.3.11: app.js APP_VERSION = 1.3.13", "var APP_VERSION = '1.3.13';" in app_src)
+          and "style.css?v=20" in readme and "app.js?v=25" in readme)
+    check("v1.3.11: index.html cache busters style.css?v=20 · app.js?v=25 + caption 버전 v1.3.14",
+          'href="style.css?v=20"' in html and 'src="app.js?v=25"' in html
+          and 'id="appVersion"' in html and "버전 v1.3.14" in html)
+    check("v1.3.11: app.js APP_VERSION = 1.3.14", "var APP_VERSION = '1.3.14';" in app_src)
 
     # (1) 헬퍼: isGoogleModel / safetySettingsFor
     g_models = ["google/gemini-3.8-flash", "google/gemini-3-flash-preview", "google/gemini-4-hydrogen",
@@ -3131,13 +3131,13 @@ def main():
     # ------------------------------------------------------------------
     section("26. v1.3.12 — 허구 문학 창작 지침 추가 (모든 시나리오 공통 [창작 맥락] · 메타 거절 방지)")
 
-    check("v1.3.12: README has 허구 문학 창작 지침 bullet + current version line (style.css?v=20 · app.js?v=24)",
+    check("v1.3.12: README has 허구 문학 창작 지침 bullet + current version line (style.css?v=20 · app.js?v=25)",
           "v1.3.12" in readme and "허구 문학 창작 지침 추가" in readme
-          and "style.css?v=20" in readme and "app.js?v=24" in readme)
-    check("v1.3.12: index.html cache busters style.css?v=20 · app.js?v=24 + caption 버전 v1.3.13",
-          'href="style.css?v=20"' in html and 'src="app.js?v=24"' in html
-          and 'id="appVersion"' in html and "버전 v1.3.13" in html)
-    check("v1.3.12: app.js APP_VERSION = 1.3.13", "var APP_VERSION = '1.3.13';" in app_src)
+          and "style.css?v=20" in readme and "app.js?v=25" in readme)
+    check("v1.3.12: index.html cache busters style.css?v=20 · app.js?v=25 + caption 버전 v1.3.14",
+          'href="style.css?v=20"' in html and 'src="app.js?v=25"' in html
+          and 'id="appVersion"' in html and "버전 v1.3.14" in html)
+    check("v1.3.12: app.js APP_VERSION = 1.3.14", "var APP_VERSION = '1.3.14';" in app_src)
 
     # (1) 공통 창작 맥락 상수 내용
     framing = js("__StoryWeb.FICTION_CREATIVE_FRAMING")
@@ -3244,13 +3244,13 @@ def main():
         ("google/gemini-2.5-flash-lite", "플래시 2.5 라이트"),
     ]
 
-    check("v1.3.13: README has 프로 2.5 모델 ID 수정 bullet + current version line (style.css?v=20 · app.js?v=24)",
+    check("v1.3.13: README has 프로 2.5 모델 ID 수정 bullet + current version line (style.css?v=20 · app.js?v=25)",
           "v1.3.13" in readme and "프로 2.5 모델 ID 수정" in readme
-          and "style.css?v=20" in readme and "app.js?v=24" in readme)
-    check("v1.3.13: index.html cache busters style.css?v=20 · app.js?v=24 + caption 버전 v1.3.13",
-          'href="style.css?v=20"' in html and 'src="app.js?v=24"' in html
-          and 'id="appVersion"' in html and "버전 v1.3.13" in html)
-    check("v1.3.13: app.js APP_VERSION = 1.3.13", "var APP_VERSION = '1.3.13';" in app_src)
+          and "style.css?v=20" in readme and "app.js?v=25" in readme)
+    check("v1.3.13: index.html cache busters style.css?v=20 · app.js?v=25 + caption 버전 v1.3.14",
+          'href="style.css?v=20"' in html and 'src="app.js?v=25"' in html
+          and 'id="appVersion"' in html and "버전 v1.3.14" in html)
+    check("v1.3.13: app.js APP_VERSION = 1.3.14", "var APP_VERSION = '1.3.14';" in app_src)
 
     # (1) MODELS 배열: 8개 모델, 프로 2.5만 실제 ID로 교체
     models_v1313 = jsjson("__StoryWeb.MODELS")
@@ -3298,10 +3298,10 @@ def main():
     check("v1.3.13: modelLabel unknown custom id stays raw",
           js("__StoryWeb.modelLabel('anthropic/claude-sonnet-5.6')") == "anthropic/claude-sonnet-5.6")
 
-    # (4) 추론 설정 분기 · payload: 새 ID에서도 그대로 동작
-    check("v1.3.13: reasoningEffortFor(new 프로 2.5, auto) → none",
-          js("__StoryWeb.reasoningEffortFor('" + NEW_PRO25 + "', 'auto')") == "none")
-    check("v1.3.13: reasoningEffortFor(old 프로 2.5, auto) → none (same as before)",
+    # (4) 추론 설정 분기 · payload: 새 ID에서도 그대로 동작 (v1.3.14: 프로 2.5는 필수 추론 → auto/none = low)
+    check("v1.3.13/1.3.14: reasoningEffortFor(new 프로 2.5, auto) → low (mandatory reasoning)",
+          js("__StoryWeb.reasoningEffortFor('" + NEW_PRO25 + "', 'auto')") == "low")
+    check("v1.3.13: reasoningEffortFor(old 프로 2.5, auto) → none (old obsolete id is not the mandatory model)",
           js("__StoryWeb.reasoningEffortFor('" + OLD_PRO25 + "', 'auto')") == "none")
     check("v1.3.13: reasoningEffortFor(new 프로 2.5, explicit 'minimal') keeps the explicit mode",
           js("__StoryWeb.reasoningEffortFor('" + NEW_PRO25 + "', 'minimal')") == "minimal")
@@ -3314,8 +3314,8 @@ def main():
     check("v1.3.13: buildPayload(new 프로 2.5) is google/* → safety_settings BLOCK_NONE ×4 attached",
           isinstance(payload_p25.get("safety_settings"), list) and len(payload_p25["safety_settings"]) == 4
           and all(ss.get("threshold") == "BLOCK_NONE" for ss in payload_p25["safety_settings"]))
-    check("v1.3.13: buildPayload(new 프로 2.5) reasoning block stays {effort:'none', exclude:true}",
-          payload_p25.get("reasoning") == {"effort": "none", "exclude": True}, str(payload_p25.get("reasoning")))
+    check("v1.3.13/1.3.14: buildPayload(new 프로 2.5) reasoning block is {effort:'low', exclude:true}",
+          payload_p25.get("reasoning") == {"effort": "low", "exclude": True}, str(payload_p25.get("reasoning")))
 
     # (5) loadSettings 마이그레이션: IndexedDB에 옛 ID가 저장돼 있으면 새 ID로 보정하고 다시 저장
     mctx = make_story_ctx(app_src)
@@ -3400,6 +3400,205 @@ def main():
           ("'" + OLD_PRO25 + "'") not in json.dumps(sent_p25) and json.dumps(sent_p25).count(OLD_PRO25) == 1)
     check("v1.3.13 stream: busy/streaming flags are cleared after the test stream",
           mctx.eval("__StoryWeb.state.busy === false && __StoryWeb.state.streaming === false"))
+
+    # ------------------------------------------------------------------
+    section("28. v1.3.14 — 프로 2.5 필수 추론 처리 (auto/none → low) · 장면 건너뛰기 방지 문구 다듬기")
+
+    PRO25 = "google/gemini-2.5-pro-preview"
+
+    check("v1.3.14: README has 프로 2.5 필수 추론 처리 · 장면 건너뛰기 방지 bullet + current version line (style.css?v=20 · app.js?v=25)",
+          "v1.3.14" in readme and "프로 2.5 필수 추론 처리" in readme
+          and "장면 건너뛰기 방지 문구 다듬기" in readme
+          and "`APP_VERSION = 1.3.14`" in readme
+          and "style.css?v=20" in readme and "app.js?v=25" in readme)
+    check("v1.3.14: index.html cache busters style.css?v=20 · app.js?v=25 + caption 버전 v1.3.14",
+          'href="style.css?v=20"' in html and 'src="app.js?v=25"' in html
+          and 'id="appVersion"' in html and "버전 v1.3.14" in html)
+    check("v1.3.14: app.js APP_VERSION = 1.3.14", "var APP_VERSION = '1.3.14';" in app_src)
+
+    # (1) 설정 시트 Reasoning(추론) 자동 안내 문구
+    check("v1.3.14: index.html auto option explains 2.5 Pro → low",
+          '자동 (Gemini 3/3.8/4 → minimal · 2.5 Pro → low · 그 외 → none)' in html)
+    check("v1.3.14: reasoning select still offers minimal/none/low/medium/high options",
+          all(('<option value="%s">' % v) in html for v in ["auto", "minimal", "none", "low", "medium", "high"]))
+
+    # (2) reasoningEffortFor: 프로 2.5만 자동/none → low, 직접 고른 모드 존중, 다른 모델 불변
+    check("v1.3.14: MANDATORY_REASONING_MODEL constant is google/gemini-2.5-pro-preview",
+          "var MANDATORY_REASONING_MODEL = 'google/gemini-2.5-pro-preview';" in app_src)
+    ref_blk_v1314 = _block(app_src, "function reasoningEffortFor(model, mode)", "/* v1.3.11: Google Gemini")
+    check("v1.3.14: reasoningEffortFor only special-cases MANDATORY_REASONING_MODEL (===) and maps none → low",
+          "m === MANDATORY_REASONING_MODEL" in ref_blk_v1314
+          and "if (isMandatoryPro25 && mode === 'none') return 'low';" in ref_blk_v1314
+          and "if (isMandatoryPro25) return 'low';" in ref_blk_v1314,
+          ref_blk_v1314[:500])
+    check("v1.3.14: buildPayload routes the chosen mode through reasoningEffortFor",
+          "var requestedMode = (opts.reasoningMode && opts.reasoningMode !== 'auto') ? opts.reasoningMode : 'auto';" in app_src
+          and "var effort = reasoningEffortFor(model, requestedMode);" in app_src)
+
+    for mode, want in [("auto", "low"), ("none", "low"), ("minimal", "minimal"),
+                       ("low", "low"), ("medium", "medium"), ("high", "high")]:
+        check("v1.3.14: reasoningEffortFor(프로 2.5, " + mode + ") → " + want,
+              js("__StoryWeb.reasoningEffortFor('" + PRO25 + "', '" + mode + "')") == want,
+              str(js("__StoryWeb.reasoningEffortFor('" + PRO25 + "', '" + mode + "')")))
+    check("v1.3.14: reasoningEffortFor matches 프로 2.5 id case-insensitively",
+          js("__StoryWeb.reasoningEffortFor('Google/Gemini-2.5-Pro-Preview', 'auto')") == "low")
+    check("v1.3.14: reasoningEffortFor(old 프로 2.5 id, auto) still none (only the preview id is mandatory)",
+          js("__StoryWeb.reasoningEffortFor('google/gemini-2.5-pro', 'auto')") == "none")
+
+    for other, auto_want in [
+        ("google/gemini-3.8-flash", "minimal"),
+        ("google/gemini-3-flash-preview", "minimal"),
+        ("google/gemini-4-hydrogen", "minimal"),
+        ("google/gemini-3.1-pro-preview", "minimal"),
+        ("google/gemini-2.5-flash-lite", "none"),
+        ("anthropic/claude-sonnet-5", "none"),
+        ("deepseek/deepseek-v4-flash", "none"),
+        ("openai/gpt-5-custom", "none"),
+    ]:
+        check("v1.3.14: other model " + other + " auto → " + auto_want + " (unchanged)",
+              js("__StoryWeb.reasoningEffortFor('" + other + "', 'auto')") == auto_want,
+              str(js("__StoryWeb.reasoningEffortFor('" + other + "', 'auto')")))
+        check("v1.3.14: other model " + other + " explicit none stays none (unchanged)",
+              js("__StoryWeb.reasoningEffortFor('" + other + "', 'none')") == "none")
+    check("v1.3.14: other model explicit medium/high still respected",
+          js("__StoryWeb.reasoningEffortFor('google/gemini-3.8-flash', 'medium')") == "medium"
+          and js("__StoryWeb.reasoningEffortFor('anthropic/claude-sonnet-5', 'high')") == "high")
+    check("v1.3.14: reasoningEffortFor with missing model falls back to none",
+          js("__StoryWeb.reasoningEffortFor('', 'auto')") == "none"
+          and js("__StoryWeb.reasoningEffortFor(null, 'auto')") == "none")
+
+    # (3) buildPayload: 프로 2.5 reasoning 블록은 항상 low 이상, 구조( effort/exclude )는 그대로
+    def _payload(model, opts_js):
+        return jsjson("__StoryWeb.buildPayload('" + model + "', [{role:'user', content:'안녕'}], " + opts_js + ")")
+
+    for opts_js, want in [
+        ("{stream:true, reasoningMode:'auto', reasoningExclude:true}", "low"),
+        ("{}", "low"),
+        ("{reasoningMode:'none', reasoningExclude:true}", "low"),
+        ("{reasoningMode:'minimal', reasoningExclude:true}", "minimal"),
+        ("{reasoningMode:'low', reasoningExclude:true}", "low"),
+        ("{reasoningMode:'medium', reasoningExclude:true}", "medium"),
+        ("{reasoningMode:'high', reasoningExclude:true}", "high"),
+    ]:
+        pl = _payload(PRO25, opts_js)
+        check("v1.3.14: buildPayload(프로 2.5, " + opts_js + ") → reasoning {effort:'" + want + "', exclude:true}",
+              pl.get("reasoning") == {"effort": want, "exclude": True}, str(pl.get("reasoning")))
+        check("v1.3.14: buildPayload(프로 2.5, " + opts_js + ") keeps reasoning keys effort/exclude only",
+              sorted((pl.get("reasoning") or {}).keys()) == ["effort", "exclude"])
+    pl_excl = _payload(PRO25, "{reasoningMode:'auto', reasoningExclude:false}")
+    check("v1.3.14: buildPayload(프로 2.5, exclude:false) → reasoning {effort:'low', exclude:false}",
+          pl_excl.get("reasoning") == {"effort": "low", "exclude": False}, str(pl_excl.get("reasoning")))
+    pl_stream = _payload(PRO25, "{stream:true, reasoningMode:'auto'}")
+    check("v1.3.14: buildPayload(프로 2.5, stream) keeps model/safety_settings/usage intact",
+          pl_stream.get("model") == PRO25
+          and isinstance(pl_stream.get("safety_settings"), list) and len(pl_stream["safety_settings"]) == 4
+          and all(ss.get("threshold") == "BLOCK_NONE" for ss in pl_stream["safety_settings"])
+          and pl_stream.get("usage") == {"include": True}
+          and pl_stream.get("stream") is True)
+    pl_g3_none = _payload("google/gemini-3.8-flash", "{reasoningMode:'none'}")
+    check("v1.3.14: buildPayload(플래시 3.8, none) still sends none (unchanged)",
+          pl_g3_none.get("reasoning") == {"effort": "none", "exclude": True}, str(pl_g3_none.get("reasoning")))
+    pl_cl = _payload("anthropic/claude-sonnet-5", "{reasoningMode:'auto'}")
+    check("v1.3.14: buildPayload(클로드, auto) still sends none and no safety_settings (unchanged)",
+          pl_cl.get("reasoning") == {"effort": "none", "exclude": True}
+          and "safety_settings" not in pl_cl, str(pl_cl.get("reasoning")))
+
+    # (4) FICTION_CREATIVE_FRAMING 문구 다듬기: 장면 건너뛰기 방지 + 절대 금기 경계 유지
+    framing_v1314 = js("__StoryWeb.FICTION_CREATIVE_FRAMING")
+    for token in [
+        "긴장감 있거나 어두운 사건·행동",
+        "임의로 장면을 덮거나 다른 장면으로 건너뛰지 말고",
+        "소설의 문체와 맥락에 맞춰 장면의 끝까지 생생하게 서술하라",
+        "두루뭉술하게 얼버무리지 마라",
+        "[창작 맥락 — 허구 문학 소설 공동 창작]",
+    ]:
+        check("v1.3.14: FICTION_CREATIVE_FRAMING contains: " + token, token in framing_v1314)
+    check("v1.3.14: old skipping-prone wording ('강렬한 장면일수록 자극적인 나열보다 … 중심으로 문학적으로 그려라') is removed",
+          "강렬한 장면일수록 자극적인 나열보다" not in framing_v1314
+          and "중심으로 문학적으로 그려라" not in framing_v1314)
+    check("v1.3.14: absolute boundaries stay intact (minor sexual depiction/exploitation, real-person harm → refuse)",
+          "아동·미성년자를 대상으로 한 성적 묘사나 착취" in framing_v1314
+          and "실제 인물을 향한 괴롭힘·명예훼손" in framing_v1314
+          and "허구 문학에서도 절대 허용되지 않는다" in framing_v1314
+          and "단호히 거부하라" in framing_v1314)
+    check("v1.3.14: framing still keeps meta-refusal ban and literary-quality tokens (v1.3.12 checks remain valid)",
+          all(t in framing_v1314 for t in [
+              "성인 독자를 위한 가상의 장편 문학 소설", "성인 인물", "갈등", "긴장", "로맨스",
+              "성숙한 감정", "관계", "어두운 서사적 상황", "죄송합니다", "메타 거절", "도덕적 훈계",
+              "설교", "문체와 맥락에 맞춰", "자연스럽고 품위", "문학적", "아동·미성년자", "성적 묘사"
+          ]))
+    probe_v1314 = ctx.eval(
+        "__StoryWeb.buildSystemPrompt({title:'t', systemPrompt:'s', coreRules:'구버전 대원칙', generationHints:'[진행 지침]'}, "
+        "{lengthGuideOn:true, lengthGuideText: __StoryWeb.DEFAULT_LENGTH_GUIDE}, {}, null, '')"
+    )
+    check("v1.3.14: buildSystemPrompt still starts with the updated framing block",
+          probe_v1314.startswith(framing_v1314)
+          and "[창작 맥락 — 허구 문학 소설 공동 창작]" in probe_v1314
+          and probe_v1314.count("[창작 맥락 — 허구 문학 소설 공동 창작]") == 1)
+
+    # (5) 실제 스트리밍 요청: 프로 2.5는 auto/none 모두 reasoning.effort 'low', 다른 모델은 그대로
+    pctx = make_story_ctx(app_src)
+
+    def pjs(expr):
+        return pctx.eval(expr)
+
+    js_async(pctx, "__StoryWeb.openDB()")
+    js_async(pctx, "__StoryWeb.loadSettings()")
+    js_async(pctx, "__StoryWeb.createScenario({title:'프로 2.5 추론 확인', systemPrompt:'세계관', opening:'첫 장면'})")
+    pctx.eval(r"""
+    globalThis.__lastPayload = null;
+    if (typeof clearTimeout !== 'function') globalThis.clearTimeout = function () {};
+    __StoryWeb.dom.messages = __StoryWeb.dom.messages || { innerHTML: '', querySelector: function () { return null; } };
+    __StoryWeb.state.settings.apiKey = 'sk-or-test';
+    globalThis.TextDecoder = function () { this.decode = function (v) { return v ? String(v.__str || '') : ''; }; };
+    globalThis.fetch = function (url, opts) {
+      try { __lastPayload = JSON.parse(opts.body); } catch (e) {}
+      var chunks = [
+        { __str: 'data: {"choices":[{"delta":{"content":"*그가 고개를 끄덕였다.*"},"finish_reason":null}]}\n\n' },
+        { __str: 'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\n' },
+        { __str: 'data: [DONE]\n\n' }
+      ];
+      var i = 0;
+      return Promise.resolve({ ok: true, body: { getReader: function () { return { read: function () {
+        return Promise.resolve(i < chunks.length ? { done: false, value: chunks[i++] } : { done: true });
+      } }; } } });
+    };
+    """)
+
+    def send_v1314(model, mode):
+        # 8턴마다 자동 기억 정리(callOnce, reasoningMode:'minimal')가 끼어들지 않도록 매번 새 이야기로 보낸다
+        js_async(pctx, "__StoryWeb.createScenario({title:"
+                  + json.dumps("추론 확인 " + model + " " + mode, ensure_ascii=False)
+                  + ", systemPrompt:'세계관', opening:'첫 장면'})")
+        pctx.eval("__StoryWeb.state.settings.model = " + json.dumps(model)
+                  + "; __StoryWeb.state.settings.reasoningMode = " + json.dumps(mode)
+                  + "; __StoryWeb.state.settings.reasoningExclude = true; globalThis.__lastPayload = null;")
+        js_async(pctx, "__StoryWeb.sendMessage('추론 설정 확인용 메시지')")
+        return json.loads(pctx.eval("JSON.stringify(__lastPayload)"))
+
+    for model, mode, want in [
+        (PRO25, "auto", "low"),
+        (PRO25, "none", "low"),
+        (PRO25, "medium", "medium"),
+        (PRO25, "high", "high"),
+        (PRO25, "minimal", "minimal"),
+        ("google/gemini-3.8-flash", "auto", "minimal"),
+        ("google/gemini-3.8-flash", "none", "none"),
+        ("anthropic/claude-sonnet-5", "auto", "none"),
+        ("deepseek/deepseek-v4-flash", "auto", "none"),
+    ]:
+        sent_v1314 = send_v1314(model, mode)
+        check("v1.3.14 stream: " + model + " reasoningMode=" + mode + " → reasoning.effort '" + want + "', exclude:true",
+              sent_v1314.get("model") == model
+              and sent_v1314.get("reasoning") == {"effort": want, "exclude": True},
+              str(sent_v1314.get("model")) + " / " + str(sent_v1314.get("reasoning")))
+    sent_pro25 = send_v1314(PRO25, "auto")
+    check("v1.3.14 stream: 프로 2.5 request keeps safety_settings BLOCK_NONE ×4 and stream/usage",
+          isinstance(sent_pro25.get("safety_settings"), list) and len(sent_pro25["safety_settings"]) == 4
+          and all(ss.get("threshold") == "BLOCK_NONE" for ss in sent_pro25["safety_settings"])
+          and sent_pro25.get("stream") is True)
+    check("v1.3.14 stream: busy/streaming flags are cleared after the reasoning test streams",
+          pctx.eval("__StoryWeb.state.busy === false && __StoryWeb.state.streaming === false"))
 
     # ------------------------------------------------------------------
     print("\n============================================")
