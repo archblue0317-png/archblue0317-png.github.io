@@ -10,7 +10,7 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 1;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.3.12';
+var APP_VERSION = '1.3.13';
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
@@ -18,7 +18,7 @@ var MODELS = [
   { id: 'google/gemini-3.8-flash', label: '플래시 3.8', tag: '묘사·설정 파악 최상급' },
   { id: 'google/gemini-3-flash-preview', label: '플래시 3', tag: '가볍고 빠름' },
   { id: 'google/gemini-4-hydrogen', label: '하이드로젠 4', tag: '4세대 상위' },
-  { id: 'google/gemini-2.5-pro', label: '프로 2.5', tag: '중량급' },
+  { id: 'google/gemini-2.5-pro-preview', label: '프로 2.5', tag: '중량급' },
   { id: 'google/gemini-3.1-pro-preview', label: '프로 3.1', tag: '중량급 최신' },
   { id: 'anthropic/claude-sonnet-5', label: '클로드 소넷 5', tag: '문체·캐릭터 연기' },
   { id: 'deepseek/deepseek-v4-flash', label: '딥시크 V4 플래시', tag: '초가성비' },
@@ -335,8 +335,19 @@ function buildIntroMessage(scenarioId, text) {
   };
 }
 
+/* v1.3.13: OpenRouter에서 사라진 구 모델 ID를 현 ID로 자동 보정한다.
+   '프로 2.5'의 구 ID(gemini-2.5-pro)는 OpenRouter에 없어 gemini-2.5-pro-preview 로 바뀌었다. */
+var MODEL_ID_MIGRATIONS = {
+  'google/gemini-2.5-pro': 'google/gemini-2.5-pro-preview'
+};
+
+function migrateModelId(id) {
+  var m = String(id == null ? '' : id);
+  return Object.prototype.hasOwnProperty.call(MODEL_ID_MIGRATIONS, m) ? MODEL_ID_MIGRATIONS[m] : m;
+}
+
 function modelLabel(id) {
-  var m = String(id || '');
+  var m = migrateModelId(id);
   for (var i = 0; i < MODELS.length; i++) {
     if (MODELS[i].id === m) return MODELS[i].label;
   }
@@ -977,6 +988,15 @@ function loadSettings() {
   return dbAll('settings').then(function (rows) {
     var s = Object.assign({}, DEFAULT_SETTINGS);
     rows.forEach(function (r) { if (r && r.key) s[r.key] = r.value; });
+    /* v1.3.13: 저장된 모델 ID가 구 ID면 현 ID로 보정하고 IndexedDB에도 다시 저장한다. */
+    var migratedModel = migrateModelId(s.model);
+    if (migratedModel !== s.model) {
+      s.model = migratedModel;
+      state.settings = s;
+      return dbPut('settings', { key: 'model', value: migratedModel }).catch(function (e) {
+        console.error('모델 ID 보정 저장 실패', e);
+      });
+    }
     state.settings = s;
   });
 }
@@ -4850,6 +4870,9 @@ if (typeof globalThis !== 'undefined') {
     validCategory: validCategory,
     catLabel: catLabel,
     modelLabel: modelLabel,
+    renderModelSelect: renderModelSelect,
+    MODEL_ID_MIGRATIONS: MODEL_ID_MIGRATIONS,
+    migrateModelId: migrateModelId,
     normalizeFontSize: normalizeFontSize,
     applyFontSize: applyFontSize,
     updateFontSizeButtons: updateFontSizeButtons,

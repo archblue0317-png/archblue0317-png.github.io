@@ -78,7 +78,14 @@ FAKE_IDB_JS = r"""
   }
   FakeStore.prototype.createIndex = function(name, keyPath){ this.idxs[name] = keyPath; };
   FakeStore.prototype.sortedKeys = function(){
-    return Object.keys(this.recs).map(Number).sort(function(a, b){ return a - b; });
+    // IndexedDB 키 순서: 숫자 키(자동 증가 id 등) 오름차순 → 문자열 키(settings 의 'key' 등) 사전순
+    var nums = [], strs = [];
+    Object.keys(this.recs).forEach(function(k){
+      if (k !== '' && String(Number(k)) === k) nums.push(Number(k)); else strs.push(k);
+    });
+    nums.sort(function(a, b){ return a - b; });
+    strs.sort();
+    return nums.concat(strs);
   };
   function FakeDB(){
     this.stores = {};
@@ -632,7 +639,7 @@ def main():
     check("topbar is opaque with no backdrop blur",
           "backdrop-filter" not in css
           and "--header-bg: #141518;" in css and "--header-bg: #f7f4ee;" in css)
-    check("cache buster app.js?v=23", bool(re.search(r'src="app\.js\?v=23"', html)))
+    check("cache buster app.js?v=24", bool(re.search(r'src="app\.js\?v=24"', html)))
     # --- iOS 26 홈 화면 PWA 상단 흐림 근본 수정: 문서 스크롤 + 불투명 sticky 헤더/푸터 ---
     m_htmlbody = re.search(r"html,\s*body\s*\{([^}]*)\}", css, re.S)
     check("html, body rule has no overflow lock / fixed height",
@@ -920,9 +927,9 @@ def main():
     section("10. 최신 버전 새로고침 버튼 (v1.2.0)")
     check("html has btnForceReload with label 🔄 최신 버전 새로고침",
           'id="btnForceReload"' in html and "🔄 최신 버전 새로고침" in html)
-    check("html has version caption 버전 v1.3.12 (#appVersion)",
-          'id="appVersion"' in html and "버전 v1.3.12" in html)
-    check("app.js APP_VERSION bumped to 1.3.12", "var APP_VERSION = '1.3.12';" in app_src)
+    check("html has version caption 버전 v1.3.13 (#appVersion)",
+          'id="appVersion"' in html and "버전 v1.3.13" in html)
+    check("app.js APP_VERSION bumped to 1.3.13", "var APP_VERSION = '1.3.13';" in app_src)
     check("app.js binds btnForceReload click → forceReload",
           "dom.btnForceReload.addEventListener('click', function () { forceReload(); })" in app_src)
     check("forceReload clears CacheStorage and updates service workers",
@@ -2600,13 +2607,13 @@ def main():
     # ------------------------------------------------------------------
     section("22. v1.3.8 — 일회성 인물 사실 방지 · 알려진 사실 AI 압축")
 
-    check("v1.3.8: README has facts-compact bullet + current version line (style.css?v=20 · app.js?v=23)",
+    check("v1.3.8: README has facts-compact bullet + current version line (style.css?v=20 · app.js?v=24)",
           "v1.3.8" in readme and "인물 사실 압축" in readme
-          and "style.css?v=20" in readme and "app.js?v=23" in readme)
-    check("v1.3.8: index.html cache busters style.css?v=20 · app.js?v=23 + caption 버전 v1.3.12",
-          'href="style.css?v=20"' in html and 'src="app.js?v=23"' in html
-          and 'id="appVersion"' in html and "버전 v1.3.12" in html)
-    check("v1.3.8: app.js APP_VERSION = 1.3.12", "var APP_VERSION = '1.3.12';" in app_src)
+          and "style.css?v=20" in readme and "app.js?v=24" in readme)
+    check("v1.3.8: index.html cache busters style.css?v=20 · app.js?v=24 + caption 버전 v1.3.13",
+          'href="style.css?v=20"' in html and 'src="app.js?v=24"' in html
+          and 'id="appVersion"' in html and "버전 v1.3.13" in html)
+    check("v1.3.8: app.js APP_VERSION = 1.3.13", "var APP_VERSION = '1.3.13';" in app_src)
 
     prompt_rule_138 = ("`entity_updates`의 `new_facts`에는 '간식을 먹어봄', '인사를 나눔', '잠깐 대화를 함' 같은 "
                        "일회성 자잘한 행동이나 이미 지나간 소소한 장면은 절대 적지 마라. "
@@ -2804,13 +2811,13 @@ def main():
     section("23. v1.3.9 — 입력 툴바 상단 배치 (iOS 키보드 보조 바 대응)")
 
     readme_v139 = open(os.path.join(WEB, "README.md"), encoding="utf-8").read()
-    check("v1.3.9: README has toolbar-top bullet + current version line (style.css?v=20 · app.js?v=23)",
+    check("v1.3.9: README has toolbar-top bullet + current version line (style.css?v=20 · app.js?v=24)",
           "v1.3.9" in readme_v139 and "입력 툴바 상단 배치" in readme_v139
-          and "style.css?v=20" in readme_v139 and "app.js?v=23" in readme_v139)
-    check("v1.3.9: index.html cache busters style.css?v=20 · app.js?v=23 + caption 버전 v1.3.12",
-          'href="style.css?v=20"' in html and 'src="app.js?v=23"' in html
-          and 'id="appVersion"' in html and "버전 v1.3.12" in html)
-    check("v1.3.9: app.js APP_VERSION = 1.3.12", "var APP_VERSION = '1.3.12';" in app_src)
+          and "style.css?v=20" in readme_v139 and "app.js?v=24" in readme_v139)
+    check("v1.3.9: index.html cache busters style.css?v=20 · app.js?v=24 + caption 버전 v1.3.13",
+          'href="style.css?v=20"' in html and 'src="app.js?v=24"' in html
+          and 'id="appVersion"' in html and "버전 v1.3.13" in html)
+    check("v1.3.9: app.js APP_VERSION = 1.3.13", "var APP_VERSION = '1.3.13';" in app_src)
 
     m_composer_v139 = re.search(r'<footer id="composer">(.*?)</footer>', html, re.S)
     composer_v139 = m_composer_v139.group(1) if m_composer_v139 else ""
@@ -2856,13 +2863,13 @@ def main():
     # ------------------------------------------------------------------
     section("24. v1.3.10 — 입력창 높이·위치 개선 (하단 여백 24px · 기본 2줄 52px)")
 
-    check("v1.3.10: README has input height/position bullet + current version line (style.css?v=20 · app.js?v=23)",
+    check("v1.3.10: README has input height/position bullet + current version line (style.css?v=20 · app.js?v=24)",
           "v1.3.10" in readme and "입력창 높이·위치 개선" in readme
-          and "style.css?v=20" in readme and "app.js?v=23" in readme)
-    check("v1.3.10: index.html cache busters style.css?v=20 · app.js?v=23 + caption 버전 v1.3.12",
-          'href="style.css?v=20"' in html and 'src="app.js?v=23"' in html
-          and 'id="appVersion"' in html and "버전 v1.3.12" in html)
-    check("v1.3.10: app.js APP_VERSION = 1.3.12", "var APP_VERSION = '1.3.12';" in app_src)
+          and "style.css?v=20" in readme and "app.js?v=24" in readme)
+    check("v1.3.10: index.html cache busters style.css?v=20 · app.js?v=24 + caption 버전 v1.3.13",
+          'href="style.css?v=20"' in html and 'src="app.js?v=24"' in html
+          and 'id="appVersion"' in html and "버전 v1.3.13" in html)
+    check("v1.3.10: app.js APP_VERSION = 1.3.13", "var APP_VERSION = '1.3.13';" in app_src)
 
     # (1) #composer 하단 여백 24px
     m_composer_css_v1310 = re.search(r"\n#composer\s*\{([^}]*)\}", css, re.S)
@@ -2905,13 +2912,13 @@ def main():
     # ------------------------------------------------------------------
     section("25. v1.3.11 — 제미나이 안전 필터 완화 (safety_settings BLOCK_NONE) · 필터 중단 안내")
 
-    check("v1.3.11: README has 제미나이 안전 필터 완화 bullet + current version line (style.css?v=20 · app.js?v=23)",
+    check("v1.3.11: README has 제미나이 안전 필터 완화 bullet + current version line (style.css?v=20 · app.js?v=24)",
           "v1.3.11" in readme and "제미나이 안전 필터 완화" in readme
-          and "style.css?v=20" in readme and "app.js?v=23" in readme)
-    check("v1.3.11: index.html cache busters style.css?v=20 · app.js?v=23 + caption 버전 v1.3.12",
-          'href="style.css?v=20"' in html and 'src="app.js?v=23"' in html
-          and 'id="appVersion"' in html and "버전 v1.3.12" in html)
-    check("v1.3.11: app.js APP_VERSION = 1.3.12", "var APP_VERSION = '1.3.12';" in app_src)
+          and "style.css?v=20" in readme and "app.js?v=24" in readme)
+    check("v1.3.11: index.html cache busters style.css?v=20 · app.js?v=24 + caption 버전 v1.3.13",
+          'href="style.css?v=20"' in html and 'src="app.js?v=24"' in html
+          and 'id="appVersion"' in html and "버전 v1.3.13" in html)
+    check("v1.3.11: app.js APP_VERSION = 1.3.13", "var APP_VERSION = '1.3.13';" in app_src)
 
     # (1) 헬퍼: isGoogleModel / safetySettingsFor
     g_models = ["google/gemini-3.8-flash", "google/gemini-3-flash-preview", "google/gemini-4-hydrogen",
@@ -3124,13 +3131,13 @@ def main():
     # ------------------------------------------------------------------
     section("26. v1.3.12 — 허구 문학 창작 지침 추가 (모든 시나리오 공통 [창작 맥락] · 메타 거절 방지)")
 
-    check("v1.3.12: README has 허구 문학 창작 지침 bullet + current version line (style.css?v=20 · app.js?v=23)",
+    check("v1.3.12: README has 허구 문학 창작 지침 bullet + current version line (style.css?v=20 · app.js?v=24)",
           "v1.3.12" in readme and "허구 문학 창작 지침 추가" in readme
-          and "style.css?v=20" in readme and "app.js?v=23" in readme)
-    check("v1.3.12: index.html cache busters style.css?v=20 · app.js?v=23 + caption 버전 v1.3.12",
-          'href="style.css?v=20"' in html and 'src="app.js?v=23"' in html
-          and 'id="appVersion"' in html and "버전 v1.3.12" in html)
-    check("v1.3.12: app.js APP_VERSION = 1.3.12", "var APP_VERSION = '1.3.12';" in app_src)
+          and "style.css?v=20" in readme and "app.js?v=24" in readme)
+    check("v1.3.12: index.html cache busters style.css?v=20 · app.js?v=24 + caption 버전 v1.3.13",
+          'href="style.css?v=20"' in html and 'src="app.js?v=24"' in html
+          and 'id="appVersion"' in html and "버전 v1.3.13" in html)
+    check("v1.3.12: app.js APP_VERSION = 1.3.13", "var APP_VERSION = '1.3.13';" in app_src)
 
     # (1) 공통 창작 맥락 상수 내용
     framing = js("__StoryWeb.FICTION_CREATIVE_FRAMING")
@@ -3220,6 +3227,179 @@ def main():
           sent_sys[:260])
     check("v1.3.12 stream: busy/streaming flags are cleared after the normal test stream",
           fjs("__StoryWeb.state.busy === false && __StoryWeb.state.streaming === false"))
+
+    # ------------------------------------------------------------------
+    section("27. v1.3.13 — 프로 2.5 모델 ID 수정 (google/gemini-2.5-pro-preview) · 저장된 구 ID 자동 보정")
+
+    OLD_PRO25 = "google/gemini-2.5-pro"
+    NEW_PRO25 = "google/gemini-2.5-pro-preview"
+    EXPECTED_MODELS_V1313 = [
+        ("google/gemini-3.8-flash", "플래시 3.8"),
+        ("google/gemini-3-flash-preview", "플래시 3"),
+        ("google/gemini-4-hydrogen", "하이드로젠 4"),
+        (NEW_PRO25, "프로 2.5"),
+        ("google/gemini-3.1-pro-preview", "프로 3.1"),
+        ("anthropic/claude-sonnet-5", "클로드 소넷 5"),
+        ("deepseek/deepseek-v4-flash", "딥시크 V4 플래시"),
+        ("google/gemini-2.5-flash-lite", "플래시 2.5 라이트"),
+    ]
+
+    check("v1.3.13: README has 프로 2.5 모델 ID 수정 bullet + current version line (style.css?v=20 · app.js?v=24)",
+          "v1.3.13" in readme and "프로 2.5 모델 ID 수정" in readme
+          and "style.css?v=20" in readme and "app.js?v=24" in readme)
+    check("v1.3.13: index.html cache busters style.css?v=20 · app.js?v=24 + caption 버전 v1.3.13",
+          'href="style.css?v=20"' in html and 'src="app.js?v=24"' in html
+          and 'id="appVersion"' in html and "버전 v1.3.13" in html)
+    check("v1.3.13: app.js APP_VERSION = 1.3.13", "var APP_VERSION = '1.3.13';" in app_src)
+
+    # (1) MODELS 배열: 8개 모델, 프로 2.5만 실제 ID로 교체
+    models_v1313 = jsjson("__StoryWeb.MODELS")
+    check("v1.3.13: MODELS still has the 8 models with unchanged order & labels",
+          [(m["id"], m["label"]) for m in models_v1313] == EXPECTED_MODELS_V1313,
+          json.dumps(models_v1313, ensure_ascii=False))
+    check("v1.3.13: 프로 2.5 model id is google/gemini-2.5-pro-preview",
+          any(m["id"] == NEW_PRO25 and m["label"] == "프로 2.5" for m in models_v1313))
+    check("v1.3.13: obsolete google/gemini-2.5-pro is not a selectable model id in MODELS",
+          all(m["id"] != OLD_PRO25 for m in models_v1313))
+    models_blk_v1313 = _block(app_src, "var MODELS = [", "];")
+    check("v1.3.13: MODELS block holds the new id and no longer mentions the obsolete id",
+          NEW_PRO25 in models_blk_v1313 and ("'" + OLD_PRO25 + "'") not in models_blk_v1313,
+          models_blk_v1313[:400])
+
+    # 구 ID 문자열은 마이그레이션 매핑 키 한 곳에만 남는다 (코드 어디에서도 모델 ID로 쓰지 않음)
+    check("v1.3.13: the obsolete id string appears exactly once in app.js — as the MODEL_ID_MIGRATIONS key",
+          app_src.count("'" + OLD_PRO25 + "'") == 1 and app_src.count('"' + OLD_PRO25 + '"') == 0,
+          str(app_src.count("'" + OLD_PRO25 + "'")))
+    mig_blk_v1313 = _block(app_src, "var MODEL_ID_MIGRATIONS = {", "};")
+    check("v1.3.13: MODEL_ID_MIGRATIONS maps old 프로 2.5 id → google/gemini-2.5-pro-preview",
+          ("'" + OLD_PRO25 + "': '" + NEW_PRO25 + "'") in mig_blk_v1313, mig_blk_v1313)
+
+    # (2) migrateModelId 단위 테스트
+    check("v1.3.13: migrateModelId(old 프로 2.5) → google/gemini-2.5-pro-preview",
+          js("__StoryWeb.migrateModelId('" + OLD_PRO25 + "')") == NEW_PRO25)
+    check("v1.3.13: migrateModelId(new 프로 2.5) stays the new id",
+          js("__StoryWeb.migrateModelId('" + NEW_PRO25 + "')") == NEW_PRO25)
+    for mid, _label in EXPECTED_MODELS_V1313:
+        check("v1.3.13: migrateModelId leaves " + mid + " unchanged",
+              js("__StoryWeb.migrateModelId('" + mid + "')") == mid)
+    check("v1.3.13: migrateModelId is safe for null / undefined / empty",
+          js("__StoryWeb.migrateModelId(null) === '' && __StoryWeb.migrateModelId(undefined) === '' && __StoryWeb.migrateModelId('') === ''"))
+    check("v1.3.13: migrateModelId does not remap prototype keys (toString / __proto__)",
+          js("__StoryWeb.migrateModelId('toString') === 'toString' && __StoryWeb.migrateModelId('__proto__') === '__proto__'"))
+
+    # (3) modelLabel: 새 ID·옛 ID 모두 '프로 2.5'
+    check("v1.3.13: modelLabel(new 프로 2.5 id) → 프로 2.5",
+          js("__StoryWeb.modelLabel('" + NEW_PRO25 + "')") == "프로 2.5")
+    check("v1.3.13: modelLabel(old 프로 2.5 id recorded on older messages) → 프로 2.5",
+          js("__StoryWeb.modelLabel('" + OLD_PRO25 + "')") == "프로 2.5")
+    for mid, label in EXPECTED_MODELS_V1313:
+        check("v1.3.13: modelLabel(" + mid + ") → " + label,
+              js("__StoryWeb.modelLabel('" + mid + "')") == label)
+    check("v1.3.13: modelLabel unknown custom id stays raw",
+          js("__StoryWeb.modelLabel('anthropic/claude-sonnet-5.6')") == "anthropic/claude-sonnet-5.6")
+
+    # (4) 추론 설정 분기 · payload: 새 ID에서도 그대로 동작
+    check("v1.3.13: reasoningEffortFor(new 프로 2.5, auto) → none",
+          js("__StoryWeb.reasoningEffortFor('" + NEW_PRO25 + "', 'auto')") == "none")
+    check("v1.3.13: reasoningEffortFor(old 프로 2.5, auto) → none (same as before)",
+          js("__StoryWeb.reasoningEffortFor('" + OLD_PRO25 + "', 'auto')") == "none")
+    check("v1.3.13: reasoningEffortFor(new 프로 2.5, explicit 'minimal') keeps the explicit mode",
+          js("__StoryWeb.reasoningEffortFor('" + NEW_PRO25 + "', 'minimal')") == "minimal")
+    check("v1.3.13: reasoningEffortFor still returns minimal for gemini-3/4 family",
+          js("__StoryWeb.reasoningEffortFor('google/gemini-3.8-flash', 'auto')") == "minimal"
+          and js("__StoryWeb.reasoningEffortFor('google/gemini-4-hydrogen', 'auto')") == "minimal")
+    payload_p25 = jsjson("__StoryWeb.buildPayload('" + NEW_PRO25 + "', [{role:'user', content:'안녕'}], {stream:true, reasoningMode:'auto'})")
+    check("v1.3.13: buildPayload(new 프로 2.5) sends model = google/gemini-2.5-pro-preview",
+          payload_p25.get("model") == NEW_PRO25, json.dumps(payload_p25, ensure_ascii=False)[:200])
+    check("v1.3.13: buildPayload(new 프로 2.5) is google/* → safety_settings BLOCK_NONE ×4 attached",
+          isinstance(payload_p25.get("safety_settings"), list) and len(payload_p25["safety_settings"]) == 4
+          and all(ss.get("threshold") == "BLOCK_NONE" for ss in payload_p25["safety_settings"]))
+    check("v1.3.13: buildPayload(new 프로 2.5) reasoning block stays {effort:'none', exclude:true}",
+          payload_p25.get("reasoning") == {"effort": "none", "exclude": True}, str(payload_p25.get("reasoning")))
+
+    # (5) loadSettings 마이그레이션: IndexedDB에 옛 ID가 저장돼 있으면 새 ID로 보정하고 다시 저장
+    mctx = make_story_ctx(app_src)
+
+    def mjs(expr):
+        return mctx.eval(expr)
+
+    def mj(expr):
+        return json.loads(mctx.eval("JSON.stringify(" + expr + ")"))
+
+    js_async(mctx, "__StoryWeb.openDB()")
+    js_async(mctx, "__StoryWeb.dbPut('settings', {key:'model', value:'" + OLD_PRO25 + "'})")
+    js_async(mctx, "__StoryWeb.dbPut('settings', {key:'temperature', value:0.7})")
+    js_async(mctx, "__StoryWeb.dbPut('settings', {key:'apiKey', value:'sk-or-keep'})")
+    js_async(mctx, "__StoryWeb.loadSettings()")
+    check("v1.3.13: loadSettings turns a stored old 프로 2.5 id into google/gemini-2.5-pro-preview",
+          mjs("__StoryWeb.state.settings.model") == NEW_PRO25, str(mjs("__StoryWeb.state.settings.model")))
+    check("v1.3.13: the migration is persisted back to IndexedDB settings/model",
+          js_async(mctx, "__StoryWeb.dbGet('settings','model').then(function(r){ return r ? r.value : null; })") == NEW_PRO25)
+    check("v1.3.13: other settings (apiKey / temperature) are untouched by the migration",
+          mjs("__StoryWeb.state.settings.apiKey") == "sk-or-keep"
+          and abs(mjs("__StoryWeb.state.settings.temperature") - 0.7) < 1e-9)
+    js_async(mctx, "__StoryWeb.loadSettings()")
+    check("v1.3.13: loading settings again keeps the migrated id (idempotent)",
+          mjs("__StoryWeb.state.settings.model") == NEW_PRO25)
+
+    # 모델 선택 드롭다운: 새 ID가 선택되고 '직접 입력' 항목이 생기지 않는다
+    mctx.eval("__StoryWeb.dom.modelSelect = { innerHTML:'', value:'', title:'' }; __StoryWeb.renderModelSelect();")
+    ms_html = mctx.eval("__StoryWeb.dom.modelSelect.innerHTML")
+    check("v1.3.13: renderModelSelect selects the new 프로 2.5 option (no 직접 입력 fallback for the old id)",
+          mctx.eval("__StoryWeb.dom.modelSelect.value") == NEW_PRO25
+          and ('value="' + NEW_PRO25 + '"' + '>프로 2.5</option>') in ms_html
+          and "직접 입력:" not in ms_html and OLD_PRO25 not in ms_html.replace(NEW_PRO25, ""),
+          ms_html[:400])
+    check("v1.3.13: renderModelSelect title shows new id + 프로 2.5 label",
+          mctx.eval("__StoryWeb.dom.modelSelect.title") == NEW_PRO25 + " — 프로 2.5",
+          str(mctx.eval("__StoryWeb.dom.modelSelect.title")))
+
+    # 저장된 값이 다른 모델이면 건드리지 않는다
+    js_async(mctx, "__StoryWeb.dbPut('settings', {key:'model', value:'anthropic/claude-sonnet-5'})")
+    js_async(mctx, "__StoryWeb.loadSettings()")
+    check("v1.3.13: loadSettings leaves another stored model (claude-sonnet-5) untouched",
+          mjs("__StoryWeb.state.settings.model") == "anthropic/claude-sonnet-5")
+
+    mctx2 = make_story_ctx(app_src)
+    js_async(mctx2, "__StoryWeb.openDB()")
+    js_async(mctx2, "__StoryWeb.loadSettings()")
+    check("v1.3.13: fresh DB keeps DEFAULT_SETTINGS.model (google/gemini-3.8-flash)",
+          mctx2.eval("__StoryWeb.state.settings.model") == "google/gemini-3.8-flash")
+
+    # (6) 실제 요청 흐름: 옛 ID가 저장된 채 앱을 열어도 다음 스트리밍 요청은 새 ID로 나간다
+    js_async(mctx, "__StoryWeb.dbPut('settings', {key:'model', value:'" + OLD_PRO25 + "'})")
+    js_async(mctx, "__StoryWeb.loadSettings()")
+    js_async(mctx, "__StoryWeb.createScenario({title:'ID 보정 요청 확인', systemPrompt:'세계관', opening:'첫 장면'})")
+    mctx.eval(r"""
+    globalThis.__lastPayload = null;
+    if (typeof clearTimeout !== 'function') globalThis.clearTimeout = function () {};
+    __StoryWeb.dom.messages = __StoryWeb.dom.messages || { innerHTML: '', querySelector: function () { return null; } };
+    __StoryWeb.state.settings.apiKey = 'sk-or-test';
+    globalThis.TextDecoder = function () { this.decode = function (v) { return v ? String(v.__str || '') : ''; }; };
+    globalThis.fetch = function (url, opts) {
+      try { __lastPayload = JSON.parse(opts.body); } catch (e) {}
+      var chunks = [
+        { __str: 'data: {"choices":[{"delta":{"content":"*그가 고개를 끄덕였다.*"},"finish_reason":null}]}\n\n' },
+        { __str: 'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\n' },
+        { __str: 'data: [DONE]\n\n' }
+      ];
+      var i = 0;
+      return Promise.resolve({ ok: true, body: { getReader: function () { return { read: function () {
+        return Promise.resolve(i < chunks.length ? { done: false, value: chunks[i++] } : { done: true });
+      } }; } } });
+    };
+    """)
+    js_async(mctx, "__StoryWeb.sendMessage('모델 ID 보정 확인용 메시지')")
+    sent_p25 = json.loads(mctx.eval("JSON.stringify(__lastPayload)"))
+    check("v1.3.13 stream: after loading a stored old id, the actual request model is google/gemini-2.5-pro-preview",
+          sent_p25.get("model") == NEW_PRO25, str(sent_p25.get("model")))
+    check("v1.3.13 stream: the request keeps google safety_settings BLOCK_NONE ×4",
+          isinstance(sent_p25.get("safety_settings"), list) and len(sent_p25["safety_settings"]) == 4
+          and all(ss.get("threshold") == "BLOCK_NONE" for ss in sent_p25["safety_settings"]))
+    check("v1.3.13 stream: the old id is nowhere in the outgoing request body",
+          ("'" + OLD_PRO25 + "'") not in json.dumps(sent_p25) and json.dumps(sent_p25).count(OLD_PRO25) == 1)
+    check("v1.3.13 stream: busy/streaming flags are cleared after the test stream",
+          mctx.eval("__StoryWeb.state.busy === false && __StoryWeb.state.streaming === false"))
 
     # ------------------------------------------------------------------
     print("\n============================================")
