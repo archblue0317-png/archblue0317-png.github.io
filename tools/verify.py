@@ -451,7 +451,7 @@ def main():
           p4["reasoning"]["effort"] == "low" and p4["reasoning"]["exclude"] is False)
 
     labels = jsjson("__StoryWeb.MODELS.map(function(m){return m.label;}).concat(['__CUSTOM__'])")
-    for want in ["플래시 3.8", "플래시 3", "하이드로젠 4", "프로 2.5", "프로 3.1", "클로드 소넷 5", "딥시크 V4 플래시", "플래시 2.5 라이트"]:
+    for want in ["플래시 3.8", "플래시 3", "하이드로젠 4", "프로 3.1", "클로드 소넷 5", "딥시크 V4 프로", "딥시크 V4 플래시", "플래시 2.5 라이트"]:
         check("model list contains: " + want, want in labels, str(labels))
     check("custom model option exists", "CUSTOM_MODEL_VALUE" in app_src and "직접 입력…" in app_src)
 
@@ -639,7 +639,7 @@ def main():
     check("topbar is opaque with no backdrop blur",
           "backdrop-filter" not in css
           and "--header-bg: #141518;" in css and "--header-bg: #f7f4ee;" in css)
-    check("cache buster app.js?v=25", bool(re.search(r'src="app\.js\?v=25"', html)))
+    check("cache buster app.js?v=26", bool(re.search(r'src="app\.js\?v=26"', html)))
     # --- iOS 26 홈 화면 PWA 상단 흐림 근본 수정: 문서 스크롤 + 불투명 sticky 헤더/푸터 ---
     m_htmlbody = re.search(r"html,\s*body\s*\{([^}]*)\}", css, re.S)
     check("html, body rule has no overflow lock / fixed height",
@@ -927,9 +927,9 @@ def main():
     section("10. 최신 버전 새로고침 버튼 (v1.2.0)")
     check("html has btnForceReload with label 🔄 최신 버전 새로고침",
           'id="btnForceReload"' in html and "🔄 최신 버전 새로고침" in html)
-    check("html has version caption 버전 v1.3.14 (#appVersion)",
-          'id="appVersion"' in html and "버전 v1.3.14" in html)
-    check("app.js APP_VERSION bumped to 1.3.14", "var APP_VERSION = '1.3.14';" in app_src)
+    check("html has version caption 버전 v1.3.15 (#appVersion)",
+          'id="appVersion"' in html and "버전 v1.3.15" in html)
+    check("app.js APP_VERSION bumped to 1.3.15", "var APP_VERSION = '1.3.15';" in app_src)
     check("app.js binds btnForceReload click → forceReload",
           "dom.btnForceReload.addEventListener('click', function () { forceReload(); })" in app_src)
     check("forceReload clears CacheStorage and updates service workers",
@@ -2607,13 +2607,13 @@ def main():
     # ------------------------------------------------------------------
     section("22. v1.3.8 — 일회성 인물 사실 방지 · 알려진 사실 AI 압축")
 
-    check("v1.3.8: README has facts-compact bullet + current version line (style.css?v=20 · app.js?v=25)",
+    check("v1.3.8: README has facts-compact bullet + current version line (style.css?v=20 · app.js?v=26)",
           "v1.3.8" in readme and "인물 사실 압축" in readme
-          and "style.css?v=20" in readme and "app.js?v=25" in readme)
-    check("v1.3.8: index.html cache busters style.css?v=20 · app.js?v=25 + caption 버전 v1.3.14",
-          'href="style.css?v=20"' in html and 'src="app.js?v=25"' in html
-          and 'id="appVersion"' in html and "버전 v1.3.14" in html)
-    check("v1.3.8: app.js APP_VERSION = 1.3.14", "var APP_VERSION = '1.3.14';" in app_src)
+          and "style.css?v=20" in readme and "app.js?v=26" in readme)
+    check("v1.3.8: index.html cache busters style.css?v=20 · app.js?v=26 + caption 버전 v1.3.15",
+          'href="style.css?v=20"' in html and 'src="app.js?v=26"' in html
+          and 'id="appVersion"' in html and "버전 v1.3.15" in html)
+    check("v1.3.8: app.js APP_VERSION = 1.3.15", "var APP_VERSION = '1.3.15';" in app_src)
 
     prompt_rule_138 = ("`entity_updates`의 `new_facts`에는 '간식을 먹어봄', '인사를 나눔', '잠깐 대화를 함' 같은 "
                        "일회성 자잘한 행동이나 이미 지나간 소소한 장면은 절대 적지 마라. "
@@ -2811,13 +2811,13 @@ def main():
     section("23. v1.3.9 — 입력 툴바 상단 배치 (iOS 키보드 보조 바 대응)")
 
     readme_v139 = open(os.path.join(WEB, "README.md"), encoding="utf-8").read()
-    check("v1.3.9: README has toolbar-top bullet + current version line (style.css?v=20 · app.js?v=25)",
+    check("v1.3.9: README has toolbar-top bullet + current version line (style.css?v=20 · app.js?v=26)",
           "v1.3.9" in readme_v139 and "입력 툴바 상단 배치" in readme_v139
-          and "style.css?v=20" in readme_v139 and "app.js?v=25" in readme_v139)
-    check("v1.3.9: index.html cache busters style.css?v=20 · app.js?v=25 + caption 버전 v1.3.14",
-          'href="style.css?v=20"' in html and 'src="app.js?v=25"' in html
-          and 'id="appVersion"' in html and "버전 v1.3.14" in html)
-    check("v1.3.9: app.js APP_VERSION = 1.3.14", "var APP_VERSION = '1.3.14';" in app_src)
+          and "style.css?v=20" in readme_v139 and "app.js?v=26" in readme_v139)
+    check("v1.3.9: index.html cache busters style.css?v=20 · app.js?v=26 + caption 버전 v1.3.15",
+          'href="style.css?v=20"' in html and 'src="app.js?v=26"' in html
+          and 'id="appVersion"' in html and "버전 v1.3.15" in html)
+    check("v1.3.9: app.js APP_VERSION = 1.3.15", "var APP_VERSION = '1.3.15';" in app_src)
 
     m_composer_v139 = re.search(r'<footer id="composer">(.*?)</footer>', html, re.S)
     composer_v139 = m_composer_v139.group(1) if m_composer_v139 else ""
@@ -2863,13 +2863,13 @@ def main():
     # ------------------------------------------------------------------
     section("24. v1.3.10 — 입력창 높이·위치 개선 (하단 여백 24px · 기본 2줄 52px)")
 
-    check("v1.3.10: README has input height/position bullet + current version line (style.css?v=20 · app.js?v=25)",
+    check("v1.3.10: README has input height/position bullet + current version line (style.css?v=20 · app.js?v=26)",
           "v1.3.10" in readme and "입력창 높이·위치 개선" in readme
-          and "style.css?v=20" in readme and "app.js?v=25" in readme)
-    check("v1.3.10: index.html cache busters style.css?v=20 · app.js?v=25 + caption 버전 v1.3.14",
-          'href="style.css?v=20"' in html and 'src="app.js?v=25"' in html
-          and 'id="appVersion"' in html and "버전 v1.3.14" in html)
-    check("v1.3.10: app.js APP_VERSION = 1.3.14", "var APP_VERSION = '1.3.14';" in app_src)
+          and "style.css?v=20" in readme and "app.js?v=26" in readme)
+    check("v1.3.10: index.html cache busters style.css?v=20 · app.js?v=26 + caption 버전 v1.3.15",
+          'href="style.css?v=20"' in html and 'src="app.js?v=26"' in html
+          and 'id="appVersion"' in html and "버전 v1.3.15" in html)
+    check("v1.3.10: app.js APP_VERSION = 1.3.15", "var APP_VERSION = '1.3.15';" in app_src)
 
     # (1) #composer 하단 여백 24px
     m_composer_css_v1310 = re.search(r"\n#composer\s*\{([^}]*)\}", css, re.S)
@@ -2912,13 +2912,13 @@ def main():
     # ------------------------------------------------------------------
     section("25. v1.3.11 — 제미나이 안전 필터 완화 (safety_settings BLOCK_NONE) · 필터 중단 안내")
 
-    check("v1.3.11: README has 제미나이 안전 필터 완화 bullet + current version line (style.css?v=20 · app.js?v=25)",
+    check("v1.3.11: README has 제미나이 안전 필터 완화 bullet + current version line (style.css?v=20 · app.js?v=26)",
           "v1.3.11" in readme and "제미나이 안전 필터 완화" in readme
-          and "style.css?v=20" in readme and "app.js?v=25" in readme)
-    check("v1.3.11: index.html cache busters style.css?v=20 · app.js?v=25 + caption 버전 v1.3.14",
-          'href="style.css?v=20"' in html and 'src="app.js?v=25"' in html
-          and 'id="appVersion"' in html and "버전 v1.3.14" in html)
-    check("v1.3.11: app.js APP_VERSION = 1.3.14", "var APP_VERSION = '1.3.14';" in app_src)
+          and "style.css?v=20" in readme and "app.js?v=26" in readme)
+    check("v1.3.11: index.html cache busters style.css?v=20 · app.js?v=26 + caption 버전 v1.3.15",
+          'href="style.css?v=20"' in html and 'src="app.js?v=26"' in html
+          and 'id="appVersion"' in html and "버전 v1.3.15" in html)
+    check("v1.3.11: app.js APP_VERSION = 1.3.15", "var APP_VERSION = '1.3.15';" in app_src)
 
     # (1) 헬퍼: isGoogleModel / safetySettingsFor
     g_models = ["google/gemini-3.8-flash", "google/gemini-3-flash-preview", "google/gemini-4-hydrogen",
@@ -3131,13 +3131,13 @@ def main():
     # ------------------------------------------------------------------
     section("26. v1.3.12 — 허구 문학 창작 지침 추가 (모든 시나리오 공통 [창작 맥락] · 메타 거절 방지)")
 
-    check("v1.3.12: README has 허구 문학 창작 지침 bullet + current version line (style.css?v=20 · app.js?v=25)",
+    check("v1.3.12: README has 허구 문학 창작 지침 bullet + current version line (style.css?v=20 · app.js?v=26)",
           "v1.3.12" in readme and "허구 문학 창작 지침 추가" in readme
-          and "style.css?v=20" in readme and "app.js?v=25" in readme)
-    check("v1.3.12: index.html cache busters style.css?v=20 · app.js?v=25 + caption 버전 v1.3.14",
-          'href="style.css?v=20"' in html and 'src="app.js?v=25"' in html
-          and 'id="appVersion"' in html and "버전 v1.3.14" in html)
-    check("v1.3.12: app.js APP_VERSION = 1.3.14", "var APP_VERSION = '1.3.14';" in app_src)
+          and "style.css?v=20" in readme and "app.js?v=26" in readme)
+    check("v1.3.12: index.html cache busters style.css?v=20 · app.js?v=26 + caption 버전 v1.3.15",
+          'href="style.css?v=20"' in html and 'src="app.js?v=26"' in html
+          and 'id="appVersion"' in html and "버전 v1.3.15" in html)
+    check("v1.3.12: app.js APP_VERSION = 1.3.15", "var APP_VERSION = '1.3.15';" in app_src)
 
     # (1) 공통 창작 맥락 상수 내용
     framing = js("__StoryWeb.FICTION_CREATIVE_FRAMING")
@@ -3229,57 +3229,69 @@ def main():
           fjs("__StoryWeb.state.busy === false && __StoryWeb.state.streaming === false"))
 
     # ------------------------------------------------------------------
-    section("27. v1.3.13 — 프로 2.5 모델 ID 수정 (google/gemini-2.5-pro-preview) · 저장된 구 ID 자동 보정")
+    section("27. v1.3.13 — 프로 2.5 모델 ID 수정 → v1.3.15에서 프로 2.5 제거 · 구 ID 자동 보정")
 
     OLD_PRO25 = "google/gemini-2.5-pro"
     NEW_PRO25 = "google/gemini-2.5-pro-preview"
-    EXPECTED_MODELS_V1313 = [
+    PRO31 = "google/gemini-3.1-pro-preview"
+    DEEPSEEK_PRO = "deepseek/deepseek-v4-pro"
+    EXPECTED_MODELS_V1315 = [
         ("google/gemini-3.8-flash", "플래시 3.8"),
         ("google/gemini-3-flash-preview", "플래시 3"),
         ("google/gemini-4-hydrogen", "하이드로젠 4"),
-        (NEW_PRO25, "프로 2.5"),
-        ("google/gemini-3.1-pro-preview", "프로 3.1"),
+        (PRO31, "프로 3.1"),
         ("anthropic/claude-sonnet-5", "클로드 소넷 5"),
+        (DEEPSEEK_PRO, "딥시크 V4 프로"),
         ("deepseek/deepseek-v4-flash", "딥시크 V4 플래시"),
         ("google/gemini-2.5-flash-lite", "플래시 2.5 라이트"),
     ]
 
-    check("v1.3.13: README has 프로 2.5 모델 ID 수정 bullet + current version line (style.css?v=20 · app.js?v=25)",
+    check("v1.3.13: README has 프로 2.5 모델 ID 수정 bullet + current version line (style.css?v=20 · app.js?v=26)",
           "v1.3.13" in readme and "프로 2.5 모델 ID 수정" in readme
-          and "style.css?v=20" in readme and "app.js?v=25" in readme)
-    check("v1.3.13: index.html cache busters style.css?v=20 · app.js?v=25 + caption 버전 v1.3.14",
-          'href="style.css?v=20"' in html and 'src="app.js?v=25"' in html
-          and 'id="appVersion"' in html and "버전 v1.3.14" in html)
-    check("v1.3.13: app.js APP_VERSION = 1.3.14", "var APP_VERSION = '1.3.14';" in app_src)
+          and "style.css?v=20" in readme and "app.js?v=26" in readme)
+    check("v1.3.13: index.html cache busters style.css?v=20 · app.js?v=26 + caption 버전 v1.3.15",
+          'href="style.css?v=20"' in html and 'src="app.js?v=26"' in html
+          and 'id="appVersion"' in html and "버전 v1.3.15" in html)
+    check("v1.3.13: app.js APP_VERSION = 1.3.15", "var APP_VERSION = '1.3.15';" in app_src)
 
-    # (1) MODELS 배열: 8개 모델, 프로 2.5만 실제 ID로 교체
+    # (1) MODELS 배열: 8개 모델, 프로 2.5 제거 · 딥시크 V4 프로 추가 (v1.3.15)
     models_v1313 = jsjson("__StoryWeb.MODELS")
-    check("v1.3.13: MODELS still has the 8 models with unchanged order & labels",
-          [(m["id"], m["label"]) for m in models_v1313] == EXPECTED_MODELS_V1313,
+    check("v1.3.13: MODELS has the 8 models with unchanged order & labels (v1.3.15 list)",
+          [(m["id"], m["label"]) for m in models_v1313] == EXPECTED_MODELS_V1315,
           json.dumps(models_v1313, ensure_ascii=False))
-    check("v1.3.13: 프로 2.5 model id is google/gemini-2.5-pro-preview",
-          any(m["id"] == NEW_PRO25 and m["label"] == "프로 2.5" for m in models_v1313))
-    check("v1.3.13: obsolete google/gemini-2.5-pro is not a selectable model id in MODELS",
-          all(m["id"] != OLD_PRO25 for m in models_v1313))
+    check("v1.3.13/1.3.15: 프로 2.5 ids are no longer selectable in MODELS",
+          all(m["id"] not in (OLD_PRO25, NEW_PRO25) and m["label"] != "프로 2.5" for m in models_v1313))
     models_blk_v1313 = _block(app_src, "var MODELS = [", "];")
-    check("v1.3.13: MODELS block holds the new id and no longer mentions the obsolete id",
-          NEW_PRO25 in models_blk_v1313 and ("'" + OLD_PRO25 + "'") not in models_blk_v1313,
+    check("v1.3.13: MODELS block no longer mentions the obsolete 프로 2.5 ids",
+          ("'" + OLD_PRO25 + "'") not in models_blk_v1313
+          and ("'" + NEW_PRO25 + "'") not in models_blk_v1313
+          and "프로 2.5" not in models_blk_v1313,
           models_blk_v1313[:400])
 
-    # 구 ID 문자열은 마이그레이션 매핑 키 한 곳에만 남는다 (코드 어디에서도 모델 ID로 쓰지 않음)
-    check("v1.3.13: the obsolete id string appears exactly once in app.js — as the MODEL_ID_MIGRATIONS key",
-          app_src.count("'" + OLD_PRO25 + "'") == 1 and app_src.count('"' + OLD_PRO25 + '"') == 0,
+    # 구 프로 2.5 ID 문자열은 마이그레이션 · 레거시 라벨 매핑의 키로만 남는다 (각 2회)
+    check("v1.3.13/1.3.15: obsolete google/gemini-2.5-pro appears only as the migration & legacy-label keys",
+          app_src.count("'" + OLD_PRO25 + "'") == 2 and app_src.count('"' + OLD_PRO25 + '"') == 0,
           str(app_src.count("'" + OLD_PRO25 + "'")))
+    check("v1.3.15: obsolete google/gemini-2.5-pro-preview appears only as the migration & legacy-label keys",
+          app_src.count("'" + NEW_PRO25 + "'") == 2 and app_src.count('"' + NEW_PRO25 + '"') == 0,
+          str(app_src.count("'" + NEW_PRO25 + "'")))
     mig_blk_v1313 = _block(app_src, "var MODEL_ID_MIGRATIONS = {", "};")
-    check("v1.3.13: MODEL_ID_MIGRATIONS maps old 프로 2.5 id → google/gemini-2.5-pro-preview",
-          ("'" + OLD_PRO25 + "': '" + NEW_PRO25 + "'") in mig_blk_v1313, mig_blk_v1313)
+    check("v1.3.13/1.3.15: MODEL_ID_MIGRATIONS maps both 프로 2.5 ids → google/gemini-3.1-pro-preview",
+          ("'" + OLD_PRO25 + "': '" + PRO31 + "'") in mig_blk_v1313
+          and ("'" + NEW_PRO25 + "': '" + PRO31 + "'") in mig_blk_v1313,
+          mig_blk_v1313)
+    leg_blk_v1315 = _block(app_src, "var LEGACY_MODEL_LABELS = {", "};")
+    check("v1.3.15: LEGACY_MODEL_LABELS keeps '프로 2.5' labels for past messages",
+          ("'" + OLD_PRO25 + "': '프로 2.5'") in leg_blk_v1315
+          and ("'" + NEW_PRO25 + "': '프로 2.5'") in leg_blk_v1315,
+          leg_blk_v1315)
 
     # (2) migrateModelId 단위 테스트
-    check("v1.3.13: migrateModelId(old 프로 2.5) → google/gemini-2.5-pro-preview",
-          js("__StoryWeb.migrateModelId('" + OLD_PRO25 + "')") == NEW_PRO25)
-    check("v1.3.13: migrateModelId(new 프로 2.5) stays the new id",
-          js("__StoryWeb.migrateModelId('" + NEW_PRO25 + "')") == NEW_PRO25)
-    for mid, _label in EXPECTED_MODELS_V1313:
+    check("v1.3.13/1.3.15: migrateModelId(old 프로 2.5) → google/gemini-3.1-pro-preview",
+          js("__StoryWeb.migrateModelId('" + OLD_PRO25 + "')") == PRO31)
+    check("v1.3.15: migrateModelId(google/gemini-2.5-pro-preview) → google/gemini-3.1-pro-preview",
+          js("__StoryWeb.migrateModelId('" + NEW_PRO25 + "')") == PRO31)
+    for mid, _label in EXPECTED_MODELS_V1315:
         check("v1.3.13: migrateModelId leaves " + mid + " unchanged",
               js("__StoryWeb.migrateModelId('" + mid + "')") == mid)
     check("v1.3.13: migrateModelId is safe for null / undefined / empty",
@@ -3287,37 +3299,37 @@ def main():
     check("v1.3.13: migrateModelId does not remap prototype keys (toString / __proto__)",
           js("__StoryWeb.migrateModelId('toString') === 'toString' && __StoryWeb.migrateModelId('__proto__') === '__proto__'"))
 
-    # (3) modelLabel: 새 ID·옛 ID 모두 '프로 2.5'
-    check("v1.3.13: modelLabel(new 프로 2.5 id) → 프로 2.5",
+    # (3) modelLabel: 현재 모델은 자기 라벨, 과거 메시지 메타의 프로 2.5 ID는 '프로 2.5'
+    check("v1.3.15: modelLabel(google/gemini-2.5-pro-preview on past messages) → 프로 2.5",
           js("__StoryWeb.modelLabel('" + NEW_PRO25 + "')") == "프로 2.5")
     check("v1.3.13: modelLabel(old 프로 2.5 id recorded on older messages) → 프로 2.5",
           js("__StoryWeb.modelLabel('" + OLD_PRO25 + "')") == "프로 2.5")
-    for mid, label in EXPECTED_MODELS_V1313:
+    for mid, label in EXPECTED_MODELS_V1315:
         check("v1.3.13: modelLabel(" + mid + ") → " + label,
               js("__StoryWeb.modelLabel('" + mid + "')") == label)
     check("v1.3.13: modelLabel unknown custom id stays raw",
           js("__StoryWeb.modelLabel('anthropic/claude-sonnet-5.6')") == "anthropic/claude-sonnet-5.6")
 
-    # (4) 추론 설정 분기 · payload: 새 ID에서도 그대로 동작 (v1.3.14: 프로 2.5는 필수 추론 → auto/none = low)
-    check("v1.3.13/1.3.14: reasoningEffortFor(new 프로 2.5, auto) → low (mandatory reasoning)",
-          js("__StoryWeb.reasoningEffortFor('" + NEW_PRO25 + "', 'auto')") == "low")
-    check("v1.3.13: reasoningEffortFor(old 프로 2.5, auto) → none (old obsolete id is not the mandatory model)",
+    # (4) 추론 설정 분기 · payload: v1.3.15에서는 프로 2.5 필수 추론 분기가 없어 auto → none
+    check("v1.3.13/1.3.15: reasoningEffortFor(google/gemini-2.5-pro-preview, auto) → none (mandatory branch removed)",
+          js("__StoryWeb.reasoningEffortFor('" + NEW_PRO25 + "', 'auto')") == "none")
+    check("v1.3.13/1.3.15: reasoningEffortFor(old 프로 2.5 id, auto) → none",
           js("__StoryWeb.reasoningEffortFor('" + OLD_PRO25 + "', 'auto')") == "none")
-    check("v1.3.13: reasoningEffortFor(new 프로 2.5, explicit 'minimal') keeps the explicit mode",
+    check("v1.3.13: reasoningEffortFor(old 프로 2.5 id, explicit 'minimal') keeps the explicit mode",
           js("__StoryWeb.reasoningEffortFor('" + NEW_PRO25 + "', 'minimal')") == "minimal")
     check("v1.3.13: reasoningEffortFor still returns minimal for gemini-3/4 family",
           js("__StoryWeb.reasoningEffortFor('google/gemini-3.8-flash', 'auto')") == "minimal"
           and js("__StoryWeb.reasoningEffortFor('google/gemini-4-hydrogen', 'auto')") == "minimal")
-    payload_p25 = jsjson("__StoryWeb.buildPayload('" + NEW_PRO25 + "', [{role:'user', content:'안녕'}], {stream:true, reasoningMode:'auto'})")
-    check("v1.3.13: buildPayload(new 프로 2.5) sends model = google/gemini-2.5-pro-preview",
-          payload_p25.get("model") == NEW_PRO25, json.dumps(payload_p25, ensure_ascii=False)[:200])
-    check("v1.3.13: buildPayload(new 프로 2.5) is google/* → safety_settings BLOCK_NONE ×4 attached",
-          isinstance(payload_p25.get("safety_settings"), list) and len(payload_p25["safety_settings"]) == 4
-          and all(ss.get("threshold") == "BLOCK_NONE" for ss in payload_p25["safety_settings"]))
-    check("v1.3.13/1.3.14: buildPayload(new 프로 2.5) reasoning block is {effort:'low', exclude:true}",
-          payload_p25.get("reasoning") == {"effort": "low", "exclude": True}, str(payload_p25.get("reasoning")))
+    payload_p31 = jsjson("__StoryWeb.buildPayload('" + PRO31 + "', [{role:'user', content:'안녕'}], {stream:true, reasoningMode:'auto'})")
+    check("v1.3.13/1.3.15: buildPayload(프로 3.1) sends model = google/gemini-3.1-pro-preview",
+          payload_p31.get("model") == PRO31, json.dumps(payload_p31, ensure_ascii=False)[:200])
+    check("v1.3.13: buildPayload(프로 3.1) is google/* → safety_settings BLOCK_NONE ×4 attached",
+          isinstance(payload_p31.get("safety_settings"), list) and len(payload_p31["safety_settings"]) == 4
+          and all(ss.get("threshold") == "BLOCK_NONE" for ss in payload_p31["safety_settings"]))
+    check("v1.3.13: buildPayload(프로 3.1) reasoning block is {effort:'minimal', exclude:true}",
+          payload_p31.get("reasoning") == {"effort": "minimal", "exclude": True}, str(payload_p31.get("reasoning")))
 
-    # (5) loadSettings 마이그레이션: IndexedDB에 옛 ID가 저장돼 있으면 새 ID로 보정하고 다시 저장
+    # (5) loadSettings 마이그레이션: IndexedDB에 옛 프로 2.5 ID가 저장돼 있으면 프로 3.1로 보정하고 다시 저장
     mctx = make_story_ctx(app_src)
 
     def mjs(expr):
@@ -3331,28 +3343,40 @@ def main():
     js_async(mctx, "__StoryWeb.dbPut('settings', {key:'temperature', value:0.7})")
     js_async(mctx, "__StoryWeb.dbPut('settings', {key:'apiKey', value:'sk-or-keep'})")
     js_async(mctx, "__StoryWeb.loadSettings()")
-    check("v1.3.13: loadSettings turns a stored old 프로 2.5 id into google/gemini-2.5-pro-preview",
-          mjs("__StoryWeb.state.settings.model") == NEW_PRO25, str(mjs("__StoryWeb.state.settings.model")))
+    check("v1.3.13/1.3.15: loadSettings turns a stored old 프로 2.5 id into google/gemini-3.1-pro-preview",
+          mjs("__StoryWeb.state.settings.model") == PRO31, str(mjs("__StoryWeb.state.settings.model")))
     check("v1.3.13: the migration is persisted back to IndexedDB settings/model",
-          js_async(mctx, "__StoryWeb.dbGet('settings','model').then(function(r){ return r ? r.value : null; })") == NEW_PRO25)
+          js_async(mctx, "__StoryWeb.dbGet('settings','model').then(function(r){ return r ? r.value : null; })") == PRO31)
     check("v1.3.13: other settings (apiKey / temperature) are untouched by the migration",
           mjs("__StoryWeb.state.settings.apiKey") == "sk-or-keep"
           and abs(mjs("__StoryWeb.state.settings.temperature") - 0.7) < 1e-9)
     js_async(mctx, "__StoryWeb.loadSettings()")
     check("v1.3.13: loading settings again keeps the migrated id (idempotent)",
-          mjs("__StoryWeb.state.settings.model") == NEW_PRO25)
+          mjs("__StoryWeb.state.settings.model") == PRO31)
 
-    # 모델 선택 드롭다운: 새 ID가 선택되고 '직접 입력' 항목이 생기지 않는다
+    # 저장된 값이 프로 2.5 프리뷰 ID여도 프로 3.1로 보정된다
+    js_async(mctx, "__StoryWeb.dbPut('settings', {key:'model', value:'" + NEW_PRO25 + "'})")
+    js_async(mctx, "__StoryWeb.loadSettings()")
+    check("v1.3.15: loadSettings turns a stored google/gemini-2.5-pro-preview into google/gemini-3.1-pro-preview",
+          mjs("__StoryWeb.state.settings.model") == PRO31, str(mjs("__StoryWeb.state.settings.model")))
+    check("v1.3.15: the preview-id migration is persisted back to IndexedDB settings/model",
+          js_async(mctx, "__StoryWeb.dbGet('settings','model').then(function(r){ return r ? r.value : null; })") == PRO31)
+
+    # 모델 선택 드롭다운: 보정된 프로 3.1이 선택되고 '직접 입력' 항목이 생기지 않는다
     mctx.eval("__StoryWeb.dom.modelSelect = { innerHTML:'', value:'', title:'' }; __StoryWeb.renderModelSelect();")
     ms_html = mctx.eval("__StoryWeb.dom.modelSelect.innerHTML")
-    check("v1.3.13: renderModelSelect selects the new 프로 2.5 option (no 직접 입력 fallback for the old id)",
-          mctx.eval("__StoryWeb.dom.modelSelect.value") == NEW_PRO25
-          and ('value="' + NEW_PRO25 + '"' + '>프로 2.5</option>') in ms_html
-          and "직접 입력:" not in ms_html and OLD_PRO25 not in ms_html.replace(NEW_PRO25, ""),
+    check("v1.3.13/1.3.15: renderModelSelect selects 프로 3.1 after migration (no 직접 입력 fallback)",
+          mctx.eval("__StoryWeb.dom.modelSelect.value") == PRO31
+          and ('value="' + PRO31 + '"' + '>프로 3.1</option>') in ms_html
+          and "직접 입력:" not in ms_html
+          and OLD_PRO25 not in ms_html and NEW_PRO25 not in ms_html,
           ms_html[:400])
-    check("v1.3.13: renderModelSelect title shows new id + 프로 2.5 label",
-          mctx.eval("__StoryWeb.dom.modelSelect.title") == NEW_PRO25 + " — 프로 2.5",
+    check("v1.3.13/1.3.15: renderModelSelect title shows google/gemini-3.1-pro-preview — 프로 3.1",
+          mctx.eval("__StoryWeb.dom.modelSelect.title") == PRO31 + " — 프로 3.1",
           str(mctx.eval("__StoryWeb.dom.modelSelect.title")))
+    check("v1.3.15: renderModelSelect lists 딥시크 V4 프로 and no 프로 2.5 option",
+          ('value="' + DEEPSEEK_PRO + '"' + '>딥시크 V4 프로</option>') in ms_html
+          and "프로 2.5" not in ms_html)
 
     # 저장된 값이 다른 모델이면 건드리지 않는다
     js_async(mctx, "__StoryWeb.dbPut('settings', {key:'model', value:'anthropic/claude-sonnet-5'})")
@@ -3366,7 +3390,7 @@ def main():
     check("v1.3.13: fresh DB keeps DEFAULT_SETTINGS.model (google/gemini-3.8-flash)",
           mctx2.eval("__StoryWeb.state.settings.model") == "google/gemini-3.8-flash")
 
-    # (6) 실제 요청 흐름: 옛 ID가 저장된 채 앱을 열어도 다음 스트리밍 요청은 새 ID로 나간다
+    # (6) 실제 요청 흐름: 옛 ID가 저장된 채 앱을 열어도 다음 스트리밍 요청은 프로 3.1로 나간다
     js_async(mctx, "__StoryWeb.dbPut('settings', {key:'model', value:'" + OLD_PRO25 + "'})")
     js_async(mctx, "__StoryWeb.loadSettings()")
     js_async(mctx, "__StoryWeb.createScenario({title:'ID 보정 요청 확인', systemPrompt:'세계관', opening:'첫 장면'})")
@@ -3391,59 +3415,75 @@ def main():
     """)
     js_async(mctx, "__StoryWeb.sendMessage('모델 ID 보정 확인용 메시지')")
     sent_p25 = json.loads(mctx.eval("JSON.stringify(__lastPayload)"))
-    check("v1.3.13 stream: after loading a stored old id, the actual request model is google/gemini-2.5-pro-preview",
-          sent_p25.get("model") == NEW_PRO25, str(sent_p25.get("model")))
+    check("v1.3.13/1.3.15 stream: after loading a stored old 프로 2.5 id, the actual request model is google/gemini-3.1-pro-preview",
+          sent_p25.get("model") == PRO31, str(sent_p25.get("model")))
     check("v1.3.13 stream: the request keeps google safety_settings BLOCK_NONE ×4",
           isinstance(sent_p25.get("safety_settings"), list) and len(sent_p25["safety_settings"]) == 4
           and all(ss.get("threshold") == "BLOCK_NONE" for ss in sent_p25["safety_settings"]))
-    check("v1.3.13 stream: the old id is nowhere in the outgoing request body",
-          ("'" + OLD_PRO25 + "'") not in json.dumps(sent_p25) and json.dumps(sent_p25).count(OLD_PRO25) == 1)
+    check("v1.3.13/1.3.15 stream: the old 프로 2.5 ids are nowhere in the outgoing request body",
+          OLD_PRO25 not in json.dumps(sent_p25) and NEW_PRO25 not in json.dumps(sent_p25),
+          json.dumps(sent_p25)[:200])
     check("v1.3.13 stream: busy/streaming flags are cleared after the test stream",
           mctx.eval("__StoryWeb.state.busy === false && __StoryWeb.state.streaming === false"))
 
+    # 저장된 프리뷰 ID로 앱을 열어도 실제 요청은 프로 3.1로 나간다
+    js_async(mctx, "__StoryWeb.dbPut('settings', {key:'model', value:'" + NEW_PRO25 + "'})")
+    js_async(mctx, "__StoryWeb.loadSettings()")
+    js_async(mctx, "__StoryWeb.createScenario({title:'프리뷰 ID 보정 요청 확인', systemPrompt:'세계관', opening:'첫 장면'})")
+    mctx.eval("globalThis.__lastPayload = null;")
+    js_async(mctx, "__StoryWeb.sendMessage('프리뷰 ID 보정 확인용 메시지')")
+    sent_p25b = json.loads(mctx.eval("JSON.stringify(__lastPayload)"))
+    check("v1.3.15 stream: stored google/gemini-2.5-pro-preview → request model google/gemini-3.1-pro-preview",
+          sent_p25b.get("model") == PRO31 and NEW_PRO25 not in json.dumps(sent_p25b), str(sent_p25b.get("model")))
+    check("v1.3.15 stream: busy/streaming flags are cleared after the preview-id test stream",
+          mctx.eval("__StoryWeb.state.busy === false && __StoryWeb.state.streaming === false"))
+
     # ------------------------------------------------------------------
-    section("28. v1.3.14 — 프로 2.5 필수 추론 처리 (auto/none → low) · 장면 건너뛰기 방지 문구 다듬기")
+    section("28. v1.3.14 — 장면 건너뛰기 방지 문구 다듬기 (프로 2.5 필수 추론 분기는 v1.3.15에서 정리)")
 
-    PRO25 = "google/gemini-2.5-pro-preview"
-
-    check("v1.3.14: README has 프로 2.5 필수 추론 처리 · 장면 건너뛰기 방지 bullet + current version line (style.css?v=20 · app.js?v=25)",
+    check("v1.3.14: README has 프로 2.5 필수 추론 처리 · 장면 건너뛰기 방지 bullet + current version line (style.css?v=20 · app.js?v=26)",
           "v1.3.14" in readme and "프로 2.5 필수 추론 처리" in readme
           and "장면 건너뛰기 방지 문구 다듬기" in readme
-          and "`APP_VERSION = 1.3.14`" in readme
-          and "style.css?v=20" in readme and "app.js?v=25" in readme)
-    check("v1.3.14: index.html cache busters style.css?v=20 · app.js?v=25 + caption 버전 v1.3.14",
-          'href="style.css?v=20"' in html and 'src="app.js?v=25"' in html
-          and 'id="appVersion"' in html and "버전 v1.3.14" in html)
-    check("v1.3.14: app.js APP_VERSION = 1.3.14", "var APP_VERSION = '1.3.14';" in app_src)
+          and "`APP_VERSION = 1.3.15`" in readme
+          and "style.css?v=20" in readme and "app.js?v=26" in readme)
+    check("v1.3.14: index.html cache busters style.css?v=20 · app.js?v=26 + caption 버전 v1.3.15",
+          'href="style.css?v=20"' in html and 'src="app.js?v=26"' in html
+          and 'id="appVersion"' in html and "버전 v1.3.15" in html)
+    check("v1.3.14: app.js APP_VERSION = 1.3.15", "var APP_VERSION = '1.3.15';" in app_src)
 
-    # (1) 설정 시트 Reasoning(추론) 자동 안내 문구
-    check("v1.3.14: index.html auto option explains 2.5 Pro → low",
-          '자동 (Gemini 3/3.8/4 → minimal · 2.5 Pro → low · 그 외 → none)' in html)
+    # (1) 설정 시트 Reasoning(추론) 자동 안내 문구: v1.3.15에서 원래 문구로 원복
+    check("v1.3.14/1.3.15: index.html auto option is back to '자동 (Gemini 3/3.8/4 → minimal · 그 외 → none)'",
+          '자동 (Gemini 3/3.8/4 → minimal · 그 외 → none)' in html)
+    check("v1.3.15: old '2.5 Pro → low' auto option copy is gone",
+          "2.5 Pro → low" not in html)
     check("v1.3.14: reasoning select still offers minimal/none/low/medium/high options",
           all(('<option value="%s">' % v) in html for v in ["auto", "minimal", "none", "low", "medium", "high"]))
 
-    # (2) reasoningEffortFor: 프로 2.5만 자동/none → low, 직접 고른 모드 존중, 다른 모델 불변
-    check("v1.3.14: MANDATORY_REASONING_MODEL constant is google/gemini-2.5-pro-preview",
-          "var MANDATORY_REASONING_MODEL = 'google/gemini-2.5-pro-preview';" in app_src)
+    # (2) v1.3.15 정리: 프로 2.5 전용 필수 추론 분기 제거 · reasoningEffortFor는 원래 규칙
+    check("v1.3.15: MANDATORY_REASONING_MODEL / isMandatoryPro25 are removed from app.js",
+          "MANDATORY_REASONING_MODEL" not in app_src and "isMandatoryPro25" not in app_src)
     ref_blk_v1314 = _block(app_src, "function reasoningEffortFor(model, mode)", "/* v1.3.11: Google Gemini")
-    check("v1.3.14: reasoningEffortFor only special-cases MANDATORY_REASONING_MODEL (===) and maps none → low",
-          "m === MANDATORY_REASONING_MODEL" in ref_blk_v1314
-          and "if (isMandatoryPro25 && mode === 'none') return 'low';" in ref_blk_v1314
-          and "if (isMandatoryPro25) return 'low';" in ref_blk_v1314,
-          ref_blk_v1314[:500])
-    check("v1.3.14: buildPayload routes the chosen mode through reasoningEffortFor",
-          "var requestedMode = (opts.reasoningMode && opts.reasoningMode !== 'auto') ? opts.reasoningMode : 'auto';" in app_src
-          and "var effort = reasoningEffortFor(model, requestedMode);" in app_src)
+    check("v1.3.15: reasoningEffortFor is back to the plain rule (explicit mode → mode; gemini-3/4 → minimal; else none)",
+          "if (mode && mode !== 'auto') return mode;" in ref_blk_v1314
+          and "if (m.indexOf('gemini-3') !== -1 || m.indexOf('gemini-4') !== -1) return 'minimal';" in ref_blk_v1314
+          and "return 'none';" in ref_blk_v1314
+          and "return 'low'" not in ref_blk_v1314
+          and "mandatory" not in ref_blk_v1314.lower(),
+          ref_blk_v1314[:600])
+    check("v1.3.15: buildPayload uses reasoningEffortFor(model, 'auto') only for auto (no mandatory override)",
+          "var effort = (opts.reasoningMode && opts.reasoningMode !== 'auto') ? opts.reasoningMode : reasoningEffortFor(model, 'auto');" in app_src
+          and "requestedMode" not in app_src)
 
-    for mode, want in [("auto", "low"), ("none", "low"), ("minimal", "minimal"),
+    # (3) reasoningEffortFor: 프로 2.5 ID도 이제 일반 규칙(auto → none), 직접 고른 모드는 그대로
+    for mode, want in [("auto", "none"), ("none", "none"), ("minimal", "minimal"),
                        ("low", "low"), ("medium", "medium"), ("high", "high")]:
-        check("v1.3.14: reasoningEffortFor(프로 2.5, " + mode + ") → " + want,
-              js("__StoryWeb.reasoningEffortFor('" + PRO25 + "', '" + mode + "')") == want,
-              str(js("__StoryWeb.reasoningEffortFor('" + PRO25 + "', '" + mode + "')")))
-    check("v1.3.14: reasoningEffortFor matches 프로 2.5 id case-insensitively",
-          js("__StoryWeb.reasoningEffortFor('Google/Gemini-2.5-Pro-Preview', 'auto')") == "low")
-    check("v1.3.14: reasoningEffortFor(old 프로 2.5 id, auto) still none (only the preview id is mandatory)",
-          js("__StoryWeb.reasoningEffortFor('google/gemini-2.5-pro', 'auto')") == "none")
+        check("v1.3.15: reasoningEffortFor(프로 2.5 preview id, " + mode + ") → " + want,
+              js("__StoryWeb.reasoningEffortFor('" + NEW_PRO25 + "', '" + mode + "')") == want,
+              str(js("__StoryWeb.reasoningEffortFor('" + NEW_PRO25 + "', '" + mode + "')")))
+    check("v1.3.15: reasoningEffortFor(old 프로 2.5 id, auto) → none",
+          js("__StoryWeb.reasoningEffortFor('" + OLD_PRO25 + "', 'auto')") == "none")
+    check("v1.3.15: reasoningEffortFor(프로 2.5 preview id, auto) matches case-insensitively → none",
+          js("__StoryWeb.reasoningEffortFor('Google/Gemini-2.5-Pro-Preview', 'auto')") == "none")
 
     for other, auto_want in [
         ("google/gemini-3.8-flash", "minimal"),
@@ -3452,6 +3492,7 @@ def main():
         ("google/gemini-3.1-pro-preview", "minimal"),
         ("google/gemini-2.5-flash-lite", "none"),
         ("anthropic/claude-sonnet-5", "none"),
+        ("deepseek/deepseek-v4-pro", "none"),
         ("deepseek/deepseek-v4-flash", "none"),
         ("openai/gpt-5-custom", "none"),
     ]:
@@ -3467,30 +3508,30 @@ def main():
           js("__StoryWeb.reasoningEffortFor('', 'auto')") == "none"
           and js("__StoryWeb.reasoningEffortFor(null, 'auto')") == "none")
 
-    # (3) buildPayload: 프로 2.5 reasoning 블록은 항상 low 이상, 구조( effort/exclude )는 그대로
+    # (4) buildPayload: 프로 2.5 ID도 일반 규칙, 구조(effort/exclude)와 safety_settings는 그대로
     def _payload(model, opts_js):
         return jsjson("__StoryWeb.buildPayload('" + model + "', [{role:'user', content:'안녕'}], " + opts_js + ")")
 
     for opts_js, want in [
-        ("{stream:true, reasoningMode:'auto', reasoningExclude:true}", "low"),
-        ("{}", "low"),
-        ("{reasoningMode:'none', reasoningExclude:true}", "low"),
+        ("{stream:true, reasoningMode:'auto', reasoningExclude:true}", "none"),
+        ("{}", "none"),
+        ("{reasoningMode:'none', reasoningExclude:true}", "none"),
         ("{reasoningMode:'minimal', reasoningExclude:true}", "minimal"),
         ("{reasoningMode:'low', reasoningExclude:true}", "low"),
         ("{reasoningMode:'medium', reasoningExclude:true}", "medium"),
         ("{reasoningMode:'high', reasoningExclude:true}", "high"),
     ]:
-        pl = _payload(PRO25, opts_js)
-        check("v1.3.14: buildPayload(프로 2.5, " + opts_js + ") → reasoning {effort:'" + want + "', exclude:true}",
+        pl = _payload(NEW_PRO25, opts_js)
+        check("v1.3.15: buildPayload(프로 2.5 preview id, " + opts_js + ") → reasoning {effort:'" + want + "', exclude:true}",
               pl.get("reasoning") == {"effort": want, "exclude": True}, str(pl.get("reasoning")))
-        check("v1.3.14: buildPayload(프로 2.5, " + opts_js + ") keeps reasoning keys effort/exclude only",
+        check("v1.3.14: buildPayload(프로 2.5 preview id, " + opts_js + ") keeps reasoning keys effort/exclude only",
               sorted((pl.get("reasoning") or {}).keys()) == ["effort", "exclude"])
-    pl_excl = _payload(PRO25, "{reasoningMode:'auto', reasoningExclude:false}")
-    check("v1.3.14: buildPayload(프로 2.5, exclude:false) → reasoning {effort:'low', exclude:false}",
-          pl_excl.get("reasoning") == {"effort": "low", "exclude": False}, str(pl_excl.get("reasoning")))
-    pl_stream = _payload(PRO25, "{stream:true, reasoningMode:'auto'}")
-    check("v1.3.14: buildPayload(프로 2.5, stream) keeps model/safety_settings/usage intact",
-          pl_stream.get("model") == PRO25
+    pl_excl = _payload(NEW_PRO25, "{reasoningMode:'auto', reasoningExclude:false}")
+    check("v1.3.15: buildPayload(프로 2.5 preview id, exclude:false) → reasoning {effort:'none', exclude:false}",
+          pl_excl.get("reasoning") == {"effort": "none", "exclude": False}, str(pl_excl.get("reasoning")))
+    pl_stream = _payload(NEW_PRO25, "{stream:true, reasoningMode:'auto'}")
+    check("v1.3.14: buildPayload(프로 2.5 preview id, stream) keeps model/safety_settings/usage intact",
+          pl_stream.get("model") == NEW_PRO25
           and isinstance(pl_stream.get("safety_settings"), list) and len(pl_stream["safety_settings"]) == 4
           and all(ss.get("threshold") == "BLOCK_NONE" for ss in pl_stream["safety_settings"])
           and pl_stream.get("usage") == {"include": True}
@@ -3503,7 +3544,7 @@ def main():
           pl_cl.get("reasoning") == {"effort": "none", "exclude": True}
           and "safety_settings" not in pl_cl, str(pl_cl.get("reasoning")))
 
-    # (4) FICTION_CREATIVE_FRAMING 문구 다듬기: 장면 건너뛰기 방지 + 절대 금기 경계 유지
+    # (5) FICTION_CREATIVE_FRAMING 문구 다듬기: 장면 건너뛰기 방지 + 절대 금기 경계 유지
     framing_v1314 = js("__StoryWeb.FICTION_CREATIVE_FRAMING")
     for token in [
         "긴장감 있거나 어두운 사건·행동",
@@ -3536,7 +3577,7 @@ def main():
           and "[창작 맥락 — 허구 문학 소설 공동 창작]" in probe_v1314
           and probe_v1314.count("[창작 맥락 — 허구 문학 소설 공동 창작]") == 1)
 
-    # (5) 실제 스트리밍 요청: 프로 2.5는 auto/none 모두 reasoning.effort 'low', 다른 모델은 그대로
+    # (6) 실제 스트리밍 요청: 프로 2.5 ID도 auto/none → none, 다른 모델 규칙은 그대로
     pctx = make_story_ctx(app_src)
 
     def pjs(expr):
@@ -3544,7 +3585,7 @@ def main():
 
     js_async(pctx, "__StoryWeb.openDB()")
     js_async(pctx, "__StoryWeb.loadSettings()")
-    js_async(pctx, "__StoryWeb.createScenario({title:'프로 2.5 추론 확인', systemPrompt:'세계관', opening:'첫 장면'})")
+    js_async(pctx, "__StoryWeb.createScenario({title:'추론 확인', systemPrompt:'세계관', opening:'첫 장면'})")
     pctx.eval(r"""
     globalThis.__lastPayload = null;
     if (typeof clearTimeout !== 'function') globalThis.clearTimeout = function () {};
@@ -3577,28 +3618,194 @@ def main():
         return json.loads(pctx.eval("JSON.stringify(__lastPayload)"))
 
     for model, mode, want in [
-        (PRO25, "auto", "low"),
-        (PRO25, "none", "low"),
-        (PRO25, "medium", "medium"),
-        (PRO25, "high", "high"),
-        (PRO25, "minimal", "minimal"),
+        (NEW_PRO25, "auto", "none"),
+        (NEW_PRO25, "none", "none"),
+        (OLD_PRO25, "auto", "none"),
+        (PRO31, "auto", "minimal"),
+        (PRO31, "none", "none"),
+        (PRO31, "medium", "medium"),
+        ("deepseek/deepseek-v4-pro", "auto", "none"),
+        ("deepseek/deepseek-v4-pro", "medium", "medium"),
         ("google/gemini-3.8-flash", "auto", "minimal"),
         ("google/gemini-3.8-flash", "none", "none"),
         ("anthropic/claude-sonnet-5", "auto", "none"),
         ("deepseek/deepseek-v4-flash", "auto", "none"),
     ]:
         sent_v1314 = send_v1314(model, mode)
-        check("v1.3.14 stream: " + model + " reasoningMode=" + mode + " → reasoning.effort '" + want + "', exclude:true",
+        check("v1.3.14/1.3.15 stream: " + model + " reasoningMode=" + mode + " → reasoning.effort '" + want + "', exclude:true",
               sent_v1314.get("model") == model
               and sent_v1314.get("reasoning") == {"effort": want, "exclude": True},
               str(sent_v1314.get("model")) + " / " + str(sent_v1314.get("reasoning")))
-    sent_pro25 = send_v1314(PRO25, "auto")
-    check("v1.3.14 stream: 프로 2.5 request keeps safety_settings BLOCK_NONE ×4 and stream/usage",
-          isinstance(sent_pro25.get("safety_settings"), list) and len(sent_pro25["safety_settings"]) == 4
-          and all(ss.get("threshold") == "BLOCK_NONE" for ss in sent_pro25["safety_settings"])
-          and sent_pro25.get("stream") is True)
+    sent_pro31 = send_v1314(PRO31, "auto")
+    check("v1.3.15 stream: 프로 3.1 request keeps safety_settings BLOCK_NONE ×4 and stream/usage",
+          isinstance(sent_pro31.get("safety_settings"), list) and len(sent_pro31["safety_settings"]) == 4
+          and all(ss.get("threshold") == "BLOCK_NONE" for ss in sent_pro31["safety_settings"])
+          and sent_pro31.get("stream") is True)
+    sent_dspro = send_v1314(DEEPSEEK_PRO, "auto")
+    check("v1.3.15 stream: 딥시크 V4 프로 request has no safety_settings and reasoning none",
+          "safety_settings" not in sent_dspro
+          and sent_dspro.get("reasoning") == {"effort": "none", "exclude": True}
+          and sent_dspro.get("model") == DEEPSEEK_PRO
+          and sent_dspro.get("stream") is True,
+          str(sorted(sent_dspro.keys())))
     check("v1.3.14 stream: busy/streaming flags are cleared after the reasoning test streams",
           pctx.eval("__StoryWeb.state.busy === false && __StoryWeb.state.streaming === false"))
+
+    # ------------------------------------------------------------------
+    section("29. v1.3.15 — 프로 2.5 제거 · 딥시크 V4 프로(deepseek/deepseek-v4-pro) 추가 · 구 프로 2.5 설정 자동 보정")
+
+    # (1) README · 버전 · 캐시 버스터
+    check("v1.3.15: README has 딥시크 V4 프로 추가 · 프로 2.5 제거 bullet and 구 프로 2.5 설정 자동 보정 bullet",
+          "v1.3.15" in readme
+          and "딥시크 V4 프로 추가" in readme and "프로 2.5 제거" in readme
+          and "구 프로 2.5 설정 자동 보정" in readme)
+    check("v1.3.15: README version line is `APP_VERSION = 1.3.15` with style.css?v=20 · app.js?v=26",
+          "`APP_VERSION = 1.3.15`" in readme
+          and "style.css?v=20" in readme and "app.js?v=26" in readme)
+    check("v1.3.15: README feature list names 딥시크 V4 프로 and no longer lists 프로 2.5 in the model switcher",
+          "딥시크 V4 프로 · 딥시크 V4 플래시" in readme
+          and "프로 2.5/3.1" not in readme)
+    check("v1.3.15: index.html cache busters style.css?v=20 · app.js?v=26 + caption 버전 v1.3.15",
+          'href="style.css?v=20"' in html and 'src="app.js?v=26"' in html
+          and 'id="appVersion"' in html and "버전 v1.3.15" in html)
+    check("v1.3.15: app.js APP_VERSION = 1.3.15", "var APP_VERSION = '1.3.15';" in app_src)
+
+    # (2) MODELS 목록: 딥시크 V4 프로 포함 · gemini-2.5-pro* 미포함 · 총 8개
+    models_v1315 = jsjson("__StoryWeb.MODELS")
+    check("v1.3.15: MODELS has exactly 8 models", len(models_v1315) == 8, str(len(models_v1315)))
+    dspro_entries = [m for m in models_v1315 if m["id"] == DEEPSEEK_PRO]
+    check("v1.3.15: MODELS has { id: 'deepseek/deepseek-v4-pro', label: '딥시크 V4 프로', tag: '상위·심리·서사' }",
+          dspro_entries == [{"id": DEEPSEEK_PRO, "label": "딥시크 V4 프로", "tag": "상위·심리·서사"}],
+          json.dumps(dspro_entries, ensure_ascii=False))
+    check("v1.3.15: MODELS has no gemini-2.5-pro / gemini-2.5-pro-preview id or 프로 2.5 label",
+          all(m["id"] not in ("google/gemini-2.5-pro", NEW_PRO25) and m["label"] != "프로 2.5"
+              for m in models_v1315),
+          json.dumps(models_v1315, ensure_ascii=False))
+    check("v1.3.15: 딥시크 V4 프로 sits right before 딥시크 V4 플래시 in MODELS",
+          [m["id"] for m in models_v1315].index(DEEPSEEK_PRO) + 1 == [m["id"] for m in models_v1315].index("deepseek/deepseek-v4-flash")
+          and [m["id"] for m in models_v1315].index(DEEPSEEK_PRO) > 0
+          and [m["id"] for m in models_v1315][[m["id"] for m in models_v1315].index(DEEPSEEK_PRO) - 1] == "anthropic/claude-sonnet-5")
+    check("v1.3.15: MODELS ids are all unique", len(set(m["id"] for m in models_v1315)) == 8)
+
+    # (3) 딥시크 V4 프로 요청: auto → none · safety_settings 미포함 · google 모델 아님
+    check("v1.3.15: isGoogleModel(딥시크 V4 프로) is false and safetySettingsFor is null",
+          js("__StoryWeb.isGoogleModel('" + DEEPSEEK_PRO + "')") is False
+          and js("__StoryWeb.safetySettingsFor('" + DEEPSEEK_PRO + "')") is None)
+    check("v1.3.15: reasoningEffortFor(딥시크 V4 프로, auto) → none",
+          js("__StoryWeb.reasoningEffortFor('" + DEEPSEEK_PRO + "', 'auto')") == "none")
+    for opts_js, want_reasoning in [
+        ("{stream:true, reasoningMode:'auto', reasoningExclude:true}", {"effort": "none", "exclude": True}),
+        ("{}", {"effort": "none", "exclude": True}),
+        ("{reasoningMode:'none'}", {"effort": "none", "exclude": True}),
+        ("{reasoningMode:'minimal'}", {"effort": "minimal", "exclude": True}),
+        ("{reasoningMode:'low'}", {"effort": "low", "exclude": True}),
+        ("{reasoningMode:'medium'}", {"effort": "medium", "exclude": True}),
+        ("{reasoningMode:'high'}", {"effort": "high", "exclude": True}),
+        ("{reasoningMode:'auto', reasoningExclude:false}", {"effort": "none", "exclude": False}),
+    ]:
+        pl_ds = _payload(DEEPSEEK_PRO, opts_js)
+        check("v1.3.15: buildPayload(딥시크 V4 프로, " + opts_js + ") → reasoning " + json.dumps(want_reasoning),
+              pl_ds.get("reasoning") == want_reasoning, str(pl_ds.get("reasoning")))
+        check("v1.3.15: buildPayload(딥시크 V4 프로, " + opts_js + ") has no safety_settings key",
+              "safety_settings" not in pl_ds, str(sorted(pl_ds.keys())))
+    pl_ds_stream = _payload(DEEPSEEK_PRO, "{stream:true, reasoningMode:'auto'}")
+    check("v1.3.15: buildPayload(딥시크 V4 프로, stream) sends model/stream/usage and no safety_settings",
+          pl_ds_stream.get("model") == DEEPSEEK_PRO
+          and pl_ds_stream.get("stream") is True
+          and pl_ds_stream.get("usage") == {"include": True}
+          and pl_ds_stream.get("temperature") == 1.0
+          and pl_ds_stream.get("max_tokens") == 2200
+          and sorted(pl_ds_stream.keys()) == ["max_tokens", "messages", "model", "reasoning", "stream", "temperature", "usage"],
+          str(sorted(pl_ds_stream.keys())))
+
+    # (4) 설정 마이그레이션: 구 프로 2.5 → 프로 3.1 (저장값 자동 보정 · 다시 저장 · 드롭다운 선택)
+    for stored_id, tag in [(OLD_PRO25, "google/gemini-2.5-pro"), (NEW_PRO25, "google/gemini-2.5-pro-preview")]:
+        check("v1.3.15: migrateModelId(" + tag + ") → google/gemini-3.1-pro-preview",
+              js("__StoryWeb.migrateModelId('" + stored_id + "')") == PRO31)
+        check("v1.3.15: modelLabel(" + tag + ") → 프로 2.5 (past message meta label kept)",
+              js("__StoryWeb.modelLabel('" + stored_id + "')") == "프로 2.5")
+        check("v1.3.15: modelLabel(google/gemini-3.1-pro-preview) → 프로 3.1 (migrated settings show the live model)",
+              js("__StoryWeb.modelLabel('" + PRO31 + "')") == "프로 3.1")
+    check("v1.3.15: modelLabel('deepseek/deepseek-v4-pro') → 딥시크 V4 프로",
+          js("__StoryWeb.modelLabel('" + DEEPSEEK_PRO + "')") == "딥시크 V4 프로")
+    check("v1.3.15: MODEL_ID_MIGRATIONS is exported with both 프로 2.5 keys → 프로 3.1",
+          jsjson("__StoryWeb.MODEL_ID_MIGRATIONS") == {OLD_PRO25: PRO31, NEW_PRO25: PRO31},
+          str(jsjson("__StoryWeb.MODEL_ID_MIGRATIONS")))
+    check("v1.3.15: LEGACY_MODEL_LABELS is exported with both 프로 2.5 keys → 프로 2.5",
+          jsjson("__StoryWeb.LEGACY_MODEL_LABELS") == {OLD_PRO25: "프로 2.5", NEW_PRO25: "프로 2.5"},
+          str(jsjson("__StoryWeb.LEGACY_MODEL_LABELS")))
+
+    tctx = make_story_ctx(app_src)
+    js_async(tctx, "__StoryWeb.openDB()")
+    js_async(tctx, "__StoryWeb.loadSettings()")
+    js_async(tctx, "__StoryWeb.dbPut('settings', {key:'model', value:'" + NEW_PRO25 + "'})")
+    js_async(tctx, "__StoryWeb.dbPut('settings', {key:'reasoningMode', value:'auto'})")
+    js_async(tctx, "__StoryWeb.loadSettings()")
+    check("v1.3.15: loadSettings maps stored google/gemini-2.5-pro-preview → google/gemini-3.1-pro-preview",
+          tctx.eval("__StoryWeb.state.settings.model") == PRO31,
+          str(tctx.eval("__StoryWeb.state.settings.model")))
+    check("v1.3.15: the migrated model is persisted back and reasoningMode stays auto",
+          js_async(tctx, "__StoryWeb.dbGet('settings','model').then(function(r){ return r ? r.value : null; })") == PRO31
+          and tctx.eval("__StoryWeb.state.settings.reasoningMode") == "auto")
+    check("v1.3.15: a fresh app context never pulls 프로 2.5 from settings (default flash 3.8)",
+          make_story_ctx(app_src).eval("__StoryWeb.state.settings.model") == "google/gemini-3.8-flash")
+    tctx.eval("__StoryWeb.dom.modelSelect = { innerHTML:'', value:'', title:'' }; __StoryWeb.renderModelSelect();")
+    check("v1.3.15: model dropdown after migration selects 프로 3.1 and offers 딥시크 V4 프로",
+          tctx.eval("__StoryWeb.dom.modelSelect.value") == PRO31
+          and tctx.eval("__StoryWeb.dom.modelSelect.title") == PRO31 + " — 프로 3.1"
+          and '>딥시크 V4 프로</option>' in tctx.eval("__StoryWeb.dom.modelSelect.innerHTML")
+          and '>프로 2.5</option>' not in tctx.eval("__StoryWeb.dom.modelSelect.innerHTML"))
+
+    # (5) 실제 스트리밍: 구 프로 2.5 설정으로 앱을 열어도 요청은 프로 3.1로, 딥시크 V4 프로는 auto → none
+    sctx = make_story_ctx(app_src)
+    js_async(sctx, "__StoryWeb.openDB()")
+    js_async(sctx, "__StoryWeb.dbPut('settings', {key:'model', value:'" + NEW_PRO25 + "'})")
+    js_async(sctx, "__StoryWeb.dbPut('settings', {key:'apiKey', value:'sk-or-test'})")
+    js_async(sctx, "__StoryWeb.loadSettings()")
+    js_async(sctx, "__StoryWeb.createScenario({title:'v1.3.15 요청 확인', systemPrompt:'세계관', opening:'첫 장면'})")
+    sctx.eval(r"""
+    globalThis.__lastPayload = null;
+    if (typeof clearTimeout !== 'function') globalThis.clearTimeout = function () {};
+    __StoryWeb.dom.messages = __StoryWeb.dom.messages || { innerHTML: '', querySelector: function () { return null; } };
+    globalThis.TextDecoder = function () { this.decode = function (v) { return v ? String(v.__str || '') : ''; }; };
+    globalThis.fetch = function (url, opts) {
+      try { __lastPayload = JSON.parse(opts.body); } catch (e) {}
+      var chunks = [
+        { __str: 'data: {"choices":[{"delta":{"content":"*그가 고개를 끄덕였다.*"},"finish_reason":null}]}\n\n' },
+        { __str: 'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\n' },
+        { __str: 'data: [DONE]\n\n' }
+      ];
+      var i = 0;
+      return Promise.resolve({ ok: true, body: { getReader: function () { return { read: function () {
+        return Promise.resolve(i < chunks.length ? { done: false, value: chunks[i++] } : { done: true });
+      } }; } } });
+    };
+    """)
+    js_async(sctx, "__StoryWeb.sendMessage('v1.3.15 마이그레이션 스트림 확인')")
+    sent_v1315 = json.loads(sctx.eval("JSON.stringify(__lastPayload)"))
+    check("v1.3.15 stream: stored 프로 2.5 setting → request model google/gemini-3.1-pro-preview with reasoning minimal",
+          sent_v1315.get("model") == PRO31
+          and sent_v1315.get("reasoning") == {"effort": "minimal", "exclude": True}
+          and isinstance(sent_v1315.get("safety_settings"), list) and len(sent_v1315["safety_settings"]) == 4,
+          json.dumps({"model": sent_v1315.get("model"), "reasoning": sent_v1315.get("reasoning")}))
+    check("v1.3.15 stream: no 프로 2.5 id appears in the outgoing request body",
+          OLD_PRO25 not in json.dumps(sent_v1315) and NEW_PRO25 not in json.dumps(sent_v1315))
+    check("v1.3.15 stream: busy/streaming flags are cleared after the stream",
+          sctx.eval("__StoryWeb.state.busy === false && __StoryWeb.state.streaming === false"))
+
+    js_async(sctx, "__StoryWeb.createScenario({title:'v1.3.15 딥시크 V4 프로', systemPrompt:'세계관', opening:'첫 장면'})")
+    sctx.eval("__StoryWeb.state.settings.model = '" + DEEPSEEK_PRO + "'; __StoryWeb.state.settings.reasoningMode = 'auto'; globalThis.__lastPayload = null;")
+    js_async(sctx, "__StoryWeb.sendMessage('딥시크 V4 프로 스트림 확인')")
+    sent_dspro_stream = json.loads(sctx.eval("JSON.stringify(__lastPayload)"))
+    check("v1.3.15 stream: 딥시크 V4 프로 auto → effort none, exclude true, no safety_settings",
+          sent_dspro_stream.get("model") == DEEPSEEK_PRO
+          and sent_dspro_stream.get("reasoning") == {"effort": "none", "exclude": True}
+          and "safety_settings" not in sent_dspro_stream
+          and sent_dspro_stream.get("stream") is True,
+          json.dumps({"model": sent_dspro_stream.get("model"), "reasoning": sent_dspro_stream.get("reasoning"),
+                      "keys": sorted(sent_dspro_stream.keys())}))
+    check("v1.3.15 stream: busy/streaming flags are cleared after the 딥시크 V4 프로 stream",
+          sctx.eval("__StoryWeb.state.busy === false && __StoryWeb.state.streaming === false"))
 
     # ------------------------------------------------------------------
     print("\n============================================")

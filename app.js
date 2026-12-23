@@ -10,7 +10,7 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 1;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.3.14';
+var APP_VERSION = '1.3.15';
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
@@ -18,9 +18,9 @@ var MODELS = [
   { id: 'google/gemini-3.8-flash', label: '플래시 3.8', tag: '묘사·설정 파악 최상급' },
   { id: 'google/gemini-3-flash-preview', label: '플래시 3', tag: '가볍고 빠름' },
   { id: 'google/gemini-4-hydrogen', label: '하이드로젠 4', tag: '4세대 상위' },
-  { id: 'google/gemini-2.5-pro-preview', label: '프로 2.5', tag: '중량급' },
   { id: 'google/gemini-3.1-pro-preview', label: '프로 3.1', tag: '중량급 최신' },
   { id: 'anthropic/claude-sonnet-5', label: '클로드 소넷 5', tag: '문체·캐릭터 연기' },
+  { id: 'deepseek/deepseek-v4-pro', label: '딥시크 V4 프로', tag: '상위·심리·서사' },
   { id: 'deepseek/deepseek-v4-flash', label: '딥시크 V4 플래시', tag: '초가성비' },
   { id: 'google/gemini-2.5-flash-lite', label: '플래시 2.5 라이트', tag: '저가 균형' }
 ];
@@ -339,9 +339,19 @@ function buildIntroMessage(scenarioId, text) {
 }
 
 /* v1.3.13: OpenRouter에서 사라진 구 모델 ID를 현 ID로 자동 보정한다.
-   '프로 2.5'의 구 ID(gemini-2.5-pro)는 OpenRouter에 없어 gemini-2.5-pro-preview 로 바뀌었다. */
+   v1.3.15: OpenRouter에서 '프로 2.5'(google/gemini-2.5-pro-preview)를 서빙하는 프로바이더가 모두 종료되어
+   더 이상 호출할 수 없다. 설정에 남은 프로 2.5 ID(구 ID·프리뷰 ID 모두)는 현행 상위 프로 모델인
+   google/gemini-3.1-pro-preview(프로 3.1)로 자동 보정한다. */
 var MODEL_ID_MIGRATIONS = {
-  'google/gemini-2.5-pro': 'google/gemini-2.5-pro-preview'
+  'google/gemini-2.5-pro': 'google/gemini-3.1-pro-preview',
+  'google/gemini-2.5-pro-preview': 'google/gemini-3.1-pro-preview'
+};
+
+/* v1.3.15: 설정 마이그레이션과 별개로, 과거 메시지 메타에 기록된 프로 2.5 ID는 라벨만 '프로 2.5'로 남긴다.
+   (modelLabel은 마이그레이션 전 원래 ID로 먼저 찾으므로 과거 답변의 모델 표시가 프로 3.1로 바뀌지 않는다) */
+var LEGACY_MODEL_LABELS = {
+  'google/gemini-2.5-pro': '프로 2.5',
+  'google/gemini-2.5-pro-preview': '프로 2.5'
 };
 
 function migrateModelId(id) {
@@ -350,27 +360,23 @@ function migrateModelId(id) {
 }
 
 function modelLabel(id) {
-  var m = migrateModelId(id);
+  var raw = String(id == null ? '' : id);
   for (var i = 0; i < MODELS.length; i++) {
-    if (MODELS[i].id === m) return MODELS[i].label;
+    if (MODELS[i].id === raw) return MODELS[i].label;
   }
-  return m || '모델 미지정';
+  if (Object.prototype.hasOwnProperty.call(LEGACY_MODEL_LABELS, raw)) return LEGACY_MODEL_LABELS[raw];
+  var m = migrateModelId(raw);
+  for (var j = 0; j < MODELS.length; j++) {
+    if (MODELS[j].id === m) return MODELS[j].label;
+  }
+  return raw || '모델 미지정';
 }
 
-/* v1.3.14: OpenRouter 실시간 스펙상 'google/gemini-2.5-pro-preview'는 reasoning.mandatory 모델이라
-   reasoning.effort를 'none'으로 보내면 요청이 거절된다. 이 모델만 자동('auto')이나 'none' 선택 시
-   최소 추론 단계인 'low'를 보낸다. 설정에서 직접 고른 low/minimal/medium/high는 그대로 존중하고,
-   다른 모델들의 'auto'/'none' 동작은 바꾸지 않는다. */
-var MANDATORY_REASONING_MODEL = 'google/gemini-2.5-pro-preview';
-
+/* v1.3.15: 프로 2.5 전용 필수 추론(low 고정) 분기는 모델 제거와 함께 정리했다.
+   자동('auto')은 Gemini 3/3.8/4만 'minimal', 그 외(딥시크 V4 프로 포함)는 'none'을 보낸다. */
 function reasoningEffortFor(model, mode) {
+  if (mode && mode !== 'auto') return mode;
   var m = String(model || '').toLowerCase();
-  var isMandatoryPro25 = (m === MANDATORY_REASONING_MODEL);
-  if (mode && mode !== 'auto') {
-    if (isMandatoryPro25 && mode === 'none') return 'low';
-    return mode;
-  }
-  if (isMandatoryPro25) return 'low';
   if (m.indexOf('gemini-3') !== -1 || m.indexOf('gemini-4') !== -1) return 'minimal';
   return 'none';
 }
@@ -397,9 +403,7 @@ function safetySettingsFor(model) {
 
 function buildPayload(model, messages, opts) {
   opts = opts || {};
-  /* v1.3.14: 직접 고른 추론 모드도 reasoningEffortFor를 거쳐, 필수 추론 모델(프로 2.5)의 'none'만 'low'로 보정한다. */
-  var requestedMode = (opts.reasoningMode && opts.reasoningMode !== 'auto') ? opts.reasoningMode : 'auto';
-  var effort = reasoningEffortFor(model, requestedMode);
+  var effort = (opts.reasoningMode && opts.reasoningMode !== 'auto') ? opts.reasoningMode : reasoningEffortFor(model, 'auto');
   var payload = {
     model: model,
     messages: messages,
@@ -4888,6 +4892,7 @@ if (typeof globalThis !== 'undefined') {
     modelLabel: modelLabel,
     renderModelSelect: renderModelSelect,
     MODEL_ID_MIGRATIONS: MODEL_ID_MIGRATIONS,
+    LEGACY_MODEL_LABELS: LEGACY_MODEL_LABELS,
     migrateModelId: migrateModelId,
     normalizeFontSize: normalizeFontSize,
     applyFontSize: applyFontSize,
