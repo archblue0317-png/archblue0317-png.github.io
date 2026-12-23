@@ -628,11 +628,11 @@ def main():
     check("no other SCENARIO_ID identifier references",
           "SCENARIO_ID" not in app_src.replace("LEGACY_SCENARIO_ID", "S").replace("ACTIVE_SCENARIO_KEY", "A"),
           str(re.findall(r"[A-Za-z_]*SCENARIO_ID", app_src)))
-    check("cache buster style.css?v=15", bool(re.search(r'href="style\.css\?v=15"', html)))
+    check("cache buster style.css?v=16", bool(re.search(r'href="style\.css\?v=16"', html)))
     check("topbar is opaque with no backdrop blur",
           "backdrop-filter" not in css
           and "--header-bg: #141518;" in css and "--header-bg: #f7f4ee;" in css)
-    check("cache buster app.js?v=17", bool(re.search(r'src="app\.js\?v=17"', html)))
+    check("cache buster app.js?v=18", bool(re.search(r'src="app\.js\?v=18"', html)))
     # --- iOS 26 홈 화면 PWA 상단 흐림 근본 수정: 문서 스크롤 + 불투명 sticky 헤더/푸터 ---
     m_htmlbody = re.search(r"html,\s*body\s*\{([^}]*)\}", css, re.S)
     check("html, body rule has no overflow lock / fixed height",
@@ -920,9 +920,9 @@ def main():
     section("10. 최신 버전 새로고침 버튼 (v1.2.0)")
     check("html has btnForceReload with label 🔄 최신 버전 새로고침",
           'id="btnForceReload"' in html and "🔄 최신 버전 새로고침" in html)
-    check("html has version caption 버전 v1.3.6 (#appVersion)",
-          'id="appVersion"' in html and "버전 v1.3.6" in html)
-    check("app.js APP_VERSION bumped to 1.3.6", "var APP_VERSION = '1.3.6';" in app_src)
+    check("html has version caption 버전 v1.3.7 (#appVersion)",
+          'id="appVersion"' in html and "버전 v1.3.7" in html)
+    check("app.js APP_VERSION bumped to 1.3.7", "var APP_VERSION = '1.3.7';" in app_src)
     check("app.js binds btnForceReload click → forceReload",
           "dom.btnForceReload.addEventListener('click', function () { forceReload(); })" in app_src)
     check("forceReload clears CacheStorage and updates service workers",
@@ -1985,9 +1985,8 @@ def main():
     section("20. v1.3.6 — 🌿 분기점 나누기 (Branch/Fork)")
 
     readme = open(os.path.join(WEB, "README.md"), encoding="utf-8").read()
-    check("v1.3.6: README has branch feature bullet + version line (style.css?v=15 · app.js?v=17)",
-          "v1.3.6" in readme and "style.css?v=15" in readme and "app.js?v=17" in readme
-          and "분기점 나누기" in readme)
+    check("v1.3.6: README keeps branch feature bullet (분기점 나누기 · v1.3.6)",
+          "v1.3.6" in readme and "분기점 나누기" in readme)
 
     # (1) HTML: #branchModal 구조 · 제목 입력 · 안내 문구 · 버튼
     check("v1.3.6: html has #branchModal > #branchSheet dialog (aria-modal, aria-label 분기)",
@@ -2340,6 +2339,231 @@ def main():
           and any(t["id"] == default_branch_id and t["title"] == "원본 이야기 · 분기 (T.1)"
                   and t["branchedFrom"] == {"scenarioId": src_sid, "title": "원본 이야기", "turn": 1} for t in sc_titles),
           str(sc_titles))
+
+    # ------------------------------------------------------------------
+    section("21. v1.3.7 — 중복 인물 방지 · 일괄 합치기")
+
+    readme = open(os.path.join(WEB, "README.md"), encoding="utf-8").read()
+    check("v1.3.7: README has duplicate-entity bullet + version line (style.css?v=16 · app.js?v=18)",
+          "v1.3.7" in readme and "style.css?v=16" in readme and "app.js?v=18" in readme
+          and "중복 인물" in readme)
+    check("v1.3.7: index.html cache busters style.css?v=16 · app.js?v=18 + caption 버전 v1.3.7",
+          'href="style.css?v=16"' in html and 'src="app.js?v=18"' in html
+          and 'id="appVersion"' in html and "버전 v1.3.7" in html)
+    check("v1.3.7: app.js APP_VERSION = 1.3.7", "var APP_VERSION = '1.3.7';" in app_src)
+    prompt_rule = ("기존 인물 목록에 이미 있는 인물이라면 반드시 기존 `name`을 글자 그대로 재사용하고, "
+                   "이름 뒤에 `(1938)`, `(Su Li)`, `(mirror)` 같은 괄호 부연을 절대 붙이지 마라.")
+    check("v1.3.7: SUMMARIZER_PROMPT forbids parenthetical suffixes on existing entity names",
+          js("__StoryWeb.SUMMARIZER_PROMPT.indexOf(" + json.dumps(prompt_rule, ensure_ascii=False) + ") !== -1") is True)
+    check("v1.3.7: css styles .merge-dup-btn", ".merge-dup-btn {" in css and "justify-content: center;" in css)
+    m_ent_fn2 = _block(app_src, "function memEntitiesHtml()", "function memEventsHtml()")
+    check("v1.3.7: memEntitiesHtml shows 🔗 중복 인물 합치기 (N쌍) button only when duplicate groups exist",
+          "findDuplicateEntityGroups(all)" in m_ent_fn2
+          and "if (dupGroups.length) {" in m_ent_fn2
+          and "🔗 중복 인물 합치기 (" in m_ent_fn2
+          and 'data-mem-act="merge-duplicates"' in m_ent_fn2, m_ent_fn2[:500])
+    m_memclick = _block(app_src, "async function onMemoryClick(e)", "async function onMemInputChange")
+    check("v1.3.7: onMemoryClick merge-duplicates confirms in-app then calls mergeDuplicateEntities",
+          "act === 'merge-duplicates'" in m_memclick
+          and "await confirmModal('중복 인물 합치기'" in m_memclick
+          and "await mergeDuplicateEntities();" in m_memclick, m_memclick[:300])
+    check("v1.3.7: __StoryWeb exports dedupe helpers",
+          all(t in app_src for t in ["normalizeEntityName: normalizeEntityName,",
+                                      "findDuplicateEntityGroups: findDuplicateEntityGroups,",
+                                      "pickPrimaryEntity: pickPrimaryEntity,",
+                                      "mergeDuplicateEntities: mergeDuplicateEntities,"]))
+
+    nctx = make_story_ctx(app_src)
+
+    def njs(expr):
+        return nctx.eval(expr)
+
+    def nj(expr):
+        return json.loads(nctx.eval("JSON.stringify(" + expr + ")"))
+
+    # (1) normalizeEntityName 단위 테스트
+    norm_cases = [
+        ("수 리 (Su Li)", "수 리"),
+        ("톰 리들 (1938)", "톰 리들"),
+        ("톰 리들 (mirror)", "톰 리들"),
+        ("톰 리들 (과거의 편린)", "톰 리들"),
+        ("톰 리들 (1938) (mirror)", "톰 리들"),
+        ("  톰   리들  ", "톰 리들"),
+        ("수 리（Su Li）", "수 리"),
+        ("HARRY POTTER (Potter)", "harry potter"),
+        ("(불명)", "(불명)"),
+        ("(Unknown)", "(unknown)"),
+        ("톰 리들", "톰 리들"),
+    ]
+    for raw_name, expected in norm_cases:
+        got = njs("__StoryWeb.normalizeEntityName(" + json.dumps(raw_name, ensure_ascii=False) + ")")
+        check("normalizeEntityName(%r) → %r" % (raw_name, expected), got == expected, repr(got))
+    check("stripEntityNameParens keeps '(불명)' when stripping would be empty",
+          njs("__StoryWeb.stripEntityNameParens('(불명)')") == "(불명)")
+    check("factKey ignores whitespace and case",
+          njs("__StoryWeb.factKey('  Tomb   Marvolo  ') === 'tomb marvolo'"))
+    cap_facts = nj("__StoryWeb.collectMergedFacts([{facts: ['a  b', 'A B', 'c']}, {facts: (function(){ var out = []; for (var i = 0; i < 35; i++) out.push('F' + i); return out; })()}]).length")
+    check("collectMergedFacts dedupes ignoring whitespace/case and caps at 30", cap_facts == 30, str(cap_facts))
+
+    # (2) entity_updates: 괄호 부연이 붙은 이름이 들어와도 새 카드를 만들지 않고 기존 카드에 병합
+    js_async(nctx, "__StoryWeb.openDB()")
+    nctx.eval(r"""
+    globalThis.__toasts = [];
+    __StoryWeb.dom.toastWrap = { appendChild: function (el) { __toasts.push(String(el.textContent || '')); } };
+    document.createElement = function () { return { style: {}, className: '', textContent: '', parentNode: null }; };
+    globalThis.__entsOf = function (sid) {
+      return __StoryWeb.dbByIndex('entities', 'scenarioId', sid).then(function (rows) {
+        var out = {};
+        rows.forEach(function (e) {
+          out[e.name] = { id: e.id, name: e.name, category: e.category, traits: e.traits, attitude: e.attitude,
+            facts: e.facts, firstTurn: e.firstTurn, pinned: e.pinned, important: e.important, active: e.active };
+        });
+        return { count: rows.length, byName: out, ids: rows.map(function (e) { return e.id; }), names: rows.map(function (e) { return e.name; }) };
+      });
+    };
+    """)
+    sid_d = js_async(nctx, "__StoryWeb.createScenario({title:'중복 인물 방지 테스트'})")
+    js_async(nctx, """__StoryWeb.applySummaryResult({entity_updates:[
+      {name:'수 리', category:'current', traits:'차분한 선배', attitude:'우호적', new_facts:['수 리는 한국에서 왔다'], first_turn:2},
+      {name:'톰 리들', category:'mirror', traits:'냉철', attitude:'경계', new_facts:['톰 리들은 계산적이다'], first_turn:5}
+    ]}, {minTurn:2, maxTurn:5, turnRange:'2–5턴', chronicleBatch:null, chunkMsgs:[]})""")
+    base_d = js_async(nctx, "__entsOf(%d)" % sid_d)
+    check("setup: 2 base entity cards created (수 리, 톰 리들)",
+          base_d["count"] == 2 and sorted(base_d["names"]) == sorted(["수 리", "톰 리들"]), str(base_d["names"]))
+
+    js_async(nctx, """__StoryWeb.applySummaryResult({entity_updates:[
+      {name:'수 리 (Su Li)', category:'current', new_facts:['수 리는 오러 석사'], first_turn:1},
+      {name:'톰 리들 (1938)', category:'mirror', new_facts:['톰 리들은 1938년생'], first_turn:3},
+      {name:'톰 리들 (mirror)', new_facts:['톰 리들은 거울 너머와 연결됐다']},
+      {name:'톰 리들 (과거의 편린)', new_facts:['톰 리들의 과거 편린이 나타났다'], first_turn:1}
+    ]}, {minTurn:1, maxTurn:6, turnRange:'1–6턴', chronicleBatch:null, chunkMsgs:[]})""")
+    after_d = js_async(nctx, "__entsOf(%d)" % sid_d)
+    check("entity_updates with parenthetical names creates NO new cards (still 2; names unchanged)",
+          after_d["count"] == 2 and sorted(after_d["names"]) == sorted(["수 리", "톰 리들"]),
+          str((after_d["count"], after_d["names"])))
+    check("수 리 (Su Li) update merged into 기존 '수 리' facts (prepended)",
+          after_d["byName"].get("수 리", {}).get("facts", [])[:2] == ["수 리는 오러 석사", "수 리는 한국에서 왔다"]
+          and len(after_d["byName"].get("수 리", {}).get("facts", [])) == 2,
+          str(after_d["byName"].get("수 리", {}).get("facts")))
+    tom_facts_d = after_d["byName"].get("톰 리들", {}).get("facts", [])
+    check("톰 리들 (1938)/(mirror)/(과거의 편린) updates all merged into 기존 '톰 리들' facts",
+          set(tom_facts_d) == {"톰 리들은 계산적이다", "톰 리들은 1938년생", "톰 리들은 거울 너머와 연결됐다", "톰 리들의 과거 편린이 나타났다"}
+          and len(tom_facts_d) == 4, str(tom_facts_d))
+    check("existing firstTurn is kept when already set (수 리 2, 톰 리들 5)",
+          after_d["byName"].get("수 리", {}).get("firstTurn") == 2
+          and after_d["byName"].get("톰 리들", {}).get("firstTurn") == 5,
+          str((after_d["byName"].get("수 리", {}).get("firstTurn"), after_d["byName"].get("톰 리들", {}).get("firstTurn"))))
+
+    # (3) 기존 정규화 중복이 여러 장일 때 대표 선택: 괄호 없는 기본 이름 → (고정 카드가 있으면) 고정 카드
+    sid_sel = js_async(nctx, "__StoryWeb.createScenario({title:'대표 카드 선택 테스트'})")
+    sel_ids = js_async(nctx, """(function(){
+      var sid = __StoryWeb.state.activeScenarioId;
+      return Promise.all([
+        __StoryWeb.dbAdd('entities', {scenarioId: sid, name:'수 리', category:'current', traits:'', attitude:'', facts:['기본 카드 사실'], firstTurn:5, active:1}),
+        __StoryWeb.dbAdd('entities', {scenarioId: sid, name:'수 리 (Su Li)', category:'current', traits:'', attitude:'', facts:['괄호 카드 사실'], firstTurn:2, active:1})
+      ]);
+    })()""")
+    js_async(nctx, "__StoryWeb.loadMemory()")
+    js_async(nctx, """__StoryWeb.applySummaryResult({entity_updates:[{name:'수 리 (Su Li 2)', new_facts:['새 사실 1']}]},
+      {minTurn:6, maxTurn:6, turnRange:'6턴', chronicleBatch:null, chunkMsgs:[]})""")
+    sel_after = js_async(nctx, "__entsOf(%d)" % sid_sel)
+    check("multiple normalized matches (unpinned): parenthetical-free base card is chosen",
+          sel_after["count"] == 2
+          and sel_after["byName"].get("수 리", {}).get("facts", [])[0] == "새 사실 1"
+          and sel_after["byName"].get("수 리 (Su Li)", {}).get("facts", []) == ["괄호 카드 사실"],
+          str(sel_after["byName"]))
+    js_async(nctx, """(function(){
+      return __StoryWeb.dbByIndex('entities','scenarioId', __StoryWeb.state.activeScenarioId).then(function(rows){
+        var br = rows.filter(function(e){ return e.name === '수 리 (Su Li)'; })[0];
+        br.pinned = 1; br.important = 1;
+        return __StoryWeb.dbPut('entities', br);
+      });
+    })()""")
+    js_async(nctx, "__StoryWeb.loadMemory()")
+    js_async(nctx, """__StoryWeb.applySummaryResult({entity_updates:[{name:'수 리 (Su Li 3)', new_facts:['고정 카드로 간 사실']}]},
+      {minTurn:7, maxTurn:7, turnRange:'7턴', chronicleBatch:null, chunkMsgs:[]})""")
+    sel_pinned = js_async(nctx, "__entsOf(%d)" % sid_sel)
+    check("multiple normalized matches (one pinned): pinned card is chosen",
+          sel_pinned["count"] == 2
+          and sel_pinned["byName"].get("수 리 (Su Li)", {}).get("facts", [])[0] == "고정 카드로 간 사실"
+          and "고정 카드로 간 사실" not in sel_pinned["byName"].get("수 리", {}).get("facts", []),
+          str(sel_pinned["byName"]))
+
+    # (4) mergeDuplicateEntities: 수 리 2장 + 톰 리들 4장 → 2장으로 합치기
+    sid_m = js_async(nctx, "__StoryWeb.createScenario({title:'중복 인물 합치기 테스트'})")
+    merge_ids = js_async(nctx, """(function(){
+      var sid = __StoryWeb.state.activeScenarioId;
+      return Promise.all([
+        __StoryWeb.dbAdd('entities', {scenarioId: sid, name:'수 리', category:'current', traits:'차분', attitude:'존경', facts:['A 사실','B 사실'], firstTurn:3, active:1, createdAt:'2026-12-01T00:00:00', updatedAt:'2026-12-01T00:00:00'}),
+        __StoryWeb.dbAdd('entities', {scenarioId: sid, name:'수 리 (Su Li)', category:'current', traits:'한국에서 온 선배, 차분하고 믿음직하다', attitude:'주인공에게 우호적이며 조언을 아끼지 않는다', facts:['b  사실','C 사실'], firstTurn:5, pinned:1, important:1, active:0, createdAt:'2026-12-02T00:00:00', updatedAt:'2026-12-02T00:00:00'}),
+        __StoryWeb.dbAdd('entities', {scenarioId: sid, name:'톰 리들', category:'mirror', traits:'냉철', attitude:'경계', facts:['톰은 냉철하다'], firstTurn:10, active:1}),
+        __StoryWeb.dbAdd('entities', {scenarioId: sid, name:'톰 리들 (1938)', category:'mirror', traits:'냉철하고 계산적이며 지배적이다', attitude:'처음에는 경계하지만 점차 집착한다', facts:['1938년생','톰은 냉철하다'], firstTurn:7, active:0}),
+        __StoryWeb.dbAdd('entities', {scenarioId: sid, name:'톰 리들 (mirror)', category:'mirror', traits:'거울 너머', attitude:'집착', facts:['거울과 연결됨'], firstTurn:12, pinned:1, important:1, active:1}),
+        __StoryWeb.dbAdd('entities', {scenarioId: sid, name:'톰 리들 (과거의 편린)', category:'mirror', traits:'과거의 잔영', attitude:'적대', facts:['과거의 편린'], firstTurn:4, active:0})
+      ]);
+    })()""")
+    js_async(nctx, "__StoryWeb.loadMemory()")
+    pre_m = js_async(nctx, "__entsOf(%d)" % sid_m)
+    check("setup: 6 duplicate cards (수 리 2 + 톰 리들 4)", pre_m["count"] == 6, str(pre_m["count"]))
+    groups_m = nj("__StoryWeb.findDuplicateEntityGroups(__StoryWeb.state.memory.entities).map(function(g){ return g.length; })")
+    check("findDuplicateEntityGroups detects 2 groups of sizes [2, 4]", sorted(groups_m) == [2, 4], str(groups_m))
+    dup_html = njs("__StoryWeb.memEntitiesHtml()")
+    check("memEntitiesHtml shows 🔗 중복 인물 합치기 (2쌍) button when duplicates exist",
+          "🔗 중복 인물 합치기 (2쌍)" in dup_html and 'data-mem-act="merge-duplicates"' in dup_html)
+    no_dup_html = njs("(function(){ var saved = __StoryWeb.state.memory.entities; __StoryWeb.state.memory.entities = [{id: 999, name: '외톨이', category: 'current', facts: [], traits: '', attitude: ''}]; var __h = __StoryWeb.memEntitiesHtml(); __StoryWeb.state.memory.entities = saved; return __h; })()")
+    check("memEntitiesHtml hides the merge button when there are no duplicate groups",
+          "중복 인물 합치기" not in no_dup_html and 'data-mem-act="merge-duplicates"' not in no_dup_html)
+
+    removed_n = js_async(nctx, "__StoryWeb.mergeDuplicateEntities()")
+    check("mergeDuplicateEntities returns 4 (removed duplicate cards)", removed_n == 4, str(removed_n))
+    check("merge toast says 중복 인물 4명을 하나로 합쳤어요",
+          nj("__toasts")[-1:] == ["중복 인물 4명을 하나로 합쳤어요"], str(nj("__toasts")[-2:]))
+    post_m = js_async(nctx, "__entsOf(%d)" % sid_m)
+    check("after merge: DB has 2 entity cards named 수 리 and 톰 리들 (no parentheses)",
+          post_m["count"] == 2 and sorted(post_m["names"]) == sorted(["수 리", "톰 리들"]),
+          str((post_m["count"], post_m["names"])))
+    check("state.memory.entities also holds 2 merged cards",
+          njs("__StoryWeb.state.memory.entities.length") == 2
+          and sorted(nj("__StoryWeb.state.memory.entities.map(function(e){ return e.name; })")) == sorted(["수 리", "톰 리들"]))
+    su_post = post_m["byName"].get("수 리", {})
+    tom_post = post_m["byName"].get("톰 리들", {})
+    check("수 리 merged: pinned kept (pinned variant chosen as primary), earliest firstTurn 3, longest traits/attitude kept",
+          su_post.get("id") == merge_ids[1] and su_post.get("pinned") == 1 and su_post.get("important") == 1
+          and su_post.get("firstTurn") == 3
+          and su_post.get("traits") == "한국에서 온 선배, 차분하고 믿음직하다"
+          and su_post.get("attitude") == "주인공에게 우호적이며 조언을 아끼지 않는다", str(su_post))
+    su_facts = su_post.get("facts", [])
+    su_fact_keys = set(" ".join(f.lower().split()) for f in su_facts)
+    check("수 리 merged: all unique facts kept, whitespace/case duplicate 'b  사실' vs 'B 사실' removed (3 unique)",
+          len(su_facts) == 3 and su_fact_keys == {"a 사실", "b 사실", "c 사실"}, str(su_facts))
+    check("톰 리들 merged: pinned variant primary (name canonicalized to 톰 리들), earliest firstTurn 4, active kept 1",
+          tom_post.get("id") == merge_ids[4] and tom_post.get("pinned") == 1
+          and tom_post.get("firstTurn") == 4 and tom_post.get("active") == 1, str(tom_post))
+    tom_facts = tom_post.get("facts", [])
+    check("톰 리들 merged: 4 unique facts from 4 cards preserved, duplicate '톰은 냉철하다' removed",
+          len(tom_facts) == 4 and set(tom_facts) == {"톰은 냉철하다", "1938년생", "거울과 연결됨", "과거의 편린"},
+          str(tom_facts))
+    check("톰 리들 merged: longest traits/attitude selected",
+          tom_post.get("traits") == "냉철하고 계산적이며 지배적이다"
+          and tom_post.get("attitude") == "처음에는 경계하지만 점차 집착한다",
+          str((tom_post.get("traits"), tom_post.get("attitude"))))
+
+    kept_ids = set(post_m["ids"])
+    removed_expected = set(merge_ids) - {merge_ids[1], merge_ids[4]}
+    check("IndexedDB: kept only the 2 primary records; 4 duplicate records deleted",
+          kept_ids == {merge_ids[1], merge_ids[4]} and len(removed_expected) == 4, str((kept_ids, merge_ids)))
+    deleted_lookup = js_async(nctx, "Promise.all([" + ",".join("__StoryWeb.dbGet('entities', %d)" % i for i in merge_ids) + "]).then(function(r){ return r.map(function(x){ return x == null ? null : x.name; }); })")
+    deleted_ok = all(deleted_lookup[i] is None for i, mid in enumerate(merge_ids) if mid in removed_expected)
+    check("deleted duplicate ids really absent from the entities store (dbGet → undefined)",
+          deleted_ok and sum(1 for v in deleted_lookup if v is not None) == 2, str(deleted_lookup))
+
+    post_html = njs("__StoryWeb.memEntitiesHtml()")
+    check("after merge: merge button disappears (no duplicate groups left)",
+          "중복 인물 합치기" not in post_html and 'data-mem-act="merge-duplicates"' not in post_html)
+    removed_again = js_async(nctx, "__StoryWeb.mergeDuplicateEntities()")
+    check("mergeDuplicateEntities when nothing to merge returns 0 and toasts 합칠 중복 인물이 없어요",
+          removed_again == 0 and nj("__toasts")[-1:] == ["합칠 중복 인물이 없어요."],
+          str((removed_again, nj("__toasts")[-2:])))
 
     # ------------------------------------------------------------------
     print("\n============================================")

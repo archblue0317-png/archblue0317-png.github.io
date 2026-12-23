@@ -10,7 +10,7 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 1;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.3.6';
+var APP_VERSION = '1.3.7';
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
@@ -98,6 +98,7 @@ var SUMMARIZER_PROMPT = `너는 오픈월드 시뮬레이터의 '기억 관리�
 
 규칙:
 - 대화에 실제 나온 사실만 간결히 기록. 원작·시나리오상 인물 본질(예: 톰 리들의 계산적·지배적 성격)을 순화하지 말고 사건에 따라 서서히 갱신.
+- 기존 인물 목록에 이미 있는 인물이라면 반드시 기존 \`name\`을 글자 그대로 재사용하고, 이름 뒤에 \`(1938)\`, \`(Su Li)\`, \`(mirror)\` 같은 괄호 부연을 절대 붙이지 마라.
 - new_events 최대 3개, foreshadowing_add 최대 2개.
 - chronicle은 [연대기로 압축할 오래된 요약]이 주어졌을 때만 작성, 없으면 null.
 - 반드시 닫히는 중괄호 } 까지 완전한 JSON만 출력.`;
@@ -205,6 +206,37 @@ function splitFacts(v) {
   if (Array.isArray(v)) { v.forEach(push); }
   else if (typeof v === 'string') { v.split(/\n|;/).forEach(push); }
   return out;
+}
+
+/* ---------------- 인물 이름 정규화 · 중복 판별 (v1.3.7) ---------------- */
+
+function entityNameHasParen(name) {
+  return /[\(\)（）]/.test(String(name == null ? '' : name));
+}
+
+// 이름 끝의 괄호 부연('(...)', '（...）')을 반복해서 떼어 낸 기본 이름. 다 떼고 나면 빈 문자열이 되는 경우(예: '(불명)')는 원본을 그대로 돌려준다.
+function stripEntityNameParens(name) {
+  var s = String(name == null ? '' : name).trim().replace(/\s+/g, ' ');
+  if (!s) return '';
+  var base = s;
+  while (true) {
+    var next = base.replace(/\s*(?:\([^()]*\)|（[^（）]*）)\s*$/, '').replace(/\s+/g, ' ').trim();
+    if (next === base) break;
+    base = next;
+  }
+  return base || s;
+}
+
+// 중복 인물 판별 키: 공백 정리 → 끝 괄호 부연 제거 → 소문자.
+// 예: '수 리 (Su Li)' → '수 리', '톰 리들 (과거의 편린)' → '톰 리들', '(불명)' → '(불명)'
+function normalizeEntityName(name) {
+  var s = String(name == null ? '' : name).trim().replace(/\s+/g, ' ');
+  if (!s) return '';
+  return stripEntityNameParens(s).toLowerCase();
+}
+
+function factKey(f) {
+  return String(f == null ? '' : f).trim().replace(/\s+/g, ' ').toLowerCase();
 }
 
 function normImportance(v) {
@@ -2842,6 +2874,15 @@ async function applySummaryResult(parsed, ctx) {
         if (String(state.memory.entities[k].name || '').toLowerCase() === name.toLowerCase()) { existing = state.memory.entities[k]; break; }
       }
       if (!existing) {
+        // v1.3.7: 괄호 부연이 붙은 이름('수 리 (Su Li)', '톰 리들 (mirror)' 등)도 정규화 이름으로 기존 카드에 병합
+        var targetKey = normalizeEntityName(name);
+        var normMatches = [];
+        for (var k1 = 0; k1 < state.memory.entities.length; k1++) {
+          if (normalizeEntityName(state.memory.entities[k1].name) === targetKey) normMatches.push(state.memory.entities[k1]);
+        }
+        if (normMatches.length) existing = pickPrimaryEntity(normMatches);
+      }
+      if (!existing) {
         var newEnt = {
           scenarioId: state.activeScenarioId, name: name, category: cat || 'current',
           traits: traits, attitude: attitude, facts: newFacts.slice(0, 30),
@@ -2858,8 +2899,11 @@ async function applySummaryResult(parsed, ctx) {
         if (attitude) existing.attitude = attitude;
         var facts = Array.isArray(existing.facts) ? existing.facts.slice() : [];
         var freshFacts = [];
+        var seenFactKeys = {};
+        facts.forEach(function (fct0) { var kf = factKey(fct0); if (kf) seenFactKeys[kf] = 1; });
         newFacts.forEach(function (fct) {
-          if (fct && facts.indexOf(fct) === -1 && freshFacts.indexOf(fct) === -1) freshFacts.push(fct);
+          var kf = factKey(fct);
+          if (kf && !seenFactKeys[kf]) { seenFactKeys[kf] = 1; freshFacts.push(fct); }
         });
         // 새로 밝혀진 사실을 앞에 붙여, 오래된 사소한 사실에 밀려 프롬프트 상한 밖으로 밀리지 않게 한다
         existing.facts = freshFacts.concat(facts).slice(0, 30);
@@ -2975,6 +3019,135 @@ function isEntityPinned(e) {
   return !!(e && (e.pinned || e.important));
 }
 
+// 대표 카드 우선순위: ① 고정(pinned) ② 괄호 없는 기본 이름 ③ firstTurn이 가장 이른 카드 ④ facts가 많은 카드 ⑤ id 순
+function compareEntityPrimary(a, b) {
+  var pa = isEntityPinned(a) ? 0 : 1, pb = isEntityPinned(b) ? 0 : 1;
+  if (pa !== pb) return pa - pb;
+  var ha = entityNameHasParen(a.name) ? 1 : 0, hb = entityNameHasParen(b.name) ? 1 : 0;
+  if (ha !== hb) return ha - hb;
+  var fa = (a.firstTurn && a.firstTurn > 0) ? a.firstTurn : 1e9;
+  var fb = (b.firstTurn && b.firstTurn > 0) ? b.firstTurn : 1e9;
+  if (fa !== fb) return fa - fb;
+  var na = Array.isArray(a.facts) ? a.facts.length : 0;
+  var nb = Array.isArray(b.facts) ? b.facts.length : 0;
+  if (na !== nb) return nb - na;
+  return (a.id || 0) - (b.id || 0);
+}
+
+function pickPrimaryEntity(cards) {
+  return (cards || []).slice().sort(compareEntityPrimary)[0] || null;
+}
+
+// normalizeEntityName 기준으로 2장 이상 모인 중복 그룹 목록
+function findDuplicateEntityGroups(list) {
+  var byKey = {};
+  var order = [];
+  (list || []).forEach(function (e) {
+    if (!e) return;
+    var key = normalizeEntityName(e.name);
+    if (!key) return;
+    if (!byKey[key]) { byKey[key] = []; order.push(key); }
+    byKey[key].push(e);
+  });
+  var groups = [];
+  order.forEach(function (key) { if (byKey[key].length >= 2) groups.push(byKey[key].slice()); });
+  return groups;
+}
+
+// 그룹의 대표 이름은 괄호 없는 짧은 기본 이름으로 정리한다.
+function canonicalEntityGroupName(cards, primary) {
+  for (var i = 0; i < (cards || []).length; i++) {
+    var nm = String(cards[i].name == null ? '' : cards[i].name).trim().replace(/\s+/g, ' ');
+    if (nm && !entityNameHasParen(nm)) return nm;
+  }
+  var base = stripEntityNameParens(primary && primary.name);
+  return base || (primary && primary.name) || '';
+}
+
+// traits/attitude 는 비어 있지 않은 값 중 가장 구체적이고 긴 값(같은 길이면 최근 updatedAt)을 쓴다.
+function pickMergedEntityText(cards, field) {
+  var best = '', bestTs = '';
+  (cards || []).forEach(function (c) {
+    var v = c && c[field] != null ? String(c[field]).trim() : '';
+    if (!v) return;
+    var ts = String((c && c.updatedAt) || '');
+    if (v.length > best.length || (v.length === best.length && ts > bestTs)) { best = v; bestTs = ts; }
+  });
+  return best;
+}
+
+// 모든 카드의 facts 를 모아 공백/소문자 무시 중복을 제거하고 최대 30개 유지
+function collectMergedFacts(cards) {
+  var out = [], seen = {};
+  (cards || []).forEach(function (c) {
+    var facts = (c && Array.isArray(c.facts)) ? c.facts : [];
+    facts.forEach(function (f) {
+      var text = String(f == null ? '' : f).trim();
+      var key = factKey(text);
+      if (!text || !key || seen[key]) return;
+      seen[key] = 1;
+      out.push(text);
+    });
+  });
+  return out.slice(0, 30);
+}
+
+// v1.3.7: 중복 인물 카드들을 그룹마다 1장으로 합쳐 IndexedDB 와 state.memory.entities 를 갱신한다.
+async function mergeDuplicateEntities() {
+  var groups = findDuplicateEntityGroups(state.memory.entities || []);
+  if (!groups.length) {
+    showToast('합칠 중복 인물이 없어요.', '', 1600);
+    return 0;
+  }
+  var ts = nowIso();
+  var removedIds = {};
+  var mergedCount = 0;
+  for (var g = 0; g < groups.length; g++) {
+    var cards = groups[g].slice();
+    var primary = pickPrimaryEntity(cards);
+    if (!primary) continue;
+    var ordered = [primary].concat(cards.filter(function (c) { return c.id !== primary.id; }));
+    var canonicalName = canonicalEntityGroupName(ordered, primary);
+    var anyPinned = ordered.some(function (c) { return isEntityPinned(c); });
+    var anyActive = ordered.some(function (c) { return c.active !== 0; });
+    var earliest = 0;
+    var cat = primary.category || '';
+    ordered.forEach(function (c) {
+      var t = parseInt(c.firstTurn, 10);
+      if (!isNaN(t) && t > 0 && (earliest === 0 || t < earliest)) earliest = t;
+      if (!cat && c.category) cat = c.category;
+    });
+    var merged = Object.assign({}, primary);
+    merged.name = canonicalName || primary.name || '';
+    merged.category = cat || 'current';
+    merged.traits = pickMergedEntityText(ordered, 'traits');
+    merged.attitude = pickMergedEntityText(ordered, 'attitude');
+    merged.facts = collectMergedFacts(ordered);
+    merged.firstTurn = earliest || primary.firstTurn || 0;
+    merged.pinned = anyPinned ? 1 : 0;
+    merged.important = anyPinned ? 1 : 0;
+    merged.active = anyActive ? 1 : 0;
+    merged.fixedNote = primary.fixedNote || merged.traits;
+    merged.updatedAt = ts;
+
+    try { await dbPut('entities', merged); } catch (e) { console.error('entity 병합 저장 실패', e); }
+    for (var i = 1; i < ordered.length; i++) {
+      var dup = ordered[i];
+      if (dup.id === primary.id) continue;
+      try { await dbDelete('entities', dup.id); } catch (e2) { console.error('entity 중복 삭제 실패', e2); }
+      removedIds[dup.id] = 1;
+      mergedCount++;
+    }
+    for (var s = 0; s < state.memory.entities.length; s++) {
+      if (state.memory.entities[s].id === primary.id) { state.memory.entities[s] = merged; break; }
+    }
+  }
+  state.memory.entities = (state.memory.entities || []).filter(function (e) { return !removedIds[e.id]; });
+  renderMemoryTab();
+  showToast('중복 인물 ' + mergedCount + '명을 하나로 합쳤어요', 'ok', 2200);
+  return mergedCount;
+}
+
 function entityRichness(e) {
   if (!e) return 0;
   var facts = Array.isArray(e.facts) ? e.facts.filter(function (f) { return String(f == null ? '' : f).trim(); }).length : 0;
@@ -3060,8 +3233,12 @@ function memEntitiesHtml() {
   var all = state.memory.entities || [];
   var list = sortEntitiesForSheet(all);
   var pinnedCount = list.filter(isEntityPinned).length;
+  var dupGroups = findDuplicateEntityGroups(all);
   var html = '<p class="hint mem-tip">인물 카드는 이름이 나올 때와 키워드가 겹칠 때 프롬프트로 자동 소환돼요. 카드 오른쪽 ☆를 누르면 ⭐ 중요 인물로 맨 위에 고정돼요.' +
     (pinnedCount ? (' 현재 고정 ' + pinnedCount + '명.') : '') + '</p>';
+  if (dupGroups.length) {
+    html += '<button class="btn tiny merge-dup-btn" type="button" data-mem-act="merge-duplicates">🔗 중복 인물 합치기 (' + dupGroups.length + '쌍)</button>';
+  }
   if (!list.length) html += '<p class="empty">아직 기록된 인물이 없어요.</p>';
   list.forEach(function (e) {
     var cat = e.category || 'current';
@@ -3270,6 +3447,22 @@ async function onMemoryClick(e) {
       state.scenario.updatedAt = ts;
       await dbPut('scenarios', state.scenario);
       showToast('유저 노트를 저장했어요.', 'ok', 1500);
+      return;
+    }
+
+    if (act === 'merge-duplicates') {
+      var dupGroups = findDuplicateEntityGroups(state.memory.entities || []);
+      if (!dupGroups.length) { showToast('합칠 중복 인물이 없어요.', '', 1600); return; }
+      var dupLines = dupGroups.map(function (cards) {
+        var primary = pickPrimaryEntity(cards);
+        var base = canonicalEntityGroupName(cards, primary);
+        return '· ' + cards.map(function (c) { return '"' + (c.name || '') + '"'; }).join(', ') + ' → "' + base + '"';
+      });
+      var okMerge = await confirmModal('중복 인물 합치기',
+        dupLines.join('\n') + '\n\n' + dupGroups.length + '개 그룹의 중복 카드를 하나씩으로 합칩니다.\nfacts는 모두 합쳐지고 고정·첫 등장 턴은 유지돼요.',
+        '합치기', false);
+      if (!okMerge) return;
+      await mergeDuplicateEntities();
       return;
     }
 
@@ -4419,6 +4612,17 @@ if (typeof globalThis !== 'undefined') {
     formatApproxKrw: formatApproxKrw,
     buildMetaParts: buildMetaParts,
     isEntityPinned: isEntityPinned,
+    entityNameHasParen: entityNameHasParen,
+    stripEntityNameParens: stripEntityNameParens,
+    normalizeEntityName: normalizeEntityName,
+    factKey: factKey,
+    compareEntityPrimary: compareEntityPrimary,
+    pickPrimaryEntity: pickPrimaryEntity,
+    findDuplicateEntityGroups: findDuplicateEntityGroups,
+    canonicalEntityGroupName: canonicalEntityGroupName,
+    pickMergedEntityText: pickMergedEntityText,
+    collectMergedFacts: collectMergedFacts,
+    mergeDuplicateEntities: mergeDuplicateEntities,
     entityRichness: entityRichness,
     sortEntitiesForSheet: sortEntitiesForSheet,
     sortEventsForSheet: sortEventsForSheet,
