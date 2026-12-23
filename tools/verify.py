@@ -628,11 +628,11 @@ def main():
     check("no other SCENARIO_ID identifier references",
           "SCENARIO_ID" not in app_src.replace("LEGACY_SCENARIO_ID", "S").replace("ACTIVE_SCENARIO_KEY", "A"),
           str(re.findall(r"[A-Za-z_]*SCENARIO_ID", app_src)))
-    check("cache buster style.css?v=18", bool(re.search(r'href="style\.css\?v=18"', html)))
+    check("cache buster style.css?v=19", bool(re.search(r'href="style\.css\?v=19"', html)))
     check("topbar is opaque with no backdrop blur",
           "backdrop-filter" not in css
           and "--header-bg: #141518;" in css and "--header-bg: #f7f4ee;" in css)
-    check("cache buster app.js?v=19", bool(re.search(r'src="app\.js\?v=19"', html)))
+    check("cache buster app.js?v=20", bool(re.search(r'src="app\.js\?v=20"', html)))
     # --- iOS 26 홈 화면 PWA 상단 흐림 근본 수정: 문서 스크롤 + 불투명 sticky 헤더/푸터 ---
     m_htmlbody = re.search(r"html,\s*body\s*\{([^}]*)\}", css, re.S)
     check("html, body rule has no overflow lock / fixed height",
@@ -920,9 +920,9 @@ def main():
     section("10. 최신 버전 새로고침 버튼 (v1.2.0)")
     check("html has btnForceReload with label 🔄 최신 버전 새로고침",
           'id="btnForceReload"' in html and "🔄 최신 버전 새로고침" in html)
-    check("html has version caption 버전 v1.3.8 (#appVersion)",
-          'id="appVersion"' in html and "버전 v1.3.8" in html)
-    check("app.js APP_VERSION bumped to 1.3.8", "var APP_VERSION = '1.3.8';" in app_src)
+    check("html has version caption 버전 v1.3.9 (#appVersion)",
+          'id="appVersion"' in html and "버전 v1.3.9" in html)
+    check("app.js APP_VERSION bumped to 1.3.9", "var APP_VERSION = '1.3.9';" in app_src)
     check("app.js binds btnForceReload click → forceReload",
           "dom.btnForceReload.addEventListener('click', function () { forceReload(); })" in app_src)
     check("forceReload clears CacheStorage and updates service workers",
@@ -1530,9 +1530,9 @@ def main():
     check("#composer has compact monochrome ⤢ button #btnExpandInput",
           'id="btnExpandInput"' in composer_html and "⤢" in composer_html
           and 'aria-label="넓게 쓰기"' in composer_html and 'class="mini-btn expand-btn"' in composer_html)
-    check("v1.3.6: ⤢ button sits inside .input-row toolbar-left right before *행동*",
+    check("v1.3.6/v1.3.9: ⤢ button sits inside .input-row toolbar-left right before *행동*, toolbar above #input",
           composer_html.find('id="input"') != -1
-          and composer_html.find('id="input"') < composer_html.find('class="composer-toolbar"')
+          and composer_html.find('class="composer-toolbar"') < composer_html.find('id="input"')
           and composer_html.find('class="toolbar-left"') < composer_html.find('id="btnExpandInput"') < composer_html.find('id="btnAction"')
           and composer_html.find('id="btnAction"') < composer_html.find('class="toolbar-right"') < composer_html.find('id="btnSuggest"'))
     check("html has #expandModal > #expandComposerSheet with #expandInput and header/footer buttons",
@@ -2373,10 +2373,10 @@ def main():
     # (1b) 2단 입력창 레이아웃 (v1.3.7)
     m_composer2 = re.search(r'<footer id="composer">(.*?)</footer>', html, re.S)
     composer_html2 = m_composer2.group(1) if m_composer2 else ""
-    check("v1.3.7: composer HTML is 2 rows — #input first (full-width row), then .composer-toolbar",
+    check("v1.3.7/v1.3.9: composer HTML is 2 rows — .composer-toolbar first (top row), then #input",
           'class="input-row"' in composer_html2
           and composer_html2.find('id="input"') != -1
-          and 0 <= composer_html2.find('id="input"') < composer_html2.find('class="composer-toolbar"')
+          and 0 <= composer_html2.find('class="composer-toolbar"') < composer_html2.find('id="input"')
           and composer_html2.find('id="btnExpandInput"') != -1)
     check("v1.3.7: toolbar-left = ⤢ then *행동*, toolbar-right = 💡 then ➤ then ⏹ 정지",
           composer_html2.find('class="toolbar-left"') < composer_html2.find('id="btnExpandInput"')
@@ -2600,13 +2600,13 @@ def main():
     # ------------------------------------------------------------------
     section("22. v1.3.8 — 일회성 인물 사실 방지 · 알려진 사실 AI 압축")
 
-    check("v1.3.8: README has facts-compact bullet + version line (style.css?v=18 · app.js?v=19)",
+    check("v1.3.8: README has facts-compact bullet + current version line (style.css?v=19 · app.js?v=20)",
           "v1.3.8" in readme and "인물 사실 압축" in readme
-          and "style.css?v=18" in readme and "app.js?v=19" in readme)
-    check("v1.3.8: index.html cache busters style.css?v=18 · app.js?v=19 + caption 버전 v1.3.8",
-          'href="style.css?v=18"' in html and 'src="app.js?v=19"' in html
-          and 'id="appVersion"' in html and "버전 v1.3.8" in html)
-    check("v1.3.8: app.js APP_VERSION = 1.3.8", "var APP_VERSION = '1.3.8';" in app_src)
+          and "style.css?v=19" in readme and "app.js?v=20" in readme)
+    check("v1.3.8: index.html cache busters style.css?v=19 · app.js?v=20 + caption 버전 v1.3.9",
+          'href="style.css?v=19"' in html and 'src="app.js?v=20"' in html
+          and 'id="appVersion"' in html and "버전 v1.3.9" in html)
+    check("v1.3.8: app.js APP_VERSION = 1.3.9", "var APP_VERSION = '1.3.9';" in app_src)
 
     prompt_rule_138 = ("`entity_updates`의 `new_facts`에는 '간식을 먹어봄', '인사를 나눔', '잠깐 대화를 함' 같은 "
                        "일회성 자잘한 행동이나 이미 지나간 소소한 장면은 절대 적지 마라. "
@@ -2799,6 +2799,59 @@ def main():
           c_batch["byName"].get("배치 인물 9", {}).get("facts") == ["핵심 C"]
           and nj("__toasts")[-1:] == ["인물 9명의 사실을 핵심만 남기고 정돈했어요"],
           str((c_batch["byName"].get("배치 인물 9", {}).get("facts"), nj("__toasts")[-1:])))
+
+    # ------------------------------------------------------------------
+    section("23. v1.3.9 — 입력 툴바 상단 배치 (iOS 키보드 보조 바 대응)")
+
+    readme_v139 = open(os.path.join(WEB, "README.md"), encoding="utf-8").read()
+    check("v1.3.9: README has toolbar-top bullet + version line (style.css?v=19 · app.js?v=20)",
+          "v1.3.9" in readme_v139 and "입력 툴바 상단 배치" in readme_v139
+          and "style.css?v=19" in readme_v139 and "app.js?v=20" in readme_v139)
+    check("v1.3.9: index.html cache busters style.css?v=19 · app.js?v=20 + caption 버전 v1.3.9",
+          'href="style.css?v=19"' in html and 'src="app.js?v=20"' in html
+          and 'id="appVersion"' in html and "버전 v1.3.9" in html)
+    check("v1.3.9: app.js APP_VERSION = 1.3.9", "var APP_VERSION = '1.3.9';" in app_src)
+
+    m_composer_v139 = re.search(r'<footer id="composer">(.*?)</footer>', html, re.S)
+    composer_v139 = m_composer_v139.group(1) if m_composer_v139 else ""
+    m_irow_v139 = re.search(r'<div class="input-row">(.*?)</div>\s*</footer>', composer_v139, re.S)
+    irow_html_v139 = m_irow_v139.group(1) if m_irow_v139 else composer_v139
+    check("v1.3.9: inside .input-row, .composer-toolbar comes before textarea#input (toolbar on top)",
+          irow_html_v139.find('class="composer-toolbar"') != -1
+          and irow_html_v139.find('id="input"') != -1
+          and irow_html_v139.find('class="composer-toolbar"') < irow_html_v139.find('id="input"'),
+          irow_html_v139[:400])
+    check("v1.3.9: only two rows inside .input-row — toolbar and #input (toolbar closes before textarea opens)",
+          irow_html_v139.find('</div>\n        <textarea id="input"') != -1
+          or re.search(r'</div>\s*<textarea id="input"', irow_html_v139) is not None, irow_html_v139[-300:])
+    check("v1.3.9: toolbar-left = ⤢ then *행동*, toolbar-right = 💡 then ➤ then ⏹ 정지",
+          irow_html_v139.find('class="toolbar-left"') < irow_html_v139.find('id="btnExpandInput"')
+          < irow_html_v139.find('id="btnAction"') < irow_html_v139.find('class="toolbar-right"')
+          < irow_html_v139.find('id="btnSuggest"') < irow_html_v139.find('id="btnSend"')
+          < irow_html_v139.find('id="btnStop"'), irow_html_v139)
+    m_irow_css_v139 = re.search(r"\.input-row\s*\{([^}]*)\}", css, re.S)
+    irow_css_v139 = m_irow_css_v139.group(1) if m_irow_css_v139 else ""
+    check("v1.3.9: .input-row keeps vertical column stretch layout, gap 4px, padding 6px 8px 8px",
+          "display: flex;" in irow_css_v139 and "flex-direction: column;" in irow_css_v139
+          and "align-items: stretch;" in irow_css_v139 and "gap: 4px;" in irow_css_v139
+          and "padding: 6px 8px 8px;" in irow_css_v139 and "border-radius: 16px;" in irow_css_v139,
+          irow_css_v139)
+    m_tb_css_v139 = re.search(r"\.composer-toolbar\s*\{([^}]*)\}", css, re.S)
+    tb_css_v139 = m_tb_css_v139.group(1) if m_tb_css_v139 else ""
+    check("v1.3.9: .composer-toolbar has light dashed bottom divider and bottom padding",
+          "border-bottom: 1px dashed var(--line-soft);" in tb_css_v139
+          and "padding: 0 2px 5px;" in tb_css_v139
+          and "display: flex;" in tb_css_v139 and "justify-content: space-between;" in tb_css_v139,
+          tb_css_v139)
+    m_input_css_v139 = re.search(r"\n#input\s*\{([^}]*)\}", css, re.S)
+    input_css_v139 = m_input_css_v139.group(1) if m_input_css_v139 else ""
+    check("v1.3.9: #input keeps full width / border-box / flex 0 0 auto with compact padding 0 4px",
+          "width: 100%;" in input_css_v139 and "box-sizing: border-box;" in input_css_v139
+          and "flex: 0 0 auto;" in input_css_v139 and "padding: 0 4px;" in input_css_v139,
+          input_css_v139)
+    check("v1.3.9: single-border focus-within and 16px mobile input unchanged",
+          ".input-row:focus-within { border-color: var(--accent); }" in css
+          and "#composer #input { font-size: 16px; }" in css)
 
     # ------------------------------------------------------------------
     print("\n============================================")
