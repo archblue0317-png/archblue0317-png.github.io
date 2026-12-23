@@ -10,7 +10,7 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 1;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.3.10';
+var APP_VERSION = '1.3.11';
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
@@ -342,6 +342,26 @@ function reasoningEffortFor(model, mode) {
   return 'none';
 }
 
+/* v1.3.11: Google Gemini 모델은 OpenRouter 최상위 safety_settings로 기본 안전 필터(BLOCK_MEDIUM_AND_ABOVE)를 완화한다.
+   OpenRouter는 최상위 safety_settings를 Google(gemini)로 그대로 전달하며, 다른 제공사 모델에는 붙이지 않는다. */
+var GEMINI_SAFETY_SETTINGS = [
+  { category: 'HARM_CATEGORY_HARASSMENT', threshold: 'BLOCK_NONE' },
+  { category: 'HARM_CATEGORY_HATE_SPEECH', threshold: 'BLOCK_NONE' },
+  { category: 'HARM_CATEGORY_SEXUALLY_EXPLICIT', threshold: 'BLOCK_NONE' },
+  { category: 'HARM_CATEGORY_DANGEROUS_CONTENT', threshold: 'BLOCK_NONE' }
+];
+
+function isGoogleModel(model) {
+  return String(model == null ? '' : model).indexOf('google/') === 0;
+}
+
+function safetySettingsFor(model) {
+  if (!isGoogleModel(model)) return null;
+  return GEMINI_SAFETY_SETTINGS.map(function (s) {
+    return { category: s.category, threshold: s.threshold };
+  });
+}
+
 function buildPayload(model, messages, opts) {
   opts = opts || {};
   var effort = (opts.reasoningMode && opts.reasoningMode !== 'auto') ? opts.reasoningMode : reasoningEffortFor(model, 'auto');
@@ -356,6 +376,8 @@ function buildPayload(model, messages, opts) {
       exclude: opts.reasoningExclude !== false
     }
   };
+  var safetySettings = safetySettingsFor(model);
+  if (safetySettings) payload.safety_settings = safetySettings;
   if (opts.stream) payload.usage = { include: true };
   return payload;
 }
@@ -1584,6 +1606,20 @@ function buildHeaders() {
   };
 }
 
+/* v1.3.11: 안전 필터(content_filter 등)로 끊긴 경우를 사용자가 알 수 있게 구분한다 */
+var FILTER_STOP_CODES = { content_filter: true, content_filter_error: true, safety: true, blocked: true };
+var FILTER_STOP_MESSAGE = '안전 필터로 응답이 중단됐어요 (finish_reason: content_filter). 다른 모델을 골라 보거나 장면의 표현을 조금 완화해 다시 시도해 주세요.';
+var FILTER_HIT_MESSAGE = '요청이 안전 필터에 걸렸어요. 다른 모델을 골라 보거나 장면의 표현을 조금 완화해 다시 시도해 주세요.';
+
+function isFilterFinishReason(reason) {
+  var r = String(reason == null ? '' : reason).trim().toLowerCase();
+  return !!FILTER_STOP_CODES[r];
+}
+
+function isSafetyFilterText(text) {
+  return /safety|content[\s_-]?filter|PROHIBITED_CONTENT|BLOCKED|policy violation/i.test(String(text || ''));
+}
+
 async function apiErrorFromResponse(res) {
   var detail = '';
   try {
@@ -1601,13 +1637,14 @@ async function apiErrorFromResponse(res) {
   else if (res.status === 404) msg = '선택한 모델을 찾을 수 없어요. 모델 이름을 확인해 주세요.';
   else if (res.status === 429) msg = '요청이 너무 많아요. 잠시 후 다시 시도해 주세요.';
   else if (res.status >= 500) msg = 'OpenRouter 서버가 잠시 불안정해요. 잠시 후 다시 시도해 주세요.';
+  if (res.status === 400 && isSafetyFilterText(detail)) msg = FILTER_HIT_MESSAGE;
   var err = new Error(msg + (detail ? ' — ' + detail : ''));
   err.status = res.status;
   err.detail = detail;
   return err;
 }
 
-function handleSSELine(line, onDelta, onUsage) {
+function handleSSELine(line, onDelta, onUsage, onFinish) {
   var t = String(line || '').trim();
   if (!t || t.charAt(0) === ':') return;
   if (t.indexOf('data:') !== 0) return;
@@ -1617,6 +1654,7 @@ function handleSSELine(line, onDelta, onUsage) {
   try { obj = JSON.parse(data); } catch (e) { return; }
   if (obj && obj.error) {
     var em = (obj.error && obj.error.message) || String(obj.error);
+    if (isSafetyFilterText(em)) throw new Error(FILTER_HIT_MESSAGE + ' (' + em + ')');
     throw new Error('OpenRouter 스트리밍 오류: ' + em);
   }
   if (obj && obj.usage && onUsage) onUsage(obj.usage);
@@ -1624,9 +1662,10 @@ function handleSSELine(line, onDelta, onUsage) {
   if (!ch) return;
   var delta = ch.delta || {};
   if (typeof delta.content === 'string' && delta.content.length) onDelta(delta.content);
+  if (ch.finish_reason && onFinish) onFinish(String(ch.finish_reason));
 }
 
-async function readSSE(res, onDelta, onUsage) {
+async function readSSE(res, onDelta, onUsage, onFinish) {
   var reader = res.body.getReader();
   var decoder = new TextDecoder('utf-8');
   var buffer = '';
@@ -1638,11 +1677,11 @@ async function readSSE(res, onDelta, onUsage) {
     while ((idx = buffer.indexOf('\n')) >= 0) {
       var line = buffer.slice(0, idx).replace(/\r$/, '');
       buffer = buffer.slice(idx + 1);
-      handleSSELine(line, onDelta, onUsage);
+      handleSSELine(line, onDelta, onUsage, onFinish);
     }
   }
   buffer += decoder.decode();
-  if (buffer.trim()) handleSSELine(buffer, onDelta, onUsage);
+  if (buffer.trim()) handleSSELine(buffer, onDelta, onUsage, onFinish);
 }
 
 async function callOnce(messages, opts) {
@@ -1666,9 +1705,16 @@ async function callOnce(messages, opts) {
   }
   if (!res.ok) throw await apiErrorFromResponse(res);
   var data = await res.json();
-  if (data && data.error) throw new Error(data.error.message || String(data.error));
-  var msg = data && data.choices && data.choices[0] && data.choices[0].message;
-  return { content: (msg && msg.content) || '', usage: data && data.usage ? data.usage : null, raw: data };
+  if (data && data.error) {
+    var emsg = data.error.message || String(data.error);
+    if (isSafetyFilterText(emsg)) throw new Error(FILTER_HIT_MESSAGE + ' (' + emsg + ')');
+    throw new Error(emsg);
+  }
+  var choice = data && data.choices && data.choices[0];
+  var finishReason = (choice && choice.finish_reason) ? String(choice.finish_reason) : null;
+  if (isFilterFinishReason(finishReason)) throw new Error(FILTER_STOP_MESSAGE);
+  var msg = choice && choice.message;
+  return { content: (msg && msg.content) || '', usage: data && data.usage ? data.usage : null, raw: data, finishReason: finishReason };
 }
 
 /* ---------------- 컨텍스트 조립 ---------------- */
@@ -1748,6 +1794,7 @@ async function runStream(targetMsg, mode, turn, opts) {
   var startModel = state.settings.model;
   var acc = '';
   var usage = null;
+  var finishReason = null;
   var streamError = null;
   var stopped = false;
   var persistTimer = null;
@@ -1780,7 +1827,8 @@ async function runStream(targetMsg, mode, turn, opts) {
           persistPartial(targetMsg, acc);
         }, 800);
       }
-    }, function (u) { usage = u; });
+    }, function (u) { usage = u; }, function (reason) { finishReason = reason; });
+    if (isFilterFinishReason(finishReason)) throw new Error(FILTER_STOP_MESSAGE);
   } catch (err) {
     if (err && err.name === 'AbortError') stopped = true;
     else streamError = err;
@@ -4826,6 +4874,16 @@ if (typeof globalThis !== 'undefined') {
     onMemoryClick: onMemoryClick,
     reasoningEffortFor: reasoningEffortFor,
     buildPayload: buildPayload,
+    isGoogleModel: isGoogleModel,
+    safetySettingsFor: safetySettingsFor,
+    GEMINI_SAFETY_SETTINGS: GEMINI_SAFETY_SETTINGS,
+    handleSSELine: handleSSELine,
+    readSSE: readSSE,
+    callOnce: callOnce,
+    isFilterFinishReason: isFilterFinishReason,
+    isSafetyFilterText: isSafetyFilterText,
+    FILTER_STOP_MESSAGE: FILTER_STOP_MESSAGE,
+    FILTER_HIT_MESSAGE: FILTER_HIT_MESSAGE,
     LEGACY_SCENARIO_ID: LEGACY_SCENARIO_ID,
     ACTIVE_SCENARIO_KEY: ACTIVE_SCENARIO_KEY,
     chooseActiveScenarioId: chooseActiveScenarioId,
