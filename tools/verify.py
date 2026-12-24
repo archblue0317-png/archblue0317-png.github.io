@@ -4734,8 +4734,8 @@ def main():
     rv_prev = {"role": "user", "kind": "chat", "content": '*헤일리가 지팡이를 책상 위에서 천천히 휘둘러 성냥개비를 가리켰다.* "파드마, 수 리, 잘 보고 있어!"'}
     rv_opts = {"entities": [
         {"name": "헤일리 송", "traits": "11세 여자아이, 흰 피부, 검은 긴 곱슬머리, 굵은 눈썹", "facts": ["래번클로 1학년"], "active": 1},
-        {"name": "파드마 패틸", "traits": "11세 여자아이, 인도계, 갈색 단발머리, 짙은 피부톤", "facts": [], "active": 1},
-        {"name": "수 리", "traits": "11세 여자아이, 중국계, 검은 올림머리, 작은 키", "facts": [], "active": 1},
+        {"name": "파드마 패틸", "traits": "11세 여자아이, 인도계, 갈색 단발머리, 짙은 피부톤", "facts": ["래번클로 1학년"], "active": 1},
+        {"name": "수 리", "traits": "11세 여자아이, 중국계, 검은 올림머리, 작은 키", "facts": ["래번클로 1학년"], "active": 1},
         {"name": "론 위즐리", "traits": "빨간 머리, 주근깨", "facts": [], "active": 1},
     ], "persona": {"name": "헤일리 송", "text": (
         "## 정보\n- 원래 만 35세 성인이었으나 이 세계에서는 11살로 시작한다.\n- 여성, 한국인\n"
@@ -4747,7 +4747,9 @@ def main():
     check("v1.4.1 prompt: distinct-faces rule — each character must have a different face/hair/skin/age, no clone faces / 복사 금지",
           all(s in rv_p for s in ["distinct faces", "clone faces", "복사", "얼굴형", "머리색", "피부톤"]), rv_p[:300])
     check("v1.4.1 prompt: extracts house colour from world/persona/scene — 래번클로 = 파랑·청동색 (blue and bronze), not Slytherin green",
-          all(s in rv_p for s in ["래번클로", "파랑·청동색", "blue and bronze"]) and "슬리데린의 초록 넥타이" in rv_p,
+          all(s in rv_p for s in ["래번클로", "파랑·청동색", "blue and bronze"]) and "슬리데린의 초록·은색" in rv_p
+          and "헤일리 송 (플레이어 · 약 11세 · 래번클로 [파랑·청동색])" in rv_p
+          and "파드마 패틸 (래번클로 [파랑·청동색])" in rv_p,
           rv_p[:300])
     check("v1.4.1 prompt: extracts age from persona/entities — 1학년/11살 → children about 11, NOT adults",
           all(s in rv_p for s in ["약 11세", "어린이", "NOT adults"]) and "원래 만 35세" not in rv_p)
@@ -4781,6 +4783,23 @@ def main():
           "래번클로" in rv2_p and "그리핀도르" in rv2_p and "파랑·청동색" in rv2_p and "빨강·금색" in rv2_p
           and "학생마다 자기 기숙사 넥타이 색을 따로" in rv2_p and "모든 학생에게 같은 색(예: 전부 초록) 넥타이를 입히지 마세요" in rv2_p
           and "이 장면의 학생 교복은" not in rv2_p)
+
+    # 톰(슬리데린)만 언급된 장면에서 플레이어(기숙사 미배정)에게 슬리데린 색을 강제하지 않는지
+    rv4_msg = {"role": "assistant", "kind": "chat", "content": (
+        "1991년 9월 1일 · 저녁 6:40 · 호그와트 급행열차 내 화장실\n\n"
+        "*헤일리가 회중시계 거울을 열자, 거울 너머로 슬리데린 교복을 입은 11살 소년 톰 리들의 얼굴이 보였다. 그는 팔짱을 끼고 미간을 찌푸렸다.*"
+    )}
+    rv4_opts = {"entities": [
+        {"name": "톰 리들", "traits": "11세 소년, 단정한 이목구비, 검은 머리, 창백한 피부", "facts": ["슬리데린 1학년"], "active": 1},
+    ], "persona": {"name": "헤일리 송", "text": "이 세계에서는 11살로 시작한다. 흰 피부, 검은 머리"},
+        "world": {"location": "호그와트 급행열차 내 화장실", "dormitory": "미배정"},
+        "summaries": [{"toTurn": 60, "content": "톰은 슬리데린이다."}]}
+    rv4_p = js("__StoryWeb.buildIllustPrompt(" + json.dumps(rv4_msg, ensure_ascii=False) + ", null, " + json.dumps(rv4_opts, ensure_ascii=False) + ")")
+    check("v1.4.1 prompt (only NPC's house): annotates only that NPC (톰 리들 (슬리데린 ...)) and does not force Slytherin colours on the player whose house is unassigned",
+          "톰 리들 (슬리데린 [초록·은색])" in rv4_p and "슬리데린" in rv4_p and "초록·은색" in rv4_p
+          and "플레이어의 기숙사는 아직 정해지지 않았어요" in rv4_p
+          and "헤일리 송 (플레이어 · 약 11세):" in rv4_p
+          and "이 장면의 학생 교복은" not in rv4_p)
     rv3_opts = dict(rv_opts)
     rv3_opts["world"] = {"location": "복도", "dormitory": "미배정"}
     rv3_opts["persona"] = {"name": "헤일리 송", "text": "흰 피부에 검은 머리"}

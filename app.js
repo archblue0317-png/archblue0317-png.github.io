@@ -3064,8 +3064,14 @@ function buildIllustPrompt(msg, prevUserMsg, opts) {
   var dormitory = String(world.dormitory || '').trim();
   var location = String(world.location || '').trim();
 
-  /* 기숙사: 세계 상태(기숙사) → 페르소나 → 장면 → 인물 → 요약 순으로 앞선 것 우선 */
-  var houses = detectIllustHouses([dormitory, personaText, hay, charsText, recentSummaries].join('\n'));
+  /* 기숙사: 플레이어의 기숙사(세계 상태 '기숙사' · 페르소나)는 플레이어에게만, 장면·인물·요약의 기숙사는 인물별로 따로 단서를 붙인다.
+     v1.4.0처럼 모든 학생에게 한 기숙사 색을 강제하지 않는다(톰이 슬리데린이라는 이유로 헤일리에게 초록 넥타이를 입히지 않게). */
+  var playerHouse = detectIllustHouses([dormitory, personaText].join('\n'))[0] || null;
+  var sceneHouses = detectIllustHouses([hay, charsText, recentSummaries].join('\n'));
+  var houses = [];
+  [playerHouse].concat(sceneHouses).forEach(function (h) {
+    if (h && !houses.some(function (x) { return x.name === h.name; })) houses.push(h);
+  });
   /* 나이: 인물·장면 단서 우선, 없으면 페르소나(이 세계 나이)에서 */
   var ages = detectIllustAges([charsText, hay, recentSummaries].join('\n'));
   if (!ages.length) ages = detectIllustAges(personaText);
@@ -3073,6 +3079,7 @@ function buildIllustPrompt(msg, prevUserMsg, opts) {
   var personaAges = detectIllustAges(personaText);
   var personaMinor = personaAges.length > 0 && personaAges[0] < 18;
   var personaAgeNote = personaMinor ? (' · 약 ' + personaAges[0] + '세') : '';
+  var personaHouseNote = playerHouse ? (' · ' + playerHouse.name + ' [' + playerHouse.colorsKo + ']') : '';
 
   var lines = [];
   lines.push('[장면 일러스트 — 소설 속 한 장면을 그림 한 장으로]');
@@ -3096,14 +3103,15 @@ function buildIllustPrompt(msg, prevUserMsg, opts) {
     lines.push('[등장인물 — 각자 다른 외모로]');
     if (persona && (persona.name || persona.text)) {
       var pDesc = condenseIllustCharacter(personaText, 240, { dropAdultSize: personaMinor }) || '플레이어';
-      lines.push('- ' + (persona.name || '플레이어') + ' (플레이어' + personaAgeNote + '): ' + pDesc);
+      lines.push('- ' + (persona.name || '플레이어') + ' (플레이어' + personaAgeNote + personaHouseNote + '): ' + pDesc);
     }
     chars.forEach(function (ent) {
       var facts = Array.isArray(ent.facts) ? ent.facts.slice(0, 2).join(' / ') : '';
       var entAges = detectIllustAges([ent.traits || '', facts].join(' '));
       var entMinor = entAges.length > 0 && entAges[0] < 18;
+      var entHouse = detectIllustHouses([ent.name || '', ent.traits || '', facts].join(' '))[0] || null;
       var desc = condenseIllustCharacter(ent.traits || '', 220, { dropAdultSize: entMinor }) || clip(String(ent.traits || ''), 220);
-      lines.push('- ' + ent.name + ': ' + (desc || '외모 설명 없음') + (facts ? ' · 메모: ' + clip(String(facts).replace(/\s+/g, ' '), 80) : ''));
+      lines.push('- ' + ent.name + (entHouse ? ' (' + entHouse.name + ' [' + entHouse.colorsKo + '])' : '') + ': ' + (desc || '외모 설명 없음') + (facts ? ' · 메모: ' + clip(String(facts).replace(/\s+/g, ' '), 80) : ''));
     });
   }
 
@@ -3115,11 +3123,15 @@ function buildIllustPrompt(msg, prevUserMsg, opts) {
   }
   if (houses.length) {
     var houseLine = houses.map(function (h) { return h.name + '(' + h.en + ') = ' + h.colorsKo + ' [' + h.colorsEn + ']'; }).join(' / ');
-    lines.push('- 기숙사 색은 ' + houseLine + ' 이에요. 각 학생은 자기 기숙사의 넥타이·안감·휘장 색을 입어요.');
+    lines.push('- 기숙사 색: ' + houseLine + '. 각 학생은 자기 기숙사의 넥타이·안감·휘장 색을 입어요.');
     if (houses.length === 1) {
-      lines.push('- 이 장면의 학생 교복은 ' + houses[0].name + ' 색(' + houses[0].colorsKo + ', ' + houses[0].colorsEn + ')을 써야 해요. 다른 기숙사 색(예: 슬리데린의 초록 넥타이)으로 바꾸지 마세요.');
+      var otherHouse = HOUSE_HINTS.filter(function (h) { return h.name === (houses[0].name !== '슬리데린' ? '슬리데린' : '래번클로'); })[0] || HOUSE_HINTS[0];
+      lines.push('- ' + houses[0].name + ' 학생은 ' + houses[0].colorsKo + '(' + houses[0].colorsEn + ') 넥타이·안감·휘장을 써야 해요. 다른 기숙사 색(예: ' + otherHouse.name + '의 ' + otherHouse.colorsKo + ')으로 바꾸지 마세요.');
     } else {
       lines.push('- 학생마다 자기 기숙사 넥타이 색을 따로 그리세요. 모든 학생에게 같은 색(예: 전부 초록) 넥타이를 입히지 마세요.');
+    }
+    if (!playerHouse) {
+      lines.push('- 플레이어의 기숙사는 아직 정해지지 않았어요. 플레이어에게 다른 기숙사 색 넥타이를 단정해 입히지 말고, 플레이어의 옷은 중립적으로 그리세요.');
     }
   } else {
     lines.push('- 모든 학생에게 같은 색 넥타이·같은 교복 색을 똑같이 입히지 말고, 인물마다 외모와 옷차림을 구분해 주세요.');
