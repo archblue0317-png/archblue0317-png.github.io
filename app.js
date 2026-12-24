@@ -8,9 +8,9 @@
    ============================================================ */
 
 var DB_NAME = 'my_story_web';
-var DB_VERSION = 2;
+var DB_VERSION = 3;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.4.3';
+var APP_VERSION = '1.5.0';
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
@@ -158,6 +158,45 @@ var SUGGEST_PROMPT = `너는 스토리 시뮬레이터의 '선택지 추천 도�
 - *행동·표정·심리* 별표 묘사와 대사(또는 행동)를 자연스럽게 섞는다. 별표 안에 대사는 넣지 않는다.
 - 각 1~2문장, 110자 이내. 번호·설명 문구 없이 대답 본문만.
 - 설명 문장이나 코드 펜스 없이 JSON 객체 하나로만 출력한다: {"suggestions": ["...", "...", "..."]}`;
+
+/* ---------------- v1.5.0: 🕸️ 나 중심 관계도 망 · 👁️ 상대방 시선(POV) 속마음 ---------------- */
+
+var GRAPH_W = 360, GRAPH_H = 360;
+var GRAPH_CX = 180, GRAPH_CY = 180;
+var GRAPH_CENTER_R = 30;
+var GRAPH_INNER_RING = 100, GRAPH_OUTER_RING = 150;
+var GRAPH_INNER_NODE_R = 21, GRAPH_OUTER_NODE_R = 13;
+var GRAPH_INNER_MAX = 10, GRAPH_OUTER_MAX = 20;   /* 전체 최대 30명(1차 링 10 + 바깥 링 20) */
+var GRAPH_IMPORTANT_MAX = 10;
+
+var RELATION_TONES = {
+  warm: { key: 'warm', label: '호감·우호', color: '#3fb68b' },
+  tense: { key: 'tense', label: '긴장·적대', color: '#e0654f' },
+  subtle: { key: 'subtle', label: '미묘·복잡', color: '#9b7fd4' },
+  neutral: { key: 'neutral', label: '중립·미지', color: '#8a8f98' }
+};
+var RELATION_WARM_WORDS = ['호감', '관심', '우호', '친근', '다정', '신뢰', '좋아', '애정', '따뜻', '친밀', '의지', '감사', '존경', '호의', '친구', '동료', '사랑', '반함', '흐뭇', '편안', '믿', '아끼', '소중', '보살', '다가', '웃'];
+var RELATION_TENSE_WORDS = ['적대', '경계', '의심', '긴장', '증오', '분노', '싫어', '원망', '질투', '대립', '위협', '불신', '냉소', '냉담', '경쟁', '거만', '짜증', '불쾌', '두려', '공포', '집착', '지배', '이용', '무시', '멸시', '적의', '불만'];
+var RELATION_SUBTLE_WORDS = ['미묘', '양가', '복잡', '호기심', '궁금', '낯설', '조심', '탐색', '반신반의', '수상', '알 수 없', '모르는', '중립', '모호', '기묘', '어색'];
+
+var POV_TURN_WINDOW = 12;        /* 최근 12턴(약 24메시지) */
+var POV_MAX_MESSAGES = 28;
+var POV_MAX_FACTS = 12;
+var POV_MAX_TOKENS = 1100;
+var POV_TEMPERATURE = 0.95;
+var POV_MENTION_LOOKBACK = 40;   /* 최근 40턴 안에서 이 인물이 나온 앞선 장면 발췌 최대 4개 */
+
+var POV_SYSTEM_PROMPT = `너는 장편 인터랙티브 소설의 '내면 연기 작가'다. 지금부터 너는 주어진 [대상 인물] 한 사람이 되어, 그 인물의 머릿속에서만 들리는 진짜 속마음을 1인칭으로 쓴다.
+
+규칙:
+- 반드시 그 인물의 1인칭 시점("나")으로 쓴다. 서술자나 주인공 시점으로 돌아가지 마라.
+- 그 인물의 성격·특징(traits)과 주인공과의 관계·태도(attitude), 알려진 사실(facts)에 담긴 본질을 절대 무너뜨리지 마라. 그 인물이 갑자기 순박하거나 우호적으로 변질되지 않는다.
+- 그 인물의 말투·어휘·생각 버릇을 살려, 속으로만 하는 말이 들리듯 생생하게 쓴다.
+- 주인공(플레이어)이 보지 못한 숨은 의도, 감정, 오해, 진짜 평가를 솔직하게 드러내라. 겉으로 한 말과 속마음이 다른 점을 겨냥하라.
+- 방금 전 장면을 그 인물이 속으로 어떻게 해석하고 느꼈는지, 속마음·일기 형식으로 쓴다.
+- 3~5문단의 가볍고 읽기 좋은 분량. 문단 사이는 빈 줄로 구분한다.
+- 맨 마지막 줄에 정확히 \`💭 한 줄 속마음: (한 문장)\` 형식으로 그 인물의 지금 심정을 한 줄 요약하라.
+- 인사말·설명·메타 발언 없이 속마음 본문만 출력한다.`;
 
 /* ---------------- 작은 유틸 (순수 함수) ---------------- */
 
@@ -1691,7 +1730,7 @@ var state = {
   messages: [],
   hasOlder: false,
   loadingOlder: false,
-  memory: { entities: [], events: [], foreshadowing: [], summaries: [], chronicles: [] },
+  memory: { entities: [], events: [], foreshadowing: [], summaries: [], chronicles: [], povLogs: [] },
   illustrations: [],
   illustTargetId: null,
   /* v1.4.1: 백그라운드 그림 작업의 진행 여부(메시지 id)는 모듈 전역 Set(generatingIllustMsgIds)으로 관리한다 */
@@ -1716,6 +1755,15 @@ var state = {
   suggestLoading: false,
   memTab: 'world',
   avatarEditId: null,
+  /* v1.5.0: 인물 탭 목록/관계도 보기 · 관계도 선택/확대 · 속마음 모달 */
+  memEntityView: 'list',
+  memGraphFilter: 'important',
+  relSelectedId: null,
+  relHighlightId: null,
+  relZoom: 1,
+  povEntityId: null,
+  povBusy: false,
+  povLastId: null,
   modal: null,
   loadingOlderBusy: false
 };
@@ -1728,6 +1776,7 @@ var DOM_IDS = [
   'regenModal', 'regenSheet', 'regenUserInput', 'regenDirectionInput', 'btnRegenClose', 'btnRegenSubmit', 'btnRegenAction',
   'branchModal', 'branchSheet', 'branchTitleInput', 'branchOlderNote', 'btnBranchClose', 'btnBranchSubmit',
   'illustModal', 'illustSheet', 'btnIllustClose', 'illustModel', 'illustModelHint', 'illustStyleChips', 'illustPrompt', 'illustMotion', 'illustStatus', 'btnIllustCancel', 'btnIllustGenerate',
+  'povModal', 'povSheet', 'povTargetBadge', 'povBody', 'btnPovClose', 'btnPovGenerate', 'povStatus',
   'archiveModal', 'archiveSheet', 'archiveTabs', 'archiveBody', 'btnArchiveClose', 'btnArchiveEbook',
   'ebookModal', 'ebookSheet', 'btnEbookClose', 'ebookChapterSelect', 'ebookFontGroup', 'btnEbookTheme', 'btnEbookEpub', 'btnEbookHtml', 'btnEbookTxt', 'ebookBody',
   'lightbox', 'btnLightboxClose', 'lightboxStage', 'lightboxCaption', 'btnLightboxMotion', 'btnLightboxDownload', 'btnLightboxDelete',
@@ -1781,7 +1830,7 @@ function openDB() {
       if (!d.objectStoreNames.contains('scenarios')) {
         d.createObjectStore('scenarios', { keyPath: 'id', autoIncrement: true });
       }
-      var simple = ['entities', 'events', 'foreshadowing', 'summaries', 'chronicles', 'illustrations'];
+      var simple = ['entities', 'events', 'foreshadowing', 'summaries', 'chronicles', 'illustrations', 'povLogs'];
       if (!d.objectStoreNames.contains('messages')) {
         var ms = d.createObjectStore('messages', { keyPath: 'id', autoIncrement: true });
         ms.createIndex('scenario_id', ['scenarioId', 'id'], { unique: false });
@@ -1866,7 +1915,7 @@ function getAllMessages(sid) {
 function wipeScenarioData(targetId) {
   var id = (targetId != null) ? Number(targetId) : state.activeScenarioId;
   if (id == null || !isFinite(id)) return Promise.resolve();
-  var stores = ['messages', 'entities', 'events', 'foreshadowing', 'summaries', 'chronicles', 'illustrations'];
+  var stores = ['messages', 'entities', 'events', 'foreshadowing', 'summaries', 'chronicles', 'illustrations', 'povLogs'];
   var chain = Promise.resolve();
   stores.forEach(function (name) {
     chain = chain.then(function () {
@@ -2040,7 +2089,8 @@ function loadMemory() {
     dbByIndex('events', 'scenarioId', sid),
     dbByIndex('foreshadowing', 'scenarioId', sid),
     dbByIndex('summaries', 'scenarioId', sid),
-    dbByIndex('chronicles', 'scenarioId', sid)
+    dbByIndex('chronicles', 'scenarioId', sid),
+    dbByIndex('povLogs', 'scenarioId', sid).catch(function () { return []; })
   ]).then(function (res) {
     var catOrder = { current: 0, mirror: 1, lore: 2 };
     var entities = res[0].slice().sort(function (a, b) {
@@ -2058,9 +2108,12 @@ function loadMemory() {
     var chronicles = res[4].slice().sort(function (a, b) {
       return ((a.fromTurn || 0) - (b.fromTurn || 0)) || ((a.id || 0) - (b.id || 0));
     });
+    var povLogs = (res[5] || []).slice().sort(function (a, b) {
+      return ((a.turn || 0) - (b.turn || 0)) || ((a.id || 0) - (b.id || 0));
+    });
     state.memory = {
       entities: entities, events: events, foreshadowing: foreshadowing,
-      summaries: summaries, chronicles: chronicles
+      summaries: summaries, chronicles: chronicles, povLogs: povLogs
     };
   });
 }
@@ -3455,7 +3508,8 @@ async function branchFromMessage(msgId, title) {
       dbByIndex('events', 'scenarioId', srcId),
       dbByIndex('foreshadowing', 'scenarioId', srcId),
       dbByIndex('summaries', 'scenarioId', srcId),
-      dbByIndex('chronicles', 'scenarioId', srcId)
+      dbByIndex('chronicles', 'scenarioId', srcId),
+      dbByIndex('povLogs', 'scenarioId', srcId).catch(function () { return []; })
     ]);
     var entities = srcMemory[0].filter(function (e) { return !e.firstTurn || e.firstTurn <= branchTurn; });
     var events = srcMemory[1].filter(function (ev) { return !ev.turnNum || ev.turnNum <= branchTurn; });
@@ -3466,15 +3520,33 @@ async function branchFromMessage(msgId, title) {
       ['summaries', srcMemory[3]],
       ['chronicles', srcMemory[4]]
     ];
+    /* v1.5.0: 속마음 기록(povLogs)도 이 분기 시점까지 복제 (entityId·entityName 재연결) */
+    var branchPovs = (srcMemory[5] || []).filter(function (pg) { return pg && (!pg.turn || pg.turn <= branchTurn); });
+    var branchEntityNameToId = {};
     for (var g = 0; g < groups.length; g++) {
       var store = groups[g][0];
       var list = groups[g][1] || [];
       for (var k = 0; k < list.length; k++) {
         var mrec = Object.assign({}, list[k]);
+        var oldEntId = mrec.id;
         delete mrec.id;
         mrec.scenarioId = newId;
-        await dbAdd(store, mrec);
+        var newEntId = await dbAdd(store, mrec);
+        if (store === 'entities') {
+          if (mrec.name) branchEntityNameToId[normalizeEntityName(mrec.name)] = newEntId;
+          branchEntityNameToId['old:' + oldEntId] = newEntId;
+        }
       }
+    }
+    for (var pk = 0; pk < branchPovs.length; pk++) {
+      var bp = Object.assign({}, branchPovs[pk]);
+      var oldPovEntId = bp.entityId;
+      delete bp.id;
+      bp.scenarioId = newId;
+      var mappedId = branchEntityNameToId['old:' + oldPovEntId];
+      if (mappedId == null && bp.entityName) mappedId = branchEntityNameToId[normalizeEntityName(bp.entityName)];
+      if (mappedId != null) bp.entityId = mappedId;
+      await dbAdd('povLogs', bp);
     }
   } catch (e2) {
     showToast('분기 데이터를 복사하지 못했어요: ' + (e2.message || e2), 'error', 3800);
@@ -6255,13 +6327,556 @@ function memWorldHtml() {
   return html;
 }
 
+/* ---------------- v1.5.0: 🕸️ 나 중심 인물 관계도 망 ---------------- */
+
+function relationshipTone(entity) {
+  /* 관계·태도(relationship/attitude)를 우선 근거로 삼고, 비어 있을 때만 traits 를 본다.
+     (성격 traits 의 '지배적' 같은 단어가 관계 톤을 덮어쓰지 않게) */
+  var rel = String((entity && (entity.relationship || entity.attitude)) || '').trim();
+  var traits = String((entity && entity.traits) || '');
+  var text = (rel ? (rel + ' ' + rel) : traits).toLowerCase();
+  function hits(words) {
+    var n = 0;
+    for (var i = 0; i < words.length; i++) {
+      if (text.indexOf(String(words[i]).toLowerCase()) !== -1) n++;
+    }
+    return n;
+  }
+  var warm = hits(RELATION_WARM_WORDS), tense = hits(RELATION_TENSE_WORDS), subtle = hits(RELATION_SUBTLE_WORDS);
+  var key = 'neutral';
+  if (warm || tense || subtle) {
+    if (tense >= warm && tense >= subtle) key = 'tense';
+    else if (warm >= subtle) key = 'warm';
+    else key = 'subtle';
+  }
+  var t = RELATION_TONES[key];
+  return { key: key, label: t.label, color: t.color };
+}
+
+function graphEntityMentionTokens(entity) {
+  var out = [];
+  var nm = String(entityDisplayName(entity) || (entity && entity.name) || '').toLowerCase();
+  if (!nm) return out;
+  function add(tok) {
+    tok = String(tok || '').trim();
+    if (tok.length < 2) return;
+    for (var i = 0; i < out.length; i++) if (out[i] === tok) return;
+    out.push(tok);
+  }
+  add(nm);
+  var toks = nm.split(/\s+/).filter(Boolean);
+  if (toks.length >= 2) { add(toks[0]); add(toks[toks.length - 1]); }
+  return out;
+}
+
+function graphEntityMentionCount(entity) {
+  var tokens = graphEntityMentionTokens(entity);
+  if (!tokens.length) return 0;
+  var n = 0;
+  var msgs = state.messages || [];
+  for (var i = 0; i < msgs.length; i++) {
+    var m = msgs[i];
+    if (!m || m.kind === 'status' || m.kind === 'intro') continue;
+    var c = String(currentContent(m) || '').toLowerCase();
+    if (!c) continue;
+    for (var j = 0; j < tokens.length; j++) {
+      if (c.indexOf(tokens[j]) !== -1) { n++; break; }
+    }
+  }
+  return n;
+}
+
+/* 중요 순위: ⭐ 고정 → 최근 대화 등장 횟수 → 현재 시점 → 기록 풍부함 → 이른 첫 등장 → id */
+function sortEntitiesForGraph(list) {
+  return (list || []).slice().sort(function (a, b) {
+    var pa = isEntityPinned(a) ? 0 : 1, pb = isEntityPinned(b) ? 0 : 1;
+    if (pa !== pb) return pa - pb;
+    var ma = graphEntityMentionCount(a), mb = graphEntityMentionCount(b);
+    if (ma !== mb) return mb - ma;
+    var ca = entityCategoryRank(a.category || 'current'), cb = entityCategoryRank(b.category || 'current');
+    if (ca !== cb) return ca - cb;
+    var ra = entityRichness(a), rb = entityRichness(b);
+    if (ra !== rb) return rb - ra;
+    var fa = (a.firstTurn && a.firstTurn > 0) ? a.firstTurn : 1e9;
+    var fb = (b.firstTurn && b.firstTurn > 0) ? b.firstTurn : 1e9;
+    if (fa !== fb) return fa - fb;
+    return (a.id || 0) - (b.id || 0);
+  });
+}
+
+/* filter: 'important' → 상위 10명(고정 우선) / 'all' → 최대 30명(안쪽 링 10 + 바깥 링 20) */
+function graphVisibleEntities(all, filter) {
+  var sorted = sortEntitiesForGraph(all);
+  if (filter === 'all') return sorted.slice(0, GRAPH_INNER_MAX + GRAPH_OUTER_MAX);
+  return sorted.slice(0, GRAPH_IMPORTANT_MAX);
+}
+
+function shortGraphName(name, max) {
+  var s = String(stripEntityNameParens(name == null ? '' : name) || '').trim();
+  max = max || 5;
+  if (s.length <= max) return s;
+  return s.slice(0, Math.max(1, max - 1)) + '…';
+}
+
+function round1(n) { return Math.round(n * 10) / 10; }
+
+/* 방사형 레이아웃: 노드가 많으면 1차 링(최대 10) + 바깥 링(최대 20)으로 나눠 겹치지 않게 배치 */
+function buildRelationGraphLayout(list, opts) {
+  opts = opts || {};
+  var items = (list || []).slice(0, GRAPH_INNER_MAX + GRAPH_OUTER_MAX);
+  var out = { width: GRAPH_W, height: GRAPH_H, cx: GRAPH_CX, cy: GRAPH_CY, centerR: GRAPH_CENTER_R, nodes: [] };
+  var n = items.length;
+  if (!n) return out;
+  function place(arr, R, r, ring, offset) {
+    var k = arr.length;
+    for (var i = 0; i < k; i++) {
+      var a = -Math.PI / 2 + offset + (2 * Math.PI * i / k);
+      out.nodes.push({
+        item: arr[i], id: arr[i].id,
+        x: round1(GRAPH_CX + R * Math.cos(a)), y: round1(GRAPH_CY + R * Math.sin(a)),
+        r: r, ring: ring, angle: a
+      });
+    }
+  }
+  if (n <= GRAPH_INNER_MAX) {
+    place(items, GRAPH_INNER_RING, GRAPH_INNER_NODE_R, 1, 0);
+  } else {
+    place(items.slice(0, GRAPH_INNER_MAX), GRAPH_INNER_RING, GRAPH_INNER_NODE_R, 1, 0);
+    var outer = items.slice(GRAPH_INNER_MAX);
+    place(outer, GRAPH_OUTER_RING, GRAPH_OUTER_NODE_R, 2, Math.PI / Math.max(1, outer.length));
+  }
+  return out;
+}
+
+function relEdgeCoords(node) {
+  var dx = node.x - GRAPH_CX, dy = node.y - GRAPH_CY;
+  var d = Math.sqrt(dx * dx + dy * dy) || 1;
+  var ux = dx / d, uy = dy / d;
+  return {
+    x1: round1(GRAPH_CX + ux * (GRAPH_CENTER_R + 2)), y1: round1(GRAPH_CY + uy * (GRAPH_CENTER_R + 2)),
+    x2: round1(node.x - ux * (node.r + 2)), y2: round1(node.y - uy * (node.r + 2))
+  };
+}
+
+function renderRelNodeInner(name, avatarUrl, x, y, r, clipId) {
+  if (isImageDataUrl(avatarUrl)) {
+    return '<image class="rel-avatar-img" href="' + esc(avatarUrl) + '" x="' + round1(x - r) + '" y="' + round1(y - r) + '" width="' + round1(r * 2) + '" height="' + round1(r * 2) +
+      '" preserveAspectRatio="xMidYMid slice" clip-path="url(#' + clipId + ')"/>';
+  }
+  var col = AVATAR_PALETTE[avatarColorIndex(name)];
+  return '<circle class="rel-avatar-fill" cx="' + x + '" cy="' + y + '" r="' + round1(r - 1.5) + '" fill="' + col.bg + '"/>' +
+    '<text class="rel-initials" x="' + x + '" y="' + round1(y + Math.max(3, Math.round(r * 0.32))) + '" text-anchor="middle" style="fill:' + col.fg + '">' + esc(avatarInitials(name)) + '</text>';
+}
+
+function memEntityToggleHtml() {
+  var view = state.memEntityView === 'graph' ? 'graph' : 'list';
+  var all = state.memory.entities || [];
+  var html = '<div class="mem-view-row">' +
+    '<div class="seg-group mem-view-toggle" role="group" aria-label="인물 보기 방식">' +
+    '<button class="seg-btn' + (view === 'list' ? ' active' : '') + '" type="button" data-mem-act="set-entity-view" data-view="list" aria-pressed="' + (view === 'list' ? 'true' : 'false') + '">📋 목록</button>' +
+    '<button class="seg-btn' + (view === 'graph' ? ' active' : '') + '" type="button" data-mem-act="set-entity-view" data-view="graph" aria-pressed="' + (view === 'graph' ? 'true' : 'false') + '">🕸️ 관계도</button>' +
+    '</div>';
+  if (view === 'graph') {
+    var filter = state.memGraphFilter === 'all' ? 'all' : 'important';
+    var importantCount = graphVisibleEntities(all, 'important').length;
+    var totalCount = Math.min(all.length, GRAPH_INNER_MAX + GRAPH_OUTER_MAX);
+    html += '<div class="seg-group rel-filter" role="group" aria-label="관계도 표시 범위">' +
+      '<button class="seg-btn' + (filter === 'important' ? ' active' : '') + '" type="button" data-mem-act="set-graph-filter" data-filter="important" aria-pressed="' + (filter === 'important' ? 'true' : 'false') + '">⭐ 중요 인물만 (' + importantCount + ')</button>' +
+      '<button class="seg-btn' + (filter === 'all' ? ' active' : '') + '" type="button" data-mem-act="set-graph-filter" data-filter="all" aria-pressed="' + (filter === 'all' ? 'true' : 'false') + '">전체 (' + totalCount + ')</button>' +
+      '</div>';
+  }
+  html += '</div>';
+  return html;
+}
+
+function relDetailHtml(e) {
+  var tone = relationshipTone(e);
+  var avatarUrl = isImageDataUrl(e.avatar) ? e.avatar : '';
+  var facts = (e.facts || []).map(function (f) { return String(f == null ? '' : f).trim(); }).filter(Boolean).slice(0, 2);
+  return '<div class="rel-detail tone-' + tone.key + '" data-rel-detail="' + e.id + '" data-entity-id="' + e.id + '">' +
+    '<div class="rel-detail-head">' +
+      avatarBadgeHtml(e.name || '', { avatarUrl: avatarUrl, extraClass: 'rel-detail-avatar' }) +
+      '<div class="rel-detail-title"><b>' + esc(entityDisplayName(e) || e.name || '') + '</b>' +
+        '<span class="badge cat-' + esc(e.category || 'current') + '">' + esc(catLabel(e.category || 'current')) + '</span>' +
+        (isEntityPinned(e) ? '<span class="badge high">⭐ 중요</span>' : '') +
+        '<div class="rel-tone-line"><i class="rel-tone-dot tone-' + tone.key + '"></i>' + esc(tone.label) + '</div></div>' +
+      '<button class="icon-btn rel-detail-close" type="button" data-mem-act="close-rel-detail" aria-label="상세 닫기">✕</button>' +
+    '</div>' +
+    '<p class="rel-detail-line"><b>관계·태도</b> ' + esc(clip(String(e.attitude || '').trim() || '아직 기록된 관계·태도가 없어요.', 140)) + '</p>' +
+    '<p class="rel-detail-line"><b>특징</b> ' + esc(clip(String(e.traits || '').trim() || '—', 120)) + '</p>' +
+    '<p class="rel-detail-line"><b>최신 사실</b> ' + esc(facts.length ? facts.join(' · ') : '—') + '</p>' +
+    '<div class="rel-detail-actions">' +
+      '<button class="btn primary tiny" type="button" data-mem-act="open-pov" data-pov-entity="' + e.id + '">👁️ 이 인물 시선 속마음 보기</button>' +
+      '<button class="btn tiny" type="button" data-mem-act="show-entity-card">📋 목록 카드로 보기</button>' +
+      '<button class="btn tiny" type="button" data-mem-act="open-avatar-editor">🖼️ 프로필 사진</button>' +
+    '</div>' +
+  '</div>';
+}
+
+function memEntityGraphHtml() {
+  var all = state.memory.entities || [];
+  var filter = state.memGraphFilter === 'all' ? 'all' : 'important';
+  var visible = graphVisibleEntities(all, filter);
+  var html = memEntityToggleHtml();
+  if (!all.length) return html + '<p class="empty">아직 기록된 인물이 없어요.</p>';
+  var zoom = Number(state.relZoom) > 1 ? 1.5 : 1;
+  var layout = buildRelationGraphLayout(visible);
+  var selectedEnt = (state.relSelectedId != null) ? findEntityById(state.relSelectedId) : null;
+  if (selectedEnt && !visible.some(function (e) { return e.id === selectedEnt.id; })) selectedEnt = null;
+  var pname = personaDisplayName(), pav = personaAvatarUrl();
+  var svg = '<svg id="relGraph" class="rel-graph' + (zoom > 1 ? ' zoomed' : '') + '" viewBox="0 0 360 360" role="img" aria-label="나 중심 인물 관계도" style="width:' + Math.round(zoom * 100) + '%">';
+  var defs = '';
+  if (isImageDataUrl(pav)) defs += '<clipPath id="relClipCenter"><circle cx="' + GRAPH_CX + '" cy="' + GRAPH_CY + '" r="' + (GRAPH_CENTER_R - 4) + '"/></clipPath>';
+  layout.nodes.forEach(function (node) {
+    if (node.item && isImageDataUrl(node.item.avatar)) {
+      defs += '<clipPath id="relClip' + node.id + '"><circle cx="' + node.x + '" cy="' + node.y + '" r="' + round1(node.r - 1.5) + '"/></clipPath>';
+    }
+  });
+  if (defs) svg += '<defs>' + defs + '</defs>';
+  layout.nodes.forEach(function (node) {
+    var tone = relationshipTone(node.item);
+    var c = relEdgeCoords(node);
+    svg += '<g class="rel-edge tone-' + tone.key + (state.relSelectedId === node.id ? ' selected' : '') + '" data-graph-edge="' + node.id + '">' +
+      '<line class="rel-edge-hit" x1="' + c.x1 + '" y1="' + c.y1 + '" x2="' + c.x2 + '" y2="' + c.y2 + '"/>' +
+      '<line class="rel-edge-line" x1="' + c.x1 + '" y1="' + c.y1 + '" x2="' + c.x2 + '" y2="' + c.y2 + '"/>' +
+    '</g>';
+  });
+  svg += '<g class="rel-center" data-rel-center="1">' +
+    '<circle class="rel-center-ring" cx="' + GRAPH_CX + '" cy="' + GRAPH_CY + '" r="' + GRAPH_CENTER_R + '"/>' +
+    renderRelNodeInner(pname, pav, GRAPH_CX, GRAPH_CY, GRAPH_CENTER_R - 2, 'relClipCenter') +
+    '<text class="rel-center-label" x="' + GRAPH_CX + '" y="' + (GRAPH_CY + GRAPH_CENTER_R + 14) + '" text-anchor="middle">나 · ' + esc(shortGraphName(pname, 8)) + '</text>' +
+  '</g>';
+  layout.nodes.forEach(function (node) {
+    var e = node.item; if (!e) return;
+    var tone = relationshipTone(e);
+    var nm = entityDisplayName(e) || e.name || '';
+    var maxLen = node.ring === 2 ? 4 : 5;
+    svg += '<g class="rel-node tone-' + tone.key + (node.ring === 2 ? ' ring-outer' : ' ring-inner') + (state.relSelectedId === node.id ? ' selected' : '') + (isEntityPinned(e) ? ' important' : '') + '" data-graph-node="' + node.id + '" tabindex="0" role="button" aria-label="' + esc(nm + ' — ' + tone.label) + '">' +
+      '<circle class="rel-node-hit" cx="' + node.x + '" cy="' + node.y + '" r="' + Math.max(node.r + 7, 20) + '"/>' +
+      '<circle class="rel-node-ring" cx="' + node.x + '" cy="' + node.y + '" r="' + node.r + '"/>' +
+      renderRelNodeInner(nm, isImageDataUrl(e.avatar) ? e.avatar : '', node.x, node.y, node.r, 'relClip' + node.id) +
+      '<text class="rel-node-label" x="' + node.x + '" y="' + round1(node.y + node.r + (node.ring === 2 ? 10 : 12)) + '" text-anchor="middle">' + esc(shortGraphName(nm, maxLen)) + '</text>' +
+    '</g>';
+  });
+  svg += '</svg>';
+  html += '<div class="rel-graph-wrap' + (zoom > 1 ? ' zoomed' : '') + '" data-rel-graph-wrap="1">' + svg + '</div>';
+  html += '<div class="rel-legend">' +
+    '<span class="rel-legend-item tone-warm"><i></i>호감·우호</span>' +
+    '<span class="rel-legend-item tone-tense"><i></i>긴장·적대</span>' +
+    '<span class="rel-legend-item tone-subtle"><i></i>미묘·복잡</span>' +
+    '<span class="rel-legend-item tone-neutral"><i></i>중립·미지</span>' +
+    '<button class="btn tiny rel-zoom-btn" type="button" data-mem-act="rel-zoom">' + (zoom > 1 ? '🔍 원래 크기' : '🔍 크게 보기') + '</button>' +
+  '</div>';
+  html += '<p class="hint rel-graph-hint">' + (filter === 'important' ? '⭐ 중요 인물(고정 · 자주 등장 · 기록 풍부) 상위 ' + visible.length + '명만 보여요. ' : '전체 ' + visible.length + '명을 안쪽 링(중요) → 바깥 링 순으로 보여요. ') +
+    '노드나 선을 누르면 아래에 자세히 열려요. ' + (all.length > visible.length ? '숨은 인물은 <b>전체</b>로 볼 수 있어요.' : '') + '</p>';
+  if (selectedEnt) html += relDetailHtml(selectedEnt);
+  return html;
+}
+
+/* ---------------- v1.5.0: 👁️ 상대방 시선(POV) 속마음 ---------------- */
+
+function parsePovContent(raw) {
+  var text = String(raw == null ? '' : raw).replace(/\r\n/g, '\n').trim();
+  if (!text) return { body: '', oneLine: '' };
+  var lines = text.split('\n');
+  var oneLine = '';
+  var bodyLines = [];
+  for (var i = 0; i < lines.length; i++) {
+    var t = String(lines[i] || '').trim();
+    var isSummary = (/^(💭|💭\s*)/.test(t) || /^한 줄 속마음\s*[:：]/.test(t)) && /한 줄 속마음|💭/.test(t);
+    if (isSummary && i >= lines.length - 4) {
+      var v = t.replace(/^💭\s*/, '').replace(/^한 줄 속마음\s*[:：]\s*/, '').trim();
+      if (v) { oneLine = v; continue; }
+    }
+    bodyLines.push(lines[i]);
+  }
+  var body = bodyLines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  return { body: body, oneLine: oneLine };
+}
+
+function povEntityTokens(entity) { return graphEntityMentionTokens(entity); }
+
+function selectPovContext(entity) {
+  var msgs = (state.messages || []).slice().sort(function (a, b) { return (a.id || 0) - (b.id || 0); })
+    .filter(function (m) { return m && m.kind !== 'status' && m.kind !== 'intro' && String(currentContent(m) || '').trim(); });
+  var maxT = maxTurn();
+  var minTurn = Math.max(1, maxT - POV_TURN_WINDOW + 1);
+  var recent = msgs.filter(function (m) { return (m.turnNum || 0) >= minTurn; });
+  if (recent.length > POV_MAX_MESSAGES) recent = recent.slice(-POV_MAX_MESSAGES);
+  if (recent.length < 4 && msgs.length > recent.length) recent = msgs.slice(-Math.min(POV_MAX_MESSAGES, 16));
+  var tokens = povEntityTokens(entity);
+  var recentIds = {};
+  recent.forEach(function (m) { recentIds[m.id] = 1; });
+  var cutoff = Math.max(1, maxT - POV_MENTION_LOOKBACK + 1);
+  var mentions = [];
+  msgs.forEach(function (m) {
+    if (recentIds[m.id]) return;
+    var t = m.turnNum || 0;
+    if (t < cutoff) return;
+    var low = String(currentContent(m) || '').toLowerCase();
+    for (var i = 0; i < tokens.length; i++) {
+      if (tokens[i] && low.indexOf(tokens[i]) !== -1) { mentions.push(m); break; }
+    }
+  });
+  mentions = mentions.slice(-4);
+  var snippetSource = '';
+  for (var j = msgs.length - 1; j >= 0; j--) {
+    if (msgs[j].role === 'assistant') { snippetSource = currentContent(msgs[j]); break; }
+  }
+  if (!snippetSource && msgs.length) snippetSource = currentContent(msgs[msgs.length - 1]);
+  return {
+    maxTurn: maxT, minTurn: minTurn, recent: recent, mentionExcerpts: mentions,
+    snippet: clip(String(snippetSource || '').replace(/\s+/g, ' '), 120)
+  };
+}
+
+function povLineForMessage(m) {
+  var turn = m.turnNum || 0;
+  var text = clip(String(currentContent(m) || '').replace(/\s+/g, ' ').trim(), 480);
+  if (m.role === 'user') return 'T.' + turn + ' 주인공(' + personaDisplayName() + '): ' + text;
+  return 'T.' + turn + ' 장면: ' + text;
+}
+
+function buildPovPrompt(entity, ctx) {
+  ctx = ctx || selectPovContext(entity);
+  var sc = state.scenario || {};
+  var persona = sc.persona || {};
+  var w = sc.world || {};
+  var name = entityDisplayName(entity) || entity.name || '인물';
+  var lines = [];
+  lines.push('[작품] ' + (sc.title || '이야기'));
+  lines.push('[주인공(플레이어)] ' + personaDisplayName() + (persona.text ? ' — ' + clip(persona.text, 220) : ''));
+  var bits = [];
+  if (w.date_str) bits.push(w.date_str);
+  if (w.time_str) bits.push(w.time_str);
+  if (w.location) bits.push(w.location);
+  lines.push('[지금 시점] T.' + ctx.maxTurn + (bits.length ? ' · ' + bits.join(' · ') : ''));
+  lines.push('');
+  lines.push('[내가 연기할 인물 — ' + name + ']');
+  lines.push('- 이름: ' + name);
+  lines.push('- 분류: ' + catLabel(entity.category || 'current'));
+  lines.push('- 성격·특징: ' + (String(entity.traits || '').trim() || '(기록 없음)'));
+  lines.push('- 주인공과의 관계·태도: ' + (String(entity.attitude || '').trim() || '(기록 없음)'));
+  var facts = (entity.facts || []).map(function (f) { return String(f == null ? '' : f).trim(); }).filter(Boolean).slice(0, POV_MAX_FACTS);
+  lines.push('- 알려진 사실:');
+  if (facts.length) facts.forEach(function (f, i) { lines.push('  ' + (i + 1) + '. ' + clip(f, 220)); });
+  else lines.push('  (기록 없음)');
+  var sums = (state.memory.summaries || []).slice().sort(compareTurnRangeNewestFirst);
+  if (sums.length) {
+    lines.push('');
+    lines.push('[최근 구간 요약]');
+    lines.push(clip(String(sums[0].content || ''), 700));
+  }
+  lines.push('');
+  lines.push('[최근 대화 — 최근 ' + POV_TURN_WINDOW + '턴]');
+  if (ctx.recent.length) ctx.recent.forEach(function (m) { lines.push(povLineForMessage(m)); });
+  else lines.push('(대화 기록 없음)');
+  if (ctx.mentionExcerpts && ctx.mentionExcerpts.length) {
+    lines.push('');
+    lines.push('[이 인물이 앞서 등장한 장면 발췌]');
+    ctx.mentionExcerpts.forEach(function (m) { lines.push(povLineForMessage(m)); });
+  }
+  lines.push('');
+  lines.push('지금 이 순간, ' + name + '의 머릿속에서만 들리는 속마음을 써라. 반드시 ' + name + ' 본인의 1인칭 시점("나")으로, ' + name + '의 성격과 태도·말투를 유지한 채, 주인공이 보지 못한 숨은 의도·감정·오해·진짜 평가를 3~5문단의 속마음(일기)으로 쓰고, 마지막 줄에 \`💭 한 줄 속마음: (한 문장)\` 을 붙여라.');
+  return lines.join('\n');
+}
+
+function buildPovMessages(entity, ctx) {
+  ctx = ctx || selectPovContext(entity);
+  return [
+    { role: 'system', content: FICTION_CREATIVE_FRAMING + '\n\n' + POV_SYSTEM_PROMPT },
+    { role: 'user', content: buildPovPrompt(entity, ctx) }
+  ];
+}
+
+function povCostText(costUsd) {
+  if (costUsd == null || costUsd === '' || !isFinite(Number(costUsd))) return '';
+  var usd = Number(costUsd);
+  return '$' + usd.toFixed(6) + ' · 약 ' + formatApproxKrw(usd) + '원';
+}
+
+function povLogsForEntity(entityId) {
+  var eid = parseInt(entityId, 10);
+  return (state.memory.povLogs || []).filter(function (l) { return l && parseInt(l.entityId, 10) === eid; })
+    .slice().sort(function (a, b) { return ((a.turn || 0) - (b.turn || 0)) || ((a.id || 0) - (b.id || 0)); });
+}
+
+function renderPovCardHtml(log, entity) {
+  var parsed = parsePovContent(log.content || '');
+  var body = parsed.body || String(log.content || '');
+  var oneLine = log.oneLine || parsed.oneLine || '';
+  var paras = body.split(/\n\s*\n/).map(function (p) { return p.trim(); }).filter(Boolean);
+  var bodyHtml = paras.map(function (p, i) { return '<p' + (i === 0 ? ' class="pov-first"' : '') + '>' + esc(p).replace(/\n/g, '<br>') + '</p>'; }).join('');
+  var tone = relationshipTone(entity);
+  var when = formatStoryDate(log.createdAt);
+  var cost = povCostText(log.costUsd);
+  var meta = [modelLabel(log.model), cost].filter(Boolean).join(' · ');
+  return '<article class="pov-card tone-' + tone.key + '" data-pov-id="' + log.id + '">' +
+    '<header class="pov-card-head"><span class="badge">T.' + (log.turn || 0) + '</span>' +
+      '<b>' + esc(log.title || ((entityDisplayName(entity) || '인물') + '의 속마음')) + '</b>' +
+      (when ? '<span class="pov-when">' + esc(when) + '</span>' : '') + '</header>' +
+    '<div class="pov-content">' + (bodyHtml || '<p>(내용 없음)</p>') + '</div>' +
+    (oneLine ? '<p class="pov-one-line">💭 한 줄 속마음: ' + esc(oneLine) + '</p>' : '') +
+    (log.sceneSnippet ? '<p class="pov-scene">🎬 ' + esc(log.sceneSnippet) + '</p>' : '') +
+    '<footer class="pov-card-foot"><span class="pov-cost">' + esc(meta || '무료 기록') + '</span>' +
+      '<button class="btn tiny danger-ghost pov-del-btn" type="button" data-pov-act="del" data-pov-id="' + log.id + '">🗑 삭제</button></footer>' +
+  '</article>';
+}
+
+function renderPovModal() {
+  var entity = findEntityById(state.povEntityId);
+  if (!dom.povBody) return;
+  if (!entity) {
+    dom.povBody.innerHTML = '<p class="empty">인물을 찾을 수 없어요.</p>';
+    return;
+  }
+  var name = entityDisplayName(entity) || entity.name || '';
+  var tone = relationshipTone(entity);
+  if (dom.povTargetBadge) dom.povTargetBadge.textContent = name + ' · ' + tone.label;
+  var logs = povLogsForEntity(entity.id);
+  var avatarUrl = isImageDataUrl(entity.avatar) ? entity.avatar : '';
+  var html = '<div class="pov-target tone-' + tone.key + '">' +
+    avatarBadgeHtml(entity.name || '', { avatarUrl: avatarUrl, extraClass: 'pov-avatar' }) +
+    '<div class="pov-target-text"><b>' + esc(name) + '</b>' +
+      '<p>' + esc(clip(String(entity.attitude || '').trim() || '아직 기록된 관계·태도가 없어요.', 140)) + '</p></div>' +
+    '<span class="rel-tone-badge tone-' + tone.key + '">' + esc(tone.label) + '</span>' +
+  '</div>';
+  if (state.povBusy) {
+    html += '<div class="pov-loading" role="status"><b>👁️ ' + esc(name) + '의 속마음을 읽는 중…</b>' +
+      '<span>최근 장면과 성격·관계·알려진 사실을 모아 1인칭 시선으로 쓰고 있어요.</span></div>';
+  }
+  if (logs.length) {
+    html += '<p class="pov-timeline-label">🕰️ 속마음 기록 <b>' + logs.length + '개</b> — 오래된 것부터 시간순으로 심경 변화를 되돌아볼 수 있어요. 이미 읽은 기록은 무료예요.</p>';
+    logs.forEach(function (log) { html += renderPovCardHtml(log, entity); });
+  } else if (!state.povBusy) {
+    html += '<div class="pov-empty"><p><b>👁️ ' + esc(name) + '의 시선으로 속마음을 들여다보세요.</b></p>' +
+      '<p class="hint">최근 대화(최근 ' + POV_TURN_WINDOW + '턴), 이 인물의 성격·관계·알려진 사실, 최근 요약을 모아 <b>' + esc(modelLabel(state.settings.model)) + '</b> 모델로 ' + esc(name) + ' 본인의 1인칭 속마음을 씁니다. 한 번 만든 속마음은 이 기기에 저장되어 나중에 공짜로 다시 볼 수 있어요.</p></div>';
+  }
+  dom.povBody.innerHTML = html;
+  if (dom.btnPovGenerate) {
+    if (state.povBusy) { dom.btnPovGenerate.disabled = true; dom.btnPovGenerate.textContent = '👁️ 읽는 중…'; }
+    else {
+      dom.btnPovGenerate.disabled = false;
+      dom.btnPovGenerate.textContent = logs.length ? '🔄 지금 시점으로 새로 읽기' : '👁️ 이 인물 시선 속마음 보기';
+    }
+  }
+  if (dom.povStatus) {
+    dom.povStatus.textContent = state.povBusy ? '' : ('지금 모델: ' + modelLabel(state.settings.model) + ' · 새로 읽을 때만 비용이 들어요');
+  }
+}
+
+function openPovModal(entityId) {
+  var eid = parseInt(entityId, 10);
+  var entity = findEntityById(eid);
+  if (!entity) { showToast('인물 카드를 찾을 수 없어요.', 'error', 2200); return false; }
+  state.povEntityId = eid;
+  if (dom.povModal) dom.povModal.hidden = false;
+  if (document.documentElement && document.documentElement.classList) document.documentElement.classList.add('pov-open');
+  renderPovModal();
+  return true;
+}
+
+function closePovModal() {
+  if (dom.povModal) dom.povModal.hidden = true;
+  if (document.documentElement && document.documentElement.classList) document.documentElement.classList.remove('pov-open');
+  state.povEntityId = null;
+}
+
+async function generatePovForEntity(entityId) {
+  var eid = parseInt(entityId != null ? entityId : state.povEntityId, 10);
+  var entity = findEntityById(eid);
+  if (!entity) { showToast('인물 카드를 찾을 수 없어요.', 'error', 2200); return null; }
+  if (state.povBusy) { showToast('이미 속마음을 읽고 있어요.', '', 1600); return null; }
+  if (state.busy || state.streaming) { showToast('지금 생성 중이에요. 끝난 뒤에 속마음을 읽어 주세요.', '', 2400); return null; }
+  if (state.summarizing) { showToast('기억 정리를 마친 뒤에 속마음을 읽어 주세요.', '', 2400); return null; }
+  if (state.compacting) { showToast('사실 압축을 마친 뒤에 속마음을 읽어 주세요.', '', 2400); return null; }
+  if (!ensureApiKey()) return null;
+  state.povEntityId = eid;
+  state.povBusy = true;
+  if (dom.povModal && !dom.povModal.hidden) renderPovModal();
+  try {
+    var ctx = selectPovContext(entity);
+    var messages = buildPovMessages(entity, ctx);
+    var res = await callOnce(messages, {
+      temperature: POV_TEMPERATURE, maxTokens: POV_MAX_TOKENS,
+      reasoningMode: 'minimal', reasoningExclude: true
+    });
+    var raw = (res && res.content) ? String(res.content).trim() : '';
+    if (!raw) throw new Error('속마음 응답이 비어 있어요. 다시 시도해 주세요.');
+    var parsed = parsePovContent(raw);
+    var usage = (res && res.usage) || null;
+    var costUsd = (usage && usage.cost != null && isFinite(Number(usage.cost))) ? Number(usage.cost) : null;
+    var turn = maxTurn();
+    var name = entityDisplayName(entity) || entity.name || '인물';
+    var rec = {
+      scenarioId: state.activeScenarioId,
+      entityId: entity.id,
+      entityName: name,
+      turn: turn,
+      createdAt: nowIso(),
+      model: state.settings.model,
+      costUsd: costUsd,
+      promptTokens: (usage && usage.prompt_tokens != null && isFinite(Number(usage.prompt_tokens))) ? Number(usage.prompt_tokens) : null,
+      completionTokens: (usage && usage.completion_tokens != null && isFinite(Number(usage.completion_tokens))) ? Number(usage.completion_tokens) : null,
+      title: name + '의 속마음 · T.' + turn,
+      sceneSnippet: ctx.snippet || '',
+      content: parsed.body || raw,
+      oneLine: parsed.oneLine || ''
+    };
+    rec.id = await dbAdd('povLogs', rec);
+    if (!Array.isArray(state.memory.povLogs)) state.memory.povLogs = [];
+    state.memory.povLogs.push(rec);
+    state.povLastId = rec.id;
+    showToast('👁️ ' + name + '의 속마음을 읽었어요' + (costUsd != null ? ' · ' + povCostText(costUsd) : ''), 'ok', 2800);
+    return rec;
+  } catch (err) {
+    showToast('속마음 생성 실패: ' + (err && err.message ? err.message : String(err)), 'error', 5200);
+    return null;
+  } finally {
+    state.povBusy = false;
+    if (dom.povModal && !dom.povModal.hidden) renderPovModal();
+  }
+}
+
+async function deletePovLogFlow(id) {
+  var logId = parseInt(id, 10);
+  if (isNaN(logId)) return false;
+  var log = null;
+  var list = state.memory.povLogs || [];
+  for (var i = 0; i < list.length; i++) if (list[i] && list[i].id === logId) { log = list[i]; break; }
+  if (!log) return false;
+  var ok = await confirmModal('속마음 삭제', '이 속마음 기록을 삭제할까요?\n삭제하면 되돌릴 수 없어요.', '삭제', true);
+  if (!ok) return false;
+  await dbDelete('povLogs', logId);
+  state.memory.povLogs = (state.memory.povLogs || []).filter(function (l) { return l.id !== logId; });
+  if (dom.povModal && !dom.povModal.hidden) renderPovModal();
+  showToast('속마음 기록을 삭제했어요.', '', 1600);
+  return true;
+}
+
+async function onPovClick(e) {
+  var btn = e && e.target && e.target.closest ? e.target.closest('[data-pov-act]') : null;
+  if (!btn) return;
+  var act = btn.getAttribute('data-pov-act');
+  if (act === 'del') await deletePovLogFlow(btn.getAttribute('data-pov-id'));
+}
+
+function scrollToEntityCard(eid) {
+  try {
+    var el = dom.memBody && dom.memBody.querySelector ? dom.memBody.querySelector('[data-entity-id="' + eid + '"]') : null;
+    if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  } catch (e) {}
+}
+
 function memEntitiesHtml() {
   var all = state.memory.entities || [];
+  if (state.memEntityView === 'graph') return memEntityGraphHtml();
   var list = sortEntitiesForSheet(all);
   var pinnedCount = list.filter(isEntityPinned).length;
   var dupGroups = findDuplicateEntityGroups(all);
-  var html = '<p class="hint mem-tip">인물 카드는 이름이 나올 때와 키워드가 겹칠 때 프롬프트로 자동 소환돼요. 카드 오른쪽 ☆를 누르면 ⭐ 중요 인물로 맨 위에 고정돼요.' +
-    (pinnedCount ? (' 현재 고정 ' + pinnedCount + '명.') : '') + '</p>';
+  var html = memEntityToggleHtml();
+  html += '<p class="hint mem-tip">인물 카드는 이름이 나올 때와 키워드가 겹칠 때 프롬프트로 자동 소환돼요. 카드 오른쪽 ☆를 누르면 ⭐ 중요 인물로 맨 위에 고정돼요.' +
+    (pinnedCount ? (' 현재 고정 ' + pinnedCount + '명.') : '') + ' <b>🕸️ 관계도</b>로 바꾸면 나를 중심으로 인물 관계를 한눈에 볼 수 있어요.</p>';
   if (dupGroups.length) {
     html += '<button class="btn tiny merge-dup-btn" type="button" data-mem-act="merge-duplicates">🔗 중복 인물 합치기 (' + dupGroups.length + '쌍)</button>';
   }
@@ -6272,12 +6887,13 @@ function memEntitiesHtml() {
     var pinned = isEntityPinned(e);
     var avatarUrl = isImageDataUrl(e.avatar) ? e.avatar : '';
     var avatarBusy = isAvatarGenerating('entity', e.id);
-    html += '<div class="mem-card' + (pinned ? ' pinned' : '') + '" data-entity-id="' + e.id + '">';
+    html += '<div class="mem-card' + (pinned ? ' pinned' : '') + (state.relHighlightId === e.id ? ' rel-target' : '') + '" data-entity-id="' + e.id + '">';
     html += '<div class="mem-card-head">' +
       avatarBadgeHtml(e.name || '', { avatarUrl: avatarUrl, extraClass: 'ent-avatar' }) +
       '<span class="badge cat-' + esc(cat) + '">' + esc(catLabel(cat)) + '</span>' +
       '<b class="mem-name">' + esc(e.name || '') + '</b><span class="badge">첫 등장 T.' + (e.firstTurn || 0) + '</span>' +
       (pinned ? '<span class="badge high">중요</span>' : '') +
+      '<button class="pov-btn" type="button" data-mem-act="open-pov" title="이 인물의 시선으로 속마음 읽기">👁️ 속마음</button>' +
       '<button class="avatar-edit-btn" type="button" data-mem-act="toggle-avatar-panel" aria-expanded="' + (state.avatarEditId === e.id ? 'true' : 'false') + '" title="프로필 사진 바꾸기">🖼️ 사진</button>' +
       '<button class="pin-btn' + (pinned ? ' pinned' : '') + '" type="button" data-mem-act="toggle-pin-entity" aria-label="' +
       (pinned ? '중요 인물 고정 해제' : '중요 인물로 맨 위에 고정') + '" aria-pressed="' + (pinned ? 'true' : 'false') + '" title="' +
@@ -6487,12 +7103,80 @@ function readCardValues(card, selectorPrefix, fields) {
 }
 
 async function onMemoryClick(e) {
+  /* v1.5.0: 🕸️ 관계도 — 노드나 연결선을 누르면 하단 상세 패널이 열린다(다시 누르면 닫힘) */
+  var graphEl = null;
+  if (e && e.target && e.target.closest) {
+    graphEl = e.target.closest('[data-graph-node]') || e.target.closest('[data-graph-edge]');
+  }
+  if (graphEl) {
+    var gAttr = graphEl.getAttribute('data-graph-node');
+    if (gAttr == null) gAttr = graphEl.getAttribute('data-graph-edge');
+    var gid = parseInt(gAttr, 10);
+    if (!isNaN(gid)) {
+      state.relSelectedId = (state.relSelectedId === gid) ? null : gid;
+      renderMemoryTab();
+      var detailEl = dom.memBody && dom.memBody.querySelector ? dom.memBody.querySelector('[data-rel-detail]') : null;
+      if (detailEl && typeof detailEl.scrollIntoView === 'function') {
+        try { detailEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (eScr) {}
+      }
+    }
+    return;
+  }
   var btn = e.target.closest ? e.target.closest('[data-mem-act]') : null;
   if (!btn) return;
   var act = btn.getAttribute('data-mem-act');
   var ts = nowIso();
 
   try {
+    /* v1.5.0: 🕸️ 관계도 보기 전환 · 필터 · 확대 · 상세 패널 동작 */
+    if (act === 'set-entity-view') {
+      state.memEntityView = btn.getAttribute('data-view') === 'graph' ? 'graph' : 'list';
+      state.relSelectedId = null;
+      state.relHighlightId = null;
+      if (dom.memBody) dom.memBody.scrollTop = 0;
+      renderMemoryTab();
+      return;
+    }
+
+    if (act === 'set-graph-filter') {
+      state.memGraphFilter = btn.getAttribute('data-filter') === 'all' ? 'all' : 'important';
+      state.relSelectedId = null;
+      renderMemoryTab();
+      return;
+    }
+
+    if (act === 'close-rel-detail') {
+      state.relSelectedId = null;
+      renderMemoryTab();
+      return;
+    }
+
+    if (act === 'rel-zoom') {
+      state.relZoom = Number(state.relZoom) > 1 ? 1 : 1.5;
+      renderMemoryTab();
+      return;
+    }
+
+    if (act === 'open-pov') {
+      var povCard = btn.closest('[data-entity-id]');
+      var povEid = parseInt(povCard ? povCard.getAttribute('data-entity-id') : btn.getAttribute('data-pov-entity'), 10);
+      if (!isNaN(povEid)) openPovModal(povEid);
+      return;
+    }
+
+    if (act === 'show-entity-card' || act === 'open-avatar-editor') {
+      var linkCard = btn.closest('[data-entity-id]');
+      var linkEid = parseInt(linkCard ? linkCard.getAttribute('data-entity-id') : '', 10);
+      if (isNaN(linkEid)) return;
+      state.memEntityView = 'list';
+      state.relSelectedId = null;
+      state.relHighlightId = linkEid;
+      state.avatarEditId = (act === 'open-avatar-editor') ? linkEid : null;
+      renderMemoryTab();
+      scrollToEntityCard(linkEid);
+      return;
+    }
+
     if (act === 'save-world') {
       var w = Object.assign({}, state.scenario.world || {});
       var inputs = dom.memBody.querySelectorAll('[data-world]');
@@ -6861,7 +7545,7 @@ async function activateScenario(id) {
   if (!state.scenario) {
     state.messages = [];
     state.illustrations = [];
-    state.memory = { entities: [], events: [], foreshadowing: [], summaries: [], chronicles: [] };
+    state.memory = { entities: [], events: [], foreshadowing: [], summaries: [], chronicles: [], povLogs: [] };
     renderAll();
     return false;
   }
@@ -7122,13 +7806,29 @@ async function applyPreset(preset) {
     ['summaries', mem.summaries || preset.summaries || []],
     ['chronicles', mem.chronicles || preset.chronicles || []]
   ];
+  var presetEntityNameToId = {};
   for (var g = 0; g < memGroups.length; g++) {
     var storeName = memGroups[g][0];
     var arr = memGroups[g][1] || [];
     for (var i = 0; i < arr.length; i++) {
       var rec = Object.assign({}, arr[i], { scenarioId: newId });
       delete rec.id; // 다른 이야기의 키와 겹치지 않게 새 키로 추가
-      await dbAdd(storeName, rec);
+      var presetAddedId = await dbAdd(storeName, rec);
+      if (storeName === 'entities' && arr[i] && arr[i].name) presetEntityNameToId[normalizeEntityName(arr[i].name)] = presetAddedId;
+    }
+  }
+  /* v1.5.0: 프리셋·백업 형식에 속마음 기록(povLogs)이 들어 있으면 함께 복원 */
+  var presetPovs = (mem.povLogs || preset.povLogs || []);
+  if (Array.isArray(presetPovs)) {
+    for (var pv = 0; pv < presetPovs.length; pv++) {
+      var srcPv = presetPovs[pv];
+      if (!srcPv || typeof srcPv !== 'object') continue;
+      var pvRec = Object.assign({}, srcPv);
+      delete pvRec.id;
+      pvRec.scenarioId = newId;
+      var pvKey = normalizeEntityName(srcPv.entityName || '');
+      if (pvKey && presetEntityNameToId[pvKey] != null) pvRec.entityId = presetEntityNameToId[pvKey];
+      await dbAdd('povLogs', pvRec);
     }
   }
 
@@ -7202,6 +7902,10 @@ async function collectBackupData() {
   try {
     ills = await dbByIndex('illustrations', 'scenarioId', state.activeScenarioId);
   } catch (e) { ills = []; }
+  var povs = [];
+  try {
+    povs = await dbByIndex('povLogs', 'scenarioId', state.activeScenarioId);
+  } catch (e2) { povs = []; }
   return {
     format: 'my-story-web-backup',
     version: 1,
@@ -7215,7 +7919,8 @@ async function collectBackupData() {
     foreshadowing: state.memory.foreshadowing,
     summaries: state.memory.summaries,
     chronicles: state.memory.chronicles,
-    illustrations: ills || []
+    illustrations: ills || [],
+    povLogs: povs || []
   };
 }
 
@@ -7272,14 +7977,32 @@ async function applyBackup(data) {
     ['summaries', data.summaries || []],
     ['chronicles', data.chronicles || []]
   ];
+  /* v1.5.0: 속마음 기록(povLogs)의 entityId 를 새 인물 id 로 다시 연결하기 위한 이름표 */
+  var backupEntityNameToId = {};
   for (var g = 0; g < groups.length; g++) {
     var storeName = groups[g][0];
     var arr = groups[g][1];
     for (var i = 0; i < arr.length; i++) {
       var rec = Object.assign({}, arr[i], { scenarioId: newId });
       delete rec.id;
-      await dbAdd(storeName, rec);
+      var addedId = await dbAdd(storeName, rec);
+      if (storeName === 'entities' && arr[i] && arr[i].name) {
+        backupEntityNameToId[normalizeEntityName(arr[i].name)] = addedId;
+      }
     }
+  }
+
+  /* v1.5.0: 저장된 속마음 기록도 함께 복원 (인물 이름으로 entityId 재연결) */
+  var backupPovs = Array.isArray(data.povLogs) ? data.povLogs : [];
+  for (var pv = 0; pv < backupPovs.length; pv++) {
+    var srcPov = backupPovs[pv];
+    if (!srcPov || typeof srcPov !== 'object') continue;
+    var povRec = Object.assign({}, srcPov);
+    delete povRec.id;
+    povRec.scenarioId = newId;
+    var pkey = normalizeEntityName(srcPov.entityName || '');
+    if (pkey && backupEntityNameToId[pkey] != null) povRec.entityId = backupEntityNameToId[pkey];
+    await dbAdd('povLogs', povRec);
   }
 
   var msgIdMap = {};
@@ -7561,6 +8284,11 @@ function bindGlobalEvents() {
   });
 
   // v1.4.0: 🎨 장면 그리기 · 라이트박스 · 🖼️ 아카이브 · 📖 전자책
+  /* v1.5.0: 👁️ 상대방 시선(POV) 속마음 모달 */
+  if (dom.btnPovClose) dom.btnPovClose.addEventListener('click', closePovModal);
+  if (dom.btnPovGenerate) dom.btnPovGenerate.addEventListener('click', function () { if (!state.povBusy) generatePovForEntity(state.povEntityId); });
+  if (dom.povModal) dom.povModal.addEventListener('click', function (ev) { if (ev.target === dom.povModal) closePovModal(); });
+  if (dom.povBody) dom.povBody.addEventListener('click', onPovClick);
   dom.btnIllustClose.addEventListener('click', closeIllustModal);
   dom.btnIllustCancel.addEventListener('click', closeIllustModal);
   dom.btnIllustGenerate.addEventListener('click', function () { onIllustGenerate(); });
@@ -7742,6 +8470,7 @@ function bindGlobalEvents() {
       return;
     }
     if (dom.lightbox && !dom.lightbox.hidden) { closeLightbox(); return; }
+    if (dom.povModal && !dom.povModal.hidden) { closePovModal(); return; }
     if (dom.illustModal && !dom.illustModal.hidden) { closeIllustModal(); return; }
     if (dom.ebookModal && !dom.ebookModal.hidden) { closeEbook(); return; }
     if (dom.archiveModal && !dom.archiveModal.hidden) { closeArchive(); return; }
@@ -7860,6 +8589,8 @@ if (typeof globalThis !== 'undefined') {
     sortEntitiesForSheet: sortEntitiesForSheet,
     sortEventsForSheet: sortEventsForSheet,
     memEntitiesHtml: memEntitiesHtml,
+    renderMemoryTab: renderMemoryTab,
+    memEntityGraphHtml: memEntityGraphHtml,
     memEventsHtml: memEventsHtml,
     memForeshadowingHtml: memForeshadowingHtml,
     memSummariesHtml: memSummariesHtml,
@@ -8119,7 +8850,42 @@ if (typeof globalThis !== 'undefined') {
     buildEpubChapterXhtml: buildEpubChapterXhtml,
     buildEpub: buildEpub,
     loadIllustrations: loadIllustrations,
-    collectBackupData: collectBackupData
+    collectBackupData: collectBackupData,
+    /* v1.5.0: 🕸️ 나 중심 관계도 망 · 👁️ 상대방 시선(POV) 속마음 */
+    GRAPH_W: GRAPH_W,
+    GRAPH_H: GRAPH_H,
+    GRAPH_INNER_MAX: GRAPH_INNER_MAX,
+    GRAPH_OUTER_MAX: GRAPH_OUTER_MAX,
+    GRAPH_IMPORTANT_MAX: GRAPH_IMPORTANT_MAX,
+    RELATION_TONES: RELATION_TONES,
+    POV_TURN_WINDOW: POV_TURN_WINDOW,
+    POV_MAX_MESSAGES: POV_MAX_MESSAGES,
+    POV_MAX_FACTS: POV_MAX_FACTS,
+    POV_SYSTEM_PROMPT: POV_SYSTEM_PROMPT,
+    relationshipTone: relationshipTone,
+    graphEntityMentionTokens: graphEntityMentionTokens,
+    graphEntityMentionCount: graphEntityMentionCount,
+    sortEntitiesForGraph: sortEntitiesForGraph,
+    graphVisibleEntities: graphVisibleEntities,
+    shortGraphName: shortGraphName,
+    buildRelationGraphLayout: buildRelationGraphLayout,
+    relEdgeCoords: relEdgeCoords,
+    memEntityToggleHtml: memEntityToggleHtml,
+    relDetailHtml: relDetailHtml,
+    parsePovContent: parsePovContent,
+    selectPovContext: selectPovContext,
+    buildPovPrompt: buildPovPrompt,
+    buildPovMessages: buildPovMessages,
+    povCostText: povCostText,
+    povLogsForEntity: povLogsForEntity,
+    renderPovCardHtml: renderPovCardHtml,
+    renderPovModal: renderPovModal,
+    openPovModal: openPovModal,
+    closePovModal: closePovModal,
+    generatePovForEntity: generatePovForEntity,
+    deletePovLogFlow: deletePovLogFlow,
+    onPovClick: onPovClick,
+    scrollToEntityCard: scrollToEntityCard
   };
 }
 

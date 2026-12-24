@@ -635,15 +635,15 @@ def main():
     check("state.activeScenarioId & state.scenarios exist",
           "activeScenarioId: null" in app_src and "scenarios: []," in app_src)
     scoped_writes = app_src.count("scenarioId: state.activeScenarioId") + app_src.count("scenarioId: activeSid")
-    check("all scenario data writes use active scenario id (16 places, incl. v1.4.0 illustration + v1.4.1 background job)", scoped_writes == 16, str(scoped_writes))
+    check("all scenario data writes use active scenario id (17 places, incl. v1.4.0 illustration + v1.4.1 background job + v1.5.0 povLogs)", scoped_writes == 17, str(scoped_writes))
     check("no other SCENARIO_ID identifier references",
           "SCENARIO_ID" not in app_src.replace("LEGACY_SCENARIO_ID", "S").replace("ACTIVE_SCENARIO_KEY", "A"),
           str(re.findall(r"[A-Za-z_]*SCENARIO_ID", app_src)))
-    check("cache buster style.css?v=24", bool(re.search(r'href="style\.css\?v=24"', html)))
+    check("cache buster style.css?v=25", bool(re.search(r'href="style\.css\?v=25"', html)))
     check("topbar is opaque with no backdrop blur",
           "backdrop-filter" not in css
           and "--header-bg: #141518;" in css and "--header-bg: #f7f4ee;" in css)
-    check("cache buster app.js?v=31", bool(re.search(r'src="app\.js\?v=31"', html)))
+    check("cache buster app.js?v=32", bool(re.search(r'src="app\.js\?v=32"', html)))
     # --- iOS 26 홈 화면 PWA 상단 흐림 근본 수정: 문서 스크롤 + 불투명 sticky 헤더/푸터 ---
     m_htmlbody = re.search(r"html,\s*body\s*\{([^}]*)\}", css, re.S)
     check("html, body rule has no overflow lock / fixed height",
@@ -931,9 +931,9 @@ def main():
     section("10. 최신 버전 새로고침 버튼 (v1.2.0)")
     check("html has btnForceReload with label 🔄 최신 버전 새로고침",
           'id="btnForceReload"' in html and "🔄 최신 버전 새로고침" in html)
-    check("html has version caption 버전 v1.4.3 (#appVersion)",
-          'id="appVersion"' in html and "버전 v1.4.3" in html)
-    check("app.js APP_VERSION bumped to 1.4.1", "var APP_VERSION = '1.4.3';" in app_src)
+    check("html has version caption 버전 v1.5.0 (#appVersion)",
+          'id="appVersion"' in html and "버전 v1.5.0" in html)
+    check("app.js APP_VERSION bumped to 1.4.1", "var APP_VERSION = '1.5.0';" in app_src)
     check("app.js binds btnForceReload click → forceReload",
           "dom.btnForceReload.addEventListener('click', function () { forceReload(); })" in app_src)
     check("forceReload clears CacheStorage and updates service workers",
@@ -2611,13 +2611,13 @@ def main():
     # ------------------------------------------------------------------
     section("22. v1.3.8 — 일회성 인물 사실 방지 · 알려진 사실 AI 압축")
 
-    check("v1.3.8: README has facts-compact bullet + current version line (style.css?v=24 · app.js?v=31)",
+    check("v1.3.8: README has facts-compact bullet + current version line (style.css?v=25 · app.js?v=32)",
           "v1.3.8" in readme and "인물 사실 압축" in readme
-          and "style.css?v=24" in readme and "app.js?v=31" in readme)
-    check("v1.3.8: index.html cache busters style.css?v=24 · app.js?v=31 + caption 버전 v1.4.3",
-          'href="style.css?v=24"' in html and 'src="app.js?v=31"' in html
-          and 'id="appVersion"' in html and "버전 v1.4.3" in html)
-    check("v1.3.8: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.4.3';" in app_src)
+          and "style.css?v=25" in readme and "app.js?v=32" in readme)
+    check("v1.3.8: index.html cache busters style.css?v=25 · app.js?v=32 + caption 버전 v1.5.0",
+          'href="style.css?v=25"' in html and 'src="app.js?v=32"' in html
+          and 'id="appVersion"' in html and "버전 v1.5.0" in html)
+    check("v1.3.8: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.5.0';" in app_src)
 
     prompt_rule_138 = ("`entity_updates`의 `new_facts`에는 '간식을 먹어봄', '인사를 나눔', '잠깐 대화를 함' 같은 "
                        "일회성 자잘한 행동이나 이미 지나간 소소한 장면은 절대 적지 마라. "
@@ -2815,13 +2815,13 @@ def main():
     section("23. v1.3.9 — 입력 툴바 상단 배치 (iOS 키보드 보조 바 대응)")
 
     readme_v139 = open(os.path.join(WEB, "README.md"), encoding="utf-8").read()
-    check("v1.3.9: README has toolbar-top bullet + current version line (style.css?v=24 · app.js?v=31)",
+    check("v1.3.9: README has toolbar-top bullet + current version line (style.css?v=25 · app.js?v=32)",
           "v1.3.9" in readme_v139 and "입력 툴바 상단 배치" in readme_v139
-          and "style.css?v=24" in readme_v139 and "app.js?v=31" in readme_v139)
-    check("v1.3.9: index.html cache busters style.css?v=24 · app.js?v=31 + caption 버전 v1.4.3",
-          'href="style.css?v=24"' in html and 'src="app.js?v=31"' in html
-          and 'id="appVersion"' in html and "버전 v1.4.3" in html)
-    check("v1.3.9: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.4.3';" in app_src)
+          and "style.css?v=25" in readme_v139 and "app.js?v=32" in readme_v139)
+    check("v1.3.9: index.html cache busters style.css?v=25 · app.js?v=32 + caption 버전 v1.5.0",
+          'href="style.css?v=25"' in html and 'src="app.js?v=32"' in html
+          and 'id="appVersion"' in html and "버전 v1.5.0" in html)
+    check("v1.3.9: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.5.0';" in app_src)
 
     m_composer_v139 = re.search(r'<footer id="composer">(.*?)</footer>', html, re.S)
     composer_v139 = m_composer_v139.group(1) if m_composer_v139 else ""
@@ -2867,13 +2867,13 @@ def main():
     # ------------------------------------------------------------------
     section("24. v1.3.10 — 입력창 높이·위치 개선 (하단 여백 24px · 기본 2줄 52px)")
 
-    check("v1.3.10: README has input height/position bullet + current version line (style.css?v=24 · app.js?v=31)",
+    check("v1.3.10: README has input height/position bullet + current version line (style.css?v=25 · app.js?v=32)",
           "v1.3.10" in readme and "입력창 높이·위치 개선" in readme
-          and "style.css?v=24" in readme and "app.js?v=31" in readme)
-    check("v1.3.10: index.html cache busters style.css?v=24 · app.js?v=31 + caption 버전 v1.4.3",
-          'href="style.css?v=24"' in html and 'src="app.js?v=31"' in html
-          and 'id="appVersion"' in html and "버전 v1.4.3" in html)
-    check("v1.3.10: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.4.3';" in app_src)
+          and "style.css?v=25" in readme and "app.js?v=32" in readme)
+    check("v1.3.10: index.html cache busters style.css?v=25 · app.js?v=32 + caption 버전 v1.5.0",
+          'href="style.css?v=25"' in html and 'src="app.js?v=32"' in html
+          and 'id="appVersion"' in html and "버전 v1.5.0" in html)
+    check("v1.3.10: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.5.0';" in app_src)
 
     # (1) #composer 하단 여백 24px
     m_composer_css_v1310 = re.search(r"\n#composer\s*\{([^}]*)\}", css, re.S)
@@ -2916,13 +2916,13 @@ def main():
     # ------------------------------------------------------------------
     section("25. v1.3.11 — 제미나이 안전 필터 완화 (safety_settings BLOCK_NONE) · 필터 중단 안내")
 
-    check("v1.3.11: README has 제미나이 안전 필터 완화 bullet + current version line (style.css?v=24 · app.js?v=31)",
+    check("v1.3.11: README has 제미나이 안전 필터 완화 bullet + current version line (style.css?v=25 · app.js?v=32)",
           "v1.3.11" in readme and "제미나이 안전 필터 완화" in readme
-          and "style.css?v=24" in readme and "app.js?v=31" in readme)
-    check("v1.3.11: index.html cache busters style.css?v=24 · app.js?v=31 + caption 버전 v1.4.3",
-          'href="style.css?v=24"' in html and 'src="app.js?v=31"' in html
-          and 'id="appVersion"' in html and "버전 v1.4.3" in html)
-    check("v1.3.11: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.4.3';" in app_src)
+          and "style.css?v=25" in readme and "app.js?v=32" in readme)
+    check("v1.3.11: index.html cache busters style.css?v=25 · app.js?v=32 + caption 버전 v1.5.0",
+          'href="style.css?v=25"' in html and 'src="app.js?v=32"' in html
+          and 'id="appVersion"' in html and "버전 v1.5.0" in html)
+    check("v1.3.11: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.5.0';" in app_src)
 
     # (1) 헬퍼: isGoogleModel / safetySettingsFor
     g_models = ["google/gemini-3.8-flash", "google/gemini-3-flash-preview", "google/gemini-4-hydrogen",
@@ -2981,8 +2981,8 @@ def main():
     check("v1.3.11: runStream (main streaming) builds its payload with buildPayload(startModel, llmMessages, ...)",
           "var payload = buildPayload(startModel, llmMessages, {" in rs_blk
           and "stream: true" in rs_blk)
-    check("v1.3.11: exactly 3 callOnce call sites — 💡 추천 대답 · 기억 요약 · 인물 사실 압축",
-          app_src.count("await callOnce(") == 3, str(app_src.count("await callOnce(")))
+    check("v1.3.11: exactly 4 callOnce call sites — 💡 추천 대답 · 기억 요약 · 인물 사실 압축 · v1.5.0 속마음(POV)",
+          app_src.count("await callOnce(") == 4, str(app_src.count("await callOnce(")))
     for fn_name, end_mark, label in [
             ("async function onSuggestClick()", "/* ---------------- 장편 기억 엔진", "onSuggestClick (💡 추천 대답)"),
             ("async function summarizeChunk(chunkMsgs, chunkTurns)", "async function applySummaryResult", "summarizeChunk (기억 요약)"),
@@ -3136,13 +3136,13 @@ def main():
     # ------------------------------------------------------------------
     section("26. v1.3.12 — 허구 문학 창작 지침 추가 (모든 시나리오 공통 [창작 맥락] · 메타 거절 방지)")
 
-    check("v1.3.12: README has 허구 문학 창작 지침 bullet + current version line (style.css?v=24 · app.js?v=31)",
+    check("v1.3.12: README has 허구 문학 창작 지침 bullet + current version line (style.css?v=25 · app.js?v=32)",
           "v1.3.12" in readme and "허구 문학 창작 지침 추가" in readme
-          and "style.css?v=24" in readme and "app.js?v=31" in readme)
-    check("v1.3.12: index.html cache busters style.css?v=24 · app.js?v=31 + caption 버전 v1.4.3",
-          'href="style.css?v=24"' in html and 'src="app.js?v=31"' in html
-          and 'id="appVersion"' in html and "버전 v1.4.3" in html)
-    check("v1.3.12: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.4.3';" in app_src)
+          and "style.css?v=25" in readme and "app.js?v=32" in readme)
+    check("v1.3.12: index.html cache busters style.css?v=25 · app.js?v=32 + caption 버전 v1.5.0",
+          'href="style.css?v=25"' in html and 'src="app.js?v=32"' in html
+          and 'id="appVersion"' in html and "버전 v1.5.0" in html)
+    check("v1.3.12: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.5.0';" in app_src)
 
     # (1) 공통 창작 맥락 상수 내용
     framing = js("__StoryWeb.FICTION_CREATIVE_FRAMING")
@@ -3252,13 +3252,13 @@ def main():
         ("google/gemini-2.5-flash-lite", "플래시 2.5 라이트"),
     ]
 
-    check("v1.3.13: README has 프로 2.5 모델 ID 수정 bullet + current version line (style.css?v=24 · app.js?v=31)",
+    check("v1.3.13: README has 프로 2.5 모델 ID 수정 bullet + current version line (style.css?v=25 · app.js?v=32)",
           "v1.3.13" in readme and "프로 2.5 모델 ID 수정" in readme
-          and "style.css?v=24" in readme and "app.js?v=31" in readme)
-    check("v1.3.13: index.html cache busters style.css?v=24 · app.js?v=31 + caption 버전 v1.4.3",
-          'href="style.css?v=24"' in html and 'src="app.js?v=31"' in html
-          and 'id="appVersion"' in html and "버전 v1.4.3" in html)
-    check("v1.3.13: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.4.3';" in app_src)
+          and "style.css?v=25" in readme and "app.js?v=32" in readme)
+    check("v1.3.13: index.html cache busters style.css?v=25 · app.js?v=32 + caption 버전 v1.5.0",
+          'href="style.css?v=25"' in html and 'src="app.js?v=32"' in html
+          and 'id="appVersion"' in html and "버전 v1.5.0" in html)
+    check("v1.3.13: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.5.0';" in app_src)
 
     # (1) MODELS 배열: 8개 모델, 프로 2.5 제거 · 딥시크 V4 프로 추가 (v1.3.15)
     models_v1313 = jsjson("__StoryWeb.MODELS")
@@ -3447,15 +3447,15 @@ def main():
     # ------------------------------------------------------------------
     section("28. v1.3.14 — 장면 건너뛰기 방지 문구 다듬기 (프로 2.5 필수 추론 분기는 v1.3.15에서 정리)")
 
-    check("v1.3.14: README has 프로 2.5 필수 추론 처리 · 장면 건너뛰기 방지 bullet + current version line (style.css?v=24 · app.js?v=31)",
+    check("v1.3.14: README has 프로 2.5 필수 추론 처리 · 장면 건너뛰기 방지 bullet + current version line (style.css?v=25 · app.js?v=32)",
           "v1.3.14" in readme and "프로 2.5 필수 추론 처리" in readme
           and "장면 건너뛰기 방지 문구 다듬기" in readme
-          and "`APP_VERSION = 1.4.3`" in readme
-          and "style.css?v=24" in readme and "app.js?v=31" in readme)
-    check("v1.3.14: index.html cache busters style.css?v=24 · app.js?v=31 + caption 버전 v1.4.3",
-          'href="style.css?v=24"' in html and 'src="app.js?v=31"' in html
-          and 'id="appVersion"' in html and "버전 v1.4.3" in html)
-    check("v1.3.14: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.4.3';" in app_src)
+          and "`APP_VERSION = 1.5.0`" in readme
+          and "style.css?v=25" in readme and "app.js?v=32" in readme)
+    check("v1.3.14: index.html cache busters style.css?v=25 · app.js?v=32 + caption 버전 v1.5.0",
+          'href="style.css?v=25"' in html and 'src="app.js?v=32"' in html
+          and 'id="appVersion"' in html and "버전 v1.5.0" in html)
+    check("v1.3.14: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.5.0';" in app_src)
 
     # (1) 설정 시트 Reasoning(추론) 자동 안내 문구: v1.3.15에서 원래 문구로 원복
     check("v1.3.14/1.3.15: index.html auto option is back to '자동 (Gemini 3/3.8/4 → minimal · 그 외 → none)'",
@@ -3665,16 +3665,16 @@ def main():
           "v1.3.15" in readme
           and "딥시크 V4 프로 추가" in readme and "프로 2.5 제거" in readme
           and "구 프로 2.5 설정 자동 보정" in readme)
-    check("v1.3.15: README version line is `APP_VERSION = 1.4.3` with style.css?v=24 · app.js?v=31",
-          "`APP_VERSION = 1.4.3`" in readme
-          and "style.css?v=24" in readme and "app.js?v=31" in readme)
+    check("v1.3.15: README version line is `APP_VERSION = 1.5.0` with style.css?v=25 · app.js?v=32",
+          "`APP_VERSION = 1.5.0`" in readme
+          and "style.css?v=25" in readme and "app.js?v=32" in readme)
     check("v1.3.15: README feature list names 딥시크 V4 프로 and no longer lists 프로 2.5 in the model switcher",
           "딥시크 V4 프로 · 딥시크 V4 플래시" in readme
           and "프로 2.5/3.1" not in readme)
-    check("v1.3.15: index.html cache busters style.css?v=24 · app.js?v=31 + caption 버전 v1.4.3",
-          'href="style.css?v=24"' in html and 'src="app.js?v=31"' in html
-          and 'id="appVersion"' in html and "버전 v1.4.3" in html)
-    check("v1.3.15: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.4.3';" in app_src)
+    check("v1.3.15: index.html cache busters style.css?v=25 · app.js?v=32 + caption 버전 v1.5.0",
+          'href="style.css?v=25"' in html and 'src="app.js?v=32"' in html
+          and 'id="appVersion"' in html and "버전 v1.5.0" in html)
+    check("v1.3.15: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.5.0';" in app_src)
 
     # (2) MODELS 목록: 딥시크 V4 프로 포함 · gemini-2.5-pro* 미포함 · 총 8개
     models_v1315 = jsjson("__StoryWeb.MODELS")
@@ -3830,15 +3830,15 @@ def main():
     # (1) README · 버전 · 캐시 버스터
     check("v1.3.16: README has 모델 목록 활용순 정렬 bullet",
           "v1.3.16" in readme and "모델 목록 활용순 정렬" in readme)
-    check("v1.3.16: README version line is `APP_VERSION = 1.4.3` with style.css?v=24 · app.js?v=31",
-          "`APP_VERSION = 1.4.3`" in readme
-          and "style.css?v=24" in readme and "app.js?v=31" in readme)
+    check("v1.3.16: README version line is `APP_VERSION = 1.5.0` with style.css?v=25 · app.js?v=32",
+          "`APP_VERSION = 1.5.0`" in readme
+          and "style.css?v=25" in readme and "app.js?v=32" in readme)
     check("v1.3.16: README model switcher feature line follows the new order",
           "플래시 3.8 · 딥시크 V4 프로 · 딥시크 V4 플래시 · 하이드로젠 4 · 프로 3.1 · 클로드 소넷 5 · 플래시 3 · 플래시 2.5 라이트 + 직접 입력" in readme)
-    check("v1.3.16: index.html cache busters style.css?v=24 · app.js?v=31 + caption 버전 v1.4.3",
-          'href="style.css?v=24"' in html and 'src="app.js?v=31"' in html
-          and 'id="appVersion"' in html and "버전 v1.4.3" in html)
-    check("v1.3.16: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.4.3';" in app_src)
+    check("v1.3.16: index.html cache busters style.css?v=25 · app.js?v=32 + caption 버전 v1.5.0",
+          'href="style.css?v=25"' in html and 'src="app.js?v=32"' in html
+          and 'id="appVersion"' in html and "버전 v1.5.0" in html)
+    check("v1.3.16: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.5.0';" in app_src)
 
     # (2) MODELS 배열: 정확한 순서(id·label·tag) · 개수·유일성
     models_v1316 = jsjson("__StoryWeb.MODELS")
@@ -3872,18 +3872,18 @@ def main():
           "v1.4.0" in readme and "🎨 장면 그리기 (v1.4.0)" in readme
           and "🖼️ 앨범 · 스토리 회고 아카이브 (v1.4.0)" in readme
           and "📖 전자책(eBook) 보기 · 저장 (v1.4.0)" in readme)
-    check("v1.4.0: README version line is `APP_VERSION = 1.4.3` with style.css?v=24 · app.js?v=31 · DB_VERSION 2",
-          "`APP_VERSION = 1.4.3`" in readme and "style.css?v=24" in readme and "app.js?v=31" in readme
-          and "DB_VERSION = 2" in readme and "var DB_VERSION = 2;" in app_src)
-    check("v1.4.0: index.html cache busters style.css?v=24 · app.js?v=31 + caption 버전 v1.4.3",
-          'href="style.css?v=24"' in html and 'src="app.js?v=31"' in html
-          and 'id="appVersion"' in html and "버전 v1.4.3" in html)
-    check("v1.4.0: app.js APP_VERSION = 1.4.3", "var APP_VERSION = '1.4.3';" in app_src)
-    check("v1.4.0: openDB opens DB_VERSION 2 and adds illustrations to the scenario-scoped stores",
+    check("v1.4.0: README version line is `APP_VERSION = 1.5.0` with style.css?v=25 · app.js?v=32 · DB_VERSION 3 (v1.5.0)",
+          "`APP_VERSION = 1.5.0`" in readme and "style.css?v=25" in readme and "app.js?v=32" in readme
+          and "DB_VERSION = 3" in readme and "var DB_VERSION = 3;" in app_src)
+    check("v1.4.0: index.html cache busters style.css?v=25 · app.js?v=32 + caption 버전 v1.5.0",
+          'href="style.css?v=25"' in html and 'src="app.js?v=32"' in html
+          and 'id="appVersion"' in html and "버전 v1.5.0" in html)
+    check("v1.4.0: app.js APP_VERSION = 1.5.0", "var APP_VERSION = '1.5.0';" in app_src)
+    check("v1.4.0: openDB opens DB_VERSION and adds illustrations·povLogs to the scenario-scoped stores",
           "indexedDB.open(DB_NAME, DB_VERSION)" in app_src
-          and "'chronicles', 'illustrations']" in app_src)
-    check("v1.4.0: wipeScenarioData also deletes the story's illustrations",
-          "'summaries', 'chronicles', 'illustrations'];" in app_src)
+          and "'chronicles', 'illustrations', 'povLogs']" in app_src)
+    check("v1.4.0: wipeScenarioData also deletes the story's illustrations · povLogs",
+          "'summaries', 'chronicles', 'illustrations', 'povLogs'];" in app_src)
     check("v1.4.0: activateScenario loads illustrations after memory (loadMemory · loadIllustrations · loadInitialMessages)",
           "await loadMemory();\n  await loadIllustrations();\n  await loadInitialMessages();" in app_src)
 
@@ -4644,16 +4644,16 @@ def main():
     check("v1.4.1: README has background generation / model default / prompt bullets and version line",
           "백그라운드 그림 생성" in readme and "v1.4.1" in readme
           and "제미나이 3.1 Flash Lite Image" in readme and "약 630원대" in readme
-          and "distinct faces" in readme and "`APP_VERSION = 1.4.3`" in readme
-          and "style.css?v=24" in readme and "app.js?v=31" in readme)
-    check("v1.4.1: index.html cache busters style.css?v=24 · app.js?v=31 + caption 버전 v1.4.3 + 모델 옵션 속도·가격 표기",
-          'href="style.css?v=24"' in html and 'src="app.js?v=31"' in html
-          and 'id="appVersion"' in html and "버전 v1.4.3" in html
+          and "distinct faces" in readme and "`APP_VERSION = 1.5.0`" in readme
+          and "style.css?v=25" in readme and "app.js?v=32" in readme)
+    check("v1.4.1: index.html cache busters style.css?v=25 · app.js?v=32 + caption 버전 v1.5.0 + 모델 옵션 속도·가격 표기",
+          'href="style.css?v=25"' in html and 'src="app.js?v=32"' in html
+          and 'id="appVersion"' in html and "버전 v1.5.0" in html
           and 'value="google/gemini-3.1-flash-lite-image" selected' in html
           and "빠름 · 약 50원대" in html and "고화질 · 약 100원대" in html
           and "느림(약 4분) · 약 630원대" in html
           and 'id="illustModelHint"' in html and "백그라운드에서 그려져요" in html)
-    check("v1.4.1: app.js APP_VERSION = 1.4.1", "var APP_VERSION = '1.4.3';" in app_src)
+    check("v1.4.1: app.js APP_VERSION = 1.4.1", "var APP_VERSION = '1.5.0';" in app_src)
 
     # ---------- (2) 모델 기본값 · 가격/속도 안내 · 설정 이전 ----------
     v141mods = jsjson("__StoryWeb.ILLUST_MODELS")
@@ -5038,17 +5038,17 @@ def main():
     # ---------- (1) 버전 · README · 캐시 버스터 ----------
     check("v1.4.2: README has chat view / avatar bullets and version line",
           "채팅·나레이션 보기" in readme and "v1.4.2" in readme
-          and "`APP_VERSION = 1.4.3`" in readme and "style.css?v=24" in readme and "app.js?v=31" in readme
+          and "`APP_VERSION = 1.5.0`" in readme and "style.css?v=25" in readme and "app.js?v=32" in readme
           and "inferSpeaker" in readme and "chat-turn-bubble" in readme and "cropSquareImageDataUrl" in readme
           and "제미나이 3.1 Flash Lite Image" in readme and "entity.avatar" in readme)
-    check("v1.4.2: index.html cache busters style.css?v=24 · app.js?v=31 + caption 버전 v1.4.3",
-          'href="style.css?v=24"' in html and 'src="app.js?v=31"' in html
-          and 'id="appVersion"' in html and "버전 v1.4.3" in html
-          and "스토리 스튜디오 v1.4.3" in html)
-    check("v1.4.2: app.js APP_VERSION = 1.4.3 and DEFAULT_SETTINGS.viewMode = 'novel'",
-          "var APP_VERSION = '1.4.3';" in app_src
+    check("v1.4.2: index.html cache busters style.css?v=25 · app.js?v=32 + caption 버전 v1.5.0",
+          'href="style.css?v=25"' in html and 'src="app.js?v=32"' in html
+          and 'id="appVersion"' in html and "버전 v1.5.0" in html
+          and "스토리 스튜디오 v1.5.0" in html)
+    check("v1.4.2: app.js APP_VERSION = 1.5.0 and DEFAULT_SETTINGS.viewMode = 'novel'",
+          "var APP_VERSION = '1.5.0';" in app_src
           and jsjson("__StoryWeb.DEFAULT_SETTINGS").get("viewMode") == "novel"
-          and js("__StoryWeb.APP_VERSION") == "1.4.3")
+          and js("__StoryWeb.APP_VERSION") == "1.5.0")
 
     # ---------- (2) HTML · CSS 정적 ----------
     check("v1.4.2 HTML: view mode control in settings (📖 소설형 / 💬 채팅·나레이션형 seg group #viewModeGroup) + quick toggle #btnViewMode",
@@ -5523,14 +5523,14 @@ def main():
 
     # ---------- (1) 버전 · README · 캐시 버스터 ----------
     check("v1.4.3: README has v1.4.3 fix bullet (isPlayerSpeakerCandidate · isNarrationDominantParagraph · 사용자 말풍선 아이콘 제거) and version line",
-          "v1.4.3" in readme and "`APP_VERSION = 1.4.3`" in readme
-          and "style.css?v=24" in readme and "app.js?v=31" in readme
+          "v1.4.3" in readme and "`APP_VERSION = 1.5.0`" in readme
+          and "style.css?v=25" in readme and "app.js?v=32" in readme
           and "isPlayerSpeakerCandidate" in readme and "isNarrationDominantParagraph" in readme
           and "직전 절의 주어" in readme and "프로필 아이콘" in readme)
-    check("v1.4.3: index.html style.css?v=24 · app.js?v=31 + caption 버전 v1.4.3 / 스토리 스튜디오 v1.4.3",
-          'href="style.css?v=24"' in html and 'src="app.js?v=31"' in html
-          and "버전 v1.4.3" in html and "스토리 스튜디오 v1.4.3" in html)
-    check("v1.4.3: APP_VERSION = '1.4.3'", "var APP_VERSION = '1.4.3';" in app_src)
+    check("v1.4.3: index.html style.css?v=25 · app.js?v=32 + caption 버전 v1.5.0 / 스토리 스튜디오 v1.5.0",
+          'href="style.css?v=25"' in html and 'src="app.js?v=32"' in html
+          and "버전 v1.5.0" in html and "스토리 스튜디오 v1.5.0" in html)
+    check("v1.4.3: APP_VERSION = '1.5.0'", "var APP_VERSION = '1.5.0';" in app_src)
 
     # ---------- (2) 플레이어(페르소나) 판별 · AI 답변 화자 추론 ----------
     rctx = make_story_ctx(app_src)
@@ -5622,6 +5622,476 @@ def main():
     check("v1.4.3 buildChatTurnHtml: user 턴은 아바타를 만들지 않고, 상대 턴은 아바타 배지를 유지",
           "chat-avatar" not in rctx.eval("__StoryWeb.buildChatTurnHtml({text:'hi', speaker:'헤일리 송', entity:null}, {user:true, playerAvatar:'data:image/webp;base64,QQ=='})")
           and "chat-avatar" in rctx.eval("__StoryWeb.buildChatTurnHtml({text:'hi', speaker:'드레이코 말포이', entity:__StoryWeb.state.memory.entities[1]}, {})"))
+
+    # ------------------------------------------------------------------
+    section("35. v1.5.0 — 🕸️ 나 중심 관계도 망 · 👁️ 상대방 시선(POV) 속마음")
+
+    # ---------- (1) 버전 · README · 캐시 버스터 · DB 스키마 ----------
+    check("v1.5.0: README has relation graph + POV bullets and version line (DB_VERSION 3 · povLogs)",
+          "나 중심 인물 관계도 망" in readme and "상대방 시선(POV) 속마음" in readme
+          and "`APP_VERSION = 1.5.0`" in readme and "style.css?v=25" in readme and "app.js?v=32" in readme
+          and "DB_VERSION = 3" in readme and "povLogs" in readme
+          and "buildRelationGraphLayout" in readme and "POV_SYSTEM_PROMPT" in readme
+          and "selectPovContext" in readme and "💭 한 줄 속마음" in readme and "relationshipTone" in readme)
+    check("v1.5.0: index.html cache busters style.css?v=25 · app.js?v=32 + caption 버전 v1.5.0 / 스토리 스튜디오 v1.5.0",
+          'href="style.css?v=25"' in html and 'src="app.js?v=32"' in html
+          and "버전 v1.5.0" in html and "스토리 스튜디오 v1.5.0" in html)
+    check("v1.5.0: app.js APP_VERSION = 1.5.0 · DB_VERSION = 3 · povLogs store in openDB & wipeScenarioData",
+          "var APP_VERSION = '1.5.0';" in app_src and "var DB_VERSION = 3;" in app_src
+          and "'chronicles', 'illustrations', 'povLogs']" in app_src
+          and "'summaries', 'chronicles', 'illustrations', 'povLogs'];" in app_src)
+
+    # ---------- (2) HTML · CSS 정적 ----------
+    check("v1.5.0 HTML: #povModal with header badge, body, footer status + generate button, close button",
+          'id="povModal"' in html and 'id="povSheet"' in html and 'id="povBody"' in html
+          and 'id="povTargetBadge"' in html and 'id="btnPovClose"' in html and 'id="btnPovGenerate"' in html
+          and 'id="povStatus"' in html and "👁️ 이 인물 시선 속마음 보기" in html)
+    check("v1.5.0 app: entity tab has [📋 목록] / [🕸️ 관계도] toggle, ⭐ 중요 인물만 / 전체 filter, 👁️ 속마음 button",
+          "📋 목록" in app_src and "🕸️ 관계도" in app_src and "⭐ 중요 인물만" in app_src and "전체 (" in app_src
+          and "👁️ 속마음" in app_src and "👁️ 이 인물 시선 속마음 보기" in app_src
+          and "📋 목록 카드로 보기" in app_src and "🖼️ 프로필 사진" in app_src
+          and "data-view=\"list\"" in app_src and "data-view=\"graph\"" in app_src)
+    check("v1.5.0 CSS: relation graph styles (.rel-graph, .rel-edge tone colors, .rel-node, .rel-detail) + theme vars",
+          ".rel-graph {" in css and ".rel-graph-wrap {" in css and ".rel-edge-line {" in css
+          and ".rel-edge.tone-warm .rel-edge-line" in css and ".rel-edge.tone-tense .rel-edge-line" in css
+          and ".rel-edge.tone-subtle .rel-edge-line" in css
+          and ".rel-node.tone-warm .rel-node-ring" in css and ".rel-detail {" in css
+          and "--rel-warm:" in css and "--rel-tense:" in css and "--rel-subtle:" in css and "--rel-neutral:" in css
+          and 'html[data-theme="light"]' in css)
+    check("v1.5.0 CSS: POV modal styles (#povModal, #povSheet, .pov-card, .pov-content, .pov-one-line, .pov-cost, html.pov-open)",
+          "#povModal {" in css and "#povModal[hidden] { display: none; }" in css and "#povSheet {" in css
+          and ".pov-card {" in css and ".pov-content {" in css and ".pov-one-line {" in css
+          and ".pov-cost {" in css and "html.pov-open, html.pov-open body { overflow: hidden; }" in css)
+    m420b_start = css.find("@media (max-width: 420px)")
+    m420b = css[m420b_start:m420b_start + 3200] if m420b_start >= 0 else ""
+    check("v1.5.0 mobile 390px: @media (max-width: 420px) caps POV modal/card/buttons so 390px never overflows",
+          "#povModal { padding: 10px; }" in m420b and "#povSheet { max-height: calc(100dvh - 20px); }" in m420b
+          and ".pov-card { padding: 10px 11px 9px; }" in m420b and ".pov-content { font-size: 14px; }" in m420b
+          and ".pov-btn { padding: 4px 7px; font-size: 10.5px; }" in m420b)
+    pov_sheet_w = min(480, 390 - 10 * 2)
+    check("v1.5.0 mobile 390px arithmetic: #povSheet fits 390px (100% of 370px) and the graph box (390-28 sheet padding) is wider than a legible node grid",
+          pov_sheet_w <= 390 - 20 and (390 - 14 * 2) >= 300
+          and "#povSheet {\n  width: 100%;\n  max-width: 480px;" in css
+          and "max-width: 100%;" in css and "overflow-x: auto;" in css,
+          "sheet=%d inner=%d" % (pov_sheet_w, 390 - 14 * 2))
+
+    # ---------- (3) 순수 함수 — 관계 톤 · 중요 순위 · 방사형 레이아웃 ----------
+    gctx = make_story_ctx(app_src)
+
+    def gj(expr):
+        return json.loads(gctx.eval("JSON.stringify(" + expr + ")"))
+
+    gctx.eval("""
+    __StoryWeb.state.scenario = { title:'관계도 테스트', persona:{name:'헤일리 송', text:'11살 여자아이, 검은 머리', avatar:''}, world:{date_str:'1991년 9월 1일', time_str:'저녁 6:40', location:'호그와트 급행열차'} };
+    __StoryWeb.state.memory.entities = [
+      {id:1, name:'톰 리들', category:'current', attitude:'주인공에게 호감과 관심을 보이지만 경계심이 강하다', traits:'냉철하고 계산적이다', facts:['슬리데린 1학년','고아원 출신','뱀과 대화한다'], firstTurn:1, active:1},
+      {id:2, name:'드레이코 말포이', category:'current', attitude:'주인공을 적대시하고 의심하며 경쟁한다', traits:'거만하고 급한 성격', facts:[], firstTurn:1, active:1},
+      {id:3, name:'론 위즐리', category:'current', attitude:'미묘한 호기심과 조심스러운 관찰', traits:'수다스럽다', facts:[], firstTurn:2, active:1},
+      {id:4, name:'수 리', category:'current', attitude:'', traits:'조용하다', facts:[], firstTurn:2, active:1}
+    ];
+    __StoryWeb.state.memory.summaries = [{fromTurn:1, toTurn:8, content:'헤일리 송은 기차에서 톰 리들과 첫 대화를 나눴다.'}];
+    __StoryWeb.state.messages = [];
+    for (var T = 1; T <= 20; T++) {
+      var extra = (T === 3 || T === 19) ? ' 톰 리들이 시선을 던졌다.' : '';
+      __StoryWeb.state.messages.push({id: T*2-1, turnNum:T, role:'user', kind:'chat', content:'*행동* T' + T + '에서 헤일리가 말했다.'});
+      __StoryWeb.state.messages.push({id: T*2, turnNum:T, role:'assistant', kind:'chat', content:'1991년 9월 1일 장면 T' + T + '.' + extra});
+    }
+    """)
+    check("v1.5.0 relationshipTone: attitude/traits keywords → warm(호감·우호) / tense(긴장·적대) / subtle(미묘·복잡) / neutral(중립·미지)",
+          gctx.eval("__StoryWeb.relationshipTone(__StoryWeb.state.memory.entities[0]).key") == "warm"
+          and gctx.eval("__StoryWeb.relationshipTone(__StoryWeb.state.memory.entities[1]).key") == "tense"
+          and gctx.eval("__StoryWeb.relationshipTone(__StoryWeb.state.memory.entities[2]).key") == "subtle"
+          and gctx.eval("__StoryWeb.relationshipTone(__StoryWeb.state.memory.entities[3]).key") == "neutral"
+          and gctx.eval("__StoryWeb.relationshipTone({relationship:'따뜻한 신뢰와 애정'}).key") == "warm"
+          and gctx.eval("__StoryWeb.relationshipTone({attitude:'분노와 원망, 적의를 품고 있다'}).key") == "tense"
+          and len(gj("__StoryWeb.RELATION_TONES")) == 4)
+    check("v1.5.0 selectPovContext: recent window = last 12 turns (T.9~T.20, 24 messages) + earlier mention excerpts (T.3 톰 리들) + scene snippet",
+          gj("(function(){var c=__StoryWeb.selectPovContext(__StoryWeb.state.memory.entities[0]); return {n:c.recent.length, minTurn:c.minTurn, maxTurn:c.maxTurn, firstT:c.recent[0].turnNum, mentionTurns:c.mentionExcerpts.map(function(m){return m.turnNum;}), snippet:c.snippet};})()")
+          == {"n": 24, "minTurn": 9, "maxTurn": 20, "firstT": 9, "mentionTurns": [3], "snippet": "1991년 9월 1일 장면 T20."},
+          str(gj("(function(){var c=__StoryWeb.selectPovContext(__StoryWeb.state.memory.entities[0]); return {n:c.recent.length, minTurn:c.minTurn, mentionTurns:c.mentionExcerpts.map(function(m){return m.turnNum;})};})()")))
+    pov_prompt = gctx.eval("__StoryWeb.buildPovPrompt(__StoryWeb.state.memory.entities[0])")
+    check("v1.5.0 buildPovPrompt: character traits/attitude/facts + persona + recent summary + recent dialogue + 1인칭 POV instruction",
+          all(s in pov_prompt for s in ["[내가 연기할 인물 — 톰 리들]", "냉철하고 계산적이다", "호감과 관심을 보이지만 경계심이 강하다",
+                                         "슬리데린 1학년", "고아원 출신", "뱀과 대화한다", "[주인공(플레이어)] 헤일리 송",
+                                         "[최근 구간 요약]", "기차에서 톰 리들과 첫 대화를 나눴다",
+                                         "[최근 대화 — 최근 12턴]", "T.20 장면:", "T.20 주인공(헤일리 송):",
+                                         "[이 인물이 앞서 등장한 장면 발췌]", "T.3 장면:",
+                                         "1인칭 시점(\"나\")", "주인공이 보지 못한 숨은 의도", "3~5문단", "💭 한 줄 속마음"]),
+          pov_prompt[:400])
+    check("v1.5.0 buildPovPrompt: window excludes older turns beyond 12 (T.8 대화는 빠지고 T.9~T.20만)",
+          "T.8 장면:" not in pov_prompt and "T.9 장면:" in pov_prompt and "T.9 주인공" in pov_prompt
+          and "T.8 주인공" not in pov_prompt)
+    pov_msgs = gj("__StoryWeb.buildPovMessages(__StoryWeb.state.memory.entities[0])")
+    check("v1.5.0 buildPovMessages: system = 창작 맥락 + POV_SYSTEM_PROMPT (1인칭·성격 유지·숨은 의도·3~5문단·💭 한 줄 속마음), user = buildPovPrompt",
+          len(pov_msgs) == 2 and pov_msgs[0]["role"] == "system" and pov_msgs[1]["role"] == "user"
+          and "창작 맥락" in pov_msgs[0]["content"] and "내면 연기 작가" in pov_msgs[0]["content"]
+          and "1인칭 시점" in pov_msgs[0]["content"] and "절대 무너뜨리지 마라" in pov_msgs[0]["content"]
+          and "숨은 의도" in pov_msgs[0]["content"] and "3~5문단" in pov_msgs[0]["content"]
+          and "💭 한 줄 속마음" in pov_msgs[0]["content"]
+          and pov_msgs[1]["content"] == pov_prompt)
+    check("v1.5.0 parsePovContent: extracts trailing `💭 한 줄 속마음:` line into oneLine and keeps 3~5 paragraphs as body",
+          gj("__StoryWeb.parsePovContent('나는 저 녀석이 마음에 들지 않는다.\\n\\n그래도 조금은 궁금했다.\\n\\n💭 한 줄 속마음: 저 녀석은 아직 나를 모른다.')")
+          == {"body": "나는 저 녀석이 마음에 들지 않는다.\n\n그래도 조금은 궁금했다.", "oneLine": "저 녀석은 아직 나를 모른다."}
+          and gj("__StoryWeb.parsePovContent('본문만 있다.')") == {"body": "본문만 있다.", "oneLine": ""})
+    check("v1.5.0 povCostText: $0.00xxxx · 약 N원 (formatApproxKrw)",
+          gctx.eval("__StoryWeb.povCostText(0.00042)") == "$0.000420 · 약 0.6원"
+          and gctx.eval("__StoryWeb.povCostText(0.0123)") == "$0.012300 · 약 17원"
+          and gctx.eval("__StoryWeb.povCostText(null)") == "")
+    check("v1.5.0 shortGraphName: strips parenthetical and truncates with ellipsis",
+          gctx.eval("__StoryWeb.shortGraphName('드레이코 말포이', 5)") == "드레이코…"
+          and gctx.eval("__StoryWeb.shortGraphName('론 위즐리 (Ron)', 4)") == "론 위…"
+          and gctx.eval("__StoryWeb.shortGraphName('수 리', 5)") == "수 리")
+
+    gctx.eval("""
+    __StoryWeb.state.messages = [];
+    var toneCycle = ['호감과 신뢰를 보인다', '경계하고 의심한다', '미묘한 호기심', ''];
+    __StoryWeb.state.memory.entities = [];
+    for (var i = 1; i <= 14; i++) {
+      var nm = (i === 1) ? '핀 고정 인물' : (i === 2) ? '자주 나오는 인물' : ('인물' + i);
+      __StoryWeb.state.memory.entities.push({id:i, name:nm, category:'current', attitude:toneCycle[i % 4], traits:'특징' + i,
+        facts:['사실1','사실2'], firstTurn:i, active:1, pinned: (i === 1) ? 1 : 0});
+    }
+    for (var T2 = 1; T2 <= 5; T2++) {
+      __StoryWeb.state.messages.push({id:T2*2, turnNum:T2, role:'assistant', kind:'chat', content:'장면에서 자주 나오는 인물이 말했다. ' + T2});
+    }
+    """)
+    vis_imp = gj("__StoryWeb.graphVisibleEntities(__StoryWeb.state.memory.entities, 'important')")
+    vis_all = gj("__StoryWeb.graphVisibleEntities(__StoryWeb.state.memory.entities, 'all')")
+    check("v1.5.0 graphVisibleEntities: important = top 10 (⭐ pinned first, then recent mentions), all = up to 30 (14 here)",
+          len(vis_imp) == 10 and vis_imp[0]["name"] == "핀 고정 인물" and vis_imp[1]["name"] == "자주 나오는 인물"
+          and len(vis_all) == 14,
+          str([e["name"] for e in vis_imp[:3]]))
+    gctx.eval("""
+    globalThis.__many = [];
+    for (var k = 1; k <= 30; k++) __many.push({id: k, name: '인물' + k, category:'current', attitude:'', traits:'', facts:[]});
+    """)
+    lay30 = gj("__StoryWeb.buildRelationGraphLayout(__many)")
+    nodes30 = lay30["nodes"]
+    min_gap = 1e9
+    clear = True
+    for i in range(len(nodes30)):
+        a = nodes30[i]
+        if a["x"] - a["r"] < 0 or a["x"] + a["r"] > 360 or a["y"] - a["r"] < 0 or a["y"] + a["r"] > 360:
+            clear = False
+        label_y = a["y"] + a["r"] + (10 if a["ring"] == 2 else 12)
+        if label_y > 360:
+            clear = False
+        for j in range(i + 1, len(nodes30)):
+            b = nodes30[j]
+            d = ((a["x"] - b["x"]) ** 2 + (a["y"] - b["y"]) ** 2) ** 0.5
+            gap = d - a["r"] - b["r"]
+            if gap < min_gap:
+                min_gap = gap
+    check("v1.5.0 buildRelationGraphLayout(30): inner ring 10 (r=21) + outer ring 20 (r=13), no node overlaps (gap ≥ 4) and all nodes+labels inside 360 viewBox",
+          len(nodes30) == 30 and sum(1 for n in nodes30 if n["ring"] == 1) == 10 and sum(1 for n in nodes30 if n["ring"] == 2) == 20
+          and clear and min_gap >= 4.0,
+          "clear=%s min_gap=%.1f" % (clear, min_gap))
+    check("v1.5.0 buildRelationGraphLayout(4): single inner ring, radius 100 around center (180,180), first node at top",
+          len(gj("__StoryWeb.buildRelationGraphLayout([{id:1},{id:2},{id:3},{id:4}])")["nodes"]) == 4
+          and abs(gj("__StoryWeb.buildRelationGraphLayout([{id:1},{id:2},{id:3},{id:4}])")["nodes"][0]["x"] - 180) < 0.2
+          and gj("__StoryWeb.buildRelationGraphLayout([{id:1},{id:2},{id:3},{id:4}])")["nodes"][0]["y"] < 180)
+
+    # ---------- (4) E2E — 관계도 전환·노드 선택·상세 패널 · 속마음 생성/재열람/누적/삭제 · 백업/분기 ----------
+    e3ctx = make_story_ctx(app_src)
+
+    def e3j(expr):
+        return json.loads(e3ctx.eval("JSON.stringify(" + expr + ")"))
+
+    js_async(e3ctx, "__StoryWeb.openDB()")
+    js_async(e3ctx, "__StoryWeb.loadSettings()")
+    js_async(e3ctx, "__StoryWeb.dbPut('settings', {key:'apiKey', value:'sk-or-test'})")
+    js_async(e3ctx, "__StoryWeb.loadSettings()")
+    sid3 = js_async(e3ctx, "__StoryWeb.createScenario({title:'관계도와 속마음', subtitle:'', systemPrompt:'세계관', personaName:'헤일리 송', personaText:'11살 여자아이, 흰 피부, 검은 머리', opening:'첫 장면.'})")
+    e3ctx.eval("__StoryWeb.dbPut('scenarios', Object.assign(__StoryWeb.state.scenario, {world: Object.assign({}, __StoryWeb.state.scenario.world, {date_str:'1991년 9월 1일', time_str:'저녁 6:40', location:'호그와트 급행열차'})}));")
+    js_async(e3ctx, "__StoryWeb.loadScenario()")
+
+    e3_entities = [
+        {"scenarioId": sid3, "name": "톰 리들", "category": "current", "traits": "냉철하고 계산적이며 지배적이다", "attitude": "주인공에게 호감과 관심을 보이지만 경계심이 뒤섞여 있다", "facts": ["슬리데린 1학년", "고아원 출신", "뱀과 대화한다"], "firstTurn": 1, "active": 1, "pinned": 1},
+        {"scenarioId": sid3, "name": "드레이코 말포이", "category": "current", "traits": "거만하고 급하다", "attitude": "주인공을 적대시하고 의심한다", "facts": ["말포이 가문"], "firstTurn": 1, "active": 1},
+        {"scenarioId": sid3, "name": "론 위즐리", "category": "current", "traits": "수다스럽고 의리 있다", "attitude": "미묘한 호기심과 조심스러운 관찰", "facts": [], "firstTurn": 1, "active": 1},
+        {"scenarioId": sid3, "name": "수 리", "category": "current", "traits": "조용하고 관찰력이 좋다", "attitude": "", "facts": [], "firstTurn": 2, "active": 1},
+    ]
+    for i in range(4, 12):
+        e3_entities.append({"scenarioId": sid3, "name": "조연 인물%d" % i, "category": "current", "traits": "특징", "attitude": "중립적", "facts": [], "firstTurn": i, "active": 1})
+    for ent in e3_entities:
+        js_async(e3ctx, "__StoryWeb.dbAdd('entities', " + json.dumps(ent, ensure_ascii=False) + ")")
+    js_async(e3ctx, "__StoryWeb.dbAdd('summaries', " + json.dumps({"scenarioId": sid3, "turnRange": "1–3턴", "fromTurn": 1, "toTurn": 3, "content": "헤일리 송은 기차에서 톰 리들과 첫 대화를 나눴다.", "createdAt": "2026-12-24T12:00:00Z"}, ensure_ascii=False) + ")")
+
+    e3_msgs = []
+    for T in (1, 2, 3):
+        u = "*행동* 헤일리가 기차 칸에서 T%d 이야기를 꺼냈다." % T
+        a = "1991년 9월 1일 · 저녁 · 기차\n\n*톰 리들은 눈을 가늘게 뜨고 헤일리를 살폈다.* \"흥, T%d이냐.\"" % T
+        e3_msgs.append({"scenarioId": sid3, "turnNum": T, "role": "user", "content": u, "kind": "chat", "createdAt": "2026-12-24T12:0%d:00Z" % T, "variants": [{"content": u}]})
+        e3_msgs.append({"scenarioId": sid3, "turnNum": T, "role": "assistant", "content": a, "kind": "chat", "createdAt": "2026-12-24T12:0%d:01Z" % T, "variants": [{"content": a}]})
+    for msg in e3_msgs:
+        js_async(e3ctx, "__StoryWeb.dbAdd('messages', " + json.dumps(msg, ensure_ascii=False) + ")")
+    js_async(e3ctx, "__StoryWeb.activateScenario(%d)" % sid3)
+
+    e3ctx.eval("""
+    globalThis.__toasts = [];
+    __StoryWeb.dom.toastWrap = { appendChild: function (el) { __toasts.push(String(el.textContent || '')); } };
+    __StoryWeb.dom.messages = { innerHTML: '', querySelector: function () { return null; } };
+    __StoryWeb.dom.memBody = { innerHTML: '', scrollTop: 0, querySelector: function () { return null; }, querySelectorAll: function () { return []; } };
+    __StoryWeb.dom.povModal = { hidden: true };
+    __StoryWeb.dom.povBody = { innerHTML: '' };
+    __StoryWeb.dom.povTargetBadge = { textContent: '' };
+    __StoryWeb.dom.povStatus = { textContent: '' };
+    __StoryWeb.dom.btnPovGenerate = { disabled: false, textContent: '' };
+    __StoryWeb.dom.memorySheet = { classList: { contains: function () { return true; }, add: function () {}, remove: function () {} }, setAttribute: function () {} };
+    __StoryWeb.dom.storiesSheet = { classList: { contains: function () { return false; }, add: function () {}, remove: function () {} }, setAttribute: function () {} };
+    globalThis.__memAct = function (act, opts) {
+      opts = opts || {};
+      var attrs = { 'data-mem-act': act };
+      if (opts.view) attrs['data-view'] = opts.view;
+      if (opts.filter) attrs['data-filter'] = opts.filter;
+      var ent = (opts.eid != null) ? { getAttribute: function (k) { return k === 'data-entity-id' ? String(opts.eid) : null; } } : null;
+      var btn = {
+        getAttribute: function (k) { return attrs[k] != null ? attrs[k] : null; },
+        closest: function (sel) { return sel === '[data-entity-id]' ? ent : null; }
+      };
+      return __StoryWeb.onMemoryClick({ target: { closest: function (sel) { return sel === '[data-mem-act]' ? btn : null; } } });
+    };
+    globalThis.__graphTap = function (eid) {
+      var nodeEl = { getAttribute: function (k) { return k === 'data-graph-node' ? String(eid) : null; } };
+      return __StoryWeb.onMemoryClick({ target: { closest: function (sel) { return sel === '[data-graph-node]' ? nodeEl : null; } } });
+    };
+    __StoryWeb.state.memTab = 'entities';
+    __StoryWeb.state.memEntityView = 'list';
+    """)
+    e3ctx.eval("__StoryWeb.renderMemoryTab();")
+    list_html = e3ctx.eval("__StoryWeb.dom.memBody.innerHTML")
+    tom_id = e3j("__StoryWeb.state.memory.entities.filter(function(e){return e.name==='톰 리들';})[0].id")
+    check("v1.5.0 E2E list: 인물·관계 상단에 [📋 목록] / [🕸️ 관계도] 전환 버튼, 카드마다 👁️ 속마음 버튼",
+          'class="seg-group mem-view-toggle"' in list_html and 'data-mem-act="set-entity-view"' in list_html
+          and 'data-view="list"' in list_html and 'data-view="graph"' in list_html
+          and "📋 목록" in list_html and "🕸️ 관계도" in list_html
+          and 'data-mem-act="open-pov"' in list_html and "👁️ 속마음" in list_html
+          and ('class="mem-card' in list_html and 'data-entity-id="%d"' % tom_id in list_html))
+
+    js_async(e3ctx, "__memAct('set-entity-view', {view:'graph'})")
+    graph_html = e3ctx.eval("__StoryWeb.dom.memBody.innerHTML")
+    node_ids = e3j("(function(){var m=__StoryWeb.dom.memBody.innerHTML.match(/data-graph-node=\"(\\d+)\"/g)||[]; return m.map(function(s){return parseInt(s.replace(/[^0-9]/g,''),10);});})()")
+    check("v1.5.0 E2E graph: SVG with player center node (나 · 헤일리 송) + 인물 노드/연결선, important filter shows top 10 of 12 (⭐ 고정 first)",
+          'id="relGraph"' in graph_html and 'viewBox="0 0 360 360"' in graph_html
+          and 'class="rel-center"' in graph_html and "나 · 헤일리 송" in graph_html
+          and 'data-graph-node="%d"' % tom_id in graph_html
+          and graph_html.count("data-graph-node=") == 10 and graph_html.count("data-graph-edge=") == 10
+          and graph_html.count('class="rel-edge tone-') == 10 and graph_html.count('class="rel-node tone-') == 10
+          and "tone-warm" in graph_html and "tone-tense" in graph_html and "tone-subtle" in graph_html
+          and "⭐ 중요 인물만 (10)" in graph_html and "전체 (12)" in graph_html
+          and 'data-rel-detail' not in graph_html,
+          "nodes=%d" % graph_html.count("data-graph-node="))
+    check("v1.5.0 E2E graph: each node shows avatar initials or photo + name label; relation colors follow tone (톰=warm, 말포이=tense)",
+          'class="rel-node tone-warm ring-inner important" data-graph-node="%d"' % tom_id in graph_html
+          and 'class="rel-initials"' in graph_html and 'class="rel-node-label"' in graph_html
+          and ">톰리</text>" in graph_html and ">톰 리들</text>" in graph_html and ">드레이코…</text>" in graph_html
+          and 'aria-label="톰 리들 — 호감·우호"' in graph_html
+          and 'aria-label="드레이코 말포이 — 긴장·적대"' in graph_html)
+
+    js_async(e3ctx, "__memAct('set-graph-filter', {filter:'all'})")
+    all_html = e3ctx.eval("__StoryWeb.dom.memBody.innerHTML")
+    check("v1.5.0 E2E graph filter: 전체 shows all 12 entities (nodes + edges), inside 10 + outer 2",
+          all_html.count("data-graph-node=") == 12 and all_html.count("data-graph-edge=") == 12
+          and all_html.count("ring-outer") >= 2 and "⭐ 중요 인물만 (10)" in all_html and "전체 (12)" in all_html)
+
+    js_async(e3ctx, "__graphTap(%d)" % tom_id)
+    detail_html = e3ctx.eval("__StoryWeb.dom.memBody.innerHTML")
+    check("v1.5.0 E2E node tap: 하단 상세 패널 — 관계·태도/특징/최신 사실 + 👁️ 이 인물 시선 속마음 보기 · 📋 목록 카드로 보기 · 🖼️ 프로필 사진",
+          ('data-rel-detail="%d"' % tom_id) in detail_html and ('data-entity-id="%d"' % tom_id) in detail_html
+          and "관계·태도" in detail_html and "호감과 관심을 보이지만 경계심이 뒤섞여 있다" in detail_html
+          and "냉철하고 계산적이며 지배적이다" in detail_html and "슬리데린 1학년 · 고아원 출신" in detail_html
+          and "👁️ 이 인물 시선 속마음 보기" in detail_html and "📋 목록 카드로 보기" in detail_html
+          and "🖼️ 프로필 사진" in detail_html and "selected" in detail_html)
+    js_async(e3ctx, "__memAct('show-entity-card', {eid:%d})" % tom_id)
+    back_list = e3ctx.eval("__StoryWeb.dom.memBody.innerHTML")
+    check("v1.5.0 E2E detail → 📋 목록 카드로 보기: switches back to list view and highlights that card",
+          e3ctx.eval("__StoryWeb.state.memEntityView") == "list"
+          and 'class="mem-card pinned rel-target"' in back_list
+          and ('data-entity-id="%d"' % tom_id) in back_list and "👁️ 속마음" in back_list)
+
+    js_async(e3ctx, "__memAct('set-entity-view', {view:'graph'})")
+    js_async(e3ctx, "__memAct('open-pov', {eid:%d})" % tom_id)
+    pov_open_html = e3ctx.eval("__StoryWeb.dom.povBody.innerHTML")
+    check("v1.5.0 E2E POV modal: 👁️ 속마음 opens #povModal for that character (target card + model hint + empty-state) with generate button",
+          e3ctx.eval("__StoryWeb.dom.povModal.hidden") is False
+          and e3ctx.eval("__StoryWeb.state.povEntityId") == tom_id
+          and "톰 리들" in pov_open_html and "호감과 관심을 보이지만 경계심이 뒤섞여 있다" in pov_open_html
+          and "👁️ 톰 리들의 시선으로 속마음을 들여다보세요." in pov_open_html
+          and "플래시 3.8" in pov_open_html
+          and e3ctx.eval("__StoryWeb.dom.btnPovGenerate.disabled") is False
+          and e3ctx.eval("__StoryWeb.dom.btnPovGenerate.textContent") == "👁️ 이 인물 시선 속마음 보기"
+          and "톰 리들 · 호감·우호" in e3ctx.eval("__StoryWeb.dom.povTargetBadge.textContent"))
+
+    e3ctx.eval("""
+    globalThis.__pending = [];
+    globalThis.__fetchCount = 0;
+    globalThis.fetch = function (url, opts) {
+      __fetchCount++;
+      return new Promise(function (resolve, reject) { __pending.push({ url: url, body: JSON.parse(opts.body), resolve: resolve }); });
+    };
+    """)
+    e3ctx.eval("__StoryWeb.generatePovForEntity(%d);" % tom_id)
+    req_body = e3j("__pending[0].body") if e3j("__pending.length") else {}
+    req_sys = req_body.get("messages", [{}, {}])[0].get("content", "")
+    req_user = req_body.get("messages", [{}, {}])[1].get("content", "")
+    check("v1.5.0 E2E POV request: OpenRouter에 현재 선택 모델(플래시 3.8) · system(POV 1인칭 지시) · user(인물 설정+최근 대화) · max_tokens 1100 · reasoning minimal",
+          e3j("__pending.length") == 1 and e3j("__pending[0].url") == "https://openrouter.ai/api/v1/chat/completions"
+          and req_body.get("model") == "google/gemini-3.8-flash" and req_body.get("stream") is False
+          and req_body.get("max_tokens") == 1100 and req_body.get("temperature") == 0.95
+          and req_body.get("reasoning", {}).get("effort") == "minimal"
+          and len(req_body.get("safety_settings", [])) == 4,
+          json.dumps({k: req_body.get(k) for k in ("model", "max_tokens", "temperature", "reasoning")}, ensure_ascii=False))
+    check("v1.5.0 E2E POV request: system = 1인칭 속마음 지시(💭 한 줄 속마음·성격 유지), user = 그 인물 traits·attitude·facts + 최근 대화 T.1~T.3 + 요약",
+          "내면 연기 작가" in req_sys and "1인칭 시점" in req_sys and "💭 한 줄 속마음" in req_sys
+          and "숨은 의도" in req_sys and "절대 무너뜨리지 마라" in req_sys
+          and "톰 리들" in req_user and "냉철하고 계산적이며 지배적이다" in req_user
+          and "호감과 관심을 보이지만 경계심이 뒤섞여 있다" in req_user and "슬리데린 1학년" in req_user
+          and "T.1 장면:" in req_user and "T.3 장면:" in req_user and "T.3 주인공(헤일리 송):" in req_user
+          and "[최근 구간 요약]" in req_user and "기차에서 톰 리들과 첫 대화를 나눴다." in req_user)
+    check("v1.5.0 E2E POV while pending: state.povBusy, button disabled '👁️ 읽는 중…', body shows loading",
+          e3ctx.eval("__StoryWeb.state.povBusy") is True
+          and e3ctx.eval("__StoryWeb.dom.btnPovGenerate.disabled") is True
+          and e3ctx.eval("__StoryWeb.dom.btnPovGenerate.textContent") == "👁️ 읽는 중…"
+          and "읽는 중" in e3ctx.eval("__StoryWeb.dom.povBody.innerHTML"))
+
+    pov1 = "나는 저 녀석이 썩 마음에 들지 않는다. 겉으로는 웃고 있지만, 그 눈빛 속에 얼마나 많은 것을 숨기고 있는지 나는 안다.\n\n*기차 칸의 촛불이 흔들렸다.* 헤일리가 내 이름을 부를 때마다 가슴 한구석이 낯설게 뜨거워졌다.\n\n그래도 조금은 궁금했다. 저 녀석은 과연 나를 어디까지 이해할 수 있을까.\n\n💭 한 줄 속마음: 저 녀석은 아직 나를 모른다."
+    e3ctx.eval("__pending[0].resolve({ ok: true, status: 200, json: function () { return Promise.resolve({ choices: [{ message: { content: " + json.dumps(pov1, ensure_ascii=False) + " } }], usage: { prompt_tokens: 910, completion_tokens: 210, cost: 0.00042 } }); } });")
+    pump(e3ctx)
+    logs_db = js_async(e3ctx, "__StoryWeb.dbAll('povLogs')")
+    rec0 = logs_db[0] if logs_db else {}
+    check("v1.5.0 E2E POV saved: povLogs store에 turn·createdAt·model·costUsd·title·sceneSnippet·content·oneLine·entityId/entityName 누적 저장",
+          len(logs_db) == 1 and e3ctx.eval("__StoryWeb.state.povBusy") is False
+          and rec0.get("scenarioId") == sid3 and rec0.get("entityId") == tom_id and rec0.get("entityName") == "톰 리들"
+          and rec0.get("turn") == 3 and rec0.get("model") == "google/gemini-3.8-flash"
+          and abs(rec0.get("costUsd", -1) - 0.00042) < 1e-9
+          and rec0.get("promptTokens") == 910 and rec0.get("completionTokens") == 210
+          and rec0.get("title") == "톰 리들의 속마음 · T.3"
+          and "톰 리들은 눈을 가늘게 뜨고" in rec0.get("sceneSnippet", "")
+          and rec0.get("content", "").startswith("나는 저 녀석이 썩 마음에 들지 않는다.")
+          and rec0.get("oneLine") == "저 녀석은 아직 나를 모른다."
+          and isinstance(rec0.get("createdAt"), str) and "T" in rec0.get("createdAt", ""),
+          json.dumps({k: rec0.get(k) for k in ("turn", "model", "costUsd", "title", "oneLine")}, ensure_ascii=False))
+    pov_done_html = e3ctx.eval("__StoryWeb.dom.povBody.innerHTML")
+    check("v1.5.0 E2E POV display: 속마음 카드(문단·💭 한 줄 속마음·🎬 장면·모델·비용 $0.000420 · 약 0.6원·🗑 삭제), 버튼은 🔄 지금 시점으로 새로 읽기, 토스트에 비용",
+          'class="pov-card tone-warm"' in pov_done_html and "data-pov-id=\"%d\"" % rec0["id"] in pov_done_html
+          and "<p class=\"pov-first\">나는 저 녀석이 썩 마음에 들지 않는다." in pov_done_html
+          and "💭 한 줄 속마음: 저 녀석은 아직 나를 모른다." in pov_done_html
+          and "🎬 " in pov_done_html and "플래시 3.8" in pov_done_html
+          and "$0.000420 · 약 0.6원" in pov_done_html and "🗑 삭제" in pov_done_html
+          and "T.3" in pov_done_html and "🕰️ 속마음 기록 <b>1개</b>" in pov_done_html
+          and e3ctx.eval("__StoryWeb.dom.btnPovGenerate.textContent") == "🔄 지금 시점으로 새로 읽기"
+          and e3ctx.eval("__StoryWeb.dom.btnPovGenerate.disabled") is False
+          and "톰 리들의 속마음을 읽었어요" in e3j("__toasts")[-1] and "$0.000420 · 약 0.6원" in e3j("__toasts")[-1])
+
+    # 닫았다가 다시 열기 → 추가 fetch 없이 무료 재열람
+    e3ctx.eval("__StoryWeb.closePovModal();")
+    check("v1.5.0 E2E POV close: closePovModal hides #povModal and clears povEntityId", e3ctx.eval("__StoryWeb.dom.povModal.hidden") is True and e3ctx.eval("__StoryWeb.state.povEntityId") is None)
+    js_async(e3ctx, "__memAct('open-pov', {eid:%d})" % tom_id)
+    reopen_html = e3ctx.eval("__StoryWeb.dom.povBody.innerHTML")
+    check("v1.5.0 E2E POV reopen: 이미 만든 속마음은 새 요청(비용) 없이 그대로 다시 보여 줌 (무료 재조회)",
+          e3j("__fetchCount") == 1 and e3j("__pending.length") == 1
+          and "나는 저 녀석이 썩 마음에 들지 않는다." in reopen_html
+          and "💭 한 줄 속마음: 저 녀석은 아직 나를 모른다." in reopen_html
+          and "$0.000420 · 약 0.6원" in reopen_html)
+
+    # 새 턴이 진행된 뒤 🔄 새로 읽기 → 히스토리 누적
+    new_u = "*행동* 헤일리가 톰에게 손을 내밀었다."
+    new_a = "1991년 9월 1일 · 밤 · 기차\n\n*톰 리들은 잠시 그 손을 내려다보다가 천천히 고개를 끄덕였다.* \"…나쁘지 않군.\""
+    for msg in [
+        {"scenarioId": sid3, "turnNum": 4, "role": "user", "content": new_u, "kind": "chat", "createdAt": "2026-12-24T12:04:00Z", "variants": [{"content": new_u}]},
+        {"scenarioId": sid3, "turnNum": 4, "role": "assistant", "content": new_a, "kind": "chat", "createdAt": "2026-12-24T12:04:01Z", "variants": [{"content": new_a}]},
+    ]:
+        nid = js_async(e3ctx, "__StoryWeb.dbAdd('messages', " + json.dumps(msg, ensure_ascii=False) + ")")
+        e3ctx.eval("__StoryWeb.state.messages.push(" + json.dumps(dict(msg, id=nid), ensure_ascii=False) + ");")
+    e3ctx.eval("__StoryWeb.generatePovForEntity(%d);" % tom_id)
+    req2_user = e3j("__pending[1].body.messages[1].content") if e3j("__pending.length") >= 2 else ""
+    check("v1.5.0 E2E POV 새로 읽기: 새 턴(T.4)까지 컨텍스트에 포함되어 두 번째 요청 전송 (누적 전 상태)",
+          e3j("__fetchCount") == 2 and e3j("__pending.length") == 2
+          and "T.4 장면:" in req2_user and "나쁘지 않군" in req2_user and "T.4 주인공(헤일리 송):" in req2_user
+          and e3ctx.eval("__StoryWeb.state.povBusy") is True
+          and "🕰️ 속마음 기록 <b>1개</b>" in e3ctx.eval("__StoryWeb.dom.povBody.innerHTML"))
+    pov2 = "그 손을 잡고 싶지는 않았지만, 거절할 이유도 없었다.\n\n*기차 바퀴 소리가 귓가를 스쳤다.* 저 녀석은 내가 생각했던 것보다 조금 더 집요하다.\n\n💭 한 줄 속마음: 조금은 다르게 봐도 될지도 모르겠군."
+    e3ctx.eval("__pending[1].resolve({ ok: true, status: 200, json: function () { return Promise.resolve({ choices: [{ message: { content: " + json.dumps(pov2, ensure_ascii=False) + " } }], usage: { prompt_tokens: 980, completion_tokens: 190, cost: 0.00051 } }); } });")
+    pump(e3ctx)
+    logs_db2 = js_async(e3ctx, "__StoryWeb.dbAll('povLogs')")
+    hist_html = e3ctx.eval("__StoryWeb.dom.povBody.innerHTML")
+    check("v1.5.0 E2E POV history: 두 번째 기록이 누적되어 저장(2개)되고 시간순(T.3 → T.4)으로 심경 변화를 되돌아볼 수 있음",
+          len(logs_db2) == 2 and e3j("__StoryWeb.state.memory.povLogs.length") == 2
+          and "🕰️ 속마음 기록 <b>2개</b>" in hist_html
+          and hist_html.count('class="pov-card tone-') == 2
+          and hist_html.find("T.3") < hist_html.find("T.4")
+          and hist_html.find("저 녀석은 아직 나를 모른다.") < hist_html.find("조금은 다르게 봐도 될지도 모르겠군.")
+          and "$0.000510 · 약 0.7원" in hist_html
+          and logs_db2[0].get("turn") == 3 and logs_db2[1].get("turn") == 4,
+          "records=%d" % len(logs_db2))
+
+    # JSON 백업 · 복원
+    backup3 = js_async(e3ctx, "__StoryWeb.collectBackupData()")
+    check("v1.5.0 backup export: collectBackupData includes povLogs (2 records with content, cost, oneLine)",
+          isinstance(backup3.get("povLogs"), list) and len(backup3.get("povLogs")) == 2
+          and any(p.get("oneLine") == "조금은 다르게 봐도 될지도 모르겠군." for p in backup3.get("povLogs", []))
+          and backup3["povLogs"][0].get("costUsd") == 0.00042)
+    imp3_sid = js_async(e3ctx, "__StoryWeb.applyBackup(" + json.dumps(backup3, ensure_ascii=False) + ")")
+    imp3_logs = js_async(e3ctx, "__StoryWeb.dbByIndex('povLogs', 'scenarioId', %d)" % imp3_sid)
+    imp3_ents = js_async(e3ctx, "__StoryWeb.dbByIndex('entities', 'scenarioId', %d)" % imp3_sid)
+    imp3_tom = [e for e in imp3_ents if e.get("name") == "톰 리들"]
+    check("v1.5.0 backup import: povLogs restored onto the new story slot and entityId remapped to that story's 톰 리들 card",
+          len(imp3_logs) == 2 and len(imp3_tom) == 1
+          and all(p.get("entityId") == imp3_tom[0].get("id") for p in imp3_logs)
+          and any(p.get("oneLine") == "조금은 다르게 봐도 될지도 모르겠군." for p in imp3_logs)
+          and imp3_tom[0].get("id") != tom_id)
+
+    # 🌿 분기 (T.3 답변 시점) → 그 시점까지의 속마음만 복제
+    js_async(e3ctx, "__StoryWeb.switchScenario(%d, {silent:true})" % sid3)
+    branch_msg_id = e3j("__StoryWeb.state.messages.filter(function(m){return m.role==='assistant' && m.turnNum===3;})[0].id")
+    bid3 = js_async(e3ctx, "__StoryWeb.branchFromMessage(%d, '속마음 분기 테스트')" % branch_msg_id)
+    br3_logs = js_async(e3ctx, "__StoryWeb.dbByIndex('povLogs', 'scenarioId', %d)" % bid3) if bid3 else []
+    br3_ents = js_async(e3ctx, "__StoryWeb.dbByIndex('entities', 'scenarioId', %d)" % bid3) if bid3 else []
+    br3_tom = [e for e in br3_ents if e.get("name") == "톰 리들"]
+    check("v1.5.0 branch (🌿): copies only povLogs up to the branch turn (T.3 1개, T.4 제외) and remaps entityId to the branched story's 톰 리들",
+          bool(bid3) and bid3 > 0 and len(br3_logs) == 1 and len(br3_tom) == 1
+          and br3_logs[0].get("turn") == 3 and br3_logs[0].get("oneLine") == "저 녀석은 아직 나를 모른다."
+          and br3_logs[0].get("entityId") == br3_tom[0].get("id") and br3_tom[0].get("id") != tom_id,
+          "branch=%s logs=%d" % (bid3, len(br3_logs)))
+
+    # 삭제 버튼 (확인 모달 → 삭제)
+    js_async(e3ctx, "__StoryWeb.switchScenario(%d, {silent:true})" % sid3)
+    js_async(e3ctx, "__memAct('open-pov', {eid:%d})" % tom_id)
+    e3ctx.eval("""
+    __StoryWeb.dom.modalTitle = { textContent: '' };
+    __StoryWeb.dom.modalMsg = { textContent: '' };
+    __StoryWeb.dom.modalInputRow = { hidden: true };
+    __StoryWeb.dom.modalOk = { classList: { toggle: function () {} }, textContent: '', focus: function () {} };
+    __StoryWeb.dom.modal = { hidden: true };
+    """)
+    del_id = logs_db2[0]["id"]
+    e3ctx.eval("globalThis.__delP = __StoryWeb.deletePovLogFlow(%d);" % del_id)
+    confirm_shown = e3ctx.eval("!!(__StoryWeb.state.modal && __StoryWeb.dom.modal.hidden === false)")
+    e3ctx.eval("__StoryWeb.state.modal && __StoryWeb.state.modal.finish(true);")
+    pump(e3ctx)
+    del_ok = e3ctx.eval("__delP === undefined ? null : true")
+    logs_after_del = js_async(e3ctx, "__StoryWeb.dbByIndex('povLogs', 'scenarioId', %d)" % sid3)
+    html_after_del = e3ctx.eval("__StoryWeb.dom.povBody.innerHTML")
+    check("v1.5.0 E2E POV delete: 🗑 삭제 asks for confirmation, deletes the record from IndexedDB & state, timeline shows 1 left",
+          confirm_shown is True and del_ok is True
+          and len(logs_after_del) == 1 and logs_after_del[0].get("turn") == 4
+          and e3j("__StoryWeb.state.memory.povLogs.length") == 1
+          and "🕰️ 속마음 기록 <b>1개</b>" in html_after_del
+          and "저 녀석은 아직 나를 모른다." not in html_after_del
+          and "조금은 다르게 봐도 될지도 모르겠군." in html_after_del
+          and "속마음 기록을 삭제했어요." in e3j("__toasts")[-1])
+
+    # 목록 카드에서 바로 👁️ 속마음 → #povModal
+    e3ctx.eval("__StoryWeb.state.memEntityView = 'list'; __StoryWeb.renderMemoryTab();")
+    js_async(e3ctx, "__memAct('toggle-avatar-panel', {eid:%d})" % tom_id)
+    panel_html2 = e3ctx.eval("__StoryWeb.dom.memBody.innerHTML")
+    check("v1.5.0 E2E list card: 🖼️ 사진 panel still works next to the new 👁️ 속마음 button",
+          ('data-avatar-panel="%d"' % tom_id) in panel_html2 and "✨ AI 초상화 생성" in panel_html2
+          and 'data-mem-act="open-pov"' in panel_html2)
+    js_async(e3ctx, "__memAct('open-pov', {eid:%d})" % tom_id)
+    check("v1.5.0 E2E list card 👁️ 속마음: opens #povModal with the 1 remaining record",
+          e3ctx.eval("__StoryWeb.dom.povModal.hidden") is False and e3ctx.eval("__StoryWeb.state.povEntityId") == tom_id
+          and "🕰️ 속마음 기록 <b>1개</b>" in e3ctx.eval("__StoryWeb.dom.povBody.innerHTML"))
 
     # ------------------------------------------------------------------
     print("\n============================================")

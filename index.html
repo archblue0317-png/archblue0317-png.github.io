@@ -16,7 +16,7 @@
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
   <title>스토리 스튜디오</title>
-  <link rel="stylesheet" href="style.css?v=24">
+  <link rel="stylesheet" href="style.css?v=25">
 </head>
 <body>
 <div id="app">
@@ -223,6 +223,23 @@
   </div>
 </div>
 
+<!-- 👁️ 상대방 시선(POV) 속마음 모달: 최근 장면을 그 인물의 1인칭 시선으로 읽기 -->
+<div id="povModal" hidden>
+  <section id="povSheet" role="dialog" aria-modal="true" aria-label="속마음 보기">
+    <header class="pov-head">
+      <h2>👁️ 속마음</h2>
+      <span id="povTargetBadge" class="pov-target-badge"></span>
+      <span class="sheet-spacer"></span>
+      <button id="btnPovClose" class="icon-btn sheet-close" type="button" aria-label="닫기">✕</button>
+    </header>
+    <div class="pov-body" id="povBody"></div>
+    <footer class="pov-foot">
+      <p id="povStatus" class="hint pov-status" aria-live="polite"></p>
+      <button id="btnPovGenerate" class="btn primary pov-generate" type="button">👁️ 이 인물 시선 속마음 보기</button>
+    </footer>
+  </section>
+</div>
+
 <!-- 첫 방문 환영 화면 -->
 <div id="welcome" class="overlay welcome" hidden>
   <div class="welcome-card">
@@ -377,10 +394,10 @@
     <div class="reload-section">
       <button id="btnForceReload" class="btn" type="button">🔄 최신 버전 새로고침</button>
       <p class="hint reload-hint">업데이트가 있을 때 눌러 주세요. 홈 화면 아이콘을 지우지 않아도 서버의 최신 버전을 다시 불러오고, 대화·기억·API 키는 그대로 남아 있어요.</p>
-      <p id="appVersion" class="hint version-caption">버전 v1.4.3</p>
+      <p id="appVersion" class="hint version-caption">버전 v1.5.0</p>
     </div>
 
-    <p class="hint app-info">스토리 스튜디오 v1.4.3 · 정적 GitHub Pages · 외부 CDN 없음<br>API 키·대화·기억은 이 브라우저의 IndexedDB에만 저장됩니다.</p>
+    <p class="hint app-info">스토리 스튜디오 v1.5.0 · 정적 GitHub Pages · 외부 CDN 없음<br>API 키·대화·기억은 이 브라우저의 IndexedDB에만 저장됩니다.</p>
   </div>
 </section>
 
@@ -468,6 +485,6 @@
 
 <div id="toastWrap" aria-live="polite"></div>
 
-<script src="app.js?v=31"></script>
+<script src="app.js?v=32"></script>
 </body>
 </html>
