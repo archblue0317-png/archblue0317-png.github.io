@@ -6,10 +6,14 @@ my-story-web 정적 검증 스크립트
 - 프리셋 JSON 유효성/카운트/민감정보 검사
 - HTML/CSS 필수 요구사항 검사
 """
+import base64
 import json
 import os
 import re
 import sys
+import tempfile
+import xml.etree.ElementTree as ET
+import zipfile
 
 import quickjs
 
@@ -4295,11 +4299,11 @@ def main():
           ijs("__StoryWeb.jumpToMessage(501)") is False)
 
     # ---------- (10) 📖 전자책: 15턴 단위 장 · 소설 레이아웃 · 삽화 · HTML/TXT 내보내기 ----------
-    check("v1.4.0 HTML: #ebookModal has chapter select, 3 font sizes, theme button, HTML & TXT export buttons, ebookBody",
+    check("v1.4.0 HTML: #ebookModal has chapter select, 3 font sizes, theme button, EPUB · HTML · TXT export buttons, ebookBody",
           all(t in html for t in ['id="ebookModal"', 'id="ebookSheet"', 'id="ebookChapterSelect"', 'id="ebookFontGroup"',
                                   'data-ebook-size="small"', 'data-ebook-size="medium"', 'data-ebook-size="large"',
-                                  'id="btnEbookTheme"', 'id="btnEbookHtml"', 'id="btnEbookTxt"', 'id="ebookBody"',
-                                  '📥 전자책 HTML 저장', '📄 텍스트 저장 (.txt)']))
+                                  'id="btnEbookTheme"', 'id="btnEbookEpub"', 'id="btnEbookHtml"', 'id="btnEbookTxt"', 'id="ebookBody"',
+                                  '📚 EPUB 저장 (.epub)', '📥 전자책 HTML 저장', '📄 텍스트 저장 (.txt)']))
     check("v1.4.0 HTML: lightbox has motion toggle · download · delete buttons",
           all(t in html for t in ['id="lightbox"', 'id="btnLightboxMotion"', 'id="btnLightboxDownload"', 'id="btnLightboxDelete"', 'id="btnLightboxClose"']))
     check("v1.4.0: EBOOK_TURNS_PER_CHAPTER = 15, themes dark/sepia/light, sizes small/medium/large",
@@ -4415,6 +4419,144 @@ def main():
           and js("__StoryWeb.safeFileName('   ')") == "story")
     check("v1.4.0 download: anchor click was triggered for both files",
           ejs("globalThis.__clicked") == 2)
+
+    # ---------- (10-b) 📚 EPUB 3.0 내보내기 (ZIP STORE · CRC-32 · mimetype 첫 엔트리 · zipfile 검증) ----------
+    check("v1.4.0 EPUB: button + binder + download function wired",
+          'id="btnEbookEpub"' in html and "📚 EPUB 저장 (.epub)" in html
+          and "dom.btnEbookEpub.addEventListener('click', function () { downloadEbookEpub(); });" in app_src
+          and "downloadEbookEpub: downloadEbookEpub" in app_src
+          and "EPUB_MIMETYPE = 'application/epub+zip'" in app_src)
+    check("v1.4.0 EPUB: pure-JS ZIP STORE writer with CRC-32 (no CDN/library)",
+          "function crc32Bytes(" in app_src and "function zipStoreBuild(" in app_src
+          and "0xEDB88320" in app_src and "0x04034b50" in app_src and "0x02014b50" in app_src and "0x06054b50" in app_src
+          and ejs("__StoryWeb.crc32Bytes(__StoryWeb.utf8Bytes('123456789'))") == 0xCBF43926)
+    check("v1.4.0 EPUB: utf8Bytes / base64ToBytes / bytesToBase64 round-trip (Korean text + binary)",
+          ejs("__StoryWeb.bytesToBase64(__StoryWeb.utf8Bytes('가나다 ABC'))") == base64.b64encode('가나다 ABC'.encode('utf-8')).decode()
+          and ejs("__StoryWeb.bytesToBase64(__StoryWeb.base64ToBytes('iVBORw0KGgo='))") == 'iVBORw0KGgo=')
+    check("v1.4.0 EPUB: epubImageInfo parses png/webp data URLs to mime/ext/bytes",
+          ejs("(function(){ var i = __StoryWeb.epubImageInfo('data:image/webp;base64,QUJD'); return [i.mime, i.ext, i.bytes.length].join('|'); })()") == "image/webp|webp|3"
+          and ejs("(function(){ var i = __StoryWeb.epubImageInfo('data:image/png;base64,QUJD'); return [i.mime, i.ext, i.bytes.length].join('|'); })()") == "image/png|png|3"
+          and ejs("__StoryWeb.epubImageInfo('not a data url')") is None)
+    check("v1.4.0 EPUB: xhtmlInline escapes XML special chars, converts *지문*→em.action, **강조**→strong, quotes→dialogue, newline→<br/>",
+          ejs("__StoryWeb.xhtmlInline('*톰이 웃었다.* \"A & B < C > D\"\\n**강조**')")
+          == '<em class="action">톰이 웃었다.</em> <span class="dialogue">&quot;A &amp; B &lt; C &gt; D&quot;</span><br/><strong>강조</strong>')
+
+    PNG_1X1_B64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+    PNG_1X1_BYTES = base64.b64decode(PNG_1X1_B64)
+    ectx.eval(
+        "var __epubIll = { id: 7, messageId: 2, turnNum: 1, model: 'openai/gpt-5.4-image-2', dataUrl: 'data:image/png;base64," + PNG_1X1_B64 + "', motion: true, costUsd: 0.02 };\n"
+        "var __epubU = '*문을 열었다.* \"누구야? & <테스트> > 끝\"';\n"
+        "var __epubA = '1991년 9월 1일 · 밤 · 복도\\n\\n*톰 리들이 미소 지었다.* \"A & B < C > D\"\\n다음 줄 **강조**';\n"
+        "var __epubMsgs = [\n"
+        "  { id: 1, kind: 'chat', role: 'user', turnNum: 1, content: __epubU, variants: [{ content: __epubU }], activeVariant: 0 },\n"
+        "  { id: 2, kind: 'chat', role: 'assistant', turnNum: 1, content: __epubA, variants: [{ content: __epubA }], activeVariant: 0 }\n"
+        "];\n"
+        "var __epubScn = { title: 'EPUB 테스트 & <제목>', subtitle: '부제 & 설명', persona: { name: '헤일리', text: '' } };\n"
+        "var __epubModel = __StoryWeb.composeEbookModel(__epubMsgs, [__epubIll], __epubScn, {});")
+    epub_b64 = ejs("__StoryWeb.bytesToBase64(__StoryWeb.buildEpub(__epubModel))")
+    epub_raw = base64.b64decode(epub_b64)
+    epub_path = os.path.join(tempfile.gettempdir(), "verify_v140_test.epub")
+    with open(epub_path, "wb") as f:
+        f.write(epub_raw)
+
+    zf = zipfile.ZipFile(epub_path)
+    try:
+        check("v1.4.0 EPUB: generated file opens with Python zipfile and testzip() is None (CRC-32 valid)",
+              epub_raw[:4] == b"PK\x03\x04" and zf.testzip() is None, str(zf.testzip()))
+        infos = zf.infolist()
+        names = zf.namelist()
+        check("v1.4.0 EPUB: first entry is 'mimetype' stored uncompressed (ZIP_STORED, no extra field) = application/epub+zip",
+              infos and infos[0].filename == "mimetype" and infos[0].compress_type == zipfile.ZIP_STORED
+              and infos[0].extra == b"" and zf.read("mimetype") == b"application/epub+zip",
+              str((infos[0].filename, infos[0].compress_type, infos[0].extra)) if infos else "no entries")
+        check("v1.4.0 EPUB: contains META-INF/container.xml · OEBPS/content.opf · nav.xhtml · toc.ncx · style.css · chap-001.xhtml · image",
+              all(n in names for n in ["META-INF/container.xml", "OEBPS/content.opf", "OEBPS/nav.xhtml",
+                                      "OEBPS/toc.ncx", "OEBPS/style.css", "OEBPS/chap-001.xhtml", "OEBPS/images/img-7.png"]),
+              str(names))
+        xml_ok = True
+        xml_err = ""
+        for n in names:
+            if n.endswith((".xml", ".opf", ".ncx", ".xhtml")):
+                try:
+                    ET.fromstring(zf.read(n))
+                except Exception as xe:  # noqa
+                    xml_ok = False
+                    xml_err = n + ": " + str(xe)
+        check("v1.4.0 EPUB: every XML/XHTML/OPF/NCX entry is well-formed (ElementTree parses all)", xml_ok, xml_err)
+        cont = ET.fromstring(zf.read("META-INF/container.xml"))
+        rootfile = None
+        for el in cont.iter():
+            if el.tag.endswith("rootfile"):
+                rootfile = el
+        check("v1.4.0 EPUB: container.xml points to OEBPS/content.opf (application/oebps-package+xml)",
+              rootfile is not None and rootfile.get("full-path") == "OEBPS/content.opf"
+              and rootfile.get("media-type") == "application/oebps-package+xml")
+        opf_txt = zf.read("OEBPS/content.opf").decode("utf-8")
+        opf_root = ET.fromstring(opf_txt)
+        manifest_items = {}
+        spine_refs = []
+        for el in opf_root.iter():
+            if el.tag.endswith("}item") or el.tag == "item":
+                manifest_items[el.get("id")] = (el.get("href"), el.get("media-type"), el.get("properties") or "")
+            if el.tag.endswith("}itemref") or el.tag == "itemref":
+                spine_refs.append(el.get("idref"))
+        check("v1.4.0 EPUB: content.opf is EPUB 3.0 with dc:title/creator/language/identifier + modified meta",
+              opf_root.get("version") == "3.0"
+              and "EPUB 테스트 &amp; &lt;제목&gt;" in opf_txt
+              and "<dc:language>ko</dc:language>" in opf_txt
+              and "dcterms:modified" in opf_txt and "urn:uuid:" in opf_txt)
+        check("v1.4.0 EPUB: manifest declares nav (properties=nav) · ncx · css · chap-001 · img-7 image/png; spine has chap-001",
+              manifest_items.get("nav") == ("nav.xhtml", "application/xhtml+xml", "nav")
+              and manifest_items.get("ncx", ("", ""))[1] == "application/x-dtbncx+xml"
+              and manifest_items.get("chap-001", ("", "")) == ("chap-001.xhtml", "application/xhtml+xml", "")
+              and manifest_items.get("img-7") == ("images/img-7.png", "image/png", "")
+              and spine_refs == ["chap-001"], str(manifest_items))
+        nav_txt = zf.read("OEBPS/nav.xhtml").decode("utf-8")
+        ncx_txt = zf.read("OEBPS/toc.ncx").decode("utf-8")
+        check("v1.4.0 EPUB: nav.xhtml toc links chap-001.xhtml and toc.ncx (EPUB2 compat) has matching navPoint",
+              'epub:type="toc"' in nav_txt and 'href="chap-001.xhtml"' in nav_txt
+              and "<navPoint " in ncx_txt and 'src="chap-001.xhtml"' in ncx_txt)
+        chap = zf.read("OEBPS/chap-001.xhtml").decode("utf-8")
+        check("v1.4.0 EPUB: chapter XHTML has 제1장 header, escaped special chars (& < >), <br/> newlines, em.action and strong",
+              "<h1>제1장</h1>" in chap and "&amp;" in chap and "&lt;테스트&gt;" in chap and "&gt; 끝" in chap
+              and "<테스트>" not in chap
+              and '<em class="action">톰 리들이 미소 지었다.</em>' in chap
+              and '<em class="action">문을 열었다.</em>' in chap
+              and "<br/>" in chap and "<strong>강조</strong>" in chap
+              and '<span class="dialogue">' in chap)
+        check("v1.4.0 EPUB: chapter embeds illustration via relative OEBPS path and decoded PNG bytes match the data URL",
+              'src="images/img-7.png"' in chap and 'alt="T.1 장면 삽화"' in chap and "T.1 · GPT-5.4 Image 2" in chap
+              and zf.read("OEBPS/images/img-7.png") == PNG_1X1_BYTES)
+    finally:
+        zf.close()
+
+    # 20턴 모델(2장) EPUB: 챕터 파일 2개 + spine 2개 + text/css/style.css
+    b64_2 = ejs("__StoryWeb.bytesToBase64(__StoryWeb.buildEpub(__model))")
+    epub2_path = os.path.join(tempfile.gettempdir(), "verify_v140_test2.epub")
+    with open(epub2_path, "wb") as f:
+        f.write(base64.b64decode(b64_2))
+    zf2 = zipfile.ZipFile(epub2_path)
+    try:
+        n2 = zf2.namelist()
+        opf2 = zf2.read("OEBPS/content.opf").decode("utf-8")
+        check("v1.4.0 EPUB: multi-chapter model produces chap-001.xhtml + chap-002.xhtml and spine itemrefs in order",
+              zf2.testzip() is None and "OEBPS/chap-001.xhtml" in n2 and "OEBPS/chap-002.xhtml" in n2
+              and '<itemref idref="chap-001"/>' in opf2 and '<itemref idref="chap-002"/>' in opf2
+              and opf2.find("chap-001") < opf2.find("chap-002")
+              and "OEBPS/images/img-5.png" in n2
+              and "OEBPS/style.css" in n2 and len(zf2.read("OEBPS/style.css")) > 100)
+    finally:
+        zf2.close()
+
+    # 다운로드: application/epub+zip Blob + .epub 파일명 + 클릭
+    ectx.eval("__StoryWeb.state.ebookModel = __model;")
+    dep = js_async(ectx, "__StoryWeb.downloadEbookEpub()")
+    check("v1.4.0 EPUB download: Blob type application/epub+zip, starts with PK, download click triggered (3rd)",
+          dep is True and ejs("globalThis.__lastBlob.type") == "application/epub+zip"
+          and ejs("globalThis.__clicked") == 3
+          and js("__StoryWeb.safeFileName('EPUB 테스트 & <제목>') + '.epub'").endswith(".epub"))
+    check("v1.4.0 EPUB: README documents EPUB export",
+          "📚 EPUB 저장 (.epub)" in readme and "EPUB 3.0" in readme)
 
     # 66턴 프리셋 전체도 5장으로 깔끔하게 묶인다
     ectx.eval("var __PRESET__ = " + json.dumps(preset, ensure_ascii=False) + ";")

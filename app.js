@@ -888,7 +888,7 @@ var DOM_IDS = [
   'branchModal', 'branchSheet', 'branchTitleInput', 'branchOlderNote', 'btnBranchClose', 'btnBranchSubmit',
   'illustModal', 'illustSheet', 'btnIllustClose', 'illustModel', 'illustStyleChips', 'illustPrompt', 'illustMotion', 'illustStatus', 'btnIllustCancel', 'btnIllustGenerate',
   'archiveModal', 'archiveSheet', 'archiveTabs', 'archiveBody', 'btnArchiveClose', 'btnArchiveEbook',
-  'ebookModal', 'ebookSheet', 'btnEbookClose', 'ebookChapterSelect', 'ebookFontGroup', 'btnEbookTheme', 'btnEbookHtml', 'btnEbookTxt', 'ebookBody',
+  'ebookModal', 'ebookSheet', 'btnEbookClose', 'ebookChapterSelect', 'ebookFontGroup', 'btnEbookTheme', 'btnEbookEpub', 'btnEbookHtml', 'btnEbookTxt', 'ebookBody',
   'lightbox', 'btnLightboxClose', 'lightboxStage', 'lightboxCaption', 'btnLightboxMotion', 'btnLightboxDownload', 'btnLightboxDelete',
   'btnOpenArchive', 'btnOpenEbook',
   'welcome', 'btnLoadPreset', 'btnNewStory',
@@ -3731,6 +3731,357 @@ function buildEbookText(model) {
   return lines.join('\n');
 }
 
+/* ---------------- 📚 EPUB 3.0 내보내기 (ZIP STORE + CRC-32, 외부 라이브러리 없음) ---------------- */
+
+var EPUB_MIMETYPE = 'application/epub+zip';
+var B64_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+var CRC32_TABLE = null;
+var EPUB_CONTAINER_XML = '<?xml version="1.0" encoding="utf-8"?>\n' +
+  '<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">\n' +
+  '  <rootfiles>\n' +
+  '    <rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/>\n' +
+  '  </rootfiles>\n' +
+  '</container>\n';
+
+var EPUB_STYLE_CSS = `
+body { font-family: "AppleMyungjo", "Nanum Myeongjo", "Noto Serif KR", Georgia, serif; line-height: 1.9; margin: 0 5%; color: #222; }
+h1 { font-size: 1.5em; margin: 1.2em 0 0.3em; letter-spacing: 0.02em; }
+.range { font-family: sans-serif; font-size: 0.75em; color: #777; margin: 0 0 1.6em; padding-bottom: 0.6em; border-bottom: 1px solid #ccc; }
+p { margin: 0 0 1.05em; }
+p.scene { font-family: sans-serif; font-size: 0.78em; font-weight: bold; color: #777; text-align: center; margin: 1.6em 0 0.9em; }
+.dialogue { color: #111; }
+em.action { font-style: italic; color: #6f6b64; }
+figure.illust { margin: 1.6em 0; text-align: center; }
+figure.illust img { max-width: 100%; height: auto; }
+figcaption { font-family: sans-serif; font-size: 0.72em; color: #777; margin-top: 0.4em; }
+`;
+
+function crc32Bytes(bytes) {
+  if (!CRC32_TABLE) {
+    CRC32_TABLE = [];
+    for (var n = 0; n < 256; n++) {
+      var c = n;
+      for (var k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+      CRC32_TABLE[n] = c >>> 0;
+    }
+  }
+  var crc = 0xFFFFFFFF;
+  for (var i = 0; i < bytes.length; i++) crc = (crc >>> 8) ^ CRC32_TABLE[(crc ^ bytes[i]) & 0xFF];
+  return (crc ^ 0xFFFFFFFF) >>> 0;
+}
+
+function utf8Bytes(str) {
+  var s = String(str == null ? '' : str);
+  var out = [];
+  for (var i = 0; i < s.length; i++) {
+    var code = s.charCodeAt(i);
+    if (code < 0x80) out.push(code);
+    else if (code < 0x800) out.push(0xC0 | (code >> 6), 0x80 | (code & 0x3F));
+    else if (code >= 0xD800 && code <= 0xDBFF && i + 1 < s.length) {
+      var next = s.charCodeAt(i + 1);
+      if (next >= 0xDC00 && next <= 0xDFFF) {
+        var cp = 0x10000 + ((code - 0xD800) << 10) + (next - 0xDC00);
+        out.push(0xF0 | (cp >> 18), 0x80 | ((cp >> 12) & 0x3F), 0x80 | ((cp >> 6) & 0x3F), 0x80 | (cp & 0x3F));
+        i++;
+        continue;
+      }
+      out.push(0xEF, 0xBF, 0xBD);
+    } else if (code >= 0xDC00 && code <= 0xDFFF) {
+      out.push(0xEF, 0xBF, 0xBD);
+    } else {
+      out.push(0xE0 | (code >> 12), 0x80 | ((code >> 6) & 0x3F), 0x80 | (code & 0x3F));
+    }
+  }
+  return new Uint8Array(out);
+}
+
+function base64ToBytes(b64) {
+  var s = String(b64 == null ? '' : b64).replace(/[^A-Za-z0-9+/=]/g, '');
+  var out = [], buf = 0, bits = 0;
+  for (var i = 0; i < s.length; i++) {
+    var c = s.charAt(i);
+    if (c === '=') break;
+    var v = B64_CHARS.indexOf(c);
+    if (v < 0) continue;
+    buf = (buf << 6) | v;
+    bits += 6;
+    if (bits >= 8) {
+      bits -= 8;
+      out.push((buf >> bits) & 0xFF);
+    }
+  }
+  return new Uint8Array(out);
+}
+
+function bytesToBase64(bytes) {
+  var b = bytes || [];
+  var out = '';
+  for (var i = 0; i < b.length; i += 3) {
+    var b0 = b[i] & 0xFF;
+    var b1 = i + 1 < b.length ? (b[i + 1] & 0xFF) : 0;
+    var b2 = i + 2 < b.length ? (b[i + 2] & 0xFF) : 0;
+    out += B64_CHARS.charAt(b0 >> 2);
+    out += B64_CHARS.charAt(((b0 & 3) << 4) | (b1 >> 4));
+    out += i + 1 < b.length ? B64_CHARS.charAt(((b1 & 15) << 2) | (b2 >> 6)) : '=';
+    out += i + 2 < b.length ? B64_CHARS.charAt(b2 & 63) : '=';
+  }
+  return out;
+}
+
+function xmlEsc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+    return c === '&' ? '&amp;' : c === '<' ? '&lt;' : c === '>' ? '&gt;' : c === '"' ? '&quot;' : '&apos;';
+  });
+}
+
+/* 본문 문단을 XHTML 인라인으로: **굵게** · *지문(이탤릭)* · 대사 스팬 · 줄바꿈은 <br/> — 모두 XML 이스케이프 */
+function xhtmlInline(text) {
+  var block = String(text == null ? '' : text).replace(/\r\n?/g, '\n');
+  var out = '', re = /\*\*([\s\S]+?)\*\*|\*([^*]+)\*|"([^"\n]+)"|“([^”\n]+)”/g, last = 0, m;
+  function escBr(s) { return xmlEsc(s).replace(/\n/g, '<br/>'); }
+  while ((m = re.exec(block))) {
+    out += escBr(block.slice(last, m.index));
+    if (m[1] !== undefined) out += '<strong>' + escBr(m[1]) + '</strong>';
+    else if (m[2] !== undefined) out += '<em class="action">' + escBr(m[2]) + '</em>';
+    else out += '<span class="dialogue">' + escBr(m[0]) + '</span>';
+    last = re.lastIndex;
+  }
+  out += escBr(block.slice(last));
+  return out;
+}
+
+/* data:image/... Data URL → { mime, ext, bytes } (EPUB 삽화 파일용) */
+function epubImageInfo(dataUrl) {
+  var s = String(dataUrl == null ? '' : dataUrl);
+  var m = s.match(/^data:(image\/[a-zA-Z0-9.+-]+)(;base64)?,([\s\S]*)$/);
+  if (!m) return null;
+  var mime = m[1].toLowerCase();
+  var ext = mime.indexOf('jpeg') !== -1 ? 'jpg' : (mime.indexOf('webp') !== -1 ? 'webp' : (mime.indexOf('svg') !== -1 ? 'svg' : 'png'));
+  var bytes;
+  if (m[2]) {
+    bytes = base64ToBytes(m[3]);
+  } else {
+    try { bytes = utf8Bytes(decodeURIComponent(m[3])); } catch (e) { bytes = utf8Bytes(m[3]); }
+  }
+  if (!bytes || !bytes.length) return null;
+  return { mime: mime, ext: ext, bytes: bytes };
+}
+
+function epubPad3(n) {
+  var s = String(n);
+  while (s.length < 3) s = '0' + s;
+  return s;
+}
+
+function epubIdentifier(title) {
+  var seed = String(title || 'story') + '|' + Date.now() + '|' + Math.random();
+  var h1 = 2166136261;
+  for (var i = 0; i < seed.length; i++) { h1 ^= seed.charCodeAt(i); h1 = (h1 * 16777619) >>> 0; }
+  var h2 = 2166136261;
+  for (var j = seed.length - 1; j >= 0; j--) { h2 ^= seed.charCodeAt(j); h2 = (h2 * 16777619) >>> 0; }
+  var hex1 = ('00000000' + h1.toString(16)).slice(-8);
+  var hex2 = ('00000000' + h2.toString(16)).slice(-8);
+  return 'urn:uuid:' + hex1 + '-' + hex2.slice(0, 4) + '-4' + hex2.slice(4, 7) + '-a' + hex1.slice(0, 3) + '-' + hex1.slice(0, 4) + hex2;
+}
+
+/* 무압축(STORE) ZIP 작성기: 로컬 헤더 · 중심 디렉토리 · EOCD. CRC-32 · UTF-8 파일명 플래그(0x0800) */
+function zipStoreBuild(entries) {
+  var chunks = [], central = [], offset = 0;
+  (entries || []).forEach(function (ent) {
+    var nameBytes = utf8Bytes(ent.name);
+    var data = ent.bytes || new Uint8Array(0);
+    var crc = crc32Bytes(data);
+    var lh = new Uint8Array(30 + nameBytes.length);
+    var lv = new DataView(lh.buffer);
+    lv.setUint32(0, 0x04034b50, true);
+    lv.setUint16(4, 20, true);
+    lv.setUint16(6, 0x0800, true);
+    lv.setUint16(8, 0, true);
+    lv.setUint16(10, 0, true);
+    lv.setUint16(12, 0x21, true);
+    lv.setUint32(14, crc, true);
+    lv.setUint32(18, data.length, true);
+    lv.setUint32(22, data.length, true);
+    lv.setUint16(26, nameBytes.length, true);
+    lv.setUint16(28, 0, true);
+    lh.set(nameBytes, 30);
+    chunks.push(lh, data);
+
+    var cd = new Uint8Array(46 + nameBytes.length);
+    var cv = new DataView(cd.buffer);
+    cv.setUint32(0, 0x02014b50, true);
+    cv.setUint16(4, 20, true);
+    cv.setUint16(6, 20, true);
+    cv.setUint16(8, 0x0800, true);
+    cv.setUint16(10, 0, true);
+    cv.setUint16(12, 0, true);
+    cv.setUint16(14, 0x21, true);
+    cv.setUint32(16, crc, true);
+    cv.setUint32(20, data.length, true);
+    cv.setUint32(24, data.length, true);
+    cv.setUint16(28, nameBytes.length, true);
+    cv.setUint16(30, 0, true);
+    cv.setUint16(32, 0, true);
+    cv.setUint16(34, 0, true);
+    cv.setUint16(36, 0, true);
+    cv.setUint32(38, 0, true);
+    cv.setUint32(42, offset, true);
+    cd.set(nameBytes, 46);
+    central.push(cd);
+    offset += lh.length + data.length;
+  });
+  var cdStart = offset;
+  var cdSize = 0;
+  central.forEach(function (c) { cdSize += c.length; });
+  var eocd = new Uint8Array(22);
+  var ev = new DataView(eocd.buffer);
+  ev.setUint32(0, 0x06054b50, true);
+  ev.setUint16(4, 0, true);
+  ev.setUint16(6, 0, true);
+  ev.setUint16(8, entries.length, true);
+  ev.setUint16(10, entries.length, true);
+  ev.setUint32(12, cdSize, true);
+  ev.setUint32(16, cdStart, true);
+  ev.setUint16(20, 0, true);
+  var out = new Uint8Array(cdStart + cdSize + 22);
+  var pos = 0;
+  chunks.forEach(function (c) { out.set(c, pos); pos += c.length; });
+  central.forEach(function (c) { out.set(c, pos); pos += c.length; });
+  out.set(eocd, pos);
+  return out;
+}
+
+function epubIllustKey(il) {
+  return String(il.id != null ? il.id : ('t' + (il.turnNum || 0)));
+}
+
+function buildEpubChapterXhtml(ch, idx, imageMap) {
+  var body = '';
+  (ch.blocks || []).forEach(function (b) {
+    if (!b) return;
+    if (b.type === 'scene') {
+      body += '<p class="scene">' + xmlEsc(b.text) + '</p>\n';
+    } else if (b.type === 'para') {
+      body += '<p>' + xhtmlInline(b.text) + '</p>\n';
+    } else if (b.type === 'illust' && b.illust) {
+      var key = epubIllustKey(b.illust);
+      var img = imageMap[key];
+      if (!img) return;
+      body += '<figure class="illust"><img src="' + xmlEsc(img.href) + '" alt="' + xmlEsc('T.' + (b.illust.turnNum || 0) + ' 장면 삽화') + '"/>' +
+        '<figcaption>' + xmlEsc('T.' + (b.illust.turnNum || 0) + ' · ' + illustModelLabel(b.illust.model)) + '</figcaption></figure>\n';
+    }
+  });
+  return '<?xml version="1.0" encoding="utf-8"?>\n<!DOCTYPE html>\n' +
+    '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="ko" xml:lang="ko">\n' +
+    '<head>\n<meta charset="utf-8"/>\n<title>' + xmlEsc(ch.label || ('제' + idx + '장')) + '</title>\n' +
+    '<link rel="stylesheet" type="text/css" href="style.css"/>\n</head>\n<body>\n' +
+    '<section class="chapter" epub:type="chapter">\n' +
+    '<h1>' + xmlEsc(ch.label || '') + '</h1>\n' +
+    '<p class="range">' + xmlEsc(ch.rangeLabel || '') + '</p>\n' +
+    body +
+    '</section>\n</body>\n</html>\n';
+}
+
+/* 전자책 모델 → EPUB 3.0 바이트 (mimetype 첫 엔트리 STORE, container · OPF · nav · NCX · CSS · 장별 XHTML · 삽화) */
+function buildEpub(model) {
+  model = model || {};
+  var title = model.title || '새 이야기';
+  var author = model.authorName || '플레이어';
+  var chapters = model.chapters || [];
+  var uid = epubIdentifier(title);
+  var modified = nowIso().replace(/\.\d+Z$/, 'Z');
+
+  var images = [];
+  var imageMap = {};
+  chapters.forEach(function (ch) {
+    (ch.blocks || []).forEach(function (b) {
+      if (!b || b.type !== 'illust' || !b.illust) return;
+      var key = epubIllustKey(b.illust);
+      if (imageMap[key]) return;
+      var info = epubImageInfo(b.illust.dataUrl);
+      if (!info) return;
+      var im = { key: key, id: 'img-' + key, href: 'images/img-' + key + '.' + info.ext, mime: info.mime, bytes: info.bytes };
+      imageMap[key] = im;
+      images.push(im);
+    });
+  });
+
+  var manifestLines = [
+    '    <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>',
+    '    <item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>',
+    '    <item id="css" href="style.css" media-type="text/css"/>'
+  ];
+  var spineLines = [];
+  var navItems = '';
+  var navPoints = '';
+  chapters.forEach(function (ch, i) {
+    var n = epubPad3(i + 1);
+    var href = 'chap-' + n + '.xhtml';
+    manifestLines.push('    <item id="chap-' + n + '" href="' + href + '" media-type="application/xhtml+xml"/>');
+    spineLines.push('    <itemref idref="chap-' + n + '"/>');
+    var label = (ch.label || ('제' + (i + 1) + '장')) + (ch.sceneHead ? (' — ' + ch.sceneHead) : (' (' + (ch.rangeLabel || '') + ')'));
+    navItems += '      <li><a href="' + href + '">' + xmlEsc(label) + '</a></li>\n';
+    navPoints += '  <navPoint id="navpoint-' + (i + 1) + '" playOrder="' + (i + 1) + '"><navLabel><text>' + xmlEsc(ch.label || ('제' + (i + 1) + '장')) + '</text></navLabel><content src="' + href + '"/></navPoint>\n';
+  });
+  images.forEach(function (im) {
+    manifestLines.push('    <item id="' + xmlEsc(im.id) + '" href="' + xmlEsc(im.href) + '" media-type="' + xmlEsc(im.mime) + '"/>');
+  });
+
+  var opf = '<?xml version="1.0" encoding="utf-8"?>\n' +
+    '<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="book-id" xml:lang="ko">\n' +
+    '  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">\n' +
+    '    <dc:identifier id="book-id">' + xmlEsc(uid) + '</dc:identifier>\n' +
+    '    <dc:title>' + xmlEsc(title) + '</dc:title>\n' +
+    (model.subtitle ? ('    <dc:description>' + xmlEsc(model.subtitle) + '</dc:description>\n') : '') +
+    '    <dc:creator>' + xmlEsc(author) + '</dc:creator>\n' +
+    '    <dc:language>ko</dc:language>\n' +
+    '    <meta property="dcterms:modified">' + xmlEsc(modified) + '</meta>\n' +
+    '  </metadata>\n' +
+    '  <manifest>\n' + manifestLines.join('\n') + '\n  </manifest>\n' +
+    '  <spine toc="ncx">\n' + spineLines.join('\n') + '\n  </spine>\n' +
+    '</package>\n';
+
+  var nav = '<?xml version="1.0" encoding="utf-8"?>\n<!DOCTYPE html>\n' +
+    '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="ko" xml:lang="ko">\n' +
+    '<head>\n<meta charset="utf-8"/>\n<title>목차</title>\n<link rel="stylesheet" type="text/css" href="style.css"/>\n</head>\n<body>\n' +
+    '<nav epub:type="toc" id="toc">\n<h1>목차</h1>\n<ol>\n' + navItems + '</ol>\n</nav>\n</body>\n</html>\n';
+
+  var ncx = '<?xml version="1.0" encoding="utf-8"?>\n' +
+    '<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">\n' +
+    '<head><meta name="dtb:uid" content="' + xmlEsc(uid) + '"/></head>\n' +
+    '<docTitle><text>' + xmlEsc(title) + '</text></docTitle>\n' +
+    '<navMap>\n' + navPoints + '</navMap>\n</ncx>\n';
+
+  var entries = [];
+  entries.push({ name: 'mimetype', bytes: utf8Bytes(EPUB_MIMETYPE) });
+  entries.push({ name: 'META-INF/container.xml', bytes: utf8Bytes(EPUB_CONTAINER_XML) });
+  entries.push({ name: 'OEBPS/content.opf', bytes: utf8Bytes(opf) });
+  entries.push({ name: 'OEBPS/nav.xhtml', bytes: utf8Bytes(nav) });
+  entries.push({ name: 'OEBPS/toc.ncx', bytes: utf8Bytes(ncx) });
+  entries.push({ name: 'OEBPS/style.css', bytes: utf8Bytes(EPUB_STYLE_CSS) });
+  chapters.forEach(function (ch, i) {
+    entries.push({ name: 'OEBPS/chap-' + epubPad3(i + 1) + '.xhtml', bytes: utf8Bytes(buildEpubChapterXhtml(ch, i + 1, imageMap)) });
+  });
+  images.forEach(function (im) {
+    entries.push({ name: 'OEBPS/' + im.href, bytes: im.bytes });
+  });
+  return zipStoreBuild(entries);
+}
+
+async function downloadEbookEpub() {
+  var model = state.ebookModel;
+  if (!model) model = await loadEbookModel();
+  var bytes = buildEpub(model);
+  var ok = false;
+  try {
+    var blob = new Blob([bytes], { type: EPUB_MIMETYPE });
+    var url = URL.createObjectURL(blob);
+    ok = triggerDownload(url, safeFileName(model.title) + '.epub', true);
+  } catch (e) { ok = false; }
+  showToast(ok ? '📚 EPUB 파일을 저장했어요' : 'EPUB 파일을 저장하지 못했어요', ok ? 'ok' : 'error', 2200);
+  return ok;
+}
+
 async function loadEbookModel() {
   var all = await getAllMessages(state.activeScenarioId);
   all = (all || []).map(normalizeMessage).sort(function (a, b) { return (a.id || 0) - (b.id || 0); });
@@ -5966,6 +6317,7 @@ function bindGlobalEvents() {
   });
   dom.btnEbookClose.addEventListener('click', closeEbook);
   dom.btnEbookTheme.addEventListener('click', cycleEbookTheme);
+  if (dom.btnEbookEpub) dom.btnEbookEpub.addEventListener('click', function () { downloadEbookEpub(); });
   dom.btnEbookHtml.addEventListener('click', function () { downloadEbookHtml(); });
   dom.btnEbookTxt.addEventListener('click', function () { downloadEbookTxt(); });
   if (dom.ebookChapterSelect) dom.ebookChapterSelect.addEventListener('change', function () { scrollToEbookChapter(dom.ebookChapterSelect.value); });
@@ -6390,7 +6742,21 @@ if (typeof globalThis !== 'undefined') {
     closeEbook: closeEbook,
     downloadEbookHtml: downloadEbookHtml,
     downloadEbookTxt: downloadEbookTxt,
+    downloadEbookEpub: downloadEbookEpub,
     onEbookClick: onEbookClick,
+    EPUB_MIMETYPE: EPUB_MIMETYPE,
+    EPUB_CONTAINER_XML: EPUB_CONTAINER_XML,
+    EPUB_STYLE_CSS: EPUB_STYLE_CSS,
+    crc32Bytes: crc32Bytes,
+    utf8Bytes: utf8Bytes,
+    base64ToBytes: base64ToBytes,
+    bytesToBase64: bytesToBase64,
+    xmlEsc: xmlEsc,
+    xhtmlInline: xhtmlInline,
+    epubImageInfo: epubImageInfo,
+    zipStoreBuild: zipStoreBuild,
+    buildEpubChapterXhtml: buildEpubChapterXhtml,
+    buildEpub: buildEpub,
     loadIllustrations: loadIllustrations,
     collectBackupData: collectBackupData
   };
