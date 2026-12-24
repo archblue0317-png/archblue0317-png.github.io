@@ -3378,13 +3378,18 @@ html.room-open, html.room-open body { overflow: hidden; }
   position: absolute;
   z-index: 2;
   overflow: hidden;
-  border-radius: 46% 46% 6px 6px / 28% 28% 6px 6px;
+  border-radius: 50% 50% 0 0 / 30% 30% 0 0;
   background: linear-gradient(180deg, var(--room-sky-top), var(--room-sky-bottom));
   box-shadow: inset 0 0 14px rgba(0, 0, 0, 0.22);
   pointer-events: none;
   transition: background .25s ease;
 }
-.room-stage[data-theme="modern"] .room-window { border-radius: 5px; }
+/* v1.8.0: 테마별 창문 모양 — 풀블리드 방 그림의 창틀에 맞춘 아치·직사각형 */
+.room-stage[data-theme="ravenclaw"] .room-window { border-radius: 50% 50% 0 0 / 32% 32% 0 0; }
+.room-stage[data-theme="gryffindor"] .room-window { border-radius: 50% 50% 0 0 / 25% 25% 0 0; }
+.room-stage[data-theme="slytherin"] .room-window { border-radius: 50% 50% 0 0 / 28% 28% 0 0; }
+.room-stage[data-theme="hufflepuff"] .room-window { border-radius: 50% 50% 0 0 / 22% 22% 0 0; }
+.room-stage[data-theme="modern"] .room-window { border-radius: 2px; }
 .room-sky { position: absolute; inset: 0; }
 .room-celestial {
   position: absolute;
@@ -3458,6 +3463,14 @@ html.room-open, html.room-open body { overflow: hidden; }
 }
 @keyframes roomRain { from { background-position: 0 0; } to { background-position: -14px 28px; } }
 @keyframes roomSnow { from { background-position: 0 0; } to { background-position: 12px 44px; } }
+/* v1.8.0: 슬리데린은 수중 호수 창문 — 낮/밤 상관없이 은은한 수중 에메랄드 톤만 유지 */
+.room-stage[data-theme="slytherin"] .room-window {
+  --room-sky-top: rgba(16, 86, 76, 0.5);
+  --room-sky-bottom: rgba(58, 168, 142, 0.36);
+}
+.room-stage[data-theme="slytherin"] .room-celestial,
+.room-stage[data-theme="slytherin"] .room-stars { display: none; }
+.room-stage[data-theme="slytherin"] .room-precip { opacity: 0.18; }
 @media (prefers-reduced-motion: reduce) {
   .room-precip { animation: none !important; }
   .room-avatar-token .room-avatar { animation: none !important; }
@@ -3490,11 +3503,11 @@ html.room-open, html.room-open body { overflow: hidden; }
   z-index: 6;
   display: flex;
   align-items: center;
-  gap: 6px;
-  max-width: 34%;
-  padding: 4px 8px 4px 5px;
+  gap: 5px;
+  max-width: 30%;
+  padding: 3px 7px 3px 4px;
   box-sizing: border-box;
-  border-radius: 12px;
+  border-radius: 11px;
   border: 1px solid rgba(140, 108, 62, 0.55);
   background: linear-gradient(180deg, rgba(255, 251, 240, 0.92), rgba(246, 233, 204, 0.84));
   color: #3b2f22;
@@ -3505,7 +3518,7 @@ html.room-open, html.room-open body { overflow: hidden; }
   -webkit-tap-highlight-color: transparent;
 }
 .room-hud:active { transform: scale(0.98); }
-.room-hud-date { left: 2%; top: 3.5%; }
+.room-hud-date { left: 1.5%; top: 2.5%; }
 .room-calendar { z-index: 6; }
 .room-hud-date-badge {
   flex: 0 0 auto;
@@ -3513,8 +3526,8 @@ html.room-open, html.room-open body { overflow: hidden; }
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  width: 38px;
-  height: 38px;
+  width: 30px;
+  height: 30px;
   border-radius: 50%;
   background: radial-gradient(circle at 35% 30%, #fff8e2, #e8cf9c 70%, #c9a664);
   border: 2px solid #a67c3d;
@@ -3522,11 +3535,11 @@ html.room-open, html.room-open body { overflow: hidden; }
   line-height: 1.05;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.55), 0 1px 3px rgba(0, 0, 0, 0.25);
 }
-.room-cal-top { font-size: 8.5px; font-weight: 700; letter-spacing: 0.02em; color: #6b4a1f; }
-.room-cal-day { font-family: var(--font-story); font-size: 17px; font-weight: 700; line-height: 1; color: #3e2a10; }
+.room-cal-top { font-size: 7.5px; font-weight: 700; letter-spacing: 0.02em; color: #6b4a1f; }
+.room-cal-day { font-family: var(--font-story); font-size: 14px; font-weight: 700; line-height: 1; color: #3e2a10; }
 .room-hud-date-info { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .room-cal-when {
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 700;
   color: #45331f;
   white-space: nowrap;
@@ -3534,38 +3547,28 @@ html.room-open, html.room-open body { overflow: hidden; }
   text-overflow: ellipsis;
 }
 .room-cal-loc {
-  font-size: 9px;
+  font-size: 8.5px;
   color: #6d5a44;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 130px;
+  max-width: 104px;
 }
-.room-hud-date-hint { font-size: 8.5px; font-weight: 600; color: #8a6a3e; white-space: nowrap; }
+.room-hud-date-hint { font-size: 7.5px; font-weight: 600; color: #8a6a3e; white-space: nowrap; }
 
-.room-mirror { right: 2%; top: 3.5%; max-width: 42%; }
+.room-mirror { right: 1.5%; top: 2.5%; max-width: 30%; }
 .room-hud-status-avatar { flex: 0 0 auto; display: inline-flex; }
 .room-hud-status-avatar .room-avatar {
-  width: 32px;
-  height: 32px;
-  font-size: 12px;
+  width: 26px;
+  height: 26px;
+  font-size: 10px;
   border: 2px solid #b08547;
 }
 .room-hud-status-info { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.room-hud-status .room-mirror-name { font-size: 11.5px; font-weight: 700; color: #3b2c1c; max-width: 118px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.room-condition { font-size: 10px; font-weight: 700; color: #5a3f1e; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.room-outfit { font-size: 9.5px; color: #6d5a44; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.room-condition i, .room-outfit i { font-style: normal; font-size: 8.5px; color: #96794f; font-weight: 600; }
-
-/* v1.7.1: 현대 방 벽 액자(우측 끝 63.25%)를 가리지 않도록 우측 상단 상태창을 컴팩트하게 */
-.room-stage[data-theme="modern"] .room-hud-status {
-  right: 1.5%;
-  max-width: 33%;
-  padding: 3px 5px 3px 3px;
-  gap: 3px;
-}
-.room-stage[data-theme="modern"] .room-hud-status-avatar .room-avatar { width: 24px; height: 24px; font-size: 10px; }
-.room-stage[data-theme="modern"] .room-hud-status .room-mirror-name { max-width: 76px; }
+.room-hud-status .room-mirror-name { font-size: 10.5px; font-weight: 700; color: #3b2c1c; max-width: 92px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.room-condition { font-size: 9.5px; font-weight: 700; color: #5a3f1e; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.room-outfit { font-size: 9px; color: #6d5a44; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.room-condition i, .room-outfit i { font-style: normal; font-size: 8px; color: #96794f; font-weight: 600; }
 
 /* 4) 방 안 가구 위 인터랙티브 핫스팟 (중심 좌표: left/top + translate(-50%,-50%)) */
 .room-spot {
@@ -3818,18 +3821,7 @@ html.room-open, html.room-open body { overflow: hidden; }
   #roomModal { padding: 8px; }
   #roomSheet { max-height: calc(100dvh - 16px); }
   .room-body { padding: 8px; }
-  .room-stage { aspect-ratio: 16 / 10; border-radius: 14px; }
-  .room-art { inset: auto; left: 0; right: 0; top: 50%; height: auto; aspect-ratio: 16 / 9; transform: translateY(-50%); }
-  .room-hud { max-width: 43%; padding: 3px 6px 3px 4px; gap: 4px; border-radius: 10px; }
-  .room-hud-date-badge { width: 30px; height: 30px; border-width: 1.5px; }
-  .room-cal-top { font-size: 7.5px; }
-  .room-cal-day { font-size: 14px; }
-  .room-cal-when { font-size: 9px; }
-  .room-cal-loc, .room-hud-date-hint { display: none; }
-  .room-hud-status .room-avatar { width: 26px; height: 26px; font-size: 10px; }
-  .room-hud-status .room-mirror-name { font-size: 10px; max-width: 76px; }
-  .room-hud-status .room-condition { font-size: 9px; }
-  .room-hud-status .room-outfit { font-size: 8.5px; }
+  .room-stage { border-radius: 14px; }
   .room-spot-label { display: none; }
   .room-frame { min-width: 38px; min-height: 36px; }
   .room-diary-icon { width: 24px; height: 24px; font-size: 13px; border-radius: 6px; }
@@ -3849,15 +3841,27 @@ html.room-open, html.room-open body { overflow: hidden; }
   .room-body { padding: 0 0 12px; }
   .room-theme-bar { padding: 8px 6px 2px; margin: 0; gap: 4px; }
   .room-theme-chip { font-size: clamp(10px, 2.55vw, 11.5px); padding: 4px 6px; letter-spacing: -0.02em; }
-  .room-stage { width: 100%; aspect-ratio: 16 / 10; border-radius: 0; border-left: 0; border-right: 0; box-shadow: none; }
-  .room-art { inset: auto; left: 0; right: 0; top: 50%; height: auto; aspect-ratio: 16 / 9; transform: translateY(-50%); }
+  .room-stage { width: 100%; aspect-ratio: 16 / 9; border-radius: 0; border-left: 0; border-right: 0; box-shadow: none; }
   .room-shelf { margin: 10px 8px 0; }
   .room-tools { margin: 10px 8px 0; }
   .room-panel { margin: 10px 8px 0; }
-  .room-stage[data-theme="modern"] .room-hud-status { max-width: 33%; right: 1.5%; }
-  .room-stage[data-theme="modern"] .room-hud-status .room-condition,
-  .room-stage[data-theme="modern"] .room-hud-status .room-outfit { font-size: 8.5px; }
-  .room-stage[data-theme="modern"] .room-hud-status i { display: none; }
+}
+
+/* v1.8.0: 모든 테마 공통 컴팩트 HUD — 풀블리드 방의 창문·벽 액자·소품 슬롯과 겹치지 않게 (≤560px) */
+@media (max-width: 560px) {
+  .room-hud { max-width: 38%; padding: 2px 5px 2px 3px; gap: 3px; border-radius: 9px; line-height: 1.15; }
+  .room-hud-date { left: 1.5%; top: 2.5%; }
+  .room-mirror { right: 1.5%; top: 2.5%; max-width: 27%; }
+  .room-hud-date-badge { width: 26px; height: 26px; border-width: 1.5px; }
+  .room-cal-top { font-size: 7px; }
+  .room-cal-day { font-size: 12.5px; }
+  .room-cal-when { font-size: 8.5px; }
+  .room-cal-loc, .room-hud-date-hint { display: none; }
+  .room-hud-status .room-avatar { width: 20px; height: 20px; font-size: 9px; border-width: 1.5px; }
+  .room-hud-status .room-mirror-name { font-size: 9.5px; max-width: 62px; }
+  .room-hud-status .room-condition { font-size: 8.5px; }
+  .room-hud-status .room-outfit { font-size: 8px; }
+  .room-hud-status i { display: none; }
 }
 
 /* ---------------- v1.6.1: 상징 SVG 기본 아바타 · ✂️ 크롭 조절기 · 👤 사진 크게 보기 ---------------- */

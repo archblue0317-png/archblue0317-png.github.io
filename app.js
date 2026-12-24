@@ -10,7 +10,7 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 3;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.7.1';
+var APP_VERSION = '1.8.0';
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
@@ -1135,6 +1135,40 @@ function isReactionOnlySentence(sentence) {
   return REACTION_OBSERVE_RE.test(s) && !SPEECH_VERB_RE.test(s);
 }
 
+/* v1.8.0: 한 별칭이 여러 인물 카드에 동시에 걸릴 때(예: '톰' → '톰 리들'·'톰 리키')의 우선순위.
+   ① 전체 이름(2어절 이상) 직접 일치 → ② ⭐ 고정(pinned/important) → ③ 커스텀 프로필 사진(avatar)
+   → ④ 알려진 사실(facts) 수 → ⑤ 최근 등장 빈도(스토리 밀착도 점수) → ⑥ 먼저 등장(firstTurn) → ⑦ id */
+function subjectEntityPriorityCmp(a, b) {
+  if (a === b) return 0;
+  if (!a) return 1;
+  if (!b) return -1;
+  var pa = isEntityPinned(a) ? 0 : 1, pb = isEntityPinned(b) ? 0 : 1;
+  if (pa !== pb) return pa - pb;
+  var va = isImageDataUrl(a.avatar) ? 0 : 1, vb = isImageDataUrl(b.avatar) ? 0 : 1;
+  if (va !== vb) return va - vb;
+  var fa = entityFactCount(a), fb = entityFactCount(b);
+  if (fa !== fb) return fb - fa;
+  var sa = 0, sb = 0;
+  try { sa = graphEntityMentionScore(a); } catch (e1) { sa = 0; }
+  try { sb = graphEntityMentionScore(b); } catch (e2) { sb = 0; }
+  if (sa !== sb) return sb - sa;
+  var ta = (a.firstTurn && a.firstTurn > 0) ? a.firstTurn : 1e9;
+  var tb = (b.firstTurn && b.firstTurn > 0) ? b.firstTurn : 1e9;
+  if (ta !== tb) return ta - tb;
+  return (a.id || 0) - (b.id || 0);
+}
+
+/* 같은 위치(idx)에서 두 후보가 맞부딪혔을 때: ① 전체 이름(2어절 이상) 직접 일치 ② 인물 카드 우선순위 */
+function subjectHitTieBreak(cand, prev, seg) {
+  var cf = (cand.full && cand.alias.split(/\s+/).length >= 2) ? 1 : 0;
+  var pf = (prev.full && String(prev.alias || '').split(/\s+/).length >= 2) ? 1 : 0;
+  if (cf !== pf) return pf - cf;
+  var cd = (cand.fullName && seg.indexOf(cand.fullName) !== -1) ? 1 : 0;
+  var pd = (prev.fullName && seg.indexOf(prev.fullName) !== -1) ? 1 : 0;
+  if (cd !== pd) return pd - cd;
+  return subjectEntityPriorityCmp(cand.entity, prev.entity);
+}
+
 /* 같은 문단(또는 지문)에 인물 이름이 주어(~은/는/이/가/도/의/에게…)로 나오면 그 인물을 화자로 매핑
    v1.4.3: 문단 맨 앞 주어가 아니라 실제 대사("…") 바로 직전 절의 주어를 1순위, 직후 귀속절을 2순위로 잡는다.
    opts.role === 'assistant' 이면 플레이어(페르소나) 본인은 후보에서 제외한다. opts.context 는 지문 맥락용(마지막 주어). */
@@ -1150,13 +1184,19 @@ function findSubjectSpeaker(text, opts) {
     if (!e || e.active === 0) continue;
     if (excludePlayer && isPlayerSpeakerCandidate(e)) continue;
     var aliases = subjectAliasesForEntity(e);
+    var dispName = entityDisplayName(e).trim();
+    var fullName = dispName.split(/\s+/).filter(Boolean).length >= 2 ? dispName : '';
     for (var j = 0; j < aliases.length; j++) {
       var a = aliases[j];
-      if (a) cands.push({ alias: a, entity: e, full: j === 0, len: a.length, single: a.length === 1 });
+      if (a) cands.push({ alias: a, entity: e, full: j === 0, fullName: (j === 0 ? fullName : ''), len: a.length, single: a.length === 1 });
     }
   }
   if (!cands.length) return null;
-  cands.sort(function (x, y) { return y.len - x.len; });
+  cands.sort(function (x, y) {
+    if (y.len !== x.len) return y.len - x.len;
+    if ((y.full ? 1 : 0) !== (x.full ? 1 : 0)) return (y.full ? 1 : 0) - (x.full ? 1 : 0);
+    return subjectEntityPriorityCmp(x.entity, y.entity);
+  });
 
   function pickIn(seg, mode) {
     if (!seg || !seg.trim()) return null;
@@ -1169,12 +1209,12 @@ function findSubjectSpeaker(text, opts) {
       }
       if (!hits.length) continue;
       var idx = mode === 'first' ? hits[0] : hits[hits.length - 1];
-      var cur = { idx: idx, entity: cand.entity, full: cand.full };
+      var cur = { idx: idx, entity: cand.entity, full: cand.full, alias: cand.alias, fullName: cand.fullName, single: cand.single };
       var bucket = cand.single ? 'single' : 'long';
       var prev = bucket === 'single' ? bestSingle : bestLong;
-      var better = !prev || (mode === 'first'
-        ? (idx < prev.idx || (idx === prev.idx && cand.full && !prev.full))
-        : (idx > prev.idx || (idx === prev.idx && cand.full && !prev.full)));
+      var farther = !prev || (mode === 'first' ? idx < prev.idx : idx > prev.idx);
+      var sameSpot = prev && idx === prev.idx && subjectHitTieBreak(cand, prev, seg) < 0;
+      var better = farther || sameSpot;
       if (better) { if (bucket === 'single') bestSingle = cur; else bestLong = cur; }
     }
     /* v1.7.1: 1글자 이름(톰·론·수)은 같은 절에 2글자 이상 이름이 있으면 그쪽을 우선하고,
@@ -7911,46 +7951,75 @@ var ROOM_WEATHER_PATTERNS = [
   { key: 'wind', label: '바람', icon: '🍃', words: ['바람이 세', '강풍', '돌풍'] }
 ];
 
-/* v1.7.0 — 🏡 프린세스 메이커 5 감성 아이소메트릭 방 테마 5종.
-   좌표는 방 일러스트(960×540, 16:9) 안의 백분율(%)이며, 핫스팟은 모두 중심(left/top) 기준이다.
-   window: 창밖 시간·날씨 오버레이 영역, frame: 벽 액자, diary: 책상 위 다이어리,
-   avatar: 러그 위 주인공 토큰, slots: 선반·책장·책상·러그·창턱 소품 슬롯(최대 8개). */
-var ROOM_HOGWARTS_GEOMETRY = {
-  window: { x: 28.5, y: 8.5, w: 11, h: 29.5 },
-  frame: { x: 48.1, y: 25.2, w: 7.4, h: 12 },
-  diary: { x: 82.6, y: 52.8 },
-  avatar: { x: 52, y: 61.5 },
-  slots: [
-    { x: 56.3, y: 19, where: 'left-shelf-1' }, { x: 62.7, y: 26.5, where: 'left-shelf-2' },
-    { x: 84, y: 38.5, where: 'right-shelf-1' }, { x: 78, y: 41, where: 'right-shelf-2' },
-    { x: 66.5, y: 43, where: 'bookcase' }, { x: 72.5, y: 52, where: 'desk' },
-    { x: 40, y: 65, where: 'rug' }, { x: 33, y: 44.5, where: 'windowsill' }
-  ]
-};
-function roomHogwartsTheme(key, label, chip, file, alt) {
-  return {
-    key: key, label: label, chip: chip, file: file, alt: alt,
-    window: ROOM_HOGWARTS_GEOMETRY.window, frame: ROOM_HOGWARTS_GEOMETRY.frame,
-    diary: ROOM_HOGWARTS_GEOMETRY.diary, avatar: ROOM_HOGWARTS_GEOMETRY.avatar,
-    slots: ROOM_HOGWARTS_GEOMETRY.slots
-  };
-}
+/* v1.8.0 — 🏰 풀블리드 방 배경(960×540, 16:9) 5종에 맞춘 정밀 핫스팟 좌표.
+   좌표는 방 일러스트(960×540, 16:9) 안의 백분율(%)이다.
+   window: 좌상단 기준 left/top/width/height(%) — 창유리 영역에 정확히 겹치게,
+   frame: 중심 x/y + width/height(%) — 액자 안쪽 캔버스에 최근 장면 썸네일이 쏙 들어가게,
+   diary / avatar: 중심 x/y(%), slots: 벽 선반·책장 빈 칸·책상·러그·창턱 소품 슬롯(최대 8개, 중심 x/y). */
 var ROOM_THEMES = {
-  ravenclaw: roomHogwartsTheme('ravenclaw', '래번클로', '🦅 래번클로', 'assets/rooms/ravenclaw.webp', '래번클로 기숙사 방'),
-  gryffindor: roomHogwartsTheme('gryffindor', '그리핀도르', '🦁 그리핀도르', 'assets/rooms/gryffindor.webp', '그리핀도르 기숙사 방'),
-  slytherin: roomHogwartsTheme('slytherin', '슬리데린', '🐍 슬리데린', 'assets/rooms/slytherin.webp', '슬리데린 기숙사 방'),
-  hufflepuff: roomHogwartsTheme('hufflepuff', '후플푸프', '🦡 후플푸프', 'assets/rooms/hufflepuff.webp', '후플푸프 기숙사 방'),
+  ravenclaw: {
+    key: 'ravenclaw', label: '래번클로', chip: '🦅 래번클로', file: 'assets/rooms/ravenclaw.webp', alt: '래번클로 기숙사 방',
+    window: { x: 22.5, y: 6.5, w: 20.5, h: 52 },
+    frame: { x: 56.4, y: 42.8, w: 7.9, h: 20.4 },
+    diary: { x: 88.5, y: 69 },
+    avatar: { x: 47.5, y: 85 },
+    slots: [
+      { x: 67.5, y: 32.5, where: 'left-shelf-1' }, { x: 74.5, y: 32.5, where: 'left-shelf-2' },
+      { x: 87.5, y: 38, where: 'right-shelf-1' }, { x: 94, y: 38, where: 'right-shelf-2' },
+      { x: 76.5, y: 71.5, where: 'desk' }, { x: 83, y: 73, where: 'desk' },
+      { x: 36, y: 92, where: 'rug' }, { x: 59, y: 91.5, where: 'rug' }
+    ]
+  },
+  gryffindor: {
+    key: 'gryffindor', label: '그리핀도르', chip: '🦁 그리핀도르', file: 'assets/rooms/gryffindor.webp', alt: '그리핀도르 기숙사 방',
+    window: { x: 34.8, y: 34.5, w: 8.6, h: 18.5 },
+    frame: { x: 64.6, y: 27.5, w: 8, h: 22 },
+    diary: { x: 93, y: 67.3 },
+    avatar: { x: 52, y: 87 },
+    slots: [
+      { x: 90.5, y: 27, where: 'bookcase-1' }, { x: 97.2, y: 38.3, where: 'bookcase-2' },
+      { x: 93.5, y: 49.5, where: 'bookcase-3' }, { x: 71, y: 38.5, where: 'mantel' },
+      { x: 85.5, y: 69, where: 'desk' }, { x: 98.3, y: 68.5, where: 'desk' },
+      { x: 38, y: 91.5, where: 'rug' }, { x: 63, y: 90, where: 'rug' }
+    ]
+  },
+  slytherin: {
+    key: 'slytherin', label: '슬리데린', chip: '🐍 슬리데린', file: 'assets/rooms/slytherin.webp', alt: '슬리데린 기숙사 방',
+    window: { x: 24.6, y: 14.5, w: 13, h: 41.5 },
+    frame: { x: 56.6, y: 42.2, w: 5.8, h: 18 },
+    diary: { x: 83.5, y: 66.5 },
+    avatar: { x: 48, y: 86 },
+    slots: [
+      { x: 79, y: 38.5, where: 'left-shelf-1' }, { x: 90.5, y: 36.5, where: 'right-shelf-1' },
+      { x: 96.5, y: 36.5, where: 'right-shelf-2' }, { x: 94, y: 68, where: 'desk' },
+      { x: 29.5, y: 58.5, where: 'windowsill' }, { x: 30, y: 91.5, where: 'rug' },
+      { x: 50, y: 93, where: 'rug' }, { x: 66, y: 90.5, where: 'rug' }
+    ]
+  },
+  hufflepuff: {
+    key: 'hufflepuff', label: '후플푸프', chip: '🦡 후플푸프', file: 'assets/rooms/hufflepuff.webp', alt: '후플푸프 기숙사 방',
+    window: { x: 9.6, y: 21.5, w: 11.8, h: 34.5 },
+    frame: { x: 54.7, y: 42.8, w: 7.4, h: 18.6 },
+    diary: { x: 88.3, y: 66.8 },
+    avatar: { x: 49.5, y: 86.5 },
+    slots: [
+      { x: 77.5, y: 38, where: 'bookcase-1' }, { x: 71, y: 46.5, where: 'bookcase-2' },
+      { x: 78, y: 55, where: 'bookcase-3' }, { x: 80, y: 66.5, where: 'desk' },
+      { x: 96.5, y: 69, where: 'desk' }, { x: 15, y: 58.5, where: 'windowsill' },
+      { x: 37, y: 88, where: 'rug' }, { x: 62, y: 88, where: 'rug' }
+    ]
+  },
   modern: {
     key: 'modern', label: '현대 방', chip: '🏙️ 현대 방', file: 'assets/rooms/modern.webp', alt: '현대적인 방',
-    window: { x: 13, y: 6.5, w: 23.5, h: 29.5 },
-    frame: { x: 59, y: 17.5, w: 8.5, h: 21 },
-    diary: { x: 73, y: 45.5 },
-    avatar: { x: 59, y: 67 },
+    window: { x: 24.8, y: 20.6, w: 15.8, h: 33.8 },
+    frame: { x: 55, y: 37.8, w: 7.6, h: 21.4 },
+    diary: { x: 86, y: 63.5 },
+    avatar: { x: 46, y: 85.5 },
     slots: [
-      { x: 88, y: 38.5, where: 'bookcase-1' }, { x: 88, y: 50.5, where: 'bookcase-2' },
-      { x: 64.5, y: 40.5, where: 'desk' }, { x: 30.5, y: 50, where: 'bedside' },
-      { x: 44.5, y: 39, where: 'dresser' }, { x: 51.5, y: 35, where: 'plant' },
-      { x: 47, y: 57, where: 'rug' }, { x: 25, y: 36.5, where: 'windowsill' }
+      { x: 70, y: 31.5, where: 'bookcase-1' }, { x: 70, y: 40.5, where: 'bookcase-2' },
+      { x: 66.3, y: 59.5, where: 'bookcase-3' }, { x: 66.3, y: 68.5, where: 'bookcase-4' },
+      { x: 79.5, y: 63.5, where: 'desk' }, { x: 92.5, y: 63, where: 'desk' },
+      { x: 36, y: 89, where: 'rug' }, { x: 56, y: 89, where: 'rug' }
     ]
   }
 };
