@@ -7063,6 +7063,20 @@ def main():
     other161 = g161j("__StoryWeb.graphOtherEntities(__StoryWeb.state.memory.entities)")
     check("v1.6.1 graphOtherEntities: 주인공 본인 엔티티(헤일리 송, isPlayerSpeakerCandidate)는 주변 인물 목록에서 제외 (14명 → 13명)",
           len(other161) == 13 and all(e["name"] != "헤일리 송" for e in other161))
+    g161.eval("""
+    globalThis.__savedMsgs161 = __StoryWeb.state.messages;
+    __StoryWeb.state.messages = [
+      { id: 1, turnNum: 1, role: 'assistant', kind: 'chat', content: '여관 주인은 웃었다. 손님이 왔다.' },
+      { id: 2, turnNum: 2, role: 'assistant', kind: 'chat', content: '그때 론은 고개를 끄덕였다.' },
+      { id: 3, turnNum: 3, role: 'assistant', kind: 'chat', content: '헤일리가 웃으며 말했다.' },
+      { id: 4, turnNum: 4, role: 'assistant', kind: 'chat', content: '론 위즐리가 손을 흔들었다.' },
+      { id: 5, turnNum: 5, role: 'assistant', kind: 'chat', content: '할 수 있다는 말이 떠올랐다.' }
+    ];
+    """)
+    cnt161 = g161j("({shop: __StoryWeb.graphEntityMentionCount({id:99, name:'마법 동물원 주인'}), ron: __StoryWeb.graphEntityMentionCount({id:2, name:'론 위즐리'}), su: __StoryWeb.graphEntityMentionCount({id:3, name:'수 리'})})")
+    g161.eval("__StoryWeb.state.messages = __savedMsgs161;")
+    check("v1.6.1 graphEntityMentionCount: '마법 동물원 주인'은 '여관 주인' 문장을 '주인' 토큰으로 잘못 세지 않음(0) · '론 위즐리'는 '론은'·전체 이름 모두 매칭(2) · '수 리'는 '헤일리' 속 '리'나 '수 있다'의 '수'를 세지 않음(0)",
+          cnt161 == {"shop": 0, "ron": 2, "su": 0}, str(cnt161))
     vis_imp161 = g161j("__StoryWeb.graphVisibleEntities(__StoryWeb.state.memory.entities, 'important')")
     imp_names161 = [e["name"] for e in vis_imp161]
     all_sorted161 = [e["name"] for e in g161j("__StoryWeb.sortEntitiesForGraph(__StoryWeb.graphOtherEntities(__StoryWeb.state.memory.entities))")]

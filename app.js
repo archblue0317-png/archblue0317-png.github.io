@@ -7058,19 +7058,69 @@ function graphEntityMentionTokens(entity) {
   return out;
 }
 
+/* v1.6.1: 등장 횟수를 셀 때는 '주인'·'가게'·'마녀' 같은 흔한 역할 단어를 토큰에서 빼고,
+   '론'·'톰' 같은 한 글자 이름은 조사가 붙은 꼴(론은·톰이·론을…)만 매칭해 상점 NPC 이름의 오탐을 줄인다. */
+var GRAPH_GENERIC_NAME_WORDS = { '주인': 1, '가게': 1, '여사': 1, '교수': 1, '마녀': 1, '직원': 1, '아이': 1, '올빼미': 1, '동물원': 1, '마법': 1, '동물': 1, '가문': 1 };
+var GRAPH_SINGLE_CHAR_SKIP = { '수': 1, '이': 1, '아': 1, '어': 1, '해': 1, '달': 1, '별': 1, '봄': 1, '여': 1, '그': 1, '저': 1, '나': 1, '너': 1, '우': 1 };
+var GRAPH_KOREAN_PARTICLES = ['에게는', '에게서', '에게', '에서', '부터', '까지', '처럼', '보다', '이랑', '하고', '은', '는', '이', '가', '을', '를', '의', '에', '도', '만', '과', '와', '랑', '야', '아'];
+var GRAPH_KOREAN_PARTICLE_RE = new RegExp('^(' + GRAPH_KOREAN_PARTICLES.join('|') + ')');
+
+function graphEntityCountTokens(entity) {
+  var raw = String(entityDisplayName(entity) || (entity && entity.name) || '');
+  try { raw = stripEntityNameParens(raw); } catch (e) {}
+  var nm = raw.toLowerCase().replace(/\s+/g, ' ').trim();
+  var out = [];
+  function add(t, allowSingle) {
+    t = String(t || '').trim();
+    if (!t) return;
+    if (t.length < 2 && !allowSingle) return;
+    if (out.indexOf(t) !== -1) return;
+    out.push(t);
+  }
+  add(nm);
+  var toks = nm.split(' ').filter(Boolean);
+  if (toks.length >= 2) {
+    for (var i = 0; i < toks.length; i++) {
+      var tk = toks[i];
+      if (GRAPH_GENERIC_NAME_WORDS[tk]) continue;
+      if (/^[가-힣]$/.test(tk)) { if (!GRAPH_SINGLE_CHAR_SKIP[tk]) add(tk, true); }
+      else add(tk);
+    }
+  }
+  return out;
+}
+
+function graphTextHasToken(text, tok) {
+  if (!text || !tok) return false;
+  if (tok.length >= 2) return text.indexOf(tok) !== -1;
+  var from = 0;
+  while (true) {
+    var idx = text.indexOf(tok, from);
+    if (idx === -1) return false;
+    var before = idx > 0 ? text.charAt(idx - 1) : '';
+    var after = text.slice(idx + tok.length, idx + tok.length + 4);
+    if ((!before || !/[가-힣A-Za-z0-9]/.test(before)) && (!after || !/[가-힣A-Za-z0-9]/.test(after.charAt(0)) || GRAPH_KOREAN_PARTICLE_RE.test(after))) return true;
+    from = idx + tok.length;
+  }
+}
+
+function graphEntityMessageMentions(entity, m) {
+  if (!m || m.kind === 'status' || m.kind === 'intro') return false;
+  var tokens = graphEntityCountTokens(entity);
+  if (!tokens.length) return false;
+  var c = String(currentContent(m) || '').toLowerCase();
+  if (!c) return false;
+  for (var i = 0; i < tokens.length; i++) {
+    if (graphTextHasToken(c, tokens[i])) return true;
+  }
+  return false;
+}
+
 function graphEntityMentionCount(entity) {
-  var tokens = graphEntityMentionTokens(entity);
-  if (!tokens.length) return 0;
   var n = 0;
   var msgs = state.messages || [];
   for (var i = 0; i < msgs.length; i++) {
-    var m = msgs[i];
-    if (!m || m.kind === 'status' || m.kind === 'intro') continue;
-    var c = String(currentContent(m) || '').toLowerCase();
-    if (!c) continue;
-    for (var j = 0; j < tokens.length; j++) {
-      if (c.indexOf(tokens[j]) !== -1) { n++; break; }
-    }
+    if (graphEntityMessageMentions(entity, msgs[i])) n++;
   }
   return n;
 }
@@ -7078,38 +7128,26 @@ function graphEntityMentionCount(entity) {
 /* v1.6.1: 최근 N턴(기본 60턴) 안에 이 인물이 등장한 메시지 수 */
 function graphEntityRecentMentionCount(entity, windowTurns) {
   var win = Number(windowTurns) || GRAPH_RECENT_TURNS;
-  var tokens = graphEntityMentionTokens(entity);
-  if (!tokens.length) return 0;
   var latest = maxTurn();
   var minTurn = latest - win + 1;
   var n = 0;
   var msgs = state.messages || [];
   for (var i = 0; i < msgs.length; i++) {
     var m = msgs[i];
-    if (!m || m.kind === 'status' || m.kind === 'intro') continue;
+    if (!m) continue;
     if ((m.turnNum || 0) < minTurn) continue;
-    var c = String(currentContent(m) || '').toLowerCase();
-    if (!c) continue;
-    for (var j = 0; j < tokens.length; j++) {
-      if (c.indexOf(tokens[j]) !== -1) { n++; break; }
-    }
+    if (graphEntityMessageMentions(entity, m)) n++;
   }
   return n;
 }
 
 function graphEntityLastSeenTurn(entity) {
-  var tokens = graphEntityMentionTokens(entity);
-  if (!tokens.length) return 0;
   var last = 0;
   var msgs = state.messages || [];
   for (var i = 0; i < msgs.length; i++) {
     var m = msgs[i];
-    if (!m || m.kind === 'status' || m.kind === 'intro') continue;
-    var c = String(currentContent(m) || '').toLowerCase();
-    if (!c) continue;
-    for (var j = 0; j < tokens.length; j++) {
-      if (c.indexOf(tokens[j]) !== -1) { if ((m.turnNum || 0) > last) last = m.turnNum || 0; break; }
-    }
+    if (!m) continue;
+    if (graphEntityMessageMentions(entity, m) && (m.turnNum || 0) > last) last = m.turnNum || 0;
   }
   return last;
 }
@@ -10629,6 +10667,9 @@ if (typeof globalThis !== 'undefined') {
     POV_SYSTEM_PROMPT: POV_SYSTEM_PROMPT,
     relationshipTone: relationshipTone,
     graphEntityMentionTokens: graphEntityMentionTokens,
+    graphEntityCountTokens: graphEntityCountTokens,
+    graphTextHasToken: graphTextHasToken,
+    graphEntityMessageMentions: graphEntityMessageMentions,
     graphEntityMentionCount: graphEntityMentionCount,
     graphEntityRecentMentionCount: graphEntityRecentMentionCount,
     graphEntityLastSeenTurn: graphEntityLastSeenTurn,
