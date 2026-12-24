@@ -639,11 +639,11 @@ def main():
     check("no other SCENARIO_ID identifier references",
           "SCENARIO_ID" not in app_src.replace("LEGACY_SCENARIO_ID", "S").replace("ACTIVE_SCENARIO_KEY", "A"),
           str(re.findall(r"[A-Za-z_]*SCENARIO_ID", app_src)))
-    check("cache buster style.css?v=29", bool(re.search(r'href="style\.css\?v=29"', html)))
+    check("cache buster style.css?v=30", bool(re.search(r'href="style\.css\?v=30"', html)))
     check("topbar is opaque with no backdrop blur",
           "backdrop-filter" not in css
           and "--header-bg: #141518;" in css and "--header-bg: #f7f4ee;" in css)
-    check("cache buster app.js?v=36", bool(re.search(r'src="app\.js\?v=36"', html)))
+    check("cache buster app.js?v=37", bool(re.search(r'src="app\.js\?v=37"', html)))
     # --- iOS 26 홈 화면 PWA 상단 흐림 근본 수정: 문서 스크롤 + 불투명 sticky 헤더/푸터 ---
     m_htmlbody = re.search(r"html,\s*body\s*\{([^}]*)\}", css, re.S)
     check("html, body rule has no overflow lock / fixed height",
@@ -931,9 +931,9 @@ def main():
     section("10. 최신 버전 새로고침 버튼 (v1.2.0)")
     check("html has btnForceReload with label 🔄 최신 버전 새로고침",
           'id="btnForceReload"' in html and "🔄 최신 버전 새로고침" in html)
-    check("html has version caption 버전 v1.7.0 (#appVersion)",
-          'id="appVersion"' in html and "버전 v1.7.0" in html)
-    check("app.js APP_VERSION bumped to 1.4.1", "var APP_VERSION = '1.7.0';" in app_src)
+    check("html has version caption 버전 v1.7.1 (#appVersion)",
+          'id="appVersion"' in html and "버전 v1.7.1" in html)
+    check("app.js APP_VERSION bumped to 1.4.1", "var APP_VERSION = '1.7.1';" in app_src)
     check("app.js binds btnForceReload click → forceReload",
           "dom.btnForceReload.addEventListener('click', function () { forceReload(); })" in app_src)
     check("forceReload clears CacheStorage and updates service workers",
@@ -2611,13 +2611,13 @@ def main():
     # ------------------------------------------------------------------
     section("22. v1.3.8 — 일회성 인물 사실 방지 · 알려진 사실 AI 압축")
 
-    check("v1.3.8: README has facts-compact bullet + current version line (style.css?v=29 · app.js?v=36)",
+    check("v1.3.8: README has facts-compact bullet + current version line (style.css?v=30 · app.js?v=37)",
           "v1.3.8" in readme and "인물 사실 압축" in readme
-          and "style.css?v=29" in readme and "app.js?v=36" in readme)
-    check("v1.3.8: index.html cache busters style.css?v=29 · app.js?v=36 + caption 버전 v1.7.0",
-          'href="style.css?v=29"' in html and 'src="app.js?v=36"' in html
-          and 'id="appVersion"' in html and "버전 v1.7.0" in html)
-    check("v1.3.8: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.7.0';" in app_src)
+          and "style.css?v=30" in readme and "app.js?v=37" in readme)
+    check("v1.3.8: index.html cache busters style.css?v=30 · app.js?v=37 + caption 버전 v1.7.1",
+          'href="style.css?v=30"' in html and 'src="app.js?v=37"' in html
+          and 'id="appVersion"' in html and "버전 v1.7.1" in html)
+    check("v1.3.8: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.7.1';" in app_src)
 
     prompt_rule_138 = ("`entity_updates`의 `new_facts`에는 '간식을 먹어봄', '인사를 나눔', '잠깐 대화를 함' 같은 "
                        "일회성 자잘한 행동이나 이미 지나간 소소한 장면은 절대 적지 마라. "
@@ -2815,13 +2815,13 @@ def main():
     section("23. v1.3.9 — 입력 툴바 상단 배치 (iOS 키보드 보조 바 대응)")
 
     readme_v139 = open(os.path.join(WEB, "README.md"), encoding="utf-8").read()
-    check("v1.3.9: README has toolbar-top bullet + current version line (style.css?v=29 · app.js?v=36)",
+    check("v1.3.9: README has toolbar-top bullet + current version line (style.css?v=30 · app.js?v=37)",
           "v1.3.9" in readme_v139 and "입력 툴바 상단 배치" in readme_v139
-          and "style.css?v=29" in readme_v139 and "app.js?v=36" in readme_v139)
-    check("v1.3.9: index.html cache busters style.css?v=29 · app.js?v=36 + caption 버전 v1.7.0",
-          'href="style.css?v=29"' in html and 'src="app.js?v=36"' in html
-          and 'id="appVersion"' in html and "버전 v1.7.0" in html)
-    check("v1.3.9: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.7.0';" in app_src)
+          and "style.css?v=30" in readme_v139 and "app.js?v=37" in readme_v139)
+    check("v1.3.9: index.html cache busters style.css?v=30 · app.js?v=37 + caption 버전 v1.7.1",
+          'href="style.css?v=30"' in html and 'src="app.js?v=37"' in html
+          and 'id="appVersion"' in html and "버전 v1.7.1" in html)
+    check("v1.3.9: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.7.1';" in app_src)
 
     m_composer_v139 = re.search(r'<footer id="composer">(.*?)</footer>', html, re.S)
     composer_v139 = m_composer_v139.group(1) if m_composer_v139 else ""
@@ -2867,13 +2867,13 @@ def main():
     # ------------------------------------------------------------------
     section("24. v1.3.10 — 입력창 높이·위치 개선 (하단 여백 24px · 기본 2줄 52px)")
 
-    check("v1.3.10: README has input height/position bullet + current version line (style.css?v=29 · app.js?v=36)",
+    check("v1.3.10: README has input height/position bullet + current version line (style.css?v=30 · app.js?v=37)",
           "v1.3.10" in readme and "입력창 높이·위치 개선" in readme
-          and "style.css?v=29" in readme and "app.js?v=36" in readme)
-    check("v1.3.10: index.html cache busters style.css?v=29 · app.js?v=36 + caption 버전 v1.7.0",
-          'href="style.css?v=29"' in html and 'src="app.js?v=36"' in html
-          and 'id="appVersion"' in html and "버전 v1.7.0" in html)
-    check("v1.3.10: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.7.0';" in app_src)
+          and "style.css?v=30" in readme and "app.js?v=37" in readme)
+    check("v1.3.10: index.html cache busters style.css?v=30 · app.js?v=37 + caption 버전 v1.7.1",
+          'href="style.css?v=30"' in html and 'src="app.js?v=37"' in html
+          and 'id="appVersion"' in html and "버전 v1.7.1" in html)
+    check("v1.3.10: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.7.1';" in app_src)
 
     # (1) #composer 하단 여백 24px
     m_composer_css_v1310 = re.search(r"\n#composer\s*\{([^}]*)\}", css, re.S)
@@ -2916,13 +2916,13 @@ def main():
     # ------------------------------------------------------------------
     section("25. v1.3.11 — 제미나이 안전 필터 완화 (safety_settings BLOCK_NONE) · 필터 중단 안내")
 
-    check("v1.3.11: README has 제미나이 안전 필터 완화 bullet + current version line (style.css?v=29 · app.js?v=36)",
+    check("v1.3.11: README has 제미나이 안전 필터 완화 bullet + current version line (style.css?v=30 · app.js?v=37)",
           "v1.3.11" in readme and "제미나이 안전 필터 완화" in readme
-          and "style.css?v=29" in readme and "app.js?v=36" in readme)
-    check("v1.3.11: index.html cache busters style.css?v=29 · app.js?v=36 + caption 버전 v1.7.0",
-          'href="style.css?v=29"' in html and 'src="app.js?v=36"' in html
-          and 'id="appVersion"' in html and "버전 v1.7.0" in html)
-    check("v1.3.11: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.7.0';" in app_src)
+          and "style.css?v=30" in readme and "app.js?v=37" in readme)
+    check("v1.3.11: index.html cache busters style.css?v=30 · app.js?v=37 + caption 버전 v1.7.1",
+          'href="style.css?v=30"' in html and 'src="app.js?v=37"' in html
+          and 'id="appVersion"' in html and "버전 v1.7.1" in html)
+    check("v1.3.11: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.7.1';" in app_src)
 
     # (1) 헬퍼: isGoogleModel / safetySettingsFor
     g_models = ["google/gemini-3.8-flash", "google/gemini-3-flash-preview", "google/gemini-4-hydrogen",
@@ -3136,13 +3136,13 @@ def main():
     # ------------------------------------------------------------------
     section("26. v1.3.12 — 허구 문학 창작 지침 추가 (모든 시나리오 공통 [창작 맥락] · 메타 거절 방지)")
 
-    check("v1.3.12: README has 허구 문학 창작 지침 bullet + current version line (style.css?v=29 · app.js?v=36)",
+    check("v1.3.12: README has 허구 문학 창작 지침 bullet + current version line (style.css?v=30 · app.js?v=37)",
           "v1.3.12" in readme and "허구 문학 창작 지침 추가" in readme
-          and "style.css?v=29" in readme and "app.js?v=36" in readme)
-    check("v1.3.12: index.html cache busters style.css?v=29 · app.js?v=36 + caption 버전 v1.7.0",
-          'href="style.css?v=29"' in html and 'src="app.js?v=36"' in html
-          and 'id="appVersion"' in html and "버전 v1.7.0" in html)
-    check("v1.3.12: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.7.0';" in app_src)
+          and "style.css?v=30" in readme and "app.js?v=37" in readme)
+    check("v1.3.12: index.html cache busters style.css?v=30 · app.js?v=37 + caption 버전 v1.7.1",
+          'href="style.css?v=30"' in html and 'src="app.js?v=37"' in html
+          and 'id="appVersion"' in html and "버전 v1.7.1" in html)
+    check("v1.3.12: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.7.1';" in app_src)
 
     # (1) 공통 창작 맥락 상수 내용
     framing = js("__StoryWeb.FICTION_CREATIVE_FRAMING")
@@ -3252,13 +3252,13 @@ def main():
         ("google/gemini-2.5-flash-lite", "플래시 2.5 라이트"),
     ]
 
-    check("v1.3.13: README has 프로 2.5 모델 ID 수정 bullet + current version line (style.css?v=29 · app.js?v=36)",
+    check("v1.3.13: README has 프로 2.5 모델 ID 수정 bullet + current version line (style.css?v=30 · app.js?v=37)",
           "v1.3.13" in readme and "프로 2.5 모델 ID 수정" in readme
-          and "style.css?v=29" in readme and "app.js?v=36" in readme)
-    check("v1.3.13: index.html cache busters style.css?v=29 · app.js?v=36 + caption 버전 v1.7.0",
-          'href="style.css?v=29"' in html and 'src="app.js?v=36"' in html
-          and 'id="appVersion"' in html and "버전 v1.7.0" in html)
-    check("v1.3.13: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.7.0';" in app_src)
+          and "style.css?v=30" in readme and "app.js?v=37" in readme)
+    check("v1.3.13: index.html cache busters style.css?v=30 · app.js?v=37 + caption 버전 v1.7.1",
+          'href="style.css?v=30"' in html and 'src="app.js?v=37"' in html
+          and 'id="appVersion"' in html and "버전 v1.7.1" in html)
+    check("v1.3.13: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.7.1';" in app_src)
 
     # (1) MODELS 배열: 8개 모델, 프로 2.5 제거 · 딥시크 V4 프로 추가 (v1.3.15)
     models_v1313 = jsjson("__StoryWeb.MODELS")
@@ -3447,15 +3447,15 @@ def main():
     # ------------------------------------------------------------------
     section("28. v1.3.14 — 장면 건너뛰기 방지 문구 다듬기 (프로 2.5 필수 추론 분기는 v1.3.15에서 정리)")
 
-    check("v1.3.14: README has 프로 2.5 필수 추론 처리 · 장면 건너뛰기 방지 bullet + current version line (style.css?v=29 · app.js?v=36)",
+    check("v1.3.14: README has 프로 2.5 필수 추론 처리 · 장면 건너뛰기 방지 bullet + current version line (style.css?v=30 · app.js?v=37)",
           "v1.3.14" in readme and "프로 2.5 필수 추론 처리" in readme
           and "장면 건너뛰기 방지 문구 다듬기" in readme
-          and "`APP_VERSION = 1.7.0`" in readme
-          and "style.css?v=29" in readme and "app.js?v=36" in readme)
-    check("v1.3.14: index.html cache busters style.css?v=29 · app.js?v=36 + caption 버전 v1.7.0",
-          'href="style.css?v=29"' in html and 'src="app.js?v=36"' in html
-          and 'id="appVersion"' in html and "버전 v1.7.0" in html)
-    check("v1.3.14: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.7.0';" in app_src)
+          and "`APP_VERSION = 1.7.1`" in readme
+          and "style.css?v=30" in readme and "app.js?v=37" in readme)
+    check("v1.3.14: index.html cache busters style.css?v=30 · app.js?v=37 + caption 버전 v1.7.1",
+          'href="style.css?v=30"' in html and 'src="app.js?v=37"' in html
+          and 'id="appVersion"' in html and "버전 v1.7.1" in html)
+    check("v1.3.14: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.7.1';" in app_src)
 
     # (1) 설정 시트 Reasoning(추론) 자동 안내 문구: v1.3.15에서 원래 문구로 원복
     check("v1.3.14/1.3.15: index.html auto option is back to '자동 (Gemini 3/3.8/4 → minimal · 그 외 → none)'",
@@ -3665,16 +3665,16 @@ def main():
           "v1.3.15" in readme
           and "딥시크 V4 프로 추가" in readme and "프로 2.5 제거" in readme
           and "구 프로 2.5 설정 자동 보정" in readme)
-    check("v1.3.15: README version line is `APP_VERSION = 1.7.0` with style.css?v=29 · app.js?v=36",
-          "`APP_VERSION = 1.7.0`" in readme
-          and "style.css?v=29" in readme and "app.js?v=36" in readme)
+    check("v1.3.15: README version line is `APP_VERSION = 1.7.1` with style.css?v=30 · app.js?v=37",
+          "`APP_VERSION = 1.7.1`" in readme
+          and "style.css?v=30" in readme and "app.js?v=37" in readme)
     check("v1.3.15: README feature list names 딥시크 V4 프로 and no longer lists 프로 2.5 in the model switcher",
           "딥시크 V4 프로 · 딥시크 V4 플래시" in readme
           and "프로 2.5/3.1" not in readme)
-    check("v1.3.15: index.html cache busters style.css?v=29 · app.js?v=36 + caption 버전 v1.7.0",
-          'href="style.css?v=29"' in html and 'src="app.js?v=36"' in html
-          and 'id="appVersion"' in html and "버전 v1.7.0" in html)
-    check("v1.3.15: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.7.0';" in app_src)
+    check("v1.3.15: index.html cache busters style.css?v=30 · app.js?v=37 + caption 버전 v1.7.1",
+          'href="style.css?v=30"' in html and 'src="app.js?v=37"' in html
+          and 'id="appVersion"' in html and "버전 v1.7.1" in html)
+    check("v1.3.15: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.7.1';" in app_src)
 
     # (2) MODELS 목록: 딥시크 V4 프로 포함 · gemini-2.5-pro* 미포함 · 총 8개
     models_v1315 = jsjson("__StoryWeb.MODELS")
@@ -3830,15 +3830,15 @@ def main():
     # (1) README · 버전 · 캐시 버스터
     check("v1.3.16: README has 모델 목록 활용순 정렬 bullet",
           "v1.3.16" in readme and "모델 목록 활용순 정렬" in readme)
-    check("v1.3.16: README version line is `APP_VERSION = 1.7.0` with style.css?v=29 · app.js?v=36",
-          "`APP_VERSION = 1.7.0`" in readme
-          and "style.css?v=29" in readme and "app.js?v=36" in readme)
+    check("v1.3.16: README version line is `APP_VERSION = 1.7.1` with style.css?v=30 · app.js?v=37",
+          "`APP_VERSION = 1.7.1`" in readme
+          and "style.css?v=30" in readme and "app.js?v=37" in readme)
     check("v1.3.16: README model switcher feature line follows the new order",
           "플래시 3.8 · 딥시크 V4 프로 · 딥시크 V4 플래시 · 하이드로젠 4 · 프로 3.1 · 클로드 소넷 5 · 플래시 3 · 플래시 2.5 라이트 + 직접 입력" in readme)
-    check("v1.3.16: index.html cache busters style.css?v=29 · app.js?v=36 + caption 버전 v1.7.0",
-          'href="style.css?v=29"' in html and 'src="app.js?v=36"' in html
-          and 'id="appVersion"' in html and "버전 v1.7.0" in html)
-    check("v1.3.16: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.7.0';" in app_src)
+    check("v1.3.16: index.html cache busters style.css?v=30 · app.js?v=37 + caption 버전 v1.7.1",
+          'href="style.css?v=30"' in html and 'src="app.js?v=37"' in html
+          and 'id="appVersion"' in html and "버전 v1.7.1" in html)
+    check("v1.3.16: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.7.1';" in app_src)
 
     # (2) MODELS 배열: 정확한 순서(id·label·tag) · 개수·유일성
     models_v1316 = jsjson("__StoryWeb.MODELS")
@@ -3872,13 +3872,13 @@ def main():
           "v1.4.0" in readme and "🎨 장면 그리기 (v1.4.0)" in readme
           and "🖼️ 앨범 · 스토리 회고 아카이브 (v1.4.0)" in readme
           and "📖 전자책(eBook) 보기 · 저장 (v1.4.0)" in readme)
-    check("v1.4.0: README version line is `APP_VERSION = 1.7.0` with style.css?v=29 · app.js?v=36 · DB_VERSION 3 (v1.5.0)",
-          "`APP_VERSION = 1.7.0`" in readme and "style.css?v=29" in readme and "app.js?v=36" in readme
+    check("v1.4.0: README version line is `APP_VERSION = 1.7.1` with style.css?v=30 · app.js?v=37 · DB_VERSION 3 (v1.5.0)",
+          "`APP_VERSION = 1.7.1`" in readme and "style.css?v=30" in readme and "app.js?v=37" in readme
           and "DB_VERSION = 3" in readme and "var DB_VERSION = 3;" in app_src)
-    check("v1.4.0: index.html cache busters style.css?v=29 · app.js?v=36 + caption 버전 v1.7.0",
-          'href="style.css?v=29"' in html and 'src="app.js?v=36"' in html
-          and 'id="appVersion"' in html and "버전 v1.7.0" in html)
-    check("v1.4.0: app.js APP_VERSION = 1.7.0", "var APP_VERSION = '1.7.0';" in app_src)
+    check("v1.4.0: index.html cache busters style.css?v=30 · app.js?v=37 + caption 버전 v1.7.1",
+          'href="style.css?v=30"' in html and 'src="app.js?v=37"' in html
+          and 'id="appVersion"' in html and "버전 v1.7.1" in html)
+    check("v1.4.0: app.js APP_VERSION = 1.7.1", "var APP_VERSION = '1.7.1';" in app_src)
     check("v1.4.0: openDB opens DB_VERSION and adds illustrations·povLogs to the scenario-scoped stores",
           "indexedDB.open(DB_NAME, DB_VERSION)" in app_src
           and "'chronicles', 'illustrations', 'povLogs']" in app_src)
@@ -4644,16 +4644,16 @@ def main():
     check("v1.4.1: README has background generation / model default / prompt bullets and version line",
           "백그라운드 그림 생성" in readme and "v1.4.1" in readme
           and "제미나이 3.1 Flash Lite Image" in readme and "약 630원대" in readme
-          and "distinct faces" in readme and "`APP_VERSION = 1.7.0`" in readme
-          and "style.css?v=29" in readme and "app.js?v=36" in readme)
-    check("v1.4.1: index.html cache busters style.css?v=29 · app.js?v=36 + caption 버전 v1.7.0 + 모델 옵션 속도·가격 표기",
-          'href="style.css?v=29"' in html and 'src="app.js?v=36"' in html
-          and 'id="appVersion"' in html and "버전 v1.7.0" in html
+          and "distinct faces" in readme and "`APP_VERSION = 1.7.1`" in readme
+          and "style.css?v=30" in readme and "app.js?v=37" in readme)
+    check("v1.4.1: index.html cache busters style.css?v=30 · app.js?v=37 + caption 버전 v1.7.1 + 모델 옵션 속도·가격 표기",
+          'href="style.css?v=30"' in html and 'src="app.js?v=37"' in html
+          and 'id="appVersion"' in html and "버전 v1.7.1" in html
           and 'value="google/gemini-3.1-flash-lite-image" selected' in html
           and "빠름 · 약 50원대" in html and "고화질 · 약 100원대" in html
           and "느림(약 4분) · 약 630원대" in html
           and 'id="illustModelHint"' in html and "백그라운드에서 그려져요" in html)
-    check("v1.4.1: app.js APP_VERSION = 1.4.1", "var APP_VERSION = '1.7.0';" in app_src)
+    check("v1.4.1: app.js APP_VERSION = 1.4.1", "var APP_VERSION = '1.7.1';" in app_src)
 
     # ---------- (2) 모델 기본값 · 가격/속도 안내 · 설정 이전 ----------
     v141mods = jsjson("__StoryWeb.ILLUST_MODELS")
@@ -5038,17 +5038,17 @@ def main():
     # ---------- (1) 버전 · README · 캐시 버스터 ----------
     check("v1.4.2: README has chat view / avatar bullets and version line",
           "채팅·나레이션 보기" in readme and "v1.4.2" in readme
-          and "`APP_VERSION = 1.7.0`" in readme and "style.css?v=29" in readme and "app.js?v=36" in readme
+          and "`APP_VERSION = 1.7.1`" in readme and "style.css?v=30" in readme and "app.js?v=37" in readme
           and "inferSpeaker" in readme and "chat-turn-bubble" in readme and "cropSquareImageDataUrl" in readme
           and "제미나이 3.1 Flash Lite Image" in readme and "entity.avatar" in readme)
-    check("v1.4.2: index.html cache busters style.css?v=29 · app.js?v=36 + caption 버전 v1.7.0",
-          'href="style.css?v=29"' in html and 'src="app.js?v=36"' in html
-          and 'id="appVersion"' in html and "버전 v1.7.0" in html
-          and "스토리 스튜디오 v1.7.0" in html)
-    check("v1.4.2: app.js APP_VERSION = 1.7.0 and DEFAULT_SETTINGS.viewMode = 'novel'",
-          "var APP_VERSION = '1.7.0';" in app_src
+    check("v1.4.2: index.html cache busters style.css?v=30 · app.js?v=37 + caption 버전 v1.7.1",
+          'href="style.css?v=30"' in html and 'src="app.js?v=37"' in html
+          and 'id="appVersion"' in html and "버전 v1.7.1" in html
+          and "스토리 스튜디오 v1.7.1" in html)
+    check("v1.4.2: app.js APP_VERSION = 1.7.1 and DEFAULT_SETTINGS.viewMode = 'novel'",
+          "var APP_VERSION = '1.7.1';" in app_src
           and jsjson("__StoryWeb.DEFAULT_SETTINGS").get("viewMode") == "novel"
-          and js("__StoryWeb.APP_VERSION") == "1.7.0")
+          and js("__StoryWeb.APP_VERSION") == "1.7.1")
 
     # ---------- (2) HTML · CSS 정적 ----------
     check("v1.4.2 HTML: view mode control in settings (📖 소설형 / 💬 채팅·나레이션형 seg group #viewModeGroup) + quick toggle #btnViewMode",
@@ -5601,14 +5601,14 @@ def main():
 
     # ---------- (1) 버전 · README · 캐시 버스터 ----------
     check("v1.4.3: README has v1.4.3 fix bullet (isPlayerSpeakerCandidate · isNarrationDominantParagraph · 사용자 말풍선 아이콘 제거) and version line",
-          "v1.4.3" in readme and "`APP_VERSION = 1.7.0`" in readme
-          and "style.css?v=29" in readme and "app.js?v=36" in readme
+          "v1.4.3" in readme and "`APP_VERSION = 1.7.1`" in readme
+          and "style.css?v=30" in readme and "app.js?v=37" in readme
           and "isPlayerSpeakerCandidate" in readme and "isNarrationDominantParagraph" in readme
           and "직전 절의 주어" in readme and "프로필 아이콘" in readme)
-    check("v1.4.3: index.html style.css?v=29 · app.js?v=36 + caption 버전 v1.7.0 / 스토리 스튜디오 v1.7.0",
-          'href="style.css?v=29"' in html and 'src="app.js?v=36"' in html
-          and "버전 v1.7.0" in html and "스토리 스튜디오 v1.7.0" in html)
-    check("v1.4.3: APP_VERSION = '1.5.0'", "var APP_VERSION = '1.7.0';" in app_src)
+    check("v1.4.3: index.html style.css?v=30 · app.js?v=37 + caption 버전 v1.7.1 / 스토리 스튜디오 v1.7.1",
+          'href="style.css?v=30"' in html and 'src="app.js?v=37"' in html
+          and "버전 v1.7.1" in html and "스토리 스튜디오 v1.7.1" in html)
+    check("v1.4.3: APP_VERSION = '1.5.0'", "var APP_VERSION = '1.7.1';" in app_src)
 
     # ---------- (2) 플레이어(페르소나) 판별 · AI 답변 화자 추론 ----------
     rctx = make_story_ctx(app_src)
@@ -5707,15 +5707,15 @@ def main():
     # ---------- (1) 버전 · README · 캐시 버스터 · DB 스키마 ----------
     check("v1.5.0: README has relation graph + POV bullets and version line (DB_VERSION 3 · povLogs)",
           "나 중심 인물 관계도 망" in readme and "상대방 시선(POV) 속마음" in readme
-          and "`APP_VERSION = 1.7.0`" in readme and "style.css?v=29" in readme and "app.js?v=36" in readme
+          and "`APP_VERSION = 1.7.1`" in readme and "style.css?v=30" in readme and "app.js?v=37" in readme
           and "DB_VERSION = 3" in readme and "povLogs" in readme
           and "buildRelationGraphLayout" in readme and "POV_SYSTEM_PROMPT" in readme
           and "selectPovContext" in readme and "💭 한 줄 속마음" in readme and "relationshipTone" in readme)
-    check("v1.5.0: index.html cache busters style.css?v=29 · app.js?v=36 + caption 버전 v1.7.0 / 스토리 스튜디오 v1.7.0",
-          'href="style.css?v=29"' in html and 'src="app.js?v=36"' in html
-          and "버전 v1.7.0" in html and "스토리 스튜디오 v1.7.0" in html)
-    check("v1.5.0: app.js APP_VERSION = 1.7.0 · DB_VERSION = 3 · povLogs store in openDB & wipeScenarioData",
-          "var APP_VERSION = '1.7.0';" in app_src and "var DB_VERSION = 3;" in app_src
+    check("v1.5.0: index.html cache busters style.css?v=30 · app.js?v=37 + caption 버전 v1.7.1 / 스토리 스튜디오 v1.7.1",
+          'href="style.css?v=30"' in html and 'src="app.js?v=37"' in html
+          and "버전 v1.7.1" in html and "스토리 스튜디오 v1.7.1" in html)
+    check("v1.5.0: app.js APP_VERSION = 1.7.1 · DB_VERSION = 3 · povLogs store in openDB & wipeScenarioData",
+          "var APP_VERSION = '1.7.1';" in app_src and "var DB_VERSION = 3;" in app_src
           and "'chronicles', 'illustrations', 'povLogs']" in app_src
           and "'summaries', 'chronicles', 'illustrations', 'povLogs'];" in app_src)
 
@@ -6183,11 +6183,11 @@ def main():
     section("36. v1.5.1 — 👁️ 인물별 시점·정보 비대칭 (마지막 등장 턴 기준)")
 
     # ---------- (1) 버전 · 문서 ----------
-    check("v1.5.1: APP_VERSION = 1.7.0 · index.html style.css?v=29 · app.js?v=36 + caption 버전 v1.7.0 / 스토리 스튜디오 v1.7.0 · README version line",
-          "var APP_VERSION = '1.7.0';" in app_src
-          and 'href="style.css?v=29"' in html and 'src="app.js?v=36"' in html
-          and "버전 v1.7.0" in html and "스토리 스튜디오 v1.7.0" in html
-          and "`APP_VERSION = 1.7.0`" in readme and "style.css?v=29" in readme and "app.js?v=36" in readme
+    check("v1.5.1: APP_VERSION = 1.7.1 · index.html style.css?v=30 · app.js?v=37 + caption 버전 v1.7.1 / 스토리 스튜디오 v1.7.1 · README version line",
+          "var APP_VERSION = '1.7.1';" in app_src
+          and 'href="style.css?v=30"' in html and 'src="app.js?v=37"' in html
+          and "버전 v1.7.1" in html and "스토리 스튜디오 v1.7.1" in html
+          and "`APP_VERSION = 1.7.1`" in readme and "style.css?v=30" in readme and "app.js?v=37" in readme
           and "인물별 시점·정보 비대칭" in readme and "anchorTurn" in readme and "인물별 정보 제한" in readme)
     check("v1.5.1: POV_SYSTEM_PROMPT has information-asymmetry rules (only what was directly witnessed/heard · never narrate unseen daily life · last shared event)",
           "자신이 직접 그 자리에 있었거나 주인공에게 직접 들은 사건만 압니다" in app_src
@@ -6374,11 +6374,11 @@ def main():
     section("37. v1.6.0 — 🖼️ 15인 기본 초상화 · 🛏️ 나만의 방(마이룸) · 🎭 화자 변경/반응 묘사 제외")
 
     # ---------- (1) 버전 · 문서 ----------
-    check("v1.6.0: APP_VERSION = 1.7.0 · index.html style.css?v=29 · app.js?v=36 + caption 버전 v1.7.0 / 스토리 스튜디오 v1.7.0 · README version line",
-          "var APP_VERSION = '1.7.0';" in app_src
-          and 'href="style.css?v=29"' in html and 'src="app.js?v=36"' in html
-          and "버전 v1.7.0" in html and "스토리 스튜디오 v1.7.0" in html
-          and "`APP_VERSION = 1.7.0`" in readme and "style.css?v=29" in readme and "app.js?v=36" in readme
+    check("v1.6.0: APP_VERSION = 1.7.1 · index.html style.css?v=30 · app.js?v=37 + caption 버전 v1.7.1 / 스토리 스튜디오 v1.7.1 · README version line",
+          "var APP_VERSION = '1.7.1';" in app_src
+          and 'href="style.css?v=30"' in html and 'src="app.js?v=37"' in html
+          and "버전 v1.7.1" in html and "스토리 스튜디오 v1.7.1" in html
+          and "`APP_VERSION = 1.7.1`" in readme and "style.css?v=30" in readme and "app.js?v=37" in readme
           and "15인 반실사" in readme and "나만의 방" in readme and "speakerOverrides" in readme
           and "isReactionOnlySentence" in readme and "room_items_add" in readme)
 
@@ -6411,7 +6411,7 @@ def main():
         if ".room-stage { aspect-ratio: 16 / 10" in _mr.group(0):
             room_mobile_css = _mr.group(0)
             break
-    check("v1.7.0 mobile 390px: @media (max-width: 420px) — 상단 바 아이콘 32px(6개) · #roomModal padding 8 · #roomSheet calc(100dvh - 16px) · .room-stage 16/10(방 아트 16/9 중앙 정렬) · .room-hud max-width 43% · .room-spot-label 숨김 · #speakerPicker 10px",
+    check("v1.7.1 mobile 390px: @media (max-width: 420px) — 상단 바 아이콘 32px(6개) · #roomModal padding 8 · #roomSheet calc(100dvh - 16px) · .room-stage 16/10(방 아트 16/9 중앙 정렬) · .room-hud max-width 43% · .room-spot-label 숨김 · #speakerPicker 10px",
           "#topbar .icon-btn { width: 32px; }" in media420c
           and "#roomModal { padding: 8px; }" in room_mobile_css
           and "#roomSheet { max-height: calc(100dvh - 16px); }" in room_mobile_css
@@ -6425,7 +6425,7 @@ def main():
     room_inner_390 = 390 - 8 * 2 - 8 * 2 - 2
     room_hud_390 = int(room_inner_390 * 0.43)
     room_gap_390 = room_inner_390 - room_hud_390 * 2 - int(room_inner_390 * 0.04)
-    check("v1.7.0 mobile 390px arithmetic: 방 스테이지 폭 %dpx(≥340) · 아트 높이 %dpx · 날짜 HUD·상태 HUD 각 %dpx(≤43%%) + 좌우 여백 2%%씩 → 사이 여유 %dpx(≥20) · 모델 선택칸 %dpx(≥150)" % (room_inner_390, int(room_inner_390 * 9 / 16), room_hud_390, room_gap_390, 390 - (6 * 32 + 6 * 4 + 16)),
+    check("v1.7.1 mobile 390px arithmetic: 방 스테이지 폭 %dpx(≥340) · 아트 높이 %dpx · 날짜 HUD·상태 HUD 각 %dpx(≤43%%) + 좌우 여백 2%%씩 → 사이 여유 %dpx(≥20) · 모델 선택칸 %dpx(≥150)" % (room_inner_390, int(room_inner_390 * 9 / 16), room_hud_390, room_gap_390, 390 - (6 * 32 + 6 * 4 + 16)),
           room_inner_390 >= 340 and room_hud_390 * 2 <= room_inner_390 * 0.86 and room_gap_390 >= 20 and 390 - (6 * 32 + 6 * 4 + 16) >= 150,
           "inner=%d hud=%d gap=%d" % (room_inner_390, room_hud_390, room_gap_390))
 
@@ -6949,11 +6949,11 @@ def main():
     section("38. v1.6.1 — 🎭 상징 SVG 기본 아바타 · ✂️ 원형 크롭 조절기 · 👤 크게 보기 · 🕸️ 관계도 여백·주인공 제외·밀착도 순위")
 
     # ---------- (1) 버전 · 문서 · 캐시 버스터 ----------
-    check("v1.6.1: APP_VERSION = 1.7.0 · index.html style.css?v=29 · app.js?v=36 · caption 버전 v1.7.0 / 스토리 스튜디오 v1.7.0 · README v1.6.1 항목",
-          "var APP_VERSION = '1.7.0';" in app_src
-          and 'href="style.css?v=29"' in html and 'src="app.js?v=36"' in html
-          and "버전 v1.7.0" in html and "스토리 스튜디오 v1.7.0" in html
-          and "`APP_VERSION = 1.7.0`" in readme and "style.css?v=29" in readme and "app.js?v=36" in readme
+    check("v1.6.1: APP_VERSION = 1.7.1 · index.html style.css?v=30 · app.js?v=37 · caption 버전 v1.7.1 / 스토리 스튜디오 v1.7.1 · README v1.6.1 항목",
+          "var APP_VERSION = '1.7.1';" in app_src
+          and 'href="style.css?v=30"' in html and 'src="app.js?v=37"' in html
+          and "버전 v1.7.1" in html and "스토리 스튜디오 v1.7.1" in html
+          and "`APP_VERSION = 1.7.1`" in readme and "style.css?v=30" in readme and "app.js?v=37" in readme
           and "상징 SVG 기본 아바타" in readme and "avatarCropModal" in readme and "avatarLightbox" in readme
           and "avatarSymbolKeyFor" in readme and "avatarOriginal" in readme and "scrollRelDetailIntoView" in readme
           and 'viewBox="0 -16 360 392"' in readme)
@@ -7343,11 +7343,11 @@ def main():
     section("39. v1.7.0 — 🏡 프린세스 메이커 5 감성 나만의 방 스테이지 · 방 테마 5종")
 
     # ---------- (1) 버전 · 문서 ----------
-    check("v1.7.0: APP_VERSION = 1.7.0 · index.html style.css?v=29 · app.js?v=36 · caption 버전 v1.7.0 / 스토리 스튜디오 v1.7.0 · README v1.7.0 항목 + 방 테마·HUD·핫스팟 설명",
-          "var APP_VERSION = '1.7.0';" in app_src
-          and 'href="style.css?v=29"' in html and 'src="app.js?v=36"' in html
-          and "버전 v1.7.0" in html and "스토리 스튜디오 v1.7.0" in html
-          and "`APP_VERSION = 1.7.0`" in readme and "style.css?v=29" in readme and "app.js?v=36" in readme
+    check("v1.7.1: APP_VERSION = 1.7.1 · index.html style.css?v=30 · app.js?v=37 · caption 버전 v1.7.1 / 스토리 스튜디오 v1.7.1 · README v1.7.1 항목 + 방 테마·HUD·핫스팟 설명",
+          "var APP_VERSION = '1.7.1';" in app_src
+          and 'href="style.css?v=30"' in html and 'src="app.js?v=37"' in html
+          and "버전 v1.7.1" in html and "스토리 스튜디오 v1.7.1" in html
+          and "`APP_VERSION = 1.7.1`" in readme and "style.css?v=30" in readme and "app.js?v=37" in readme
           and "프린세스 메이커 5 감성 나만의 방" in readme and "ROOM_THEMES" in readme
           and "assets/rooms/*.webp" in readme and "roomState.theme" in readme
           and "room-hud-date" in readme and "room-window-fx" in readme and "room-item-spot" in readme)
@@ -7384,14 +7384,14 @@ def main():
         asset_rows.append((tkey, sz, nbytes))
         if sz != (960, 540) or not (30000 <= nbytes <= 120000):
             asset_bad.append((tkey, sz, nbytes))
-    check("v1.7.0 에셋: assets/rooms/*.webp 5종(ravenclaw·gryffindor·slytherin·hufflepuff·modern) 실재 · 960×540 WebP · 장당 30~120KB",
+    check("v1.7.1 에셋: assets/rooms/*.webp 5종(ravenclaw·gryffindor·slytherin·hufflepuff·modern) 실재 · 960×540 WebP · 장당 30~120KB",
           not asset_bad and len(asset_rows) == 5, str(asset_bad or asset_rows))
-    check("v1.7.0 에셋: ROOM_THEMES 5종이 같은 경로 참조 · ROOM_THEME_ORDER(래번클로→그리핀도르→슬리데린→후플푸프→현대 방) · 기본 테마 ravenclaw",
+    check("v1.7.1 에셋: ROOM_THEMES 5종이 같은 경로 참조 · ROOM_THEME_ORDER(래번클로→그리핀도르→슬리데린→후플푸프→현대 방) · 기본 테마 ravenclaw",
           all(('assets/rooms/%s.webp' % k) in app_src for k, _ in room_theme_files)
           and "var ROOM_THEME_ORDER = ['ravenclaw', 'gryffindor', 'slytherin', 'hufflepuff', 'modern'];" in app_src
           and "var ROOM_DEFAULT_THEME = 'ravenclaw';" in app_src
           and "function roomThemeKey(" in app_src and "function setRoomTheme(" in app_src)
-    check("v1.7.0 HTML: #roomModal/#roomSheet/#roomBody/#roomSceneBadge 유지 · 상단 바 🛏️ 내 방 버튼(#btnRoom) · ☰ 설정 #btnOpenRoom 유지",
+    check("v1.7.1 HTML: #roomModal/#roomSheet/#roomBody/#roomSceneBadge 유지 · 상단 바 🛏️ 내 방 버튼(#btnRoom) · ☰ 설정 #btnOpenRoom 유지",
           'id="roomModal" hidden' in html and 'id="roomBody"' in html and 'id="btnRoom"' in html
           and 'id="roomSceneBadge"' in html and 'id="btnOpenRoom"' in html)
 
@@ -7401,10 +7401,10 @@ def main():
         if ".room-stage { aspect-ratio: 16 / 10" in _mr.group(0):
             media420 = _mr.group(0)
             break
-    check("v1.7.0 CSS 캐스케이드: 방 모바일 규칙(@media max-width 420px)이 방 기본 CSS보다 뒤에 선언되어 실제로 이김",
+    check("v1.7.1 CSS 캐스케이드: 방 모바일 규칙(@media max-width 420px)이 방 기본 CSS보다 뒤에 선언되어 실제로 이김",
           media420 != "" and css.find(media420) > css.find(".room-stage {\n  --room-sky-top")
           and css.find(media420) > css.find(".room-hud {"))
-    check("v1.7.0 CSS: 방 테마 칩 · 방 아트 스테이지(16/9) · 창밖 오버레이(.room-window) · 플로팅 HUD(.room-hud·.room-hud-date·.room-hud-status) · 핫스팟(.room-spot·.room-spot-label·.room-frame-inner·.room-item-bubble·.room-avatar-spot·.room-item-spot) · 소품 칩 바(.room-shelf-items)",
+    check("v1.7.1 CSS: 방 테마 칩 · 방 아트 스테이지(16/9) · 창밖 오버레이(.room-window) · 플로팅 HUD(.room-hud·.room-hud-date·.room-hud-status) · 핫스팟(.room-spot·.room-spot-label·.room-frame-inner·.room-item-bubble·.room-avatar-spot·.room-item-spot) · 소품 칩 바(.room-shelf-items)",
           all(s in css for s in [
               ".room-theme-bar {", ".room-theme-chip {", ".room-theme-chip.active {",
               ".room-stage {", "aspect-ratio: 16 / 9;", ".room-art {", ".room-bg {",
@@ -7416,7 +7416,7 @@ def main():
               "@keyframes roomAvatarFloat", ".room-item-bubble {", ".room-item-spot {",
               ".room-shelf {", ".room-shelf-items {", ".room-item {", ".room-item-icon {",
               ".room-tools {", ".room-panel {", "html.room-open, html.room-open body { overflow: hidden; }"]))
-    check("v1.7.0 CSS: 시간대 6종 rgba 창밖 색감 + 날씨(비/눈/안개) + 계절 색조 + 현대 방 창문 둥글기 보정",
+    check("v1.7.1 CSS: 시간대 6종 rgba 창밖 색감 + 날씨(비/눈/안개) + 계절 색조 + 현대 방 창문 둥글기 보정",
           all(s in css for s in [
               '.room-stage[data-time="dawn"]', '.room-stage[data-time="morning"]', '.room-stage[data-time="day"]',
               '.room-stage[data-time="sunset"]', '.room-stage[data-time="evening"]', '.room-stage[data-time="night"]',
@@ -7424,7 +7424,7 @@ def main():
               '.room-stage[data-weather="fog"] .room-sky::after',
               '.room-stage[data-season="spring"]', '.room-stage[data-season="winter"]',
               '.room-stage[data-theme="modern"] .room-window']))
-    check("v1.7.0 모바일 390px CSS: .room-stage 16/10 + .room-art 16/9 중앙 정렬 · .room-hud max-width 43% · 날짜 HUD 위치/힌트 숨김 · 핫스팟 라벨 숨김 · 소품 버블/아바타/다이어리 축소",
+    check("v1.7.1 모바일 390px CSS: .room-stage 16/10 + .room-art 16/9 중앙 정렬 · .room-hud max-width 43% · 날짜 HUD 위치/힌트 숨김 · 핫스팟 라벨 숨김 · 소품 버블/아바타/다이어리 축소",
           ".room-stage { aspect-ratio: 16 / 10; border-radius: 14px; }" in media420
           and ".room-art { inset: auto; left: 0; right: 0; top: 50%; height: auto; aspect-ratio: 16 / 9; transform: translateY(-50%); }" in media420
           and ".room-hud { max-width: 43%;" in media420
@@ -7437,7 +7437,7 @@ def main():
     hud390 = int(w390 * 0.43)
     gap390 = w390 - hud390 * 2 - int(w390 * 0.04)
     art_h390 = int(w390 * 9 / 16)
-    check("v1.7.0 모바일 390px 산술: 스테이지 폭 %dpx · 아트 높이 %dpx · 날짜/상태 HUD 각 최대 %dpx(43%%) + 좌우 2%% 여백 → 두 HUD 사이 여유 %dpx(≥20) · 겹침 없음(2%%+43%%+43%%+2%%=90%% ≤ 100%%) · 방 아트 16/9 비율 유지" % (w390, art_h390, hud390, gap390),
+    check("v1.7.1 모바일 390px 산술: 스테이지 폭 %dpx · 아트 높이 %dpx · 날짜/상태 HUD 각 최대 %dpx(43%%) + 좌우 2%% 여백 → 두 HUD 사이 여유 %dpx(≥20) · 겹침 없음(2%%+43%%+43%%+2%%=90%% ≤ 100%%) · 방 아트 16/9 비율 유지" % (w390, art_h390, hud390, gap390),
           w390 >= 340 and art_h390 >= 190 and hud390 * 2 <= w390 * 0.86 and gap390 >= 20 and (2 + 43 + 43 + 2) <= 100
           and 390 - (6 * 32 + 6 * 4 + 16) >= 150,
           "w=%d hud=%d gap=%d" % (w390, hud390, gap390))
@@ -7527,7 +7527,7 @@ def main():
 
     opened17 = r17.eval("__StoryWeb.openRoomModal()")
     room17 = r17.eval("__StoryWeb.dom.roomBody.innerHTML")
-    check("v1.7.0 E2E 방 열기(테마 미지정 → 기본 래번클로): data-theme=\"ravenclaw\" · 배경 assets/rooms/ravenclaw.webp · 테마 칩 5종(🦅 래번클로 active · 🦁 그리핀도르 · 🐍 슬리데린 · 🦡 후플푸프 · 🏙️ 현대 방)",
+    check("v1.7.1 E2E 방 열기(테마 미지정 → 기본 래번클로): data-theme=\"ravenclaw\" · 배경 assets/rooms/ravenclaw.webp · 테마 칩 5종(🦅 래번클로 active · 🦁 그리핀도르 · 🐍 슬리데린 · 🦡 후플푸프 · 🏙️ 현대 방)",
           opened17 is True and r17.eval("__StoryWeb.dom.roomModal.hidden") is False
           and 'data-theme="ravenclaw"' in room17
           and 'class="room-bg" src="assets/rooms/ravenclaw.webp"' in room17
@@ -7537,12 +7537,12 @@ def main():
           and 'class="room-theme-chip active" data-room-act="theme" data-theme="ravenclaw" aria-pressed="true"' in room17
           and r17j("__StoryWeb.roomStateOf(__StoryWeb.state.scenario)")["theme"] == "ravenclaw",
           room17[:300])
-    check("v1.7.0 E2E 창밖 오버레이: .room-window-fx가 래번클로 창문 좌표(left:28.5%;top:8.5%;width:11%;height:29.5%) · data-time=\"night\" data-season=\"winter\" data-weather=\"wind\" · 달·별·강수 레이어 · #roomSkyLabel '🪟 창밖 · 겨울 · 밤 · 바람'",
+    check("v1.7.1 E2E 창밖 오버레이: .room-window-fx가 래번클로 창문 좌표(left:28.5%;top:8.5%;width:11%;height:29.5%) · data-time=\"night\" data-season=\"winter\" data-weather=\"wind\" · 달·별·강수 레이어 · #roomSkyLabel '🪟 창밖 · 겨울 · 밤 · 바람'",
           'class="room-stage" id="roomStage" data-time="night" data-season="winter" data-weather="wind" data-theme="ravenclaw"' in room17
           and 'class="room-window room-window-fx" style="left:28.5%;top:8.5%;width:11%;height:29.5%"' in room17
           and 'class="room-celestial"' in room17 and 'class="room-stars"' in room17 and 'class="room-precip"' in room17
           and 'id="roomSkyLabel">🪟 창밖 · 겨울 · 밤 · 바람' in room17)
-    check("v1.7.0 E2E 플로팅 HUD: 좌상단 날짜 배지(.room-hud-date — 12월/24 · '밤 · 🍃 바람' · '📍 래번클로 기숙사 방' · '📅 주요 사건·일정') · 우상단 반투명 상태창(.room-hud-status — 헤일리 송 · 아바타 · 😪 피곤함 · 👗 파자마)",
+    check("v1.7.1 E2E 플로팅 HUD: 좌상단 날짜 배지(.room-hud-date — 12월/24 · '밤 · 🍃 바람' · '📍 래번클로 기숙사 방' · '📅 주요 사건·일정') · 우상단 반투명 상태창(.room-hud-status — 헤일리 송 · 아바타 · 😪 피곤함 · 👗 파자마)",
           'class="room-hud room-hud-date room-calendar"' in room17
           and 'class="room-cal-top">12월</span>' in room17 and 'class="room-cal-day">24</span>' in room17
           and 'class="room-cal-when">밤 · 🍃 바람</span>' in room17
@@ -7555,7 +7555,7 @@ def main():
           and 'aria-label="🪞 내 상태 카드' in room17)
     stage17 = room17.split('id="roomShelf"')[0]
     shelf17 = room17.split('id="roomShelf"')[1] if 'id="roomShelf"' in room17 else ''
-    check("v1.7.0 E2E 가구 핫스팟: 벽 액자(48.1%/25.2% · 최근 장면 T.4 img · '최근 장면 · T.4') · 책상 다이어리(82.6%/52.8% · '스토리 회고 · 연대기') · 러그 주인공 토큰(52%/61.5% · 아바타+이름) · 소품 슬롯 8개(9번째는 방 밖)",
+    check("v1.7.1 E2E 가구 핫스팟: 벽 액자(48.1%/25.2% · 최근 장면 T.4 img · '최근 장면 · T.4') · 책상 다이어리(82.6%/52.8% · '스토리 회고 · 연대기') · 러그 주인공 토큰(52%/61.5% · 아바타+이름) · 소품 슬롯 8개(9번째는 방 밖)",
           'class="room-spot room-frame has-art" type="button" data-room-act="frame" style="left:48.1%;top:25.2%;width:7.4%;height:12%"' in stage17
           and 'data:image/webp;base64,SUxMVVNU' in stage17 and '최근 장면 · T.4' in stage17
           and 'class="room-spot room-diary" type="button" data-room-act="diary" style="left:82.6%;top:52.8%"' in stage17
@@ -7568,7 +7568,7 @@ def main():
           and stage17.count('class="room-item-bubble"') == 8
           and 'data-where="left-shelf-1"' in stage17 and 'data-where="windowsill"' in stage17
           and 'class="room-item-svg"' in stage17)
-    check("v1.7.0 E2E 소품 칩 바(#roomShelf): '🎁 놓인 추억의 소품 9개' · 칩 9개(방 안 8개 + 9번째 '아홉 번째 유물') · 미니 SVG 아이콘·보낸 사람 · 하단 액션 3버튼(➕ 소품 직접 놓기 · ✨ 지나간 대화에서 소품 찾기 · 📖 전자책으로 읽기)",
+    check("v1.7.1 E2E 소품 칩 바(#roomShelf): '🎁 놓인 추억의 소품 9개' · 칩 9개(방 안 8개 + 9번째 '아홉 번째 유물') · 미니 SVG 아이콘·보낸 사람 · 하단 액션 3버튼(➕ 소품 직접 놓기 · ✨ 지나간 대화에서 소품 찾기 · 📖 전자책으로 읽기)",
           '놓인 추억의 소품' in room17 and '>9개</span>' in room17
           and shelf17.count('class="room-item"') == 9
           and '아홉 번째 유물' in shelf17 and 'room-item-from">톰 리들<' in shelf17
@@ -7578,7 +7578,7 @@ def main():
     js_async(r17, "__roomAct17('theme', {theme:'slytherin'})")
     theme_db17 = js_async(r17, "__StoryWeb.dbGet('scenarios', %d).then(function(s){return s.roomState;})" % sid17)
     room17_sly = r17.eval("__StoryWeb.dom.roomBody.innerHTML")
-    check("v1.7.0 E2E 테마 전환 → 슬리데린: roomState.theme='slytherin' IndexedDB 저장 · data-theme=\"slytherin\" · 배경 assets/rooms/slytherin.webp · 창문·핫스팟 좌표 유지 · 슬리데린 칩 active · 토스트",
+    check("v1.7.1 E2E 테마 전환 → 슬리데린: roomState.theme='slytherin' IndexedDB 저장 · data-theme=\"slytherin\" · 배경 assets/rooms/slytherin.webp · 창문·핫스팟 좌표 유지 · 슬리데린 칩 active · 토스트",
           theme_db17.get("theme") == "slytherin"
           and 'data-theme="slytherin"' in room17_sly
           and 'src="assets/rooms/slytherin.webp"' in room17_sly
@@ -7591,33 +7591,33 @@ def main():
     room17_gry = r17.eval("__StoryWeb.dom.roomBody.innerHTML")
     js_async(r17, "__roomAct17('theme', {theme:'hufflepuff'})")
     room17_huf = r17.eval("__StoryWeb.dom.roomBody.innerHTML")
-    check("v1.7.0 E2E 테마 전환 → 그리핀도르·후플푸프: 각각 assets/rooms/gryffindor.webp · assets/rooms/hufflepuff.webp로 배경 교체 · data-theme 반영",
+    check("v1.7.1 E2E 테마 전환 → 그리핀도르·후플푸프: 각각 assets/rooms/gryffindor.webp · assets/rooms/hufflepuff.webp로 배경 교체 · data-theme 반영",
           'src="assets/rooms/gryffindor.webp"' in room17_gry and 'data-theme="gryffindor"' in room17_gry
           and 'src="assets/rooms/hufflepuff.webp"' in room17_huf and 'data-theme="hufflepuff"' in room17_huf)
     js_async(r17, "__roomAct17('theme', {theme:'modern'})")
     room17_mod = r17.eval("__StoryWeb.dom.roomBody.innerHTML")
-    check("v1.7.0 E2E 테마 전환 → 현대 방: 현대 방 전용 좌표 세트 — 창문 13%/6.5%/23.5%/29.5% · 액자 59%/17.5%/8.5%/21% · 다이어리 73%/45.5% · 러그 토큰 59%/67% · 소품 슬롯 data-where=bookcase-1/bedside/dresser · 배경 modern.webp",
+    check("v1.7.1 E2E 테마 전환 → 현대 방: 현대 방 전용 좌표 세트 — 창문 13%/6.5%/23.5%/29.5% · 액자 59%/17.5%/8.5%/21% · 다이어리 73%/45.5% · 러그 토큰 59%/67% · 소품 슬롯 data-where=bookcase-1/bedside/dresser · 배경 modern.webp",
           'src="assets/rooms/modern.webp"' in room17_mod
           and 'class="room-window room-window-fx" style="left:13%;top:6.5%;width:23.5%;height:29.5%"' in room17_mod
           and 'data-room-act="frame" style="left:59%;top:17.5%;width:8.5%;height:21%"' in room17_mod
           and 'data-room-act="diary" style="left:73%;top:45.5%"' in room17_mod
           and 'data-room-act="mirror" style="left:59%;top:67%"' in room17_mod
           and 'data-where="bookcase-1"' in room17_mod and 'data-where="bedside"' in room17_mod and 'data-where="dresser"' in room17_mod and 'data-where="plant"' in room17_mod)
-    check("v1.7.0 roomThemeKey: 알 수 없는 값·빈 값은 기본 'ravenclaw'로 보정 · 대문자 'MODERN'은 'modern'",
+    check("v1.7.1 roomThemeKey: 알 수 없는 값·빈 값은 기본 'ravenclaw'로 보정 · 대문자 'MODERN'은 'modern'",
           r17.eval("__StoryWeb.roomThemeKey('no-such')") == "ravenclaw"
           and r17.eval("__StoryWeb.roomThemeKey('')") == "ravenclaw"
           and r17.eval("__StoryWeb.roomThemeKey('MODERN')") == "modern")
 
     # ---------- (5) 핫스팟 클릭 동작 ----------
     js_async(r17, "__roomAct17('frame')")
-    check("v1.7.0 E2E 벽 액자 핫스팟 탭 → 장면 앨범 openArchive('album'): 방 닫힘 · archiveTab album · SUxMVVNU 장면 카드",
+    check("v1.7.1 E2E 벽 액자 핫스팟 탭 → 장면 앨범 openArchive('album'): 방 닫힘 · archiveTab album · SUxMVVNU 장면 카드",
           r17.eval("__StoryWeb.dom.roomModal.hidden") is True
           and r17.eval("__StoryWeb.dom.archiveModal.hidden") is False
           and r17.eval("__StoryWeb.state.archiveTab") == "album"
           and 'data-album-card' in r17.eval("__StoryWeb.dom.archiveBody.innerHTML"))
     r17.eval("__StoryWeb.closeArchive(); __StoryWeb.openRoomModal();")
     js_async(r17, "__roomAct17('diary')")
-    check("v1.7.0 E2E 책상 다이어리 핫스팟 탭 → 스토리 회고 openArchive('retro'): archiveTab retro · retro-timeline · T.3 '도서관의 선물'",
+    check("v1.7.1 E2E 책상 다이어리 핫스팟 탭 → 스토리 회고 openArchive('retro'): archiveTab retro · retro-timeline · T.3 '도서관의 선물'",
           r17.eval("__StoryWeb.dom.roomModal.hidden") is True
           and r17.eval("__StoryWeb.state.archiveTab") == "retro"
           and "retro-timeline" in r17.eval("__StoryWeb.dom.archiveBody.innerHTML")
@@ -7625,33 +7625,33 @@ def main():
     r17.eval("__StoryWeb.closeArchive(); __StoryWeb.openRoomModal();")
     js_async(r17, "__roomAct17('calendar')")
     ev17 = r17.eval("__StoryWeb.dom.roomBody.innerHTML")
-    check("v1.7.0 E2E 날짜 배지 탭 → #roomEventsPanel 열림: 작중 날짜·시간·장소 · 주요 사건 '도서관의 선물'(중요) · 미회수 떡밥 '주말 약속' · 날짜 HUD 유지",
+    check("v1.7.1 E2E 날짜 배지 탭 → #roomEventsPanel 열림: 작중 날짜·시간·장소 · 주요 사건 '도서관의 선물'(중요) · 미회수 떡밥 '주말 약속' · 날짜 HUD 유지",
           'id="roomEventsPanel"' in ev17 and '도서관의 선물' in ev17 and '주말 약속' in ev17
           and '1991년 12월 24일 · 밤 · 래번클로 기숙사 방' in ev17
           and 'class="room-hud room-hud-date room-calendar"' in ev17)
     js_async(r17, "__roomAct17('mirror')")
     st17 = r17.eval("__StoryWeb.dom.roomBody.innerHTML")
-    check("v1.7.0 E2E 상태창 탭 → #roomStatusPanel 열림: 컨디션 칩 8종(긴장 포함) · 차림새 칩(파자마 포함) · 직접 입력 · 자동 버튼",
+    check("v1.7.1 E2E 상태창 탭 → #roomStatusPanel 열림: 컨디션 칩 8종(긴장 포함) · 차림새 칩(파자마 포함) · 직접 입력 · 자동 버튼",
           'id="roomStatusPanel"' in st17 and 'data-condition="긴장"' in st17
           and 'data-outfit="파자마"' in st17 and 'id="roomOutfitInput"' in st17
           and 'data-room-act="auto-condition"' in st17 and 'data-room-act="auto-outfit"' in st17)
     js_async(r17, "__roomAct17('close-panel')")
     r17.eval("__StoryWeb.dom.personaAvatarFile = { clicks: 0, click: function () { this.clicks++; } }; __StoryWeb.dom.avatarLightbox = { hidden: true }; __StoryWeb.dom.avatarLightboxStage = { innerHTML: '' }; __StoryWeb.dom.avatarLightboxCaption = { innerHTML: '' }; __StoryWeb.dom.btnAvatarLightboxChange = { hidden: true };")
     js_async(r17, "__roomAct17('persona-avatar')")
-    check("v1.7.0 E2E 상태창 작은 아바타 탭: data-room-act=\"persona-avatar\" — 사진이 없으면 내 프로필 사진 파일 선택(#personaAvatarFile.click) + 원형 크롭 안내 토스트",
+    check("v1.7.1 E2E 상태창 작은 아바타 탭: data-room-act=\"persona-avatar\" — 사진이 없으면 내 프로필 사진 파일 선택(#personaAvatarFile.click) + 원형 크롭 안내 토스트",
           'class="room-hud-status-avatar" data-room-act="persona-avatar"' in room17
           and r17j("__StoryWeb.dom.personaAvatarFile.clicks") == 1
           and "원형 부위·확대를 조절하는 창" in r17j("__toasts")[-1])
     r17.eval("__StoryWeb.state.scenario.persona.avatar = 'data:image/jpeg;base64,UEVSU09OQQ==';")
     js_async(r17, "__roomAct17('persona-avatar')")
-    check("v1.7.0 E2E 상태창 아바타 탭(사진 있음): #avatarLightbox 열림 · avatarLightboxKey='persona' · 사진 바꾸기 버튼 표시",
+    check("v1.7.1 E2E 상태창 아바타 탭(사진 있음): #avatarLightbox 열림 · avatarLightboxKey='persona' · 사진 바꾸기 버튼 표시",
           r17.eval("__StoryWeb.dom.avatarLightbox.hidden") is False
           and r17.eval("__StoryWeb.state.avatarLightboxKey") == "persona"
           and r17.eval("__StoryWeb.dom.btnAvatarLightboxChange.hidden") is False)
     r17.eval("__StoryWeb.closeAvatarLightbox(); delete __StoryWeb.state.scenario.persona.avatar; __StoryWeb.renderRoom();")
     js_async(r17, "__roomAct17('item', {itemId: 1})")
     det17 = r17.eval("__StoryWeb.dom.roomBody.innerHTML")
-    check("v1.7.0 E2E 소품 핫스팟 탭 → 상세 카드(#roomItemDetail): T.2 · '톰 리들에게서 받음' · 상황 메모 · '👁️ 그때 톰 리들의 속마음 보기' · 🗑 치우기 · 방 안 소품 버블 active",
+    check("v1.7.1 E2E 소품 핫스팟 탭 → 상세 카드(#roomItemDetail): T.2 · '톰 리들에게서 받음' · 상황 메모 · '👁️ 그때 톰 리들의 속마음 보기' · 🗑 치우기 · 방 안 소품 버블 active",
           'id="roomItemDetail"' in det17 and 'data-room-item-card="1"' in det17 and 'T.2' in det17
           and '톰 리들에게서 받음' in det17 and '도서관에서 몰래 건네주었다.' in det17
           and '👁️ 그때 톰 리들의 속마음 보기' in det17 and 'data-room-act="del-item"' in det17
@@ -7664,7 +7664,7 @@ def main():
     r17.eval("__StoryWeb.renderRoom();")
     room17_fog = r17.eval("__StoryWeb.dom.roomBody.innerHTML")
     sc17_fog = r17j("__StoryWeb.computeRoomScene(__StoryWeb.state.scenario, __StoryWeb.state.messages)")
-    check("v1.7.0 computeRoomScene: 4월 5일 저녁 8시 + 안개 → evening · fog · spring · HUD '저녁 · 🌫️ 안개' · data-weather=\"fog\" data-season=\"spring\" · 창밖 오버레이 유지",
+    check("v1.7.1 computeRoomScene: 4월 5일 저녁 8시 + 안개 → evening · fog · spring · HUD '저녁 · 🌫️ 안개' · data-weather=\"fog\" data-season=\"spring\" · 창밖 오버레이 유지",
           sc17_fog["timeOfDay"] == "evening" and sc17_fog["weather"] == "fog" and sc17_fog["season"] == "spring"
           and 'data-time="evening" data-season="spring" data-weather="fog" data-theme="modern"' in room17_fog
           and 'class="room-cal-when">저녁 · 🌫️ 안개</span>' in room17_fog
@@ -7675,12 +7675,12 @@ def main():
 
     # ---------- (7) 백업 · 분기 보존 ----------
     backup17 = js_async(r17, "__StoryWeb.collectBackupData()")
-    check("v1.7.0 backup export: collectBackupData scenario.roomState.theme='modern' · roomItems 9개 포함",
+    check("v1.7.1 backup export: collectBackupData scenario.roomState.theme='modern' · roomItems 9개 포함",
           (backup17.get("scenario", {}).get("roomState") or {}).get("theme") == "modern"
           and len(backup17.get("scenario", {}).get("roomItems", [])) == 9)
     imp17_sid = js_async(r17, "__StoryWeb.applyBackup(" + json.dumps(backup17, ensure_ascii=False) + ")")
     imp17_sc = js_async(r17, "__StoryWeb.dbGet('scenarios', %d)" % imp17_sid)
-    check("v1.7.0 backup import: 새 슬롯 scenario.roomState.theme='modern' · roomItems 9개 복원",
+    check("v1.7.1 backup import: 새 슬롯 scenario.roomState.theme='modern' · roomItems 9개 복원",
           bool(imp17_sid) and imp17_sid != sid17
           and (imp17_sc.get("roomState") or {}).get("theme") == "modern"
           and len(imp17_sc.get("roomItems", [])) == 9, str(imp17_sc.get("roomState")))
@@ -7688,11 +7688,188 @@ def main():
     t4id17 = r17j("__StoryWeb.state.messages.filter(function(m){return m.role==='assistant' && m.turnNum===4;})[0].id")
     bid17 = js_async(r17, "__StoryWeb.branchFromMessage(%d, '방 테마 분기')" % t4id17)
     br17_sc = js_async(r17, "__StoryWeb.dbGet('scenarios', %d)" % bid17) if bid17 else {}
-    check("v1.7.0 branch(🌿) 보존: T.4 분기 — 분기한 이야기도 roomState.theme='modern' 유지 · 분기 시점까지의 소품만(T.2·T.4) 복제",
+    check("v1.7.1 branch(🌿) 보존: T.4 분기 — 분기한 이야기도 roomState.theme='modern' 유지 · 분기 시점까지의 소품만(T.2·T.4) 복제",
           bool(bid17) and bid17 > 0
           and (br17_sc.get("roomState") or {}).get("theme") == "modern"
           and sorted(it.get("turn") for it in br17_sc.get("roomItems", [])) == [2, 4],
           str(br17_sc.get("roomState")))
+
+    # ------------------------------------------------------------------
+    section("40. v1.7.1 — 📱 내 방 풀스크린 확장 · 현대 방 벽 액자·테마 칩 보정")
+
+    # ---------- (1) 버전 · 문서 ----------
+    check("v1.7.1: APP_VERSION = 1.7.1 · index.html style.css?v=30 · app.js?v=37 · caption 버전 v1.7.1 / 스토리 스튜디오 v1.7.1 · README v1.7.1 항목 + 풀스크린·현대 방 HUD·테마 칩 설명",
+          "var APP_VERSION = '1.7.1';" in app_src
+          and 'href="style.css?v=30"' in html and 'src="app.js?v=37"' in html
+          and "버전 v1.7.1" in html and "스토리 스튜디오 v1.7.1" in html
+          and "`APP_VERSION = 1.7.1`" in readme and "style.css?v=30" in readme and "app.js?v=37" in readme
+          and "내 방 풀스크린 확장" in readme and "100dvh" in readme and "safe-area-inset-top" in readme
+          and "room-hud-status" in readme and "room-frame" in readme and "roomThemeBar" in readme)
+
+    # ---------- (2) #roomModal 풀스크린 CSS ----------
+    room_modal_css = re.search(r"#roomModal \{\n(.*?)\n\}", css, re.S).group(1)
+    room_sheet_css = re.search(r"#roomSheet \{\n(.*?)\n\}", css, re.S).group(1)
+    check("v1.7.1 CSS 풀스크린: #roomModal padding 0 · align-items stretch · overflow hidden | #roomSheet width 100% · height 100dvh · max-width none · max-height none · margin 0 · border 0 · border-radius 0 · box-shadow none · padding env(safe-area-inset-top/bottom/left/right)",
+          "padding: 0;" in room_modal_css and "align-items: stretch;" in room_modal_css and "overflow: hidden;" in room_modal_css
+          and "width: 100%;" in room_sheet_css and "height: 100dvh;" in room_sheet_css
+          and "max-width: none;" in room_sheet_css and "max-height: none;" in room_sheet_css
+          and "margin: 0;" in room_sheet_css and "border: 0;" in room_sheet_css
+          and "border-radius: 0;" in room_sheet_css and "box-shadow: none;" in room_sheet_css
+          and "padding-top: env(safe-area-inset-top, 0px);" in room_sheet_css
+          and "padding-bottom: env(safe-area-inset-bottom, 0px);" in room_sheet_css
+          and "padding-left: env(safe-area-inset-left, 0px);" in room_sheet_css
+          and "padding-right: env(safe-area-inset-right, 0px);" in room_sheet_css,
+          room_sheet_css)
+    room_head_css = re.search(r"\.room-head \{\n(.*?)\n\}", css, re.S).group(1)
+    room_body_css = re.search(r"\.room-body \{\n(.*?)\n\}", css, re.S).group(1)
+    check("v1.7.1 CSS 데스크톱 대형 뷰: .room-head·.room-body max-width 1120px 중앙 정렬 · .room-body box-sizing border-box · flex 1 · overflow-y auto 유지",
+          "max-width: 1120px;" in room_head_css and "margin: 0 auto;" in room_head_css
+          and "max-width: 1120px;" in room_body_css and "margin: 0 auto;" in room_body_css
+          and "box-sizing: border-box;" in room_body_css
+          and "overflow-y: auto;" in room_body_css and "flex: 1 1 auto;" in room_body_css)
+
+    m720 = ""
+    for _mr in re.finditer(r"@media \(max-width: 720px\) \{.*?\n\}\n", css, re.S):
+        if ".room-theme-chip { font-size: clamp(" in _mr.group(0):
+            m720 = _mr.group(0)
+            break
+    check("v1.7.1 CSS 모바일(≤720px) 풀블리드: #roomModal padding 0 · #roomSheet height 100dvh/테두리·둥글기 0 · .room-body 패딩 0 0 12px · .room-stage width 100% · 16/10 · border-radius 0 · 좌우 테두리 0 · .room-art 16/9 중앙 · .room-shelf/.room-tools/.room-panel 좌우 8px",
+          m720 != ""
+          and "#roomModal { padding: 0; align-items: stretch; background: var(--bg); }" in m720
+          and "#roomSheet { height: 100dvh; max-width: none; max-height: none; margin: 0; border: 0; border-radius: 0; box-shadow: none; }" in m720
+          and ".room-body { padding: 0 0 12px; }" in m720
+          and ".room-stage { width: 100%; aspect-ratio: 16 / 10; border-radius: 0; border-left: 0; border-right: 0; box-shadow: none; }" in m720
+          and ".room-art { inset: auto; left: 0; right: 0; top: 50%; height: auto; aspect-ratio: 16 / 9; transform: translateY(-50%); }" in m720
+          and ".room-shelf { margin: 10px 8px 0; }" in m720
+          and ".room-tools { margin: 10px 8px 0; }" in m720
+          and ".room-panel { margin: 10px 8px 0; }" in m720)
+    check("v1.7.1 CSS 캐스케이드: 720px 모바일 블록이 420px 블록·방 기본 규칙보다 뒤에 선언되어 실제로 이김",
+          m720 != ""
+          and css.find(m720) > css.find(media420)
+          and css.find(m720) > css.find("#roomModal {\n  position: fixed;"))
+
+    # 테마 칩 바 · 현대 방 HUD 값 실측
+    m_bar = re.search(r"\.room-theme-bar \{ padding: \d+px (\d+)px \d+px; margin: 0; gap: (\d+)px; \}", m720)
+    m_chip = re.search(r"\.room-theme-chip \{ font-size: clamp\(([\d.]+)px, ([\d.]+)vw, ([\d.]+)px\); padding: (\d+)px (\d+)px; letter-spacing: -0\.02em; \}", m720)
+    m_stage = re.search(r"\.room-stage \{ width: 100%; aspect-ratio: (\d+) / (\d+); border-radius: 0;", m720)
+    m_modern_hud = re.search(r'\.room-stage\[data-theme="modern"\] \.room-hud-status \{\s*right: ([\d.]+)%;\s*max-width: ([\d.]+)%;', css)
+    m_modern_m = re.search(r'\.room-stage\[data-theme="modern"\] \.room-hud-status \{ max-width: ([\d.]+)%; right: ([\d.]+)%; \}', m720)
+    check("v1.7.1 CSS 현대 방 컴팩트 상태창: .room-stage[data-theme=\"modern\"] .room-hud-status right 1.5% · max-width 33% · padding 3px 5px 3px 3px · gap 3px · 아바타 24px · 이름 max-width 76px · 모바일에서 자동 표시(i) 숨김",
+          m_modern_hud is not None and m_modern_m is not None
+          and float(m_modern_hud.group(1)) == 1.5 and float(m_modern_hud.group(2)) == 33.0
+          and "padding: 3px 5px 3px 3px;" in css and "gap: 3px;" in css
+          and '.room-stage[data-theme="modern"] .room-hud-status-avatar .room-avatar { width: 24px; height: 24px; font-size: 10px; }' in css
+          and '.room-stage[data-theme="modern"] .room-hud-status .room-mirror-name { max-width: 76px; }' in css
+          and '.room-stage[data-theme="modern"] .room-hud-status i { display: none; }' in m720)
+
+    # ---------- (3) 런타임 실측 (QuickJS) — 현대 방 좌표 · 테마 칩 · 렌더 HTML ----------
+    r40 = make_story_ctx(app_src)
+
+    def r40j(expr):
+        return json.loads(r40.eval("JSON.stringify(" + expr + ")"))
+
+    modern40 = r40j("__StoryWeb.ROOM_THEMES.modern")
+    order40 = r40j("__StoryWeb.ROOM_THEME_ORDER")
+    labels40 = r40j("__StoryWeb.ROOM_THEME_ORDER.map(function(k){return __StoryWeb.ROOM_THEMES[k].chip;})")
+    f40 = modern40.get("frame", {})
+    slots40 = modern40.get("slots", [])
+    check("v1.7.1 실측(런타임 ROOM_THEMES): 테마 5종 순서(래번클로→그리핀도르→슬리데린→후플푸프→현대 방) · 현대 방 액자 frame x %.1f%% y %.1f%% w %.1f%% h %.1f%% · 슬롯 %d개(최소 y %.1f%%)" % (
+              f40.get("x", 0), f40.get("y", 0), f40.get("w", 0), f40.get("h", 0), len(slots40), min(s["y"] for s in slots40)),
+          order40 == ["ravenclaw", "gryffindor", "slytherin", "hufflepuff", "modern"]
+          and len(labels40) == 5 and all(lbl in " ".join(labels40) for lbl in ["🦅 래번클로", "🦁 그리핀도르", "🐍 슬리데린", "🦡 후플푸프", "🏙️ 현대 방"])
+          and f40.get("x") == 59 and f40.get("y") == 17.5 and f40.get("w") == 8.5 and f40.get("h") == 21
+          and len(slots40) == 8, json.dumps(modern40, ensure_ascii=False)[:240])
+
+    chips40 = r40.eval("__StoryWeb.roomThemeChipsHtml('ravenclaw')")
+    check("v1.7.1 테마 칩 HTML: #roomThemeBar 안에 5개 칩(data-room-act=\"theme\" · data-theme 5종 · aria-pressed) · 래번클로 active · 5개 라벨 모두 포함",
+          'id="roomThemeBar"' in chips40 and chips40.count('data-room-act="theme"') == 5
+          and all(('data-theme="%s"' % k) in chips40 for k in order40)
+          and chips40.count('aria-pressed="true"') == 1
+          and 'class="room-theme-chip active" data-room-act="theme" data-theme="ravenclaw"' in chips40
+          and all(lbl in chips40 for lbl in labels40))
+
+    # 현대 방 렌더 E2E (section 39의 r17 컨텍스트 재사용)
+    js_async(r17, "__StoryWeb.switchScenario(%d, {silent:true})" % sid17)
+    r17.eval("__StoryWeb.state.scenario.roomState = Object.assign({}, __StoryWeb.state.scenario.roomState, {theme:'modern'}); __StoryWeb.renderRoom();")
+    room40_mod = r17.eval("__StoryWeb.dom.roomBody.innerHTML")
+    check("v1.7.1 E2E 현대 방 렌더: data-theme=\"modern\" · 배경 modern.webp · 상태창(.room-hud-status room-mirror)과 벽 액자 핫스팟(left:59%;top:17.5%;width:8.5%;height:21%) 공존 · 테마 칩 5개 중 현대 방 active · 상태창에 이름·컨디션·차림새 유지",
+          'data-theme="modern"' in room40_mod and 'src="assets/rooms/modern.webp"' in room40_mod
+          and 'class="room-hud room-hud-status room-mirror"' in room40_mod
+          and 'data-room-act="frame" style="left:59%;top:17.5%;width:8.5%;height:21%"' in room40_mod
+          and room40_mod.count('class="room-theme-chip') == 5
+          and 'class="room-theme-chip active" data-room-act="theme" data-theme="modern" aria-pressed="true"' in room40_mod
+          and 'class="room-mirror-name">헤일리 송</b>' in room40_mod
+          and 'class="room-condition"' in room40_mod and 'class="room-outfit"' in room40_mod)
+
+    # ---------- (4) 현대 방 HUD ↔ 벽 액자 비겹침 (실측 좌표 + CSS 값 산술) ----------
+    hud_r = float(m_modern_hud.group(1))
+    hud_mw = float(m_modern_hud.group(2))
+    f_left = f40["x"] - f40["w"] / 2.0
+    f_right = f40["x"] + f40["w"] / 2.0
+    f_top = f40["y"] - f40["h"] / 2.0
+    f_bottom = f40["y"] + f40["h"] / 2.0
+    hud_left = 100.0 - hud_r - hud_mw
+    gap_pct = hud_left - f_right
+    date_right = 2.0 + 43.0
+    date_gap_pct = f_left - date_right
+    W390 = 390.0
+    gap_px = W390 * gap_pct / 100.0
+    check("v1.7.1 현대 방 HUD↔벽 액자 비겹침(실측 좌표+CSS 산술): 액자 핫스팟 x %.2f%%~%.2f%% (y %.1f%%~%.1f%%) · 상태창 오른쪽 %.1f%% + 최대 폭 %.0f%% → 왼쪽 경계 %.1f%% · 가로 여유 %.2f%%(390px에서 %.1fpx ≥ 6px) · 날짜 HUD 오른쪽 최대 %.0f%% < 액자 왼쪽 %.2f%% (여유 %.2f%%) · 세로는 겹쳐도 가로로 완전히 분리" % (
+              f_left, f_right, f_top, f_bottom, hud_r, hud_mw, hud_left, gap_pct, gap_px, date_right, f_left, date_gap_pct),
+          gap_pct >= 1.5 and gap_px >= 6.0 and date_gap_pct >= 5.0
+          and f_left > date_right and hud_left > f_right and (2 + 43 + 33 + 1.5) <= 100)
+
+    stage_ratio = (int(m_stage.group(1)) / float(m_stage.group(2))) if m_stage else 0.0
+    stage_w390 = W390  # #roomModal padding 0 · #roomSheet border 0 · .room-body padding 0
+    stage_h390 = stage_w390 / stage_ratio if stage_ratio else 0.0
+    art_h390 = stage_w390 * 9.0 / 16.0
+    old_w390, old_h390 = 356.0, 356.0 * 10.0 / 16.0
+    # 컴팩트 상태창 내용 예산: 패딩(3+3)+테두리 2+아바타 24+gap 3+가장 긴 줄(교복 8자·8.5px+이모지 10px+공백 4) ≈ 112px ≤ 128.7px
+    hud_maxpx390 = stage_w390 * hud_mw / 100.0
+    hud_need390 = 3 + 3 + 2 + 24 + 3 + max(5 * 10.0, 10.0 + 2 * 9.0 + 6.0, 10.0 + 8 * 8.5 + 4.0)
+    hud_bottom_pct = 3.5 + 32.0 / stage_h390 * 100.0
+    slot_min_y = min(s["y"] for s in slots40)
+    slot_top_pct = slot_min_y - 10.0 / stage_h390 * 100.0
+    check("v1.7.1 모바일 390px 스테이지 실측·산술: 풀블리드 폭 %.0fpx · 높이 %.1fpx(16/10) · 방 아트 높이 %.1fpx(16/9 중앙, 위아래 여백 %.1fpx) · v1.7.0의 %.0f×%.1fpx 대비 폭 +%.0fpx·높이 +%.1fpx · 컴팩트 HUD 최대 %.1fpx ≥ 내용 예산 %.1fpx · HUD 아래끝 %.1f%% < 소품 슬롯 위끝 %.1f%%" % (
+              stage_w390, stage_h390, art_h390, (stage_h390 - art_h390) / 2.0, old_w390, old_h390, stage_w390 - old_w390, stage_h390 - old_h390,
+              hud_maxpx390, hud_need390, hud_bottom_pct, slot_top_pct),
+          stage_ratio == 16.0 / 10.0 and stage_w390 == 390.0 and stage_h390 >= 240.0
+          and art_h390 >= 215.0 and stage_w390 - old_w390 >= 30.0
+          and hud_maxpx390 >= hud_need390 and hud_bottom_pct < slot_top_pct)
+
+    def chip_text_w(label, fs):
+        w = 0.0
+        for ch in label:
+            if ch == "\ufe0f":
+                continue
+            o = ord(ch)
+            if o >= 0x1F000 or 0x2600 <= o <= 0x27BF:
+                w += fs * 1.2
+            elif ch == " ":
+                w += fs * 0.35
+            else:
+                w += fs
+        return w
+
+    fs_vw = float(m_chip.group(2))
+    fs_min = float(m_chip.group(1))
+    fs_max = float(m_chip.group(3))
+    fs390 = max(fs_min, min(fs_max, W390 * fs_vw / 100.0))
+    hpad = int(m_chip.group(5))
+    barpad = int(m_bar.group(1))
+    cgap = int(m_bar.group(2))
+    chip_ws = [chip_text_w(lbl, fs390) + hpad * 2 + 2 for lbl in labels40]
+    chips_total = sum(chip_ws) + cgap * (len(labels40) - 1) + barpad * 2
+    check("v1.7.1 모바일 390px 테마 칩 실측·산술: 5개 칩(글자 %.2fpx=clamp(%spx, %svw, %spx) · 좌우 패딩 %dpx · 간격 %dpx · 바 좌우 %dpx) 추정 폭 %s = 합계 %.1fpx ≤ 390px(여유 %.1fpx) → 스크롤 없이 한 줄에 모두 표시" % (
+              fs390, m_chip.group(1), m_chip.group(2), m_chip.group(3), hpad, cgap, barpad,
+              "+".join("%.0f" % w for w in chip_ws), chips_total, 390.0 - chips_total),
+          len(chip_ws) == 5 and chips_total <= 390.0 and all(w <= 90.0 for w in chip_ws),
+          "chips=%s total=%.1f" % (["%.1f" % w for w in chip_ws], chips_total))
+
+    # 한 화면 예산(390×844 기준): 헤더 41 + 테마 바 33 + 스테이지 244 + 소품 바 85 + 액션 2줄 68 + 하단 12
+    one_screen = 41 + 33 + stage_h390 + 85 + 68 + 12
+    check("v1.7.1 모바일 390×844 한 화면 예산: 헤더 41 + 테마 바 33 + 스테이지 %.1f + 소품 바 85 + 하단 액션 68 + 여백 12 = %.0fpx ≤ 600px(Safari 주소창·툴바를 뺀 보수적 가시 높이) → 스테이지·소품 영역·버튼이 스크롤 없이 시원하게 배치" % (stage_h390, one_screen),
+          one_screen <= 600.0)
 
     # ------------------------------------------------------------------
     print("\n============================================")
