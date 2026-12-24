@@ -3678,3 +3678,132 @@ html[data-theme="light"] .room-frame-inner { border-color: #b99660; }
   border: 1px solid var(--line);
   border-radius: 10px;
 }
+
+/* ---------------- v1.6.1: 상징 SVG 기본 아바타 · ✂️ 크롭 조절기 · 👤 사진 크게 보기 ---------------- */
+.chat-avatar-default .avatar-symbol { width: 64%; height: 64%; display: block; pointer-events: none; }
+.chat-avatar .avatar-symbol { max-width: 70%; max-height: 70%; }
+.chat-avatar.persona-avatar .avatar-symbol { width: 58%; height: 58%; }
+.rel-avatar-symbol { pointer-events: none; }
+.chat-avatar-custom[data-avatar-view] { cursor: zoom-in; -webkit-tap-highlight-color: transparent; }
+
+/* ✂️ 크롭 조절 모달 (#avatarCropModal) */
+#avatarCropModal {
+  position: fixed;
+  inset: 0;
+  z-index: 97;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+  background: rgba(0, 0, 0, 0.58);
+  overscroll-behavior: contain;
+}
+#avatarCropModal[hidden] { display: none; }
+#avatarCropSheet {
+  width: 100%;
+  max-width: 380px;
+  box-sizing: border-box;
+  background: var(--sheet-bg);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.crop-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 10px 10px 16px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.crop-head h2 { margin: 0; font-size: 15px; font-weight: 700; color: var(--text-strong); white-space: nowrap; }
+.crop-for { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.crop-body { padding: 12px 16px calc(16px + env(safe-area-inset-bottom, 0px)); }
+.crop-hint { margin: 0 0 10px; text-align: center; }
+.avatar-crop-stage {
+  position: relative;
+  width: 240px;
+  height: 240px;
+  margin: 0 auto 12px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #101114;
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.avatar-crop-stage.dragging { cursor: grabbing; }
+.avatar-crop-stage img {
+  position: absolute;
+  left: 0;
+  top: 0;
+  max-width: none;
+  user-select: none;
+  -webkit-user-drag: none;
+  pointer-events: none;
+}
+.avatar-crop-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2.5px solid rgba(255, 255, 255, 0.92);
+  box-shadow: 0 0 0 240px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+}
+.avatar-crop-zoom-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.crop-zoom-label { flex: 0 0 auto; white-space: nowrap; }
+#avatarCropZoom { flex: 1 1 auto; min-width: 0; accent-color: var(--accent); }
+.crop-zoom-value { flex: 0 0 auto; min-width: 38px; text-align: right; font-variant-numeric: tabular-nums; color: var(--text-strong); font-weight: 600; }
+.crop-actions { display: flex; gap: 8px; justify-content: flex-end; }
+html.crop-open, html.crop-open body { overflow: hidden; }
+
+/* 👤 프로필 사진 크게 보기 라이트박스 (#avatarLightbox) */
+#avatarLightbox { z-index: 98; }
+.avatar-lightbox-inner { max-width: 640px; }
+.avatar-lightbox-stage { width: 100%; display: flex; justify-content: center; }
+.avatar-lightbox-frame {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  border-radius: 18px;
+  overflow: hidden;
+  background: #0c0d10;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+}
+.avatar-lightbox-frame img {
+  display: block;
+  max-width: min(100%, 440px);
+  max-height: 72dvh;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+}
+.avatar-lightbox-caption { width: 100%; font-size: 14px; color: #f2eee4; text-align: center; }
+.avatar-lightbox-caption b { font-weight: 700; }
+.avatar-lightbox-actions { display: flex; gap: 8px; justify-content: center; }
+.avatar-lightbox-actions .btn {
+  background: rgba(255, 255, 255, .08);
+  color: #f2eee4;
+  border-color: rgba(255, 255, 255, .22);
+}
+html.avatar-lightbox-open, html.avatar-lightbox-open body { overflow: hidden; }
+
+@media (max-width: 420px) {
+  #avatarCropModal { padding: 10px; }
+  .avatar-crop-stage { width: 220px; height: 220px; }
+  .avatar-lightbox-frame img { max-width: 100%; max-height: 68dvh; }
+}
+
+/* v1.6.1: 관계도 가운데 '나' 노드 탭(내 사진 크게 보기/올리기) + 사진 바꾸기 버튼 숨김 */
+.rel-center { cursor: pointer; outline: none; }
+.rel-center:focus-visible .rel-center-ring { stroke-width: 4; }
+#btnAvatarLightboxChange[hidden] { display: none; }

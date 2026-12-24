@@ -16,7 +16,7 @@
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
   <title>스토리 스튜디오</title>
-  <link rel="stylesheet" href="style.css?v=27">
+  <link rel="stylesheet" href="style.css?v=28">
 </head>
 <body>
 <div id="app">
@@ -236,6 +236,47 @@
   </section>
 </div>
 
+<!-- ✂️ 프로필 사진 크롭 조절기 (v1.6.1): 원형 가이드 안에서 드래그로 위치 이동 + 확대/축소 -->
+<div id="avatarCropModal" hidden>
+  <section id="avatarCropSheet" role="dialog" aria-modal="true" aria-label="프로필 사진 위치·확대 조절">
+    <header class="crop-head">
+      <h2>✂️ 사진 위치·확대 조절</h2>
+      <span id="avatarCropFor" class="crop-for"></span>
+      <span class="sheet-spacer"></span>
+      <button id="btnAvatarCropClose" class="icon-btn sheet-close" type="button" aria-label="닫기">✕</button>
+    </header>
+    <div class="crop-body">
+      <p class="hint crop-hint">사진을 손가락으로 끌어 위치를 옮기고, 🔍 슬라이더로 확대해 얼굴이 원 안에 딱 오게 맞춰 주세요.</p>
+      <div id="avatarCropStage" class="avatar-crop-stage" aria-label="크롭할 사진 영역 — 드래그해서 위치 이동">
+        <img id="avatarCropImg" alt="크롭할 사진" draggable="false">
+        <span class="avatar-crop-ring" aria-hidden="true"></span>
+      </div>
+      <label class="avatar-crop-zoom-row" for="avatarCropZoom">
+        <span class="crop-zoom-label">🔍 확대</span>
+        <input id="avatarCropZoom" type="range" min="1" max="3" step="0.05" value="1">
+        <span id="avatarCropZoomValue" class="crop-zoom-value">1.0x</span>
+      </label>
+      <div class="crop-actions">
+        <button id="btnAvatarCropCancel" class="btn" type="button">취소</button>
+        <button id="btnAvatarCropSave" class="btn primary" type="button">💾 이 위치로 저장</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- 👤 프로필 사진 크게 보기 라이트박스 (v1.6.1): 배경 탭 · 닫기 버튼으로 닫힘 -->
+<div id="avatarLightbox" class="lightbox avatar-lightbox" hidden>
+  <div class="lightbox-inner avatar-lightbox-inner" role="dialog" aria-modal="true" aria-label="프로필 사진 크게 보기">
+    <button id="btnAvatarLightboxClose" class="lightbox-close" type="button" aria-label="닫기">✕</button>
+    <div id="avatarLightboxStage" class="avatar-lightbox-stage"></div>
+    <div id="avatarLightboxCaption" class="avatar-lightbox-caption"></div>
+    <div class="avatar-lightbox-actions">
+      <button id="btnAvatarLightboxChange" class="btn tiny" type="button" hidden>📤 사진 바꾸기</button>
+      <button id="btnAvatarLightboxClose2" class="btn tiny" type="button">닫기</button>
+    </div>
+  </div>
+</div>
+
 <!-- 장면 그림 라이트박스: 크게 보기 · 마법 액자 토글 · 저장 · 삭제 -->
 <div id="lightbox" class="lightbox" hidden>
   <div class="lightbox-inner" role="dialog" aria-modal="true" aria-label="장면 그림 크게 보기">
@@ -378,11 +419,11 @@
           <span class="field-label">내 캐릭터 프로필 사진</span>
           <div id="personaAvatarPreview" class="persona-avatar-preview"></div>
           <div class="persona-avatar-actions">
-            <label class="btn tiny file-btn">📷 폰에서 사진 선택<input id="personaAvatarFile" type="file" accept="image/*" hidden></label>
+            <label class="btn tiny file-btn">📤 사진 올리기<input id="personaAvatarFile" type="file" accept="image/*" hidden></label>
             <button id="btnPersonaAiAvatar" class="btn tiny" type="button">✨ AI 초상화</button>
-            <button id="btnPersonaAvatarClear" class="btn tiny danger-ghost" type="button">기본 아바타로</button>
+            <button id="btnPersonaAvatarClear" class="btn tiny danger-ghost" type="button">기본 아바타로 되돌리기</button>
           </div>
-          <p class="hint">내 말풍선에 쓰이는 프로필 사진이에요. 정사각형 중앙 크롭 · 160×160으로 저장되고, AI 초상화는 지금 고른 이미지 모델로 만들어요.</p>
+          <p class="hint">내 캐릭터 프로필 사진이에요. 사진을 고르면 원형 부위·확대를 조절하는 창이 열려 320×320 크롭본과 크게 보기용 원본(최대 1024px)으로 저장되고, AI 초상화는 지금 고른 이미지 모델로 만들어요.</p>
         </div>
         <label class="field"><span>플레이어 페르소나</span><textarea id="scnPersonaText" rows="6"></textarea></label>
         <label class="field"><span>공통 서사 대원칙</span><textarea id="scnCoreRules" rows="7"></textarea></label>
@@ -422,10 +463,10 @@
     <div class="reload-section">
       <button id="btnForceReload" class="btn" type="button">🔄 최신 버전 새로고침</button>
       <p class="hint reload-hint">업데이트가 있을 때 눌러 주세요. 홈 화면 아이콘을 지우지 않아도 서버의 최신 버전을 다시 불러오고, 대화·기억·API 키는 그대로 남아 있어요.</p>
-      <p id="appVersion" class="hint version-caption">버전 v1.6.0</p>
+      <p id="appVersion" class="hint version-caption">버전 v1.6.1</p>
     </div>
 
-    <p class="hint app-info">스토리 스튜디오 v1.6.0 · 정적 GitHub Pages · 외부 CDN 없음<br>API 키·대화·기억은 이 브라우저의 IndexedDB에만 저장됩니다.</p>
+    <p class="hint app-info">스토리 스튜디오 v1.6.1 · 정적 GitHub Pages · 외부 CDN 없음<br>API 키·대화·기억은 이 브라우저의 IndexedDB에만 저장됩니다.</p>
   </div>
 </section>
 
@@ -513,6 +554,6 @@
 
 <div id="toastWrap" aria-live="polite"></div>
 
-<script src="app.js?v=34"></script>
+<script src="app.js?v=35"></script>
 </body>
 </html>
