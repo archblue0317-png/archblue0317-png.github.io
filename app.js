@@ -8,9 +8,9 @@
    ============================================================ */
 
 var DB_NAME = 'my_story_web';
-var DB_VERSION = 1;
+var DB_VERSION = 2;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.3.16';
+var APP_VERSION = '1.4.0';
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
@@ -27,6 +27,27 @@ var MODELS = [
   { id: 'google/gemini-2.5-flash-lite', label: '플래시 2.5 라이트', tag: '저가 균형' }
 ];
 var CUSTOM_MODEL_VALUE = '__custom__';
+
+/* v1.4.0: 🎨 장면 그리기용 이미지 모델 — 기본값은 사용자가 선호한 GPT-5.4 Image 2 */
+var ILLUST_MODELS = [
+  { id: 'openai/gpt-5.4-image-2', label: 'GPT-5.4 Image 2', tag: '기본 추천' },
+  { id: 'google/gemini-nano-banana-3', label: '제미나이 Nano Banana 3', tag: '표현력·디테일' },
+  { id: 'google/gemini-3.1-flash-lite-image', label: '제미나이 3.1 Flash Lite Image', tag: '빠름·저가' }
+];
+var DEFAULT_ILLUST_MODEL = 'openai/gpt-5.4-image-2';
+var ILLUST_STYLES = [
+  { label: '판타지 일러스트', suffix: '화풍: 판타지 일러스트 — 유화풍 붓결과 풍부한 빛·색감이 살아 있는 장면 그림.' },
+  { label: '수채화', suffix: '화풍: 부드러운 수채화 — 옅은 번짐과 종이 질감이 살아 있는 우아한 그림.' },
+  { label: '시네마틱', suffix: '화풍: 시네마틱 영화 스틸 컷 — 극적인 조명과 깊이감, 와이드 구도.' },
+  { label: '애니풍', suffix: '화풍: 고퀄리티 애니메이션 영화 한 장면 — 선명한 셀 셰이딩과 표정 연출.' }
+];
+var ILLUST_MAX_SIDE = 1024;
+var ILLUST_QUALITY = 0.88;
+
+/* v1.4.0: 📖 전자책 — 15턴 단위로 장을 나눈다 */
+var EBOOK_TURNS_PER_CHAPTER = 15;
+var EBOOK_SIZES = ['small', 'medium', 'large'];
+var EBOOK_THEMES = ['dark', 'sepia', 'light'];
 
 var WORLD_FIELDS = ['date_str', 'time_str', 'location', 'dormitory', 'inventory', 'vault_contents', 'changed_past', 'mystery_clues'];
 var WORLD_LABELS = {
@@ -84,7 +105,9 @@ var DEFAULT_SETTINGS = {
   lengthGuideOn: true,
   lengthGuideText: DEFAULT_LENGTH_GUIDE,
   theme: 'dark',
-  fontSize: 'medium'
+  fontSize: 'medium',
+  illustModel: 'openai/gpt-5.4-image-2',
+  illustMotion: true
 };
 
 var SUMMARIZER_PROMPT = `너는 오픈월드 시뮬레이터의 '기억 관리자'다. 아래 대화와 현재 세계 상태, 기존 인물/떡밥/요약을 읽고, 앞으로의 서술에 계속 쓰일 기억을 JSON 객체 하나로만 출력하라. 설명 문장이나 코드 펜스 없이 JSON 객체만 출력한다.
@@ -829,6 +852,15 @@ var state = {
   hasOlder: false,
   loadingOlder: false,
   memory: { entities: [], events: [], foreshadowing: [], summaries: [], chronicles: [] },
+  illustrations: [],
+  illustBusy: false,
+  illustTargetId: null,
+  lightboxId: null,
+  archiveTab: 'album',
+  albumSort: 'newest',
+  ebookTheme: '',
+  ebookSize: 'medium',
+  ebookModel: null,
   busy: false,
   streaming: false,
   summarizing: false,
@@ -848,12 +880,17 @@ var state = {
 };
 
 var DOM_IDS = [
-  'btnSettings', 'btnStories', 'modelSelect', 'btnTheme', 'btnMemory', 'memDot',
+  'btnSettings', 'btnStories', 'btnArchive', 'modelSelect', 'btnTheme', 'btnMemory', 'memDot',
   'story', 'btnLoadOlder', 'messages', 'statusBar', 'statusText',
   'suggestBar', 'btnExpandInput', 'btnAction', 'input', 'btnSuggest', 'btnSend', 'btnStop',
   'expandModal', 'expandComposerSheet', 'expandInput', 'btnExpandAction', 'btnExpandClose', 'btnExpandSend',
   'regenModal', 'regenSheet', 'regenUserInput', 'regenDirectionInput', 'btnRegenClose', 'btnRegenSubmit', 'btnRegenAction',
   'branchModal', 'branchSheet', 'branchTitleInput', 'branchOlderNote', 'btnBranchClose', 'btnBranchSubmit',
+  'illustModal', 'illustSheet', 'btnIllustClose', 'illustModel', 'illustStyleChips', 'illustPrompt', 'illustMotion', 'illustStatus', 'btnIllustCancel', 'btnIllustGenerate',
+  'archiveModal', 'archiveSheet', 'archiveTabs', 'archiveBody', 'btnArchiveClose', 'btnArchiveEbook',
+  'ebookModal', 'ebookSheet', 'btnEbookClose', 'ebookChapterSelect', 'ebookFontGroup', 'btnEbookTheme', 'btnEbookHtml', 'btnEbookTxt', 'ebookBody',
+  'lightbox', 'btnLightboxClose', 'lightboxStage', 'lightboxCaption', 'btnLightboxMotion', 'btnLightboxDownload', 'btnLightboxDelete',
+  'btnOpenArchive', 'btnOpenEbook',
   'welcome', 'btnLoadPreset', 'btnNewStory',
   'settingsSheet', 'setApiKey', 'btnToggleKey', 'keyStatus', 'setTemperature', 'tempValue',
   'setMaxTokens', 'setReasoningMode', 'setReasoningExclude', 'setHistoryWindow',
@@ -902,7 +939,7 @@ function openDB() {
       if (!d.objectStoreNames.contains('scenarios')) {
         d.createObjectStore('scenarios', { keyPath: 'id', autoIncrement: true });
       }
-      var simple = ['entities', 'events', 'foreshadowing', 'summaries', 'chronicles'];
+      var simple = ['entities', 'events', 'foreshadowing', 'summaries', 'chronicles', 'illustrations'];
       if (!d.objectStoreNames.contains('messages')) {
         var ms = d.createObjectStore('messages', { keyPath: 'id', autoIncrement: true });
         ms.createIndex('scenario_id', ['scenarioId', 'id'], { unique: false });
@@ -987,7 +1024,7 @@ function getAllMessages(sid) {
 function wipeScenarioData(targetId) {
   var id = (targetId != null) ? Number(targetId) : state.activeScenarioId;
   if (id == null || !isFinite(id)) return Promise.resolve();
-  var stores = ['messages', 'entities', 'events', 'foreshadowing', 'summaries', 'chronicles'];
+  var stores = ['messages', 'entities', 'events', 'foreshadowing', 'summaries', 'chronicles', 'illustrations'];
   var chain = Promise.resolve();
   stores.forEach(function (name) {
     chain = chain.then(function () {
@@ -1170,6 +1207,21 @@ function loadMemory() {
   });
 }
 
+/* v1.4.0: 현재 이야기의 장면 일러스트(IndexedDB `illustrations` store)를 메모리로 불러온다 */
+function loadIllustrations() {
+  var sid = state.activeScenarioId;
+  if (sid == null || !isFinite(Number(sid))) { state.illustrations = []; return Promise.resolve([]); }
+  return dbByIndex('illustrations', 'scenarioId', sid).then(function (rows) {
+    state.illustrations = (rows || []).slice().sort(function (a, b) {
+      return ((a.turnNum || 0) - (b.turnNum || 0)) || ((a.id || 0) - (b.id || 0));
+    });
+    return state.illustrations;
+  }).catch(function (e) {
+    state.illustrations = [];
+    return state.illustrations;
+  });
+}
+
 function loadInitialMessages() {
   return loadMessagePage(state.activeScenarioId, null, 80).then(function (page) {
     state.messages = page.rows.map(normalizeMessage);
@@ -1286,6 +1338,13 @@ function buildMetaParts(m) {
       parts.push('$' + usd.toFixed(6) + ' (약 ' + formatApproxKrw(usd) + '원)');
     }
   }
+  /* v1.4.0: 이 답변에 그린 장면 일러스트 비용도 영수증 줄에 함께 표시 */
+  if (m.role === 'assistant' && m.kind !== 'status') {
+    var illust = illustrationForMessage(m.id);
+    if (illust && illust.costUsd != null && isFinite(Number(illust.costUsd))) {
+      parts.push('🎨 $' + Number(illust.costUsd).toFixed(6) + ' (약 ' + formatApproxKrw(illust.costUsd) + '원)');
+    }
+  }
   return parts;
 }
 
@@ -1300,6 +1359,11 @@ function buildActionsHtml(m, lastRegenId) {
       parts.push('<span class="ver-switch"><button type="button" data-act="ver-prev" data-id="' + m.id + '" aria-label="이전 버전">‹</button><span class="ver-label">' +
         ((m.activeVariant || 0) + 1) + ' / ' + vs.length + '</span><button type="button" data-act="ver-next" data-id="' + m.id + '" aria-label="다음 버전">›</button></span>');
     }
+    /* v1.4.0: 🎨 장면 그리기 — 이미 그림이 있으면 “🎨 다시 그리기” */
+    var hasIllust = !!illustrationForMessage(m.id);
+    parts.push('<button type="button" class="act-illust" data-act="illust" data-id="' + m.id + '" title="' +
+      (hasIllust ? '이 장면을 다시 그림으로' : '이 장면을 그림으로 그리기') + '">' +
+      (hasIllust ? '🎨 다시 그리기' : '🎨 장면 그리기') + '</button>');
   }
   if (m.id !== lastRegenId && m.role === 'assistant' && m.kind !== 'status') {
     // 이미 지난 답변은 다시 생성 불가지만 분기·편집·삭제는 가능
@@ -1337,6 +1401,8 @@ function buildMessageHtml(m, lastRegenId) {
     html += '<div class="msg-content">' + renderNarrative(content);
     if (state.streamTargetId === m.id) html += '<span class="stream-caret"></span>';
     html += '</div>';
+    /* v1.4.0: 이 답변에 그린 장면 일러스트가 있으면 카드 안에 바로 보여 준다 */
+    html += buildIllustrationHtml(m);
   }
 
   if (m.truncated && !isStatus) {
@@ -2488,14 +2554,28 @@ async function branchFromMessage(msgId, title) {
 
   try {
     /* 메시지: msgId까지 (variants·activeVariant·turnNum 등 유지, 새 id 부여) */
+    var branchMsgIdMap = {};
     for (var mi = 0; mi < cutMsgs.length; mi++) {
+      var oldMsgId = cutMsgs[mi].id;
       var rec = Object.assign({}, cutMsgs[mi]);
       delete rec.id;
       rec.scenarioId = newId;
       if (Array.isArray(rec.variants)) {
         rec.variants = rec.variants.map(function (v) { return Object.assign({}, v); });
       }
-      await dbAdd('messages', rec);
+      var newBranchMsgId = await dbAdd('messages', rec);
+      if (oldMsgId != null) branchMsgIdMap[oldMsgId] = newBranchMsgId;
+    }
+    /* v1.4.0: 이 시점까지 그린 장면 일러스트도 새 이야기로 복제 (messageId 재연결) */
+    var branchIllusts = await dbByIndex('illustrations', 'scenarioId', srcId);
+    for (var bi = 0; bi < branchIllusts.length; bi++) {
+      var bIll = branchIllusts[bi];
+      if (!bIll || (bIll.turnNum || 0) > branchTurn) continue;
+      var bRec = Object.assign({}, bIll);
+      delete bRec.id;
+      bRec.scenarioId = newId;
+      bRec.messageId = (bIll.messageId != null && branchMsgIdMap[bIll.messageId] != null) ? branchMsgIdMap[bIll.messageId] : null;
+      await dbAdd('illustrations', bRec);
     }
     /* 기억: 인물(firstTurn)·사건(turnNum)은 이 턴 기준으로 거르고, 나머지는 그대로 복제 */
     var srcMemory = await Promise.all([
@@ -2620,7 +2700,1156 @@ function onMessagesClick(e) {
     switchVariant(id, -1);
   } else if (act === 'ver-next') {
     switchVariant(id, 1);
+  } else if (act === 'illust') {
+    openIllustModal(id);
+  } else if (act === 'illust-open') {
+    openLightbox(id);
   }
+}
+
+/* ============================================================
+   v1.4.0 — 🎨 장면 그리기 · 🖼️ 아카이브 · 📖 전자책
+   ============================================================ */
+
+/* ---------------- 장면 그리기: 순수 헬퍼 ---------------- */
+
+function illustModelLabel(id) {
+  var raw = String(id == null ? '' : id);
+  for (var i = 0; i < ILLUST_MODELS.length; i++) {
+    if (ILLUST_MODELS[i].id === raw) return ILLUST_MODELS[i].label;
+  }
+  return raw || '이미지 모델';
+}
+
+function defaultIllustModel() {
+  var cur = state.settings && state.settings.illustModel;
+  for (var i = 0; i < ILLUST_MODELS.length; i++) {
+    if (ILLUST_MODELS[i].id === cur) return cur;
+  }
+  return DEFAULT_ILLUST_MODEL;
+}
+
+function illustrationForMessage(msgId, list) {
+  var arr = list || (state && state.illustrations) || [];
+  for (var i = arr.length - 1; i >= 0; i--) {
+    if (arr[i] && arr[i].messageId === msgId) return arr[i];
+  }
+  return null;
+}
+
+function illustrationById(id) {
+  var arr = (state && state.illustrations) || [];
+  for (var i = 0; i < arr.length; i++) {
+    if (arr[i] && arr[i].id === id) return arr[i];
+  }
+  return null;
+}
+
+function illustCostText(costUsd) {
+  if (costUsd == null || !isFinite(Number(costUsd))) return '';
+  var n = Number(costUsd);
+  return '$' + n.toFixed(6) + ' (약 ' + formatApproxKrw(n) + '원)';
+}
+
+/* OpenRouter 이미지 생성 요청 body — modalities ['image','text'] + usage.include.
+   google/* 이미지 모델에도 v1.3.11의 safety_settings(BLOCK_NONE 4종)를 그대로 붙인다. */
+function buildIllustPayload(model, prompt) {
+  var m = model || DEFAULT_ILLUST_MODEL;
+  var payload = {
+    model: m,
+    messages: [{ role: 'user', content: String(prompt == null ? '' : prompt) }],
+    modalities: ['image', 'text'],
+    usage: { include: true }
+  };
+  var safety = safetySettingsFor(m);
+  if (safety) payload.safety_settings = safety;
+  return payload;
+}
+
+/* 응답의 여러 가지 이미지 표현(images[] · content[] image_url / inline_data · 문자열 data URL)을 모두 읽는다 */
+function imageDataUrlFromPart(part) {
+  if (part == null) return '';
+  if (typeof part === 'string') {
+    var s = part.trim();
+    if (/^data:image\//i.test(s)) return s;
+    if (/^https?:\/\//i.test(s)) return s;
+    if (s.length > 128 && /^[A-Za-z0-9+/=\s]+$/.test(s)) return 'data:image/png;base64,' + s.replace(/\s+/g, '');
+    return '';
+  }
+  if (typeof part !== 'object') return '';
+  var iu = part.image_url;
+  if (typeof iu === 'string' && (/^data:image\//i.test(iu) || /^https?:\/\//i.test(iu))) return iu;
+  if (iu && typeof iu === 'object' && typeof iu.url === 'string' && iu.url) return iu.url;
+  if (typeof part.url === 'string' && (/^data:image\//i.test(part.url) || /^https?:\/\//i.test(part.url))) return part.url;
+  var inl = part.inline_data || part.inlineData;
+  if (inl && typeof inl === 'object' && inl.data) {
+    return 'data:' + (inl.mime_type || inl.mimeType || 'image/png') + ';base64,' + String(inl.data).replace(/\s+/g, '');
+  }
+  if (typeof part.b64_json === 'string' && part.b64_json) return 'data:image/png;base64,' + part.b64_json;
+  if (typeof part.data === 'string' && part.data.length > 128) {
+    return 'data:' + (part.mime_type || part.mimeType || 'image/png') + ';base64,' + String(part.data).replace(/\s+/g, '');
+  }
+  return '';
+}
+
+function parseIllustResponse(data) {
+  if (!data || typeof data !== 'object') throw new Error('이미지 응답이 비어 있어요.');
+  if (data.error) {
+    var emsg = (data.error && data.error.message) || String(data.error);
+    if (isSafetyFilterText(emsg)) throw new Error(FILTER_HIT_MESSAGE + ' (' + emsg + ')');
+    throw new Error(emsg);
+  }
+  var choice = data.choices && data.choices[0];
+  if (!choice) throw new Error('이미지 응답에 choices가 없어요.');
+  var finishReason = choice.finish_reason ? String(choice.finish_reason) : null;
+  if (isFilterFinishReason(finishReason)) throw new Error(FILTER_STOP_MESSAGE);
+  var msg = choice.message || {};
+  var dataUrl = '';
+  var images = Array.isArray(msg.images) ? msg.images : [];
+  for (var i = 0; i < images.length && !dataUrl; i++) dataUrl = imageDataUrlFromPart(images[i]);
+  if (!dataUrl && images.length === 0 && msg.images && typeof msg.images === 'object') dataUrl = imageDataUrlFromPart(msg.images);
+  var text = '';
+  if (!dataUrl && Array.isArray(msg.content)) {
+    for (var j = 0; j < msg.content.length && !dataUrl; j++) {
+      var part = msg.content[j];
+      if (part == null) continue;
+      if (typeof part === 'string') { text += part; dataUrl = imageDataUrlFromPart(part); continue; }
+      if (part.type === 'text' && typeof part.text === 'string') { text += part.text; continue; }
+      dataUrl = imageDataUrlFromPart(part);
+    }
+  }
+  if (!dataUrl && typeof msg.content === 'string') {
+    text = msg.content;
+    var m = msg.content.match(/data:image\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+/=]+/);
+    if (m) dataUrl = m[0];
+  }
+  if (!dataUrl) throw new Error('응답에서 이미지를 찾지 못했어요. 모델이 그림 대신 글만 보냈을 수 있어요. 다시 시도하거나 다른 이미지 모델을 골라 보세요.');
+  var usage = data.usage || null;
+  return { dataUrl: dataUrl, usage: usage, text: text, finishReason: finishReason };
+}
+
+/* ---------------- 화풍 프리셋 ---------------- */
+
+function illustStyleSuffix(label) {
+  for (var i = 0; i < ILLUST_STYLES.length; i++) {
+    if (ILLUST_STYLES[i].label === label) return ILLUST_STYLES[i].suffix;
+  }
+  return '';
+}
+
+function applyIllustStyleToPrompt(prompt, label) {
+  var suffix = illustStyleSuffix(label);
+  var p = String(prompt == null ? '' : prompt);
+  if (!suffix) return p;
+  if (p.indexOf(suffix) !== -1) {
+    return p.replace('\n' + suffix, '').replace(suffix, '').replace(/\s+$/, '');
+  }
+  return (p ? p.replace(/\s+$/, '') + '\n' : '') + suffix;
+}
+
+function precedingUserMessage(msgId) {
+  var uid = precedingUserMsgId(msgId);
+  return uid != null ? findMessage(uid) : null;
+}
+
+/* 장면 프롬프트 = 해당 AI 답변 본문 + 직전 사용자 행동 + 본문에 등장한 인물의 외모/특징(entities) + 플레이어 페르소나 */
+function buildIllustPrompt(msg, prevUserMsg, opts) {
+  opts = opts || {};
+  var entities = opts.entities || (state.memory && state.memory.entities) || [];
+  var persona = opts.persona || (state.scenario && state.scenario.persona) || {};
+  var answer = String(currentContent(msg || '') || '').trim();
+  var prev = String(prevUserMsg ? currentContent(prevUserMsg) : '').trim();
+  var lines = [];
+  lines.push('[장면 일러스트 — 소설 속 한 장면을 그림 한 장으로]');
+  lines.push('아래 장면을 영화 같은 한 컷의 서사 일러스트로 그려 주세요. 등장인물의 얼굴·표정·의상·자세, 배경·소품, 조명·분위기·색감을 구체적으로. 글자·말풍선·워터마크·테두리는 넣지 마세요.');
+  lines.push('');
+  lines.push('[장면 본문]');
+  lines.push(clip(answer, 1600));
+  if (prev) {
+    lines.push('');
+    lines.push('[직전 장면 — 플레이어의 행동·대사]');
+    lines.push(clip(prev, 500));
+  }
+  var hay = answer + '\n' + prev;
+  var found = [];
+  for (var i = 0; i < entities.length; i++) {
+    var e = entities[i];
+    if (!e || e.active === 0) continue;
+    var base = stripEntityNameParens(e.name || '');
+    if (!base || base.length < 2) continue;
+    if (hay.indexOf(base) === -1 && hay.indexOf(e.name || '') === -1) continue;
+    found.push(e);
+  }
+  found.sort(function (a, b) { return (b.name || '').length - (a.name || '').length; });
+  var seen = {};
+  var chars = [];
+  found.forEach(function (ent) {
+    var k = normalizeEntityName(ent.name);
+    if (!k || seen[k]) return;
+    seen[k] = 1;
+    chars.push(ent);
+  });
+  if (chars.length || (persona && (persona.name || persona.text))) {
+    lines.push('');
+    lines.push('[등장인물 외모·특징]');
+    if (persona && (persona.name || persona.text)) {
+      lines.push('- ' + (persona.name || '플레이어') + ' (플레이어): ' + clip(String(persona.text || '').replace(/\s+/g, ' '), 420));
+    }
+    chars.forEach(function (ent) {
+      var bits = [];
+      if (ent.traits) bits.push(String(ent.traits));
+      if (Array.isArray(ent.facts) && ent.facts.length) bits.push('알려진 사실: ' + ent.facts.slice(0, 4).join(' / '));
+      lines.push('- ' + ent.name + ': ' + clip(bits.join(' · ').replace(/\s+/g, ' '), 420));
+    });
+  }
+  lines.push('');
+  lines.push('화풍: 고급 판타지 소설 표지 일러스트 — 섬세한 묘사와 시네마틱 조명.');
+  return lines.join('\n');
+}
+
+/* ---------------- 이미지 용량 최적화 (canvas 리사이즈·압축) ---------------- */
+
+function illusScaledSize(w, h, maxSide) {
+  var nw = Number(w) || 0, nh = Number(h) || 0;
+  var limit = Number(maxSide) || ILLUST_MAX_SIDE;
+  if (nw <= 0 || nh <= 0) return { width: 0, height: 0, scale: 1 };
+  var scale = Math.min(1, limit / Math.max(nw, nh));
+  return { width: Math.max(1, Math.round(nw * scale)), height: Math.max(1, Math.round(nh * scale)), scale: scale };
+}
+
+/* 최대 변 1024px · WebP 0.88(불가하면 JPEG 0.88)로 압축. canvas/Image 가 없는 테스트·node 환경에서는 원본 유지. */
+function compressImageDataUrl(dataUrl, opts) {
+  opts = opts || {};
+  var maxSide = opts.maxSide || ILLUST_MAX_SIDE;
+  var quality = opts.quality || ILLUST_QUALITY;
+  return new Promise(function (resolve) {
+    try {
+      if (typeof document === 'undefined' || !document.createElement || typeof Image === 'undefined') { resolve(dataUrl); return; }
+      var img = new Image();
+      img.onload = function () {
+        try {
+          var w = img.naturalWidth || img.width || 0;
+          var h = img.naturalHeight || img.height || 0;
+          var size = illusScaledSize(w, h, maxSide);
+          if (!size.width || !size.height) { resolve(dataUrl); return; }
+          var canvas = document.createElement('canvas');
+          if (!canvas || typeof canvas.getContext !== 'function') { resolve(dataUrl); return; }
+          canvas.width = size.width;
+          canvas.height = size.height;
+          var ctx = canvas.getContext('2d');
+          if (!ctx || typeof ctx.drawImage !== 'function') { resolve(dataUrl); return; }
+          ctx.drawImage(img, 0, 0, size.width, size.height);
+          var out = '';
+          try { out = canvas.toDataURL('image/webp', quality); } catch (e1) {}
+          if (!out || out.indexOf('data:image/webp') !== 0) {
+            try { out = canvas.toDataURL('image/jpeg', quality); } catch (e2) {}
+          }
+          if (out && typeof out === 'string' && out.indexOf('data:image/') === 0 && out.length < dataUrl.length) resolve(out);
+          else resolve(dataUrl);
+        } catch (e) { resolve(dataUrl); }
+      };
+      img.onerror = function () { resolve(dataUrl); };
+      img.src = dataUrl;
+    } catch (e) { resolve(dataUrl); }
+  });
+}
+
+/* ---------------- 장면 그리기: OpenRouter 호출 · 저장 ---------------- */
+
+async function requestIllustration(model, prompt) {
+  if (!state.settings.apiKey || !state.settings.apiKey.trim()) {
+    throw new Error('OpenRouter API 키가 필요해요. ☰ 설정에서 입력해 주세요.');
+  }
+  var payload = buildIllustPayload(model, prompt);
+  var res;
+  try {
+    res = await fetch(OPENROUTER_URL, { method: 'POST', headers: buildHeaders(), body: JSON.stringify(payload) });
+  } catch (e) {
+    throw new Error('네트워크에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.');
+  }
+  if (!res.ok) throw await apiErrorFromResponse(res);
+  var data = await res.json();
+  return parseIllustResponse(data);
+}
+
+async function saveIllustrationRecord(rec) {
+  if (rec.id != null) {
+    await dbPut('illustrations', rec);
+  } else {
+    rec.id = await dbAdd('illustrations', rec);
+  }
+  var list = (state.illustrations || []).slice();
+  var found = -1;
+  for (var i = 0; i < list.length; i++) {
+    if (list[i].id === rec.id) { found = i; break; }
+  }
+  if (found >= 0) list[found] = rec; else list.push(rec);
+  list.sort(function (a, b) { return ((a.turnNum || 0) - (b.turnNum || 0)) || ((a.id || 0) - (b.id || 0)); });
+  state.illustrations = list;
+  return rec;
+}
+
+async function deleteIllustration(id) {
+  await dbDelete('illustrations', id);
+  state.illustrations = (state.illustrations || []).filter(function (x) { return x.id !== id; });
+  return true;
+}
+
+/* 실제 생성 흐름: 요청 → canvas 압축 → IndexedDB 저장(있으면 덮어쓰기) → 화면 갱신 */
+async function generateIllustrationForMessage(msgId, opts) {
+  opts = opts || {};
+  if (state.illustBusy) return null;
+  var msg = findMessage(msgId);
+  if (!msg || msg.role !== 'assistant' || msg.kind === 'status') {
+    showToast('답변 메시지에서만 장면을 그릴 수 있어요.', 'error');
+    return null;
+  }
+  if (!ensureApiKey()) return null;
+  var model = opts.model || defaultIllustModel();
+  var prompt = String(opts.prompt != null ? opts.prompt : buildIllustPrompt(msg, precedingUserMessage(msgId))).trim();
+  if (!prompt) { showToast('장면 프롬프트를 입력해 주세요.', 'error'); return null; }
+  var motion = opts.motion !== false;
+  state.illustBusy = true;
+  updateIllustUI();
+  if (dom.illustStatus) dom.illustStatus.textContent = '🎨 그림을 그리고 있어요… (' + illustModelLabel(model) + ')';
+  try {
+    var res = await requestIllustration(model, prompt);
+    var dataUrl = await compressImageDataUrl(res.dataUrl);
+    var existing = illustrationForMessage(msgId);
+    var ts = nowIso();
+    var rec = existing ? Object.assign({}, existing) : { scenarioId: state.activeScenarioId, messageId: msgId, createdAt: ts };
+    var usage = res.usage || {};
+    rec.scenarioId = state.activeScenarioId;
+    rec.messageId = msgId;
+    rec.turnNum = msg.turnNum || 0;
+    rec.model = model;
+    rec.prompt = prompt;
+    rec.motion = motion;
+    rec.dataUrl = dataUrl;
+    rec.mime = dataUrl.indexOf('data:image/') === 0 ? dataUrl.slice(5, dataUrl.indexOf(';')) : 'image/png';
+    rec.costUsd = (usage.cost != null && isFinite(Number(usage.cost))) ? Number(usage.cost) : null;
+    if (usage.prompt_tokens != null) rec.promptTokens = usage.prompt_tokens;
+    if (usage.completion_tokens != null) rec.completionTokens = usage.completion_tokens;
+    rec.sceneExcerpt = clip(String(currentContent(msg) || '').replace(/\s+/g, ' '), 140);
+    rec.updatedAt = ts;
+    await saveIllustrationRecord(rec);
+    if (dom.illustStatus) dom.illustStatus.textContent = '✅ 그림을 완성했어요 — ' + illustModelLabel(model) + (rec.costUsd != null ? ' · ' + illustCostText(rec.costUsd) : '');
+    showToast('🎨 장면 그림을 그렸어요', 'ok', 2000);
+    renderMessages();
+    if (dom.archiveModal && !dom.archiveModal.hidden) renderArchive();
+    if (state.lightboxId === rec.id) renderLightbox();
+    return rec;
+  } catch (e) {
+    if (dom.illustStatus) dom.illustStatus.textContent = '⚠️ ' + (e.message || String(e));
+    showToast('그림 생성 실패: ' + (e.message || String(e)), 'error', 5200);
+    return null;
+  } finally {
+    state.illustBusy = false;
+    updateIllustUI();
+  }
+}
+
+/* ---------------- 장면 그리기 모달 UI ---------------- */
+
+function updateIllustUI() {
+  if (dom.btnIllustGenerate) {
+    dom.btnIllustGenerate.disabled = !!state.illustBusy;
+    dom.btnIllustGenerate.textContent = state.illustBusy ? '🎨 그리는 중…' : '🎨 그리기';
+  }
+}
+
+function syncIllustStyleChips() {
+  if (!dom.illustStyleChips || !dom.illustPrompt) return;
+  var prompt = String(dom.illustPrompt.value || '');
+  var chips = dom.illustStyleChips.querySelectorAll ? dom.illustStyleChips.querySelectorAll('[data-illust-style]') : [];
+  for (var i = 0; i < chips.length; i++) {
+    var label = chips[i].getAttribute('data-illust-style');
+    var suffix = illustStyleSuffix(label);
+    var on = !!suffix && prompt.indexOf(suffix) !== -1;
+    if (chips[i].classList) chips[i].classList.toggle('active', on);
+    chips[i].setAttribute('aria-pressed', on ? 'true' : 'false');
+  }
+}
+
+function onIllustStyleClick(e) {
+  var chip = e.target && e.target.closest ? e.target.closest('[data-illust-style]') : null;
+  if (!chip || !dom.illustPrompt) return;
+  var label = chip.getAttribute('data-illust-style');
+  dom.illustPrompt.value = applyIllustStyleToPrompt(dom.illustPrompt.value, label);
+  syncIllustStyleChips();
+}
+
+function openIllustModal(msgId) {
+  if (state.busy || state.streaming) {
+    showToast('지금 생성 중이에요. 끝나거나 정지한 뒤에 그려 주세요.');
+    return false;
+  }
+  var msg = findMessage(msgId);
+  if (!msg || msg.role !== 'assistant' || msg.kind === 'status') {
+    showToast('답변 메시지에서만 장면을 그릴 수 있어요.');
+    return false;
+  }
+  if (!dom.illustModal || !dom.illustPrompt) return false;
+  var existing = illustrationForMessage(msgId);
+  state.illustTargetId = msgId;
+  if (dom.illustModel) dom.illustModel.value = existing && existing.model ? existing.model : defaultIllustModel();
+  dom.illustPrompt.value = buildIllustPrompt(msg, precedingUserMessage(msgId));
+  if (dom.illustMotion) dom.illustMotion.checked = existing ? (existing.motion !== false) : (state.settings.illustMotion !== false);
+  if (dom.illustStatus) dom.illustStatus.textContent = existing ? '이미 그린 그림이 있어요. 다시 그리면 이 장면의 그림이 새 그림으로 바뀝니다.' : '';
+  dom.illustModal.hidden = false;
+  if (document.documentElement && document.documentElement.classList) document.documentElement.classList.add('illust-open');
+  updateIllustUI();
+  syncIllustStyleChips();
+  return true;
+}
+
+function closeIllustModal() {
+  if (dom.illustModal) dom.illustModal.hidden = true;
+  if (document.documentElement && document.documentElement.classList) document.documentElement.classList.remove('illust-open');
+  state.illustTargetId = null;
+  return true;
+}
+
+async function onIllustGenerate() {
+  var msgId = state.illustTargetId;
+  if (msgId == null) return null;
+  if (state.illustBusy) return null;
+  var model = (dom.illustModel && dom.illustModel.value) || defaultIllustModel();
+  var prompt = dom.illustPrompt ? String(dom.illustPrompt.value || '').trim() : '';
+  if (!prompt) { showToast('장면 프롬프트를 입력해 주세요.', 'error'); return null; }
+  var motion = dom.illustMotion ? !!dom.illustMotion.checked : true;
+  await setSetting('illustModel', model);
+  await setSetting('illustMotion', motion);
+  var rec = await generateIllustrationForMessage(msgId, { model: model, prompt: prompt, motion: motion });
+  if (rec) closeIllustModal();
+  return rec;
+}
+
+/* 답변 카드 안의 장면 일러스트 HTML */
+function buildIllustrationHtml(m) {
+  if (!m || m.role !== 'assistant' || m.kind === 'status') return '';
+  var il = illustrationForMessage(m.id);
+  if (!il || !il.dataUrl) return '';
+  var magic = il.motion !== false;
+  var cost = illustCostText(il.costUsd);
+  var alt = 'T.' + (il.turnNum || m.turnNum || 0) + ' 장면 일러스트';
+  return '<figure class="msg-illust" data-illust-id="' + il.id + '" data-msg-id="' + m.id + '">' +
+    '<button type="button" class="illust-frame' + (magic ? ' magic-frame' : '') + '" data-act="illust-open" data-id="' + il.id + '" aria-label="장면 그림 크게 보기">' +
+      '<img src="' + esc(il.dataUrl) + '" alt="' + esc(alt) + '" loading="lazy">' +
+      (magic ? '<span class="illust-sparkle" aria-hidden="true"></span>' : '') +
+    '</button>' +
+    '<figcaption>🎨 장면 일러스트 · ' + esc(illustModelLabel(il.model)) + (cost ? ' · ' + cost : '') + ' · 탭해서 크게 보기</figcaption>' +
+  '</figure>';
+}
+
+/* ---------------- 라이트박스 (크게 보기 · 마법 액자 토글 · 저장 · 삭제) ---------------- */
+
+function renderLightbox() {
+  if (!dom.lightboxStage) return;
+  var il = illustrationById(state.lightboxId);
+  if (!il) { closeLightbox(); return; }
+  var magic = il.motion !== false;
+  dom.lightboxStage.innerHTML = '<div class="illust-frame' + (magic ? ' magic-frame' : '') + '">' +
+    '<img src="' + esc(il.dataUrl) + '" alt="' + esc('T.' + (il.turnNum || 0) + ' 장면 일러스트') + '">' +
+    (magic ? '<span class="illust-sparkle" aria-hidden="true"></span>' : '') + '</div>';
+  if (dom.lightboxCaption) {
+    var cost = illustCostText(il.costUsd);
+    dom.lightboxCaption.innerHTML = 'T.' + (il.turnNum || 0) + ' · ' + esc(illustModelLabel(il.model)) + (cost ? ' · ' + esc(cost) : '') +
+      (il.sceneExcerpt ? ('\n' + esc(il.sceneExcerpt)) : '');
+  }
+  if (dom.btnLightboxMotion) {
+    dom.btnLightboxMotion.textContent = (magic ? '✨ 움직이는 액자: 켜짐' : '✨ 움직이는 액자: 꺼짐');
+    dom.btnLightboxMotion.setAttribute('aria-pressed', magic ? 'true' : 'false');
+  }
+}
+
+function openLightbox(id) {
+  var il = illustrationById(id);
+  if (!il || !dom.lightbox) return false;
+  state.lightboxId = id;
+  renderLightbox();
+  dom.lightbox.hidden = false;
+  if (document.documentElement && document.documentElement.classList) document.documentElement.classList.add('lightbox-open');
+  return true;
+}
+
+function closeLightbox() {
+  if (dom.lightbox) dom.lightbox.hidden = true;
+  if (document.documentElement && document.documentElement.classList) document.documentElement.classList.remove('lightbox-open');
+  state.lightboxId = null;
+  return true;
+}
+
+async function onLightboxMotion() {
+  var il = illustrationById(state.lightboxId);
+  if (!il) return false;
+  il.motion = il.motion === false ? true : false;
+  il.updatedAt = nowIso();
+  try { await dbPut('illustrations', il); } catch (e) {}
+  renderLightbox();
+  renderMessages();
+  if (dom.archiveModal && !dom.archiveModal.hidden) renderArchive();
+  showToast(il.motion ? '✨ 움직이는 액자를 켰어요' : '움직이는 액자를 껐어요', '', 1400);
+  return true;
+}
+
+function safeFileName(name) {
+  return String(name == null ? '' : name).trim().replace(/[\\/:*?"<>|\n\r\t]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || 'story';
+}
+
+function dataUrlToBlob(dataUrl) {
+  try {
+    var s = String(dataUrl || '');
+    var idx = s.indexOf(',');
+    if (idx < 0 || s.indexOf('data:') !== 0) return null;
+    var head = s.slice(5, idx);
+    var mime = head.split(';')[0] || 'application/octet-stream';
+    var isB64 = head.indexOf(';base64') !== -1;
+    var data = isB64 ? atob(s.slice(idx + 1)) : decodeURIComponent(s.slice(idx + 1));
+    var arr = new Uint8Array(data.length);
+    for (var i = 0; i < data.length; i++) arr[i] = data.charCodeAt(i);
+    return new Blob([arr], { type: mime });
+  } catch (e) { return null; }
+}
+
+function triggerDownload(url, filename, revoke) {
+  try {
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    if (document.body && document.body.appendChild) document.body.appendChild(a);
+    a.click();
+    setTimeout(function () {
+      try { if (revoke && URL && URL.revokeObjectURL) URL.revokeObjectURL(url); } catch (e) {}
+      if (a.parentNode) a.parentNode.removeChild(a);
+    }, 800);
+    return true;
+  } catch (e) { return false; }
+}
+
+function downloadTextFile(content, filename, mime) {
+  var text = String(content == null ? '' : content);
+  try {
+    if (mime && mime.indexOf('text/plain') === 0) text = '\ufeff' + text;
+    var blob = new Blob([text], { type: mime || 'text/plain;charset=utf-8' });
+    var url = URL.createObjectURL(blob);
+    return triggerDownload(url, filename, true);
+  } catch (e) {
+    return triggerDownload('data:' + (mime || 'text/plain') + ';charset=utf-8,' + encodeURIComponent(text), filename, false);
+  }
+}
+
+function downloadIllustration(id) {
+  var il = illustrationById(id);
+  if (!il || !il.dataUrl) { showToast('저장할 그림이 없어요.', 'error'); return false; }
+  var mime = il.mime || 'image/png';
+  var ext = mime.indexOf('jpeg') !== -1 ? 'jpg' : (mime.indexOf('webp') !== -1 ? 'webp' : 'png');
+  var base = safeFileName(((state.scenario && state.scenario.title) || 'story') + '-T' + (il.turnNum || 0) + '-장면');
+  var blob = dataUrlToBlob(il.dataUrl);
+  if (blob && typeof URL !== 'undefined' && URL.createObjectURL) {
+    triggerDownload(URL.createObjectURL(blob), base + '.' + ext, true);
+  } else {
+    triggerDownload(il.dataUrl, base + '.' + ext, false);
+  }
+  showToast('📥 장면 그림을 저장했어요', 'ok', 1600);
+  return true;
+}
+
+async function deleteIllustrationFlow(id) {
+  var il = illustrationById(id);
+  if (!il) return false;
+  var ok = await confirmModal('장면 그림 삭제', 'T.' + (il.turnNum || 0) + ' 장면 그림을 삭제할까요?\n삭제하면 되돌릴 수 없어요.', '삭제', true);
+  if (!ok) return false;
+  try {
+    await deleteIllustration(id);
+  } catch (e) {
+    showToast('그림을 삭제하지 못했어요.', 'error');
+    return false;
+  }
+  if (state.lightboxId === id) closeLightbox();
+  renderMessages();
+  if (dom.archiveModal && !dom.archiveModal.hidden) renderArchive();
+  showToast('🗑 장면 그림을 삭제했어요.', '', 1400);
+  return true;
+}
+
+/* ---------------- 🖼️ 아카이브 — 장면 앨범 ---------------- */
+
+function compareIllustTurn(a, b) {
+  return ((a.turnNum || 0) - (b.turnNum || 0)) || ((a.id || 0) - (b.id || 0));
+}
+
+function illustTotalCost(list) {
+  var sum = 0, any = false;
+  (list || []).forEach(function (il) {
+    if (il && il.costUsd != null && isFinite(Number(il.costUsd))) { sum += Number(il.costUsd); any = true; }
+  });
+  return any ? sum : null;
+}
+
+function archiveAlbumHtml() {
+  var list = (state.illustrations || []).slice();
+  list.sort(compareIllustTurn);
+  if (state.albumSort !== 'oldest') list.reverse();
+  var totalCost = illustTotalCost(list);
+  var html = '<div class="archive-toolbar">' +
+    '<span class="archive-summary">장면 그림 ' + list.length + '장' + (totalCost != null ? ' · 합계 ' + illustCostText(totalCost) : '') + '</span>' +
+    '<button type="button" class="btn tiny" data-archive-sort="1">' + (state.albumSort === 'oldest' ? '시간순 ↑' : '최신순 ↓') + '</button>' +
+  '</div>';
+  if (!list.length) {
+    return html + '<p class="empty">아직 그린 장면 그림이 없어요.<br>답변 아래 <b>🎨 장면 그리기</b>를 누르면 이곳에 장면들이 앨범처럼 모여요.</p>';
+  }
+  html += '<div class="album-grid">';
+  list.forEach(function (il) {
+    var cost = illustCostText(il.costUsd);
+    var excerpt = il.sceneExcerpt || (il.prompt ? clip(String(il.prompt).split('\n').filter(function (l) { return l && l.indexOf('[') !== 0; }).join(' '), 120) : '');
+    html += '<div class="album-card" data-album-card="' + il.id + '">' +
+      '<button type="button" class="album-thumb" data-album-open="' + il.id + '" aria-label="T.' + (il.turnNum || 0) + ' 장면 크게 보기">' +
+        '<img src="' + esc(il.dataUrl) + '" alt="' + esc('T.' + (il.turnNum || 0) + ' 장면 그림') + '" loading="lazy">' +
+      '</button>' +
+      '<div class="album-meta"><span class="album-turn">T.' + (il.turnNum || 0) + '</span><span>' + esc(illustModelLabel(il.model)) + '</span>' +
+        (il.motion !== false ? '<span class="badge">✨</span>' : '') + '</div>' +
+      (excerpt ? '<p class="album-excerpt">' + esc(excerpt) + '</p>' : '') +
+      (cost ? '<div class="album-meta">' + esc(cost) + '</div>' : '') +
+      '<div class="album-actions">' +
+        (il.messageId != null ? '<button type="button" data-album-jump="' + il.messageId + '" title="이 장면 대화로 이동">↩ 장면으로</button>' : '') +
+        '<button type="button" data-album-download="' + il.id + '" title="그림 저장" aria-label="그림 저장">📥</button>' +
+        '<button type="button" class="act-danger" data-album-delete="' + il.id + '" title="그림 삭제" aria-label="그림 삭제">🗑</button>' +
+      '</div>' +
+    '</div>';
+  });
+  html += '</div>';
+  return html;
+}
+
+/* ---------------- 🖼️ 아카이브 — 스토리 회고 타임라인 ---------------- */
+
+function retroTimelineItems() {
+  var items = [];
+  var mem = state.memory || {};
+  (mem.chronicles || []).forEach(function (c) {
+    items.push({ type: 'chronicle', turn: c.fromTurn || 0, sub: c.toTurn || c.fromTurn || 0, order: 0, data: c });
+  });
+  (mem.summaries || []).forEach(function (s) {
+    items.push({ type: 'summary', turn: s.fromTurn || 0, sub: s.toTurn || s.fromTurn || 0, order: 1, data: s });
+  });
+  (mem.events || []).forEach(function (ev) {
+    items.push({ type: 'event', turn: ev.turnNum || 0, sub: ev.turnNum || 0, order: 2, data: ev });
+  });
+  (state.illustrations || []).forEach(function (il) {
+    items.push({ type: 'illustration', turn: il.turnNum || 0, sub: il.turnNum || 0, order: 3, data: il });
+  });
+  items.sort(function (a, b) {
+    return (a.turn - b.turn) || (a.sub - b.sub) || (a.order - b.order) || ((a.data.id || 0) - (b.data.id || 0));
+  });
+  return items;
+}
+
+function archiveRetroHtml() {
+  var items = retroTimelineItems();
+  var html = '<p class="hint mem-tip">연대기 · 구간 요약 · 주요 사건 · 그 시점에 그린 장면 그림을 시간순으로 엮은 이야기 회고입니다.</p>';
+  if (!items.length) {
+    return html + '<p class="empty">아직 되돌아볼 기록이 없어요. 대화가 쌓이고 기억 정리를 하거나 장면 그림을 그리면 이곳에 타임라인이 생겨요.</p>';
+  }
+  html += '<div class="retro-timeline">';
+  items.forEach(function (it) {
+    var d = it.data || {};
+    var turnLabel = 'T.' + it.turn;
+    if (it.type === 'chronicle') {
+      html += '<div class="retro-item retro-chronicle"><div class="retro-head"><span class="badge">연대기</span><span class="retro-turn">' + esc(d.turnRange || (it.turn + '–' + it.sub + '턴')) + '</span></div>' +
+        '<p class="retro-body">' + esc(d.content || '') + '</p></div>';
+    } else if (it.type === 'summary') {
+      html += '<div class="retro-item retro-summary"><div class="retro-head"><span class="badge">요약</span><span class="retro-turn">' + esc(d.turnRange || (it.turn + '–' + it.sub + '턴')) + '</span></div>' +
+        '<p class="retro-body">' + esc(d.content || '') + '</p></div>';
+    } else if (it.type === 'event') {
+      html += '<div class="retro-item retro-event"><div class="retro-head"><span class="badge">사건</span><span class="retro-turn">' + turnLabel + '</span>' +
+        (d.importance === '높음' ? '<span class="badge high">중요</span>' : '') +
+        '<b class="retro-title">' + esc(d.title || '') + '</b></div>' +
+        '<p class="retro-body">' + esc(d.detail || '') + (d.location ? (' — ' + esc(d.location)) : '') + '</p></div>';
+    } else if (it.type === 'illustration') {
+      html += '<div class="retro-item retro-illust" data-retro-illust="' + d.id + '"><div class="retro-head"><span class="badge">🎨 장면</span><span class="retro-turn">' + turnLabel + '</span>' +
+        '<b class="retro-title">' + esc(illustModelLabel(d.model)) + '</b></div>' +
+        '<div class="retro-illust-row">' +
+          '<button type="button" class="retro-illust-thumb" data-retro-illust-open="' + d.id + '" aria-label="T.' + (d.turnNum || 0) + ' 장면 크게 보기"><img src="' + esc(d.dataUrl) + '" alt="' + esc('T.' + (d.turnNum || 0) + ' 장면 그림') + '" loading="lazy"></button>' +
+          '<div class="retro-illust-text">' + esc(d.sceneExcerpt || '') + '</div>' +
+        '</div></div>';
+    }
+  });
+  html += '</div>';
+  return html;
+}
+
+function renderArchive() {
+  if (!dom.archiveBody) return;
+  if (dom.archiveTabs && dom.archiveTabs.querySelectorAll) {
+    var tabs = dom.archiveTabs.querySelectorAll('[data-archive-tab]');
+    for (var i = 0; i < tabs.length; i++) {
+      var on = tabs[i].getAttribute('data-archive-tab') === state.archiveTab;
+      if (tabs[i].classList) tabs[i].classList.toggle('active', on);
+      tabs[i].setAttribute('aria-selected', on ? 'true' : 'false');
+    }
+  }
+  dom.archiveBody.innerHTML = (state.archiveTab === 'retro') ? archiveRetroHtml() : archiveAlbumHtml();
+}
+
+function openArchive(tab) {
+  if (!state.scenario) {
+    showToast('먼저 이야기를 열어 주세요.', '');
+    return false;
+  }
+  state.archiveTab = (tab === 'retro') ? 'retro' : 'album';
+  renderArchive();
+  if (dom.archiveModal) dom.archiveModal.hidden = false;
+  if (document.documentElement && document.documentElement.classList) document.documentElement.classList.add('archive-open');
+  return true;
+}
+
+function closeArchive() {
+  if (dom.archiveModal) dom.archiveModal.hidden = true;
+  if (document.documentElement && document.documentElement.classList) document.documentElement.classList.remove('archive-open');
+  return true;
+}
+
+function jumpToMessage(msgId) {
+  closeArchive();
+  if (dom.lightbox) closeLightbox();
+  var el = (dom.messages && dom.messages.querySelector) ? dom.messages.querySelector('[data-msg-id="' + msgId + '"]') : null;
+  if (!el) {
+    showToast('이 장면은 지금 불러온 대화 범위 밖에 있어요. 위의 「↑ 이전 대화 더 보기」로 불러온 뒤 다시 시도해 주세요.', '', 3600);
+    return false;
+  }
+  try { if (el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
+  if (el.classList) {
+    el.classList.add('jump-flash');
+    setTimeout(function () { if (el.classList) el.classList.remove('jump-flash'); }, 1800);
+  }
+  return true;
+}
+
+function onArchiveClick(e) {
+  var t = e.target;
+  if (!t || !t.closest) return;
+  var tab = t.closest('[data-archive-tab]');
+  if (tab) {
+    state.archiveTab = tab.getAttribute('data-archive-tab') === 'retro' ? 'retro' : 'album';
+    renderArchive();
+    return;
+  }
+  var sortBtn = t.closest('[data-archive-sort]');
+  if (sortBtn) {
+    state.albumSort = state.albumSort === 'oldest' ? 'newest' : 'oldest';
+    renderArchive();
+    return;
+  }
+  var openBtn = t.closest('[data-album-open]');
+  if (openBtn) { openLightbox(parseInt(openBtn.getAttribute('data-album-open'), 10)); return; }
+  var retroOpen = t.closest('[data-retro-illust-open]');
+  if (retroOpen) { openLightbox(parseInt(retroOpen.getAttribute('data-retro-illust-open'), 10)); return; }
+  var jumpBtn = t.closest('[data-album-jump]');
+  if (jumpBtn) { jumpToMessage(parseInt(jumpBtn.getAttribute('data-album-jump'), 10)); return; }
+  var dlBtn = t.closest('[data-album-download]');
+  if (dlBtn) { downloadIllustration(parseInt(dlBtn.getAttribute('data-album-download'), 10)); return; }
+  var delBtn = t.closest('[data-album-delete]');
+  if (delBtn) { deleteIllustrationFlow(parseInt(delBtn.getAttribute('data-album-delete'), 10)); return; }
+}
+
+/* ---------------- 📖 전자책(eBook): 대화 → 소설책 모델 ---------------- */
+
+/* 답변 본문을 소설 문단 블록으로: 첫 줄의 장면 머리(날짜 · 시간 · 장소)는 별도 scene 블록, 빈 줄로 문단 구분 */
+function ebookBlocksFromText(raw) {
+  var text = String(raw == null ? '' : raw).replace(/\r\n?/g, '\n').trim();
+  if (!text) return [];
+  var lines = text.split('\n');
+  var first = 0;
+  while (first < lines.length && !lines[first].trim()) first++;
+  var blocks = [];
+  if (first < lines.length) {
+    var head = lines[first].trim();
+    if (/^(19|20)\d{2}년/.test(head) && head.indexOf('·') !== -1) {
+      blocks.push({ type: 'scene', text: head });
+      lines = lines.slice(first + 1);
+    } else {
+      lines = lines.slice(first);
+    }
+  }
+  var body = lines.join('\n').trim();
+  if (body) {
+    var parts = body.split(/\n\s*\n/);
+    for (var i = 0; i < parts.length; i++) {
+      var p = parts[i].trim();
+      if (p) blocks.push({ type: 'para', text: p });
+    }
+  }
+  return blocks;
+}
+
+/* 메시지 목록 + 일러스트 → 장(chapter) 목록. 15턴 단위로 제1장·제2장… (인트로 turn 0은 제1장 앞머리) */
+function composeEbookModel(messages, illustrations, scenario, memory) {
+  scenario = scenario || {};
+  var sorted = (messages || []).filter(function (m) {
+    return m && m.kind !== 'status' && String(currentContent(m) || '').trim();
+  }).slice().sort(function (a, b) { return (a.id || 0) - (b.id || 0); });
+  var byIdx = {};
+  var attachedIllust = {};
+  sorted.forEach(function (m) {
+    var turn = (m.kind === 'intro') ? 0 : (m.turnNum || 0);
+    var idx = (turn > 0) ? Math.floor((turn - 1) / EBOOK_TURNS_PER_CHAPTER) : 0;
+    if (!byIdx[idx]) byIdx[idx] = { turns: [], blocks: [] };
+    var ch = byIdx[idx];
+    if (ch.turns.indexOf(turn) === -1) ch.turns.push(turn);
+    var blocks = ebookBlocksFromText(currentContent(m));
+    for (var b = 0; b < blocks.length; b++) ch.blocks.push(blocks[b]);
+    if (m.role === 'assistant') {
+      var il = illustrationForMessage(m.id, illustrations || []);
+      if (il) {
+        ch.blocks.push({ type: 'illust', illust: il });
+        attachedIllust[il.id] = 1;
+      }
+    }
+  });
+  /* 메시지에 직접 붙지 않은 일러스트(삭제된 메시지 등)는 그 턴이 속한 장 끝에 붙인다 */
+  (illustrations || []).forEach(function (il) {
+    if (!il || attachedIllust[il.id]) return;
+    var turn = il.turnNum || 0;
+    var idx = (turn > 0) ? Math.floor((turn - 1) / EBOOK_TURNS_PER_CHAPTER) : 0;
+    if (!byIdx[idx]) byIdx[idx] = { turns: [turn], blocks: [] };
+    byIdx[idx].blocks.push({ type: 'illust', illust: il });
+  });
+  var indices = Object.keys(byIdx).map(Number).sort(function (a, b) { return a - b; });
+  var chapters = [];
+  var maxTurn = 0;
+  var illustCount = 0;
+  indices.forEach(function (idx, order) {
+    var ch = byIdx[idx];
+    var turns = ch.turns.slice().sort(function (a, b) { return a - b; });
+    var firstTurn = turns.length ? turns[0] : 0;
+    var lastTurn = turns.length ? turns[turns.length - 1] : 0;
+    if (lastTurn > maxTurn) maxTurn = lastTurn;
+    var sceneHead = '';
+    for (var i = 0; i < ch.blocks.length; i++) {
+      if (ch.blocks[i].type === 'scene') { sceneHead = ch.blocks[i].text; break; }
+    }
+    for (var j = 0; j < ch.blocks.length; j++) if (ch.blocks[j].type === 'illust') illustCount++;
+    chapters.push({
+      num: order + 1,
+      label: '제' + (order + 1) + '장',
+      rangeLabel: firstTurn === lastTurn ? ('T.' + firstTurn) : ('T.' + firstTurn + '–' + lastTurn),
+      sceneHead: sceneHead,
+      blocks: ch.blocks
+    });
+  });
+  var persona = scenario.persona || {};
+  return {
+    title: scenario.title || '새 이야기',
+    subtitle: scenario.subtitle || '',
+    authorName: persona.name || '플레이어',
+    personaName: persona.name || '플레이어',
+    chapters: chapters,
+    maxTurn: maxTurn,
+    illustCount: illustCount
+  };
+}
+
+function ebookBlocksHtml(blocks) {
+  var out = '';
+  (blocks || []).forEach(function (b) {
+    if (!b) return;
+    if (b.type === 'scene') {
+      out += '<p class="ebook-scene">' + esc(b.text) + '</p>';
+    } else if (b.type === 'para') {
+      out += '<p>' + renderBlockHtml(b.text) + '</p>';
+    } else if (b.type === 'illust' && b.illust) {
+      var il = b.illust;
+      out += '<figure class="ebook-illust" data-ebook-illust="' + il.id + '">' +
+        '<img src="' + esc(il.dataUrl) + '" alt="' + esc('T.' + (il.turnNum || 0) + ' 장면 삽화') + '">' +
+        '<figcaption>' + esc('T.' + (il.turnNum || 0) + ' · ' + illustModelLabel(il.model)) + '</figcaption></figure>';
+    }
+  });
+  return out;
+}
+
+function renderEbookView(model) {
+  state.ebookModel = model;
+  if (dom.ebookChapterSelect) {
+    var opts = '';
+    (model.chapters || []).forEach(function (ch) {
+      opts += '<option value="' + ch.num + '">' + esc(ch.label + ' · ' + (ch.sceneHead || ch.rangeLabel)) + '</option>';
+    });
+    dom.ebookChapterSelect.innerHTML = opts;
+  }
+  if (!dom.ebookBody) return '';
+  var html = '<div class="ebook-page">';
+  html += '<header class="ebook-cover">' +
+    '<div class="ebook-cover-kicker">스토리 스튜디오</div>' +
+    '<h1 class="ebook-title">' + esc(model.title) + '</h1>' +
+    (model.subtitle ? '<p class="ebook-subtitle">' + esc(model.subtitle) + '</p>' : '') +
+    '<p class="ebook-byline">' + esc(model.authorName ? model.authorName + '의 이야기' : '') + '</p>' +
+    '<p class="ebook-length">' + model.chapters.length + '장 · T.' + model.maxTurn + '까지 · 삽화 ' + model.illustCount + '장</p>' +
+  '</header>';
+  if (model.chapters.length) {
+    html += '<nav class="ebook-toc"><h2>목 차</h2><ol>';
+    model.chapters.forEach(function (ch) {
+      html += '<li><button type="button" class="ebook-toc-link" data-ebook-chapter="' + ch.num + '"><span>' + esc(ch.label) + '</span> <span class="ebook-toc-sub">' + esc(ch.sceneHead || ch.rangeLabel) + '</span></button></li>';
+    });
+    html += '</ol></nav>';
+    model.chapters.forEach(function (ch) {
+      html += '<section class="ebook-chapter" id="ebookCh' + ch.num + '" data-chapter="' + ch.num + '">' +
+        '<div class="ebook-chapter-head"><span class="ebook-chapter-num">' + esc(ch.label) + '</span>' +
+        '<span class="ebook-chapter-range">' + esc(ch.rangeLabel) + '</span></div>' +
+        ebookBlocksHtml(ch.blocks) +
+      '</section>';
+    });
+  } else {
+    html += '<p class="empty">아직 이야기가 비어 있어요. 대화가 쌓이면 소설책처럼 읽을 수 있어요.</p>';
+  }
+  html += '<footer class="ebook-end">— 끝 —</footer></div>';
+  dom.ebookBody.innerHTML = html;
+  return html;
+}
+
+var EBOOK_STANDALONE_CSS = `
+:root { color-scheme: light dark; }
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; background: #f3e9d2; color: #3b3222; }
+body { font-family: "AppleMyungjo", "Nanum Myeongjo", "Noto Serif KR", "Apple SD Gothic Neo", Georgia, serif; line-height: 1.95; -webkit-text-size-adjust: 100%; }
+.book { max-width: 700px; margin: 0 auto; padding: 28px 20px 60px; }
+.cover { text-align: center; padding: 48px 8px 36px; border-bottom: 1px solid #d9c9a6; margin-bottom: 28px; }
+.cover .kicker { font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif; font-size: 11px; letter-spacing: .22em; text-transform: uppercase; color: #7a6c54; margin-bottom: 14px; }
+h1 { margin: 0 0 8px; font-size: 2em; line-height: 1.35; color: #241c10; letter-spacing: -0.01em; }
+.subtitle { margin: 0 0 14px; font-size: 1em; color: #7a6c54; }
+.byline { font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif; font-size: 12px; margin: 0 0 4px; }
+.length { font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif; font-size: 11px; color: #7a6c54; margin: 0; }
+.toc { margin: 0 0 32px; padding: 16px 18px; background: #efe3c8; border: 1px solid #d9c9a6; border-radius: 12px; }
+.toc h2 { margin: 0 0 8px; font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif; font-size: 12px; letter-spacing: .08em; color: #7a6c54; }
+.toc ol { margin: 0; padding-left: 20px; }
+.toc li { font-size: 14px; line-height: 1.7; }
+.toc a { color: #3b3222; text-decoration: none; }
+.chapter { margin: 0 0 44px; }
+.chapter h2 { margin: 0 0 4px; font-size: 1.45em; color: #241c10; letter-spacing: .02em; }
+.chapter .range { font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif; font-size: 11px; color: #7a6c54; margin: 0 0 18px; padding-bottom: 10px; border-bottom: 1px solid #d9c9a6; }
+p { margin: 0 0 1.05em; }
+p.scene { font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif; font-size: 11.5px; font-weight: 600; letter-spacing: .03em; color: #7a6c54; text-align: center; margin: 1.6em 0 .9em; }
+.dialogue { color: #1d1508; font-weight: 500; }
+em.action { font-style: italic; color: #6f6150; }
+strong { color: #241c10; }
+figure.ebook-illust { margin: 1.6em auto; }
+figure.ebook-illust img { display: block; width: 100%; height: auto; border-radius: 10px; border: 1px solid #d9c9a6; }
+figure.ebook-illust figcaption { margin-top: 6px; text-align: center; font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif; font-size: 11px; color: #7a6c54; }
+.end { text-align: center; font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif; font-size: 12px; color: #7a6c54; padding: 10px 0 20px; }
+@media (prefers-color-scheme: dark) {
+  html, body { background: #141518; color: #cfc9bf; }
+  .cover { border-color: #2d313a; }
+  .cover .kicker, .subtitle, .length, .toc h2, .chapter .range, p.scene, figcaption, .end { color: #8a8f98; }
+  h1, strong, .chapter h2 { color: #f2eee4; }
+  .toc { background: #191b20; border-color: #2d313a; }
+  .toc a { color: #cfc9bf; }
+  .chapter .range { border-color: #2d313a; }
+  .dialogue { color: #f7f3e9; }
+  em.action { color: #8d939c; }
+  figure.ebook-illust img { border-color: #2d313a; }
+  figure.ebook-illust figcaption { color: #8a8f98; }
+}
+@media print { html, body { background: #fff; color: #000; } .toc { display: none; } .chapter { page-break-before: always; } }
+`;
+
+/* 독립형 단일 .html 소설책 파일 — 외부 자원 없이 삽화(data URL)까지 그대로 열린다 */
+function buildEbookStandaloneHtml(model) {
+  var meta = {
+    title: model.title || '새 이야기',
+    subtitle: model.subtitle || '',
+    authorName: model.authorName || '플레이어'
+  };
+  var toc = '';
+  (model.chapters || []).forEach(function (ch) {
+    toc += '<li><a href="#ch' + ch.num + '">' + esc(ch.label) + ' — ' + esc(ch.sceneHead || ch.rangeLabel) + '</a></li>';
+  });
+  var chapters = '';
+  (model.chapters || []).forEach(function (ch) {
+    chapters += '<section class="chapter" id="ch' + ch.num + '">' +
+      '<h2>' + esc(ch.label) + '</h2>' +
+      '<p class="range">' + esc(ch.rangeLabel) + '</p>' +
+      ebookBlocksHtml(ch.blocks) +
+    '</section>\n';
+  });
+  return '<!doctype html>\n<html lang="ko">\n<head>\n<meta charset="utf-8">\n' +
+    '<meta name="viewport" content="width=device-width, initial-scale=1">\n' +
+    '<title>' + esc(meta.title) + '</title>\n' +
+    '<style>' + EBOOK_STANDALONE_CSS + '</style>\n' +
+    '</head>\n<body>\n<div class="book">\n' +
+    '<header class="cover"><div class="kicker">스토리 스튜디오</div>' +
+    '<h1>' + esc(meta.title) + '</h1>' +
+    (meta.subtitle ? '<p class="subtitle">' + esc(meta.subtitle) + '</p>' : '') +
+    '<p class="byline">' + esc(meta.authorName) + '의 이야기</p>' +
+    '<p class="length">' + (model.chapters || []).length + '장 · T.' + (model.maxTurn || 0) + '까지 · 삽화 ' + (model.illustCount || 0) + '장</p></header>\n' +
+    (toc ? '<nav class="toc"><h2>목 차</h2><ol>' + toc + '</ol></nav>\n' : '') +
+    chapters +
+    '<footer class="end">— 끝 —</footer>\n</div>\n</body>\n</html>\n';
+}
+
+function plainFromMarked(text) {
+  return String(text == null ? '' : text)
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/\*([^*]+)\*/g, '$1')
+    .replace(/\r\n?/g, '\n')
+    .trim();
+}
+
+function buildEbookText(model) {
+  var lines = [];
+  lines.push(model.title || '새 이야기');
+  if (model.subtitle) lines.push(model.subtitle);
+  lines.push('');
+  lines.push((model.authorName || '플레이어') + '의 이야기');
+  lines.push('');
+  lines.push('목차');
+  (model.chapters || []).forEach(function (ch) {
+    lines.push('  ' + ch.label + ' — ' + (ch.sceneHead || ch.rangeLabel));
+  });
+  lines.push('');
+  lines.push('========================================');
+  lines.push('');
+  (model.chapters || []).forEach(function (ch) {
+    lines.push(ch.label);
+    lines.push('(' + ch.rangeLabel + ')');
+    lines.push('');
+    (ch.blocks || []).forEach(function (b) {
+      if (!b) return;
+      if (b.type === 'scene') {
+        lines.push(b.text);
+        lines.push('');
+      } else if (b.type === 'para') {
+        lines.push(plainFromMarked(b.text));
+        lines.push('');
+      } else if (b.type === 'illust' && b.illust) {
+        lines.push('〔삽화 · T.' + (b.illust.turnNum || 0) + ' — ' + illustModelLabel(b.illust.model) + '〕');
+        lines.push('');
+      }
+    });
+    lines.push('');
+  });
+  lines.push('— 끝 —');
+  return lines.join('\n');
+}
+
+async function loadEbookModel() {
+  var all = await getAllMessages(state.activeScenarioId);
+  all = (all || []).map(normalizeMessage).sort(function (a, b) { return (a.id || 0) - (b.id || 0); });
+  return composeEbookModel(all, state.illustrations || [], state.scenario || {}, state.memory || {});
+}
+
+function updateEbookSizeButtons() {
+  if (!dom.ebookFontGroup) return;
+  var cur = state.ebookSize || 'medium';
+  var btns = dom.ebookFontGroup.querySelectorAll ? dom.ebookFontGroup.querySelectorAll('[data-ebook-size]') : [];
+  for (var i = 0; i < btns.length; i++) {
+    var on = btns[i].getAttribute('data-ebook-size') === cur;
+    if (btns[i].classList) btns[i].classList.toggle('active', on);
+    btns[i].setAttribute('aria-pressed', on ? 'true' : 'false');
+  }
+}
+
+function applyEbookSize(size) {
+  var s = (size === 'small' || size === 'large') ? size : 'medium';
+  state.ebookSize = s;
+  if (dom.ebookSheet) dom.ebookSheet.setAttribute('data-ebook-size', s);
+  updateEbookSizeButtons();
+  return s;
+}
+
+function applyEbookTheme(theme) {
+  var t = (theme === 'sepia' || theme === 'light') ? theme : 'dark';
+  state.ebookTheme = t;
+  if (dom.ebookSheet) dom.ebookSheet.setAttribute('data-ebook-theme', t);
+  if (dom.btnEbookTheme) dom.btnEbookTheme.textContent = (t === 'dark' ? '🌙 다크' : (t === 'sepia' ? '📜 세피아' : '☀️ 라이트'));
+  return t;
+}
+
+function cycleEbookTheme() {
+  var i = EBOOK_THEMES.indexOf(state.ebookTheme || 'dark');
+  var next = EBOOK_THEMES[(i + 1) % EBOOK_THEMES.length];
+  applyEbookTheme(next);
+  return next;
+}
+
+function scrollToEbookChapter(num) {
+  var n = parseInt(num, 10);
+  if (!isFinite(n)) return false;
+  var el = (typeof document !== 'undefined' && document.getElementById) ? document.getElementById('ebookCh' + n) : null;
+  if (!el) return false;
+  try { if (el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {}
+  return true;
+}
+
+async function refreshEbook() {
+  try {
+    var model = await loadEbookModel();
+    renderEbookView(model);
+    return model;
+  } catch (e) {
+    if (dom.ebookBody) dom.ebookBody.innerHTML = '<p class="empty">전자책을 만들지 못했어요: ' + esc(e.message || String(e)) + '</p>';
+    showToast('전자책을 만들지 못했어요: ' + (e.message || e), 'error', 4200);
+    return null;
+  }
+}
+
+async function openEbook() {
+  if (!state.scenario) {
+    showToast('먼저 이야기를 열어 주세요.', '');
+    return false;
+  }
+  closeArchive();
+  if (!dom.ebookModal) return false;
+  if (!state.ebookTheme) {
+    var appTheme = (typeof document !== 'undefined' && document.documentElement && document.documentElement.getAttribute) ? document.documentElement.getAttribute('data-theme') : 'dark';
+    applyEbookTheme(appTheme === 'light' ? 'sepia' : 'dark');
+  } else {
+    applyEbookTheme(state.ebookTheme);
+  }
+  applyEbookSize(state.ebookSize || 'medium');
+  dom.ebookModal.hidden = false;
+  if (document.documentElement && document.documentElement.classList) document.documentElement.classList.add('ebook-open');
+  await refreshEbook();
+  return true;
+}
+
+function closeEbook() {
+  if (dom.ebookModal) dom.ebookModal.hidden = true;
+  if (document.documentElement && document.documentElement.classList) document.documentElement.classList.remove('ebook-open');
+  return true;
+}
+
+async function downloadEbookHtml() {
+  var model = state.ebookModel;
+  if (!model) model = await loadEbookModel();
+  var html = buildEbookStandaloneHtml(model);
+  var ok = downloadTextFile(html, safeFileName(model.title) + '-전자책.html', 'text/html;charset=utf-8');
+  showToast(ok ? '📥 전자책 HTML 파일을 저장했어요' : '저장하지 못했어요', ok ? 'ok' : 'error', 2000);
+  return ok;
+}
+
+async function downloadEbookTxt() {
+  var model = state.ebookModel;
+  if (!model) model = await loadEbookModel();
+  var txt = buildEbookText(model);
+  var ok = downloadTextFile(txt, safeFileName(model.title) + '.txt', 'text/plain;charset=utf-8');
+  showToast(ok ? '📄 텍스트 파일을 저장했어요' : '저장하지 못했어요', ok ? 'ok' : 'error', 2000);
+  return ok;
+}
+
+function onEbookClick(e) {
+  var t = e.target;
+  if (!t || !t.closest) return;
+  var chBtn = t.closest('[data-ebook-chapter]');
+  if (chBtn) {
+    var n = chBtn.getAttribute('data-ebook-chapter');
+    scrollToEbookChapter(n);
+    if (dom.ebookChapterSelect) dom.ebookChapterSelect.value = n;
+    return;
+  }
+  var sizeBtn = t.closest('[data-ebook-size]');
+  if (sizeBtn) { applyEbookSize(sizeBtn.getAttribute('data-ebook-size')); return; }
+  var illEl = t.closest('[data-ebook-illust]');
+  if (illEl) { openLightbox(parseInt(illEl.getAttribute('data-ebook-illust'), 10)); return; }
 }
 
 /* ---------------- /상태 명령 ---------------- */
@@ -4015,14 +5244,19 @@ async function activateScenario(id) {
   state.suggestions = [];
   state.suggestLoading = false;
   state.hasOlder = false;
+  state.illustTargetId = null;
+  state.lightboxId = null;
+  state.ebookModel = null;
   await loadScenario();
   if (!state.scenario) {
     state.messages = [];
+    state.illustrations = [];
     state.memory = { entities: [], events: [], foreshadowing: [], summaries: [], chronicles: [] };
     renderAll();
     return false;
   }
   await loadMemory();
+  await loadIllustrations();
   await loadInitialMessages();
   var tc = maxTurn();
   if (state.scenario.turnCount !== tc) {
@@ -4098,6 +5332,7 @@ async function deleteScenario(id) {
       state.scenario = null;
       state.messages = [];
       state.hasOlder = false;
+      state.illustrations = [];
       state.memory = { entities: [], events: [], foreshadowing: [], summaries: [], chronicles: [] };
       state.editingId = null;
       state.openActionsId = null;
@@ -4348,27 +5583,37 @@ function settingsForExport() {
   return out;
 }
 
+/* v1.4.0: 내보내기 데이터에 이 시나리오의 장면 일러스트(illustrations)도 포함한다 */
+async function collectBackupData() {
+  var all = await getAllMessages(state.activeScenarioId);
+  var ills = [];
+  try {
+    ills = await dbByIndex('illustrations', 'scenarioId', state.activeScenarioId);
+  } catch (e) { ills = []; }
+  return {
+    format: 'my-story-web-backup',
+    version: 1,
+    app: '스토리 스튜디오 ' + APP_VERSION,
+    exportedAt: nowIso(),
+    settings: settingsForExport(),
+    scenario: state.scenario,
+    messages: all,
+    entities: state.memory.entities,
+    events: state.memory.events,
+    foreshadowing: state.memory.foreshadowing,
+    summaries: state.memory.summaries,
+    chronicles: state.memory.chronicles,
+    illustrations: ills || []
+  };
+}
+
 async function exportBackup() {
   if (!state.scenario) {
     showToast('내보낼 이야기가 없어요.', '');
     return;
   }
   try {
-    var all = await getAllMessages(state.activeScenarioId);
-    var data = {
-      format: 'my-story-web-backup',
-      version: 1,
-      app: '스토리 스튜디오 ' + APP_VERSION,
-      exportedAt: nowIso(),
-      settings: settingsForExport(),
-      scenario: state.scenario,
-      messages: all,
-      entities: state.memory.entities,
-      events: state.memory.events,
-      foreshadowing: state.memory.foreshadowing,
-      summaries: state.memory.summaries,
-      chronicles: state.memory.chronicles
-    };
+    var data = await collectBackupData();
     var blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     var url = URL.createObjectURL(blob);
     var a = document.createElement('a');
@@ -4425,6 +5670,7 @@ async function applyBackup(data) {
     }
   }
 
+  var msgIdMap = {};
   for (var k = 0; k < msgs.length; k++) {
     var pm = msgs[k] || {};
     var rec2 = {
@@ -4439,7 +5685,20 @@ async function applyBackup(data) {
       variants: (Array.isArray(pm.variants) && pm.variants.length) ? pm.variants : [{ content: pm.content || '', model: pm.model || null, createdAt: pm.createdAt || ts }],
       activeVariant: pm.activeVariant || 0
     };
-    await dbAdd('messages', rec2);
+    var newMsgId = await dbAdd('messages', rec2);
+    if (pm.id != null) msgIdMap[pm.id] = newMsgId;
+  }
+
+  /* v1.4.0: 함께 내보낸 장면 일러스트 복원 — messageId 는 새로 만든 메시지 id 로 다시 연결 */
+  var ills = Array.isArray(data.illustrations) ? data.illustrations : [];
+  for (var ilx = 0; ilx < ills.length; ilx++) {
+    var srcIll = ills[ilx];
+    if (!srcIll || !srcIll.dataUrl) continue;
+    var illRec = Object.assign({}, srcIll);
+    delete illRec.id;
+    illRec.scenarioId = newId;
+    illRec.messageId = (srcIll.messageId != null && msgIdMap[srcIll.messageId] != null) ? msgIdMap[srcIll.messageId] : null;
+    await dbAdd('illustrations', illRec);
   }
 
   var impSettings = data.settings || {};
@@ -4658,6 +5917,7 @@ function forceReload() {
 function bindGlobalEvents() {
   dom.btnSettings.addEventListener('click', openSettings);
   dom.btnStories.addEventListener('click', openStories);
+  dom.btnArchive.addEventListener('click', function () { openArchive('album'); });
   dom.btnMemory.addEventListener('click', openMemory);
   dom.btnTheme.addEventListener('click', toggleTheme);
   dom.modelSelect.addEventListener('change', onModelSelectChange);
@@ -4681,6 +5941,38 @@ function bindGlobalEvents() {
   dom.branchModal.addEventListener('click', function (ev) {
     if (ev.target === dom.branchModal) closeBranchModal();
   });
+
+  // v1.4.0: 🎨 장면 그리기 · 라이트박스 · 🖼️ 아카이브 · 📖 전자책
+  dom.btnIllustClose.addEventListener('click', closeIllustModal);
+  dom.btnIllustCancel.addEventListener('click', closeIllustModal);
+  dom.btnIllustGenerate.addEventListener('click', function () { onIllustGenerate(); });
+  dom.illustModal.addEventListener('click', function (ev) {
+    if (ev.target === dom.illustModal && !state.illustBusy) closeIllustModal();
+  });
+  if (dom.illustStyleChips) dom.illustStyleChips.addEventListener('click', onIllustStyleClick);
+  if (dom.illustPrompt) dom.illustPrompt.addEventListener('input', syncIllustStyleChips);
+  dom.btnLightboxClose.addEventListener('click', closeLightbox);
+  dom.btnLightboxMotion.addEventListener('click', function () { onLightboxMotion(); });
+  dom.btnLightboxDownload.addEventListener('click', function () { if (state.lightboxId != null) downloadIllustration(state.lightboxId); });
+  dom.btnLightboxDelete.addEventListener('click', function () { if (state.lightboxId != null) deleteIllustrationFlow(state.lightboxId); });
+  dom.lightbox.addEventListener('click', function (ev) {
+    if (ev.target === dom.lightbox) closeLightbox();
+  });
+  dom.btnArchiveClose.addEventListener('click', closeArchive);
+  dom.btnArchiveEbook.addEventListener('click', function () { openEbook(); });
+  dom.archiveModal.addEventListener('click', function (ev) {
+    if (ev.target === dom.archiveModal) closeArchive();
+    else onArchiveClick(ev);
+  });
+  dom.btnEbookClose.addEventListener('click', closeEbook);
+  dom.btnEbookTheme.addEventListener('click', cycleEbookTheme);
+  dom.btnEbookHtml.addEventListener('click', function () { downloadEbookHtml(); });
+  dom.btnEbookTxt.addEventListener('click', function () { downloadEbookTxt(); });
+  if (dom.ebookChapterSelect) dom.ebookChapterSelect.addEventListener('change', function () { scrollToEbookChapter(dom.ebookChapterSelect.value); });
+  if (dom.ebookFontGroup) dom.ebookFontGroup.addEventListener('click', onEbookClick);
+  if (dom.ebookBody) dom.ebookBody.addEventListener('click', onEbookClick);
+  if (dom.btnOpenArchive) dom.btnOpenArchive.addEventListener('click', function () { closeSheet('settingsSheet'); openArchive('album'); });
+  if (dom.btnOpenEbook) dom.btnOpenEbook.addEventListener('click', function () { closeSheet('settingsSheet'); openEbook(); });
   dom.expandModal.addEventListener('click', function (ev) {
     if (ev.target === dom.expandModal) closeExpandEditor(true);
   });
@@ -4811,6 +6103,10 @@ function bindGlobalEvents() {
       closeRegenModal();
       return;
     }
+    if (dom.lightbox && !dom.lightbox.hidden) { closeLightbox(); return; }
+    if (dom.illustModal && !dom.illustModal.hidden && !state.illustBusy) { closeIllustModal(); return; }
+    if (dom.ebookModal && !dom.ebookModal.hidden) { closeEbook(); return; }
+    if (dom.archiveModal && !dom.archiveModal.hidden) { closeArchive(); return; }
     if (expandOpen) {
       closeExpandEditor(true); // 작성 중인 글은 #input에 남긴다
       return;
@@ -5023,7 +6319,80 @@ if (typeof globalThis !== 'undefined') {
     branchFromMessage: branchFromMessage,
     regenerateMessage: regenerateMessage,
     onMessagesClick: onMessagesClick,
-    buildContext: buildContext
+    buildContext: buildContext,
+    /* v1.4.0: 장면 그리기 · 아카이브 · 전자책 */
+    ILLUST_MODELS: ILLUST_MODELS,
+    DEFAULT_ILLUST_MODEL: DEFAULT_ILLUST_MODEL,
+    ILLUST_STYLES: ILLUST_STYLES,
+    ILLUST_MAX_SIDE: ILLUST_MAX_SIDE,
+    ILLUST_QUALITY: ILLUST_QUALITY,
+    EBOOK_TURNS_PER_CHAPTER: EBOOK_TURNS_PER_CHAPTER,
+    EBOOK_THEMES: EBOOK_THEMES,
+    EBOOK_SIZES: EBOOK_SIZES,
+    illustModelLabel: illustModelLabel,
+    defaultIllustModel: defaultIllustModel,
+    illustrationForMessage: illustrationForMessage,
+    illustrationById: illustrationById,
+    illustCostText: illustCostText,
+    buildIllustPayload: buildIllustPayload,
+    imageDataUrlFromPart: imageDataUrlFromPart,
+    parseIllustResponse: parseIllustResponse,
+    illustStyleSuffix: illustStyleSuffix,
+    applyIllustStyleToPrompt: applyIllustStyleToPrompt,
+    precedingUserMessage: precedingUserMessage,
+    buildIllustPrompt: buildIllustPrompt,
+    illusScaledSize: illusScaledSize,
+    compressImageDataUrl: compressImageDataUrl,
+    requestIllustration: requestIllustration,
+    saveIllustrationRecord: saveIllustrationRecord,
+    deleteIllustration: deleteIllustration,
+    generateIllustrationForMessage: generateIllustrationForMessage,
+    updateIllustUI: updateIllustUI,
+    syncIllustStyleChips: syncIllustStyleChips,
+    onIllustStyleClick: onIllustStyleClick,
+    openIllustModal: openIllustModal,
+    closeIllustModal: closeIllustModal,
+    onIllustGenerate: onIllustGenerate,
+    buildIllustrationHtml: buildIllustrationHtml,
+    renderLightbox: renderLightbox,
+    openLightbox: openLightbox,
+    closeLightbox: closeLightbox,
+    onLightboxMotion: onLightboxMotion,
+    safeFileName: safeFileName,
+    downloadIllustration: downloadIllustration,
+    deleteIllustrationFlow: deleteIllustrationFlow,
+    compareIllustTurn: compareIllustTurn,
+    illustTotalCost: illustTotalCost,
+    archiveAlbumHtml: archiveAlbumHtml,
+    retroTimelineItems: retroTimelineItems,
+    archiveRetroHtml: archiveRetroHtml,
+    renderArchive: renderArchive,
+    openArchive: openArchive,
+    closeArchive: closeArchive,
+    jumpToMessage: jumpToMessage,
+    onArchiveClick: onArchiveClick,
+    ebookBlocksFromText: ebookBlocksFromText,
+    composeEbookModel: composeEbookModel,
+    ebookBlocksHtml: ebookBlocksHtml,
+    renderEbookView: renderEbookView,
+    EBOOK_STANDALONE_CSS: EBOOK_STANDALONE_CSS,
+    buildEbookStandaloneHtml: buildEbookStandaloneHtml,
+    plainFromMarked: plainFromMarked,
+    buildEbookText: buildEbookText,
+    loadEbookModel: loadEbookModel,
+    updateEbookSizeButtons: updateEbookSizeButtons,
+    applyEbookSize: applyEbookSize,
+    applyEbookTheme: applyEbookTheme,
+    cycleEbookTheme: cycleEbookTheme,
+    scrollToEbookChapter: scrollToEbookChapter,
+    refreshEbook: refreshEbook,
+    openEbook: openEbook,
+    closeEbook: closeEbook,
+    downloadEbookHtml: downloadEbookHtml,
+    downloadEbookTxt: downloadEbookTxt,
+    onEbookClick: onEbookClick,
+    loadIllustrations: loadIllustrations,
+    collectBackupData: collectBackupData
   };
 }
 

@@ -631,15 +631,15 @@ def main():
     check("state.activeScenarioId & state.scenarios exist",
           "activeScenarioId: null" in app_src and "scenarios: []," in app_src)
     scoped_writes = app_src.count("scenarioId: state.activeScenarioId") + app_src.count("scenarioId: activeSid")
-    check("all scenario data writes use active scenario id (14 places)", scoped_writes == 14, str(scoped_writes))
+    check("all scenario data writes use active scenario id (15 places, incl. v1.4.0 illustration)", scoped_writes == 15, str(scoped_writes))
     check("no other SCENARIO_ID identifier references",
           "SCENARIO_ID" not in app_src.replace("LEGACY_SCENARIO_ID", "S").replace("ACTIVE_SCENARIO_KEY", "A"),
           str(re.findall(r"[A-Za-z_]*SCENARIO_ID", app_src)))
-    check("cache buster style.css?v=20", bool(re.search(r'href="style\.css\?v=20"', html)))
+    check("cache buster style.css?v=21", bool(re.search(r'href="style\.css\?v=21"', html)))
     check("topbar is opaque with no backdrop blur",
           "backdrop-filter" not in css
           and "--header-bg: #141518;" in css and "--header-bg: #f7f4ee;" in css)
-    check("cache buster app.js?v=27", bool(re.search(r'src="app\.js\?v=27"', html)))
+    check("cache buster app.js?v=28", bool(re.search(r'src="app\.js\?v=28"', html)))
     # --- iOS 26 홈 화면 PWA 상단 흐림 근본 수정: 문서 스크롤 + 불투명 sticky 헤더/푸터 ---
     m_htmlbody = re.search(r"html,\s*body\s*\{([^}]*)\}", css, re.S)
     check("html, body rule has no overflow lock / fixed height",
@@ -927,9 +927,9 @@ def main():
     section("10. 최신 버전 새로고침 버튼 (v1.2.0)")
     check("html has btnForceReload with label 🔄 최신 버전 새로고침",
           'id="btnForceReload"' in html and "🔄 최신 버전 새로고침" in html)
-    check("html has version caption 버전 v1.3.16 (#appVersion)",
-          'id="appVersion"' in html and "버전 v1.3.16" in html)
-    check("app.js APP_VERSION bumped to 1.3.16", "var APP_VERSION = '1.3.16';" in app_src)
+    check("html has version caption 버전 v1.4.0 (#appVersion)",
+          'id="appVersion"' in html and "버전 v1.4.0" in html)
+    check("app.js APP_VERSION bumped to 1.4.0", "var APP_VERSION = '1.4.0';" in app_src)
     check("app.js binds btnForceReload click → forceReload",
           "dom.btnForceReload.addEventListener('click', function () { forceReload(); })" in app_src)
     check("forceReload clears CacheStorage and updates service workers",
@@ -2607,13 +2607,13 @@ def main():
     # ------------------------------------------------------------------
     section("22. v1.3.8 — 일회성 인물 사실 방지 · 알려진 사실 AI 압축")
 
-    check("v1.3.8: README has facts-compact bullet + current version line (style.css?v=20 · app.js?v=27)",
+    check("v1.3.8: README has facts-compact bullet + current version line (style.css?v=21 · app.js?v=28)",
           "v1.3.8" in readme and "인물 사실 압축" in readme
-          and "style.css?v=20" in readme and "app.js?v=27" in readme)
-    check("v1.3.8: index.html cache busters style.css?v=20 · app.js?v=27 + caption 버전 v1.3.16",
-          'href="style.css?v=20"' in html and 'src="app.js?v=27"' in html
-          and 'id="appVersion"' in html and "버전 v1.3.16" in html)
-    check("v1.3.8: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.3.16';" in app_src)
+          and "style.css?v=21" in readme and "app.js?v=28" in readme)
+    check("v1.3.8: index.html cache busters style.css?v=21 · app.js?v=28 + caption 버전 v1.4.0",
+          'href="style.css?v=21"' in html and 'src="app.js?v=28"' in html
+          and 'id="appVersion"' in html and "버전 v1.4.0" in html)
+    check("v1.3.8: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.4.0';" in app_src)
 
     prompt_rule_138 = ("`entity_updates`의 `new_facts`에는 '간식을 먹어봄', '인사를 나눔', '잠깐 대화를 함' 같은 "
                        "일회성 자잘한 행동이나 이미 지나간 소소한 장면은 절대 적지 마라. "
@@ -2811,13 +2811,13 @@ def main():
     section("23. v1.3.9 — 입력 툴바 상단 배치 (iOS 키보드 보조 바 대응)")
 
     readme_v139 = open(os.path.join(WEB, "README.md"), encoding="utf-8").read()
-    check("v1.3.9: README has toolbar-top bullet + current version line (style.css?v=20 · app.js?v=27)",
+    check("v1.3.9: README has toolbar-top bullet + current version line (style.css?v=21 · app.js?v=28)",
           "v1.3.9" in readme_v139 and "입력 툴바 상단 배치" in readme_v139
-          and "style.css?v=20" in readme_v139 and "app.js?v=27" in readme_v139)
-    check("v1.3.9: index.html cache busters style.css?v=20 · app.js?v=27 + caption 버전 v1.3.16",
-          'href="style.css?v=20"' in html and 'src="app.js?v=27"' in html
-          and 'id="appVersion"' in html and "버전 v1.3.16" in html)
-    check("v1.3.9: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.3.16';" in app_src)
+          and "style.css?v=21" in readme_v139 and "app.js?v=28" in readme_v139)
+    check("v1.3.9: index.html cache busters style.css?v=21 · app.js?v=28 + caption 버전 v1.4.0",
+          'href="style.css?v=21"' in html and 'src="app.js?v=28"' in html
+          and 'id="appVersion"' in html and "버전 v1.4.0" in html)
+    check("v1.3.9: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.4.0';" in app_src)
 
     m_composer_v139 = re.search(r'<footer id="composer">(.*?)</footer>', html, re.S)
     composer_v139 = m_composer_v139.group(1) if m_composer_v139 else ""
@@ -2863,13 +2863,13 @@ def main():
     # ------------------------------------------------------------------
     section("24. v1.3.10 — 입력창 높이·위치 개선 (하단 여백 24px · 기본 2줄 52px)")
 
-    check("v1.3.10: README has input height/position bullet + current version line (style.css?v=20 · app.js?v=27)",
+    check("v1.3.10: README has input height/position bullet + current version line (style.css?v=21 · app.js?v=28)",
           "v1.3.10" in readme and "입력창 높이·위치 개선" in readme
-          and "style.css?v=20" in readme and "app.js?v=27" in readme)
-    check("v1.3.10: index.html cache busters style.css?v=20 · app.js?v=27 + caption 버전 v1.3.16",
-          'href="style.css?v=20"' in html and 'src="app.js?v=27"' in html
-          and 'id="appVersion"' in html and "버전 v1.3.16" in html)
-    check("v1.3.10: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.3.16';" in app_src)
+          and "style.css?v=21" in readme and "app.js?v=28" in readme)
+    check("v1.3.10: index.html cache busters style.css?v=21 · app.js?v=28 + caption 버전 v1.4.0",
+          'href="style.css?v=21"' in html and 'src="app.js?v=28"' in html
+          and 'id="appVersion"' in html and "버전 v1.4.0" in html)
+    check("v1.3.10: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.4.0';" in app_src)
 
     # (1) #composer 하단 여백 24px
     m_composer_css_v1310 = re.search(r"\n#composer\s*\{([^}]*)\}", css, re.S)
@@ -2912,13 +2912,13 @@ def main():
     # ------------------------------------------------------------------
     section("25. v1.3.11 — 제미나이 안전 필터 완화 (safety_settings BLOCK_NONE) · 필터 중단 안내")
 
-    check("v1.3.11: README has 제미나이 안전 필터 완화 bullet + current version line (style.css?v=20 · app.js?v=27)",
+    check("v1.3.11: README has 제미나이 안전 필터 완화 bullet + current version line (style.css?v=21 · app.js?v=28)",
           "v1.3.11" in readme and "제미나이 안전 필터 완화" in readme
-          and "style.css?v=20" in readme and "app.js?v=27" in readme)
-    check("v1.3.11: index.html cache busters style.css?v=20 · app.js?v=27 + caption 버전 v1.3.16",
-          'href="style.css?v=20"' in html and 'src="app.js?v=27"' in html
-          and 'id="appVersion"' in html and "버전 v1.3.16" in html)
-    check("v1.3.11: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.3.16';" in app_src)
+          and "style.css?v=21" in readme and "app.js?v=28" in readme)
+    check("v1.3.11: index.html cache busters style.css?v=21 · app.js?v=28 + caption 버전 v1.4.0",
+          'href="style.css?v=21"' in html and 'src="app.js?v=28"' in html
+          and 'id="appVersion"' in html and "버전 v1.4.0" in html)
+    check("v1.3.11: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.4.0';" in app_src)
 
     # (1) 헬퍼: isGoogleModel / safetySettingsFor
     g_models = ["google/gemini-3.8-flash", "google/gemini-3-flash-preview", "google/gemini-4-hydrogen",
@@ -2965,10 +2965,11 @@ def main():
               "safety_settings" not in pn, str(sorted(pn.keys())))
 
     # (3) 모든 OpenRouter 호출 지점이 buildPayload를 거치는지 정적 검사
-    check("v1.3.11: exactly two direct OpenRouter fetch sites (callOnce + runStream), each building payload via buildPayload",
-          app_src.count("fetch(OPENROUTER_URL") == 2
-          and app_src.count("var payload = buildPayload(") == 2,
-          str((app_src.count("fetch(OPENROUTER_URL"), app_src.count("var payload = buildPayload("))))
+    check("v1.3.11: direct OpenRouter fetch sites = callOnce + runStream (+ v1.4.0 requestIllustration), each building payload via buildPayload/buildIllustPayload",
+          app_src.count("fetch(OPENROUTER_URL") == 3
+          and app_src.count("var payload = buildPayload(") == 2
+          and app_src.count("var payload = buildIllustPayload(") == 1,
+          str((app_src.count("fetch(OPENROUTER_URL"), app_src.count("var payload = buildPayload("), app_src.count("var payload = buildIllustPayload("))))
     co_blk = _block(app_src, "async function callOnce(messages, opts)", "/* ---------------- 컨텍스트 조립")
     check("v1.3.11: callOnce builds its payload with buildPayload(model, messages, ...)",
           "var payload = buildPayload(model, messages, {" in co_blk, co_blk[:200])
@@ -3131,13 +3132,13 @@ def main():
     # ------------------------------------------------------------------
     section("26. v1.3.12 — 허구 문학 창작 지침 추가 (모든 시나리오 공통 [창작 맥락] · 메타 거절 방지)")
 
-    check("v1.3.12: README has 허구 문학 창작 지침 bullet + current version line (style.css?v=20 · app.js?v=27)",
+    check("v1.3.12: README has 허구 문학 창작 지침 bullet + current version line (style.css?v=21 · app.js?v=28)",
           "v1.3.12" in readme and "허구 문학 창작 지침 추가" in readme
-          and "style.css?v=20" in readme and "app.js?v=27" in readme)
-    check("v1.3.12: index.html cache busters style.css?v=20 · app.js?v=27 + caption 버전 v1.3.16",
-          'href="style.css?v=20"' in html and 'src="app.js?v=27"' in html
-          and 'id="appVersion"' in html and "버전 v1.3.16" in html)
-    check("v1.3.12: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.3.16';" in app_src)
+          and "style.css?v=21" in readme and "app.js?v=28" in readme)
+    check("v1.3.12: index.html cache busters style.css?v=21 · app.js?v=28 + caption 버전 v1.4.0",
+          'href="style.css?v=21"' in html and 'src="app.js?v=28"' in html
+          and 'id="appVersion"' in html and "버전 v1.4.0" in html)
+    check("v1.3.12: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.4.0';" in app_src)
 
     # (1) 공통 창작 맥락 상수 내용
     framing = js("__StoryWeb.FICTION_CREATIVE_FRAMING")
@@ -3247,13 +3248,13 @@ def main():
         ("google/gemini-2.5-flash-lite", "플래시 2.5 라이트"),
     ]
 
-    check("v1.3.13: README has 프로 2.5 모델 ID 수정 bullet + current version line (style.css?v=20 · app.js?v=27)",
+    check("v1.3.13: README has 프로 2.5 모델 ID 수정 bullet + current version line (style.css?v=21 · app.js?v=28)",
           "v1.3.13" in readme and "프로 2.5 모델 ID 수정" in readme
-          and "style.css?v=20" in readme and "app.js?v=27" in readme)
-    check("v1.3.13: index.html cache busters style.css?v=20 · app.js?v=27 + caption 버전 v1.3.16",
-          'href="style.css?v=20"' in html and 'src="app.js?v=27"' in html
-          and 'id="appVersion"' in html and "버전 v1.3.16" in html)
-    check("v1.3.13: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.3.16';" in app_src)
+          and "style.css?v=21" in readme and "app.js?v=28" in readme)
+    check("v1.3.13: index.html cache busters style.css?v=21 · app.js?v=28 + caption 버전 v1.4.0",
+          'href="style.css?v=21"' in html and 'src="app.js?v=28"' in html
+          and 'id="appVersion"' in html and "버전 v1.4.0" in html)
+    check("v1.3.13: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.4.0';" in app_src)
 
     # (1) MODELS 배열: 8개 모델, 프로 2.5 제거 · 딥시크 V4 프로 추가 (v1.3.15)
     models_v1313 = jsjson("__StoryWeb.MODELS")
@@ -3442,15 +3443,15 @@ def main():
     # ------------------------------------------------------------------
     section("28. v1.3.14 — 장면 건너뛰기 방지 문구 다듬기 (프로 2.5 필수 추론 분기는 v1.3.15에서 정리)")
 
-    check("v1.3.14: README has 프로 2.5 필수 추론 처리 · 장면 건너뛰기 방지 bullet + current version line (style.css?v=20 · app.js?v=27)",
+    check("v1.3.14: README has 프로 2.5 필수 추론 처리 · 장면 건너뛰기 방지 bullet + current version line (style.css?v=21 · app.js?v=28)",
           "v1.3.14" in readme and "프로 2.5 필수 추론 처리" in readme
           and "장면 건너뛰기 방지 문구 다듬기" in readme
-          and "`APP_VERSION = 1.3.16`" in readme
-          and "style.css?v=20" in readme and "app.js?v=27" in readme)
-    check("v1.3.14: index.html cache busters style.css?v=20 · app.js?v=27 + caption 버전 v1.3.16",
-          'href="style.css?v=20"' in html and 'src="app.js?v=27"' in html
-          and 'id="appVersion"' in html and "버전 v1.3.16" in html)
-    check("v1.3.14: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.3.16';" in app_src)
+          and "`APP_VERSION = 1.4.0`" in readme
+          and "style.css?v=21" in readme and "app.js?v=28" in readme)
+    check("v1.3.14: index.html cache busters style.css?v=21 · app.js?v=28 + caption 버전 v1.4.0",
+          'href="style.css?v=21"' in html and 'src="app.js?v=28"' in html
+          and 'id="appVersion"' in html and "버전 v1.4.0" in html)
+    check("v1.3.14: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.4.0';" in app_src)
 
     # (1) 설정 시트 Reasoning(추론) 자동 안내 문구: v1.3.15에서 원래 문구로 원복
     check("v1.3.14/1.3.15: index.html auto option is back to '자동 (Gemini 3/3.8/4 → minimal · 그 외 → none)'",
@@ -3660,16 +3661,16 @@ def main():
           "v1.3.15" in readme
           and "딥시크 V4 프로 추가" in readme and "프로 2.5 제거" in readme
           and "구 프로 2.5 설정 자동 보정" in readme)
-    check("v1.3.15: README version line is `APP_VERSION = 1.3.16` with style.css?v=20 · app.js?v=27",
-          "`APP_VERSION = 1.3.16`" in readme
-          and "style.css?v=20" in readme and "app.js?v=27" in readme)
+    check("v1.3.15: README version line is `APP_VERSION = 1.4.0` with style.css?v=21 · app.js?v=28",
+          "`APP_VERSION = 1.4.0`" in readme
+          and "style.css?v=21" in readme and "app.js?v=28" in readme)
     check("v1.3.15: README feature list names 딥시크 V4 프로 and no longer lists 프로 2.5 in the model switcher",
           "딥시크 V4 프로 · 딥시크 V4 플래시" in readme
           and "프로 2.5/3.1" not in readme)
-    check("v1.3.15: index.html cache busters style.css?v=20 · app.js?v=27 + caption 버전 v1.3.16",
-          'href="style.css?v=20"' in html and 'src="app.js?v=27"' in html
-          and 'id="appVersion"' in html and "버전 v1.3.16" in html)
-    check("v1.3.15: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.3.16';" in app_src)
+    check("v1.3.15: index.html cache busters style.css?v=21 · app.js?v=28 + caption 버전 v1.4.0",
+          'href="style.css?v=21"' in html and 'src="app.js?v=28"' in html
+          and 'id="appVersion"' in html and "버전 v1.4.0" in html)
+    check("v1.3.15: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.4.0';" in app_src)
 
     # (2) MODELS 목록: 딥시크 V4 프로 포함 · gemini-2.5-pro* 미포함 · 총 8개
     models_v1315 = jsjson("__StoryWeb.MODELS")
@@ -3825,15 +3826,15 @@ def main():
     # (1) README · 버전 · 캐시 버스터
     check("v1.3.16: README has 모델 목록 활용순 정렬 bullet",
           "v1.3.16" in readme and "모델 목록 활용순 정렬" in readme)
-    check("v1.3.16: README version line is `APP_VERSION = 1.3.16` with style.css?v=20 · app.js?v=27",
-          "`APP_VERSION = 1.3.16`" in readme
-          and "style.css?v=20" in readme and "app.js?v=27" in readme)
+    check("v1.3.16: README version line is `APP_VERSION = 1.4.0` with style.css?v=21 · app.js?v=28",
+          "`APP_VERSION = 1.4.0`" in readme
+          and "style.css?v=21" in readme and "app.js?v=28" in readme)
     check("v1.3.16: README model switcher feature line follows the new order",
           "플래시 3.8 · 딥시크 V4 프로 · 딥시크 V4 플래시 · 하이드로젠 4 · 프로 3.1 · 클로드 소넷 5 · 플래시 3 · 플래시 2.5 라이트 + 직접 입력" in readme)
-    check("v1.3.16: index.html cache busters style.css?v=20 · app.js?v=27 + caption 버전 v1.3.16",
-          'href="style.css?v=20"' in html and 'src="app.js?v=27"' in html
-          and 'id="appVersion"' in html and "버전 v1.3.16" in html)
-    check("v1.3.16: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.3.16';" in app_src)
+    check("v1.3.16: index.html cache busters style.css?v=21 · app.js?v=28 + caption 버전 v1.4.0",
+          'href="style.css?v=21"' in html and 'src="app.js?v=28"' in html
+          and 'id="appVersion"' in html and "버전 v1.4.0" in html)
+    check("v1.3.16: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.4.0';" in app_src)
 
     # (2) MODELS 배열: 정확한 순서(id·label·tag) · 개수·유일성
     models_v1316 = jsjson("__StoryWeb.MODELS")
@@ -3858,6 +3859,638 @@ def main():
     check("v1.3.16: renderModelSelect puts 딥시크 V4 프로 right after 플래시 3.8 and before 딥시크 V4 플래시",
           '>플래시 3.8</option><option value="deepseek/deepseek-v4-pro">딥시크 V4 프로</option>'
           '<option value="deepseek/deepseek-v4-flash">딥시크 V4 플래시</option>' in rsel_html)
+
+    # ------------------------------------------------------------------
+    section("31. v1.4.0 — 🎨 장면 그리기 · 🖼️ 앨범/스토리 회고 아카이브 · 📖 전자책")
+
+    # ---------- (1) 버전 · README · 캐시 버스터 · DB 스키마 ----------
+    check("v1.4.0: README has 장면 그리기 / 앨범 · 스토리 회고 / 전자책 bullets",
+          "v1.4.0" in readme and "🎨 장면 그리기 (v1.4.0)" in readme
+          and "🖼️ 앨범 · 스토리 회고 아카이브 (v1.4.0)" in readme
+          and "📖 전자책(eBook) 보기 · 저장 (v1.4.0)" in readme)
+    check("v1.4.0: README version line is `APP_VERSION = 1.4.0` with style.css?v=21 · app.js?v=28 · DB_VERSION 2",
+          "`APP_VERSION = 1.4.0`" in readme and "style.css?v=21" in readme and "app.js?v=28" in readme
+          and "DB_VERSION = 2" in readme and "var DB_VERSION = 2;" in app_src)
+    check("v1.4.0: index.html cache busters style.css?v=21 · app.js?v=28 + caption 버전 v1.4.0",
+          'href="style.css?v=21"' in html and 'src="app.js?v=28"' in html
+          and 'id="appVersion"' in html and "버전 v1.4.0" in html)
+    check("v1.4.0: app.js APP_VERSION = 1.4.0", "var APP_VERSION = '1.4.0';" in app_src)
+    check("v1.4.0: openDB opens DB_VERSION 2 and adds illustrations to the scenario-scoped stores",
+          "indexedDB.open(DB_NAME, DB_VERSION)" in app_src
+          and "'chronicles', 'illustrations']" in app_src)
+    check("v1.4.0: wipeScenarioData also deletes the story's illustrations",
+          "'summaries', 'chronicles', 'illustrations'];" in app_src)
+    check("v1.4.0: activateScenario loads illustrations after memory (loadMemory · loadIllustrations · loadInitialMessages)",
+          "await loadMemory();\n  await loadIllustrations();\n  await loadInitialMessages();" in app_src)
+
+    # ---------- (2) 이미지 모델 3종 · OpenRouter 이미지 요청 규격 ----------
+    EXPECTED_ILLUST_MODELS = [
+        ("openai/gpt-5.4-image-2", "GPT-5.4 Image 2"),
+        ("google/gemini-nano-banana-3", "제미나이 Nano Banana 3"),
+        ("google/gemini-3.1-flash-lite-image", "제미나이 3.1 Flash Lite Image"),
+    ]
+    imods = jsjson("__StoryWeb.ILLUST_MODELS")
+    check("v1.4.0: ILLUST_MODELS = exactly 3 image models (GPT-5.4 Image 2 first/default, Nano Banana 3, 3.1 Flash Lite Image)",
+          [(m["id"], m["label"]) for m in imods] == EXPECTED_ILLUST_MODELS, json.dumps(imods, ensure_ascii=False))
+    check("v1.4.0: DEFAULT_ILLUST_MODEL is openai/gpt-5.4-image-2 and fresh settings prefer GPT",
+          js("__StoryWeb.DEFAULT_ILLUST_MODEL") == "openai/gpt-5.4-image-2"
+          and jsjson("__StoryWeb.DEFAULT_SETTINGS").get("illustModel") == "openai/gpt-5.4-image-2"
+          and jsjson("__StoryWeb.DEFAULT_SETTINGS").get("illustMotion") is True
+          and make_story_ctx(app_src).eval("__StoryWeb.defaultIllustModel()") == "openai/gpt-5.4-image-2")
+    check("v1.4.0: HTML #illustModal has model select (3 options) + style chips + prompt + motion checkbox + generate button",
+          all(t in html for t in ['id="illustModal"', 'id="illustModel"', 'value="openai/gpt-5.4-image-2"',
+                                  'value="google/gemini-nano-banana-3"', 'value="google/gemini-3.1-flash-lite-image"',
+                                  'id="illustPrompt"', 'id="illustMotion"', 'id="btnIllustGenerate"', 'id="illustStyleChips"']))
+    check("v1.4.0: HTML style chips = 판타지 일러스트 / 수채화 / 시네마틱 / 애니풍",
+          all(('data-illust-style="' + s + '"') in html for s in ["판타지 일러스트", "수채화", "시네마틱", "애니풍"]))
+    check("v1.4.0: ILLUST_STYLES has the 4 style presets",
+          [s["label"] for s in jsjson("__StoryWeb.ILLUST_STYLES")] == ["판타지 일러스트", "수채화", "시네마틱", "애니풍"])
+
+    for _mid, _label in EXPECTED_ILLUST_MODELS:
+        pl = jsjson("__StoryWeb.buildIllustPayload(" + json.dumps(_mid) + ", '장면 프롬프트')")
+        check("v1.4.0 payload [" + _label + "]: model + single user message + modalities ['image','text'] + usage.include",
+              pl.get("model") == _mid and pl.get("modalities") == ["image", "text"]
+              and pl.get("usage") == {"include": True}
+              and isinstance(pl.get("messages"), list) and len(pl["messages"]) == 1
+              and pl["messages"][0] == {"role": "user", "content": "장면 프롬프트"},
+              json.dumps(pl, ensure_ascii=False)[:300])
+        if _mid.startswith("google/"):
+            ss = pl.get("safety_settings")
+            check("v1.4.0 payload [" + _label + "]: google model carries safety_settings 4 × BLOCK_NONE",
+                  isinstance(ss, list) and len(ss) == 4
+                  and all(s.get("threshold") == "BLOCK_NONE" for s in ss)
+                  and {s.get("category") for s in ss} == {
+                      "HARM_CATEGORY_HARASSMENT", "HARM_CATEGORY_HATE_SPEECH",
+                      "HARM_CATEGORY_SEXUALLY_EXPLICIT", "HARM_CATEGORY_DANGEROUS_CONTENT"})
+        else:
+            check("v1.4.0 payload [" + _label + "]: non-google model has no safety_settings key", "safety_settings" not in pl)
+        check("v1.4.0 payload [" + _label + "]: minimal image body (no stream/reasoning/temperature keys)",
+              "stream" not in pl and "reasoning" not in pl and "temperature" not in pl)
+
+    # ---------- (3) 응답 파싱: images[] / content[] / data URL 폴백 ----------
+    p_img = jsjson("__StoryWeb.parseIllustResponse({choices:[{message:{images:[{type:'image_url', image_url:{url:'data:image/png;base64,AAAA'}}]}}], usage:{cost:0.02, prompt_tokens:11, completion_tokens:22}})")
+    check("v1.4.0 parse: choices[0].message.images[].image_url.url → dataUrl + usage kept",
+          p_img["dataUrl"] == "data:image/png;base64,AAAA" and p_img["usage"]["cost"] == 0.02 and p_img["usage"]["prompt_tokens"] == 11)
+    p_url = jsjson("__StoryWeb.parseIllustResponse({choices:[{message:{images:[{url:'data:image/webp;base64,BBBB'}]}}]})")
+    check("v1.4.0 parse: images[].url fallback", p_url["dataUrl"] == "data:image/webp;base64,BBBB")
+    p_c1 = jsjson("__StoryWeb.parseIllustResponse({choices:[{message:{content:[{type:'text',text:'done'},{type:'image_url',image_url:{url:'data:image/jpeg;base64,CCCC'}}]}}]})")
+    check("v1.4.0 parse: content[] array image_url fallback + text kept", p_c1["dataUrl"] == "data:image/jpeg;base64,CCCC" and p_c1["text"] == "done")
+    p_c2 = jsjson("__StoryWeb.parseIllustResponse({choices:[{message:{content:[{type:'inline_data', inline_data:{mime_type:'image/png', data:'DDDD'}}]}}]})")
+    check("v1.4.0 parse: content[] array inline_data fallback → data URL", p_c2["dataUrl"] == "data:image/png;base64,DDDD")
+    p_c3 = jsjson("__StoryWeb.parseIllustResponse({choices:[{message:{content:'here data:image/png;base64,EEEE end'}}]})")
+    check("v1.4.0 parse: string content data-URL scan fallback", p_c3["dataUrl"] == "data:image/png;base64,EEEE")
+    parse_err = ""
+    try:
+        js("__StoryWeb.parseIllustResponse({choices:[{message:{content:'그림 없이 글만'}}]})")
+    except Exception as e:  # noqa
+        parse_err = str(e)
+    check("v1.4.0 parse: response with no image throws an explanatory error", "이미지를 찾지 못했어요" in parse_err, parse_err[:120])
+    filt_err = ""
+    try:
+        js("__StoryWeb.parseIllustResponse({choices:[{message:{}, finish_reason:'content_filter'}]})")
+    except Exception as e:  # noqa
+        filt_err = str(e)
+    check("v1.4.0 parse: finish_reason content_filter → filter stop message", "안전 필터" in filt_err, filt_err[:120])
+
+    # ---------- (4) 장면 프롬프트 자동 조합 · 화풍 프리셋 · 크기 계산 ----------
+    pr_msg = {"role": "assistant", "kind": "chat", "content": '1991년 9월 1일 · 밤 · 복도\n\n*톰 리들이 미소 지었다.* "드디어 왔군."'}
+    pr_user = {"role": "user", "kind": "chat", "content": "*문을 열었다.* \"누구야?\""}
+    pr_opts = {"entities": [
+        {"name": "톰 리들", "traits": "창백한 피부, 검은 머리", "facts": ["어둠에서 미소"], "active": 1},
+        {"name": "론 위즐리", "traits": "빨간 머리", "facts": [], "active": 1},
+        {"name": "꺼진 카드", "traits": "무시됨", "active": 0},
+    ], "persona": {"name": "헤일리 송", "text": "검은 머리의 마법사 지망생"}}
+    iprompt = js("__StoryWeb.buildIllustPrompt(" + json.dumps(pr_msg, ensure_ascii=False) + ", " + json.dumps(pr_user, ensure_ascii=False) + ", " + json.dumps(pr_opts, ensure_ascii=False) + ")")
+    check("v1.4.0 prompt: includes answer body + previous user action + mentioned entity traits/facts + player persona",
+          "드디어 왔군" in iprompt and "문을 열었다" in iprompt and "톰 리들" in iprompt
+          and "창백한 피부" in iprompt and "어둠에서 미소" in iprompt
+          and "헤일리 송" in iprompt and "검은 머리의 마법사 지망생" in iprompt, iprompt[:300])
+    check("v1.4.0 prompt: mentions only characters in the scene (excludes absent and inactive entities)",
+          "론 위즐리" not in iprompt and "꺼진 카드" not in iprompt)
+    check("v1.4.0 prompt: asks for one illustration without text/watermark", "워터마크" in iprompt and "그림 한 장" in iprompt)
+
+    styled = js("__StoryWeb.applyIllustStyleToPrompt('기본 프롬프트', '판타지 일러스트')")
+    check("v1.4.0 style chip appends its suffix",
+          "기본 프롬프트" in styled and js("__StoryWeb.illustStyleSuffix('판타지 일러스트')") in styled and styled != "기본 프롬프트")
+    un = js("__StoryWeb.applyIllustStyleToPrompt(" + json.dumps(styled, ensure_ascii=False) + ", '판타지 일러스트')")
+    check("v1.4.0 style chip again removes its suffix (toggle)", un == "기본 프롬프트", repr(un))
+    check("v1.4.0 style unknown label is a no-op", js("__StoryWeb.applyIllustStyleToPrompt('abc', '없는 화풍')") == "abc")
+
+    check("v1.4.0 illusScaledSize: 2048×1024 → 1024×512 (max side 1024), small stays unchanged",
+          jsjson("__StoryWeb.illusScaledSize(2048, 1024, 1024)") == {"width": 1024, "height": 512, "scale": 0.5}
+          and jsjson("__StoryWeb.illusScaledSize(512, 300, 1024)") == {"width": 512, "height": 300, "scale": 1})
+    check("v1.4.0 ILLUST_MAX_SIDE = 1024 · ILLUST_QUALITY = 0.88 · canvas WebP encode",
+          js("__StoryWeb.ILLUST_MAX_SIDE") == 1024 and abs(js("__StoryWeb.ILLUST_QUALITY") - 0.88) < 1e-9
+          and "canvas.toDataURL('image/webp', quality)" in app_src)
+
+    # ---------- (5) canvas 압축: canvas 없음 = 원본 유지, 있음 = 1024 WebP 0.88 (JPEG 폴백) ----------
+    cctx = make_story_ctx(app_src)
+    raw_long = "data:image/png;base64," + ("QUJD" * 1200)
+    out_no_canvas = js_async(cctx, "__StoryWeb.compressImageDataUrl(" + json.dumps(raw_long) + ")")
+    check("v1.4.0 compress: without canvas/Image (node·test env) returns the original data URL unchanged",
+          out_no_canvas == raw_long)
+    cctx.eval(r"""
+    globalThis.__canvasCalls = [];
+    globalThis.Image = function () {
+      var self = this;
+      Object.defineProperty(this, 'src', { set: function (v) { self.naturalWidth = 2048; self.naturalHeight = 1024; if (self.onload) self.onload(); } });
+    };
+    document.createElement = function (tag) {
+      if (tag === 'canvas') {
+        return {
+          width: 0, height: 0,
+          getContext: function () { return { drawImage: function () {} }; },
+          toDataURL: function (type, q) {
+            __canvasCalls.push([type, q, this.width, this.height]);
+            return type === 'image/webp' ? 'data:image/webp;base64,SHORT' : 'data:image/jpeg;base64,' + new Array(4000).join('J');
+          }
+        };
+      }
+      return { click: function () {}, style: {} };
+    };
+    """)
+    out_canvas = js_async(cctx, "__StoryWeb.compressImageDataUrl(" + json.dumps(raw_long) + ")")
+    calls = json.loads(cctx.eval("JSON.stringify(__canvasCalls)"))
+    check("v1.4.0 compress: canvas resizes to 1024×512 and encodes WebP at quality 0.88",
+          out_canvas == "data:image/webp;base64,SHORT" and calls and calls[0] == ["image/webp", 0.88, 1024, 512], str(calls))
+    cctx.eval(r"""
+    (function (orig) {
+      document.createElement = function (tag) {
+        if (tag === 'canvas') {
+          return {
+            width: 0, height: 0,
+            getContext: function () { return { drawImage: function () {} }; },
+            toDataURL: function (type, q) {
+              __canvasCalls.push([type, q]);
+              return type === 'image/webp' ? 'data:image/png;base64,no' : 'data:image/jpeg;base64,' + new Array(4000).join('J');
+            }
+          };
+        }
+        return orig(tag);
+      };
+    })(document.createElement);
+    """)
+    out_jpeg = js_async(cctx, "__StoryWeb.compressImageDataUrl(" + json.dumps(raw_long) + ")")
+    check("v1.4.0 compress: falls back to JPEG 0.88 when WebP is unsupported",
+          out_jpeg.startswith("data:image/jpeg;base64,") and len(out_jpeg) < len(raw_long))
+
+    # ---------- (6) 가짜 fetch E2E: 3개 이미지 모델로 실제 생성 → IndexedDB → 카드/영수증 ----------
+    ictx = make_story_ctx(app_src)
+    ijs = ictx.eval
+
+    def ij(expr):
+        return json.loads(ictx.eval("JSON.stringify(" + expr + ")"))
+
+    js_async(ictx, "__StoryWeb.openDB()")
+    js_async(ictx, "__StoryWeb.loadSettings()")
+    js_async(ictx, "__StoryWeb.dbPut('settings', {key:'apiKey', value:'sk-or-test'})")
+    js_async(ictx, "__StoryWeb.loadSettings()")
+    isid = js_async(ictx, "__StoryWeb.createScenario({title:'v1.4.0 장면', subtitle:'부제', systemPrompt:'세계관', personaName:'헤일리', personaText:'검은 머리 소녀', opening:'어두운 복도에 불이 켜졌다.'})")
+    js_async(ictx, "__StoryWeb.dbAdd('messages', {scenarioId: %d, turnNum: 1, role:'user', content:'*문을 열었다.* \"누구야?\"', kind:'chat', createdAt:'2026-12-24T00:00:00Z'})" % isid)
+    js_async(ictx, "__StoryWeb.dbAdd('messages', {scenarioId: %d, turnNum: 1, role:'assistant', content:'1991년 9월 1일 · 밤 · 복도\\n\\n*톰 리들이 어둠 속에서 미소 지었다.* \"드디어 왔군.\"', kind:'chat', createdAt:'2026-12-24T00:00:01Z'})" % isid)
+    js_async(ictx, "__StoryWeb.dbAdd('messages', {scenarioId: %d, turnNum: 2, role:'user', content:'*뒤돌아섰다.*', kind:'chat', createdAt:'2026-12-24T00:00:02Z'})" % isid)
+    js_async(ictx, "__StoryWeb.dbAdd('messages', {scenarioId: %d, turnNum: 2, role:'assistant', content:'1991년 9월 1일 · 밤 · 계단\\n\\n*발소리가 멀어졌다.* \"도망칠 수는 없다.\"', kind:'chat', createdAt:'2026-12-24T00:00:03Z'})" % isid)
+    js_async(ictx, "__StoryWeb.dbAdd('entities', {scenarioId: %d, name:'톰 리들', category:'current', traits:'창백한 피부, 검은 머리, 날카로운 눈빛', attitude:'경계', facts:['어둠 속에서 미소를 짓는다'], active:1, firstTurn:1})" % isid)
+    js_async(ictx, "__StoryWeb.activateScenario(%d)" % isid)
+    mids = ij("__StoryWeb.state.messages.map(function(m){return m.id;})")
+    mid1 = mids[2]
+    mid2 = mids[4]
+    check("v1.4.0 E2E setup: scenario has 5 messages + 1 entity for prompt",
+          len(mids) == 5 and ij("__StoryWeb.state.memory.entities.length") == 1)
+    check("v1.4.0 action bar (no illustration yet): assistant replies get '🎨 장면 그리기' (data-act=illust); user/status do not",
+          ('data-act="illust" data-id="%d"' % mid1) in ij("__StoryWeb.buildActionsHtml(__StoryWeb.state.messages.filter(function(m){return m.id===%d;})[0], null)" % mid1)
+          and "🎨 장면 그리기" in ij("__StoryWeb.buildActionsHtml(__StoryWeb.state.messages.filter(function(m){return m.id===%d;})[0], null)" % mid1)
+          and 'data-act="illust"' not in ij("__StoryWeb.buildActionsHtml(__StoryWeb.state.messages.filter(function(m){return m.id===%d;})[0], null)" % mids[1]))
+
+    ictx.eval(r"""
+    __StoryWeb.dom.messages = { innerHTML: '', querySelector: function () { return null; } };
+    __StoryWeb.dom.illustModal = { hidden: true };
+    __StoryWeb.dom.illustPrompt = { value: '' };
+    __StoryWeb.dom.illustModel = { value: '' };
+    __StoryWeb.dom.illustMotion = { checked: true };
+    __StoryWeb.dom.illustStatus = { textContent: '' };
+    __StoryWeb.dom.btnIllustGenerate = { disabled: true, textContent: '' };
+    __StoryWeb.dom.lightbox = { hidden: true };
+    __StoryWeb.dom.lightboxStage = { innerHTML: '' };
+    __StoryWeb.dom.lightboxCaption = { innerHTML: '' };
+    __StoryWeb.dom.btnLightboxMotion = { textContent: '', setAttribute: function () {} };
+    __StoryWeb.dom.archiveModal = { hidden: true };
+    __StoryWeb.dom.archiveBody = { innerHTML: '' };
+    __StoryWeb.dom.archiveTabs = { querySelectorAll: function () { return []; } };
+    globalThis.__fetchCalls = [];
+    globalThis.fetch = function (url, opts) {
+      var body = JSON.parse(opts.body);
+      __fetchCalls.push({ url: url, body: body });
+      var data;
+      if (body.model === 'openai/gpt-5.4-image-2') {
+        data = { choices: [{ message: { images: [{ type: 'image_url', image_url: { url: 'data:image/png;base64,' + new Array(400).join('A') } }] } }], usage: { cost: 0.045, prompt_tokens: 120, completion_tokens: 300 } };
+      } else if (body.model === 'google/gemini-nano-banana-3') {
+        data = { choices: [{ message: { content: [{ type: 'text', text: '완성' }, { type: 'inline_data', inline_data: { mime_type: 'image/png', data: 'QkJCQkJC' } }] } }], usage: { cost: 0.0123 } };
+      } else {
+        data = { choices: [{ message: { images: [{ url: 'data:image/webp;base64,RkZGRkZG' }] } }], usage: { cost: 0.004 } };
+      }
+      return Promise.resolve({ ok: true, json: function () { return Promise.resolve(data); } });
+    };
+    """)
+
+    opened = ijs("__StoryWeb.openIllustModal(%d)" % mid1)
+    prefill = ijs("__StoryWeb.dom.illustPrompt.value")
+    check("v1.4.0 modal: openIllustModal pre-fills prompt (answer + prev user + entity traits + persona) and defaults to GPT-5.4 Image 2",
+          opened is True and "드디어 왔군" in prefill and "문을 열었다" in prefill
+          and "창백한 피부" in prefill and "검은 머리 소녀" in prefill
+          and ijs("__StoryWeb.dom.illustModel.value") == "openai/gpt-5.4-image-2"
+          and ijs("__StoryWeb.dom.illustModal.hidden") is False and ijs("__StoryWeb.dom.illustMotion.checked") is True)
+    check("v1.4.0 modal: during generation the generate button is disabled ('그리는 중…'), afterwards restored ('🎨 그리기')",
+          ("disabled = !!state.illustBusy" in app_src and "그리는 중…" in app_src
+           and ijs("__StoryWeb.dom.btnIllustGenerate.disabled") is False
+           and ijs("__StoryWeb.dom.btnIllustGenerate.textContent") == "🎨 그리기"))
+
+    rec1 = js_async(ictx, "__StoryWeb.onIllustGenerate()")
+    fc = ij("__fetchCalls")
+    b0 = fc[-1]["body"] if fc else {}
+    check("v1.4.0 E2E [GPT-5.4 Image 2]: POST chat/completions with modalities ['image','text'], usage.include, no safety_settings",
+          fc and fc[-1]["url"] == "https://openrouter.ai/api/v1/chat/completions"
+          and b0.get("model") == "openai/gpt-5.4-image-2" and b0.get("modalities") == ["image", "text"]
+          and b0.get("usage") == {"include": True} and "safety_settings" not in b0
+          and b0["messages"][0]["role"] == "user" and "드디어 왔군" in b0["messages"][0]["content"],
+          json.dumps(b0, ensure_ascii=False)[:260])
+    check("v1.4.0 E2E [GPT-5.4 Image 2]: response parsed (images[].image_url.url), cost/tokens stored, modal closed, record saved",
+          rec1 is not None and rec1["model"] == "openai/gpt-5.4-image-2"
+          and rec1["dataUrl"].startswith("data:image/png;base64,") and abs(rec1["costUsd"] - 0.045) < 1e-9
+          and rec1["promptTokens"] == 120 and rec1["completionTokens"] == 300
+          and rec1["motion"] is True and rec1["messageId"] == mid1 and rec1["scenarioId"] == isid
+          and rec1.get("sceneExcerpt") and "드디어 왔군" in rec1["sceneExcerpt"]
+          and ijs("__StoryWeb.dom.illustModal.hidden") is True
+          and ij("__StoryWeb.state.illustrations.length") == 1
+          and js_async(ictx, "__StoryWeb.dbByIndex('illustrations','scenarioId',%d).then(function(r){return r.length;})" % isid) == 1,
+          json.dumps(rec1, ensure_ascii=False)[:260] if rec1 else "null")
+    h1 = ijs("__StoryWeb.buildMessageHtml(__StoryWeb.state.messages.filter(function(m){return m.id===%d;})[0], null)" % mid1)
+    check("v1.4.0 card: illustration renders inside the assistant card (figure.msg-illust + magic-frame + sparkle + img data URL)",
+          'class="msg-illust"' in h1 and 'magic-frame' in h1 and 'illust-sparkle' in h1
+          and '<img src="data:image/png;base64,' in h1 and 'data-act="illust-open"' in h1)
+    check("v1.4.0 card: caption shows model + cost, action button switches to '🎨 다시 그리기'",
+          "GPT-5.4 Image 2" in h1 and "$0.045000" in h1 and "약 61원" in h1
+          and "🎨 다시 그리기" in ijs("__StoryWeb.buildActionsHtml(__StoryWeb.state.messages.filter(function(m){return m.id===%d;})[0], null)" % mid1))
+    meta1 = ij("__StoryWeb.buildMetaParts(__StoryWeb.state.messages.filter(function(m){return m.id===%d;})[0])" % mid1)
+    check("v1.4.0 receipt: message receipt line includes illustration cost (🎨 $0.045000 (약 61원))",
+          any(p.startswith("🎨 $0.045000") and "약 61원" in p for p in meta1), str(meta1))
+    ijs("__StoryWeb.renderMessages()")
+    check("v1.4.0 card: renderMessages writes the illustration figure into #messages",
+          'class="msg-illust"' in ijs("__StoryWeb.dom.messages.innerHTML") and "magic-frame" in ijs("__StoryWeb.dom.messages.innerHTML"))
+
+    rec2 = js_async(ictx, "__StoryWeb.generateIllustrationForMessage(%d, {model:'google/gemini-nano-banana-3', prompt:'다시 그리기 테스트', motion:false})" % mid1)
+    b1 = ij("__fetchCalls")[-1]["body"]
+    check("v1.4.0 E2E [제미나이 Nano Banana 3]: payload has safety_settings 4 × BLOCK_NONE + modalities; inline_data parsed",
+          b1.get("model") == "google/gemini-nano-banana-3" and b1.get("modalities") == ["image", "text"]
+          and isinstance(b1.get("safety_settings"), list) and len(b1["safety_settings"]) == 4
+          and all(s.get("threshold") == "BLOCK_NONE" for s in b1["safety_settings"])
+          and rec2 is not None and rec2["dataUrl"] == "data:image/png;base64,QkJCQkJC"
+          and abs(rec2["costUsd"] - 0.0123) < 1e-9 and rec2["motion"] is False,
+          json.dumps(b1, ensure_ascii=False)[:240])
+    check("v1.4.0 redraw: overwrites the same message's illustration (still 1 record, same id) — not a duplicate",
+          rec2 is not None and rec2["id"] == rec1["id"]
+          and ij("__StoryWeb.state.illustrations.length") == 1
+          and js_async(ictx, "__StoryWeb.dbByIndex('illustrations','scenarioId',%d).then(function(r){return r.length;})" % isid) == 1)
+    h2 = ijs("__StoryWeb.buildMessageHtml(__StoryWeb.state.messages.filter(function(m){return m.id===%d;})[0], null)" % mid1)
+    check("v1.4.0 card: motion off removes magic-frame/sparkle (static frame only)", "magic-frame" not in h2 and "illust-sparkle" not in h2 and 'class="msg-illust"' in h2)
+
+    rec3 = js_async(ictx, "__StoryWeb.generateIllustrationForMessage(%d, {model:'google/gemini-3.1-flash-lite-image', prompt:'두 번째 장면', motion:true})" % mid2)
+    b2 = ij("__fetchCalls")[-1]["body"]
+    check("v1.4.0 E2E [제미나이 3.1 Flash Lite Image]: payload has safety_settings; images[].url fallback parsed; second record saved",
+          b2.get("model") == "google/gemini-3.1-flash-lite-image"
+          and isinstance(b2.get("safety_settings"), list) and len(b2["safety_settings"]) == 4
+          and rec3 is not None and rec3["dataUrl"] == "data:image/webp;base64,RkZGRkZG"
+          and abs(rec3["costUsd"] - 0.004) < 1e-9
+          and ij("__StoryWeb.state.illustrations.length") == 2
+          and js_async(ictx, "__StoryWeb.dbByIndex('illustrations','scenarioId',%d).then(function(r){return r.length;})" % isid) == 2,
+          json.dumps(b2, ensure_ascii=False)[:240])
+
+    # ---------- (7) 라이트박스 · 저장 · 삭제 · 마법 액자 토글 ----------
+    lid = rec1["id"]
+    check("v1.4.0 lightbox: openLightbox shows the big frame with caption; closeLightbox hides it",
+          ijs("__StoryWeb.openLightbox(%d)" % lid) is True
+          and ijs("__StoryWeb.dom.lightbox.hidden") is False
+          and "<img src=\"data:image/png;base64,QkJCQkJC\"" in ijs("__StoryWeb.dom.lightboxStage.innerHTML") or False,
+          ijs("__StoryWeb.dom.lightboxStage.innerHTML")[:160])
+    check("v1.4.0 lightbox: caption contains T.1 · model · cost",
+          "T.1" in ijs("__StoryWeb.dom.lightboxCaption.innerHTML") and "제미나이 Nano Banana 3" in ijs("__StoryWeb.dom.lightboxCaption.innerHTML")
+          and "약 17원" in ijs("__StoryWeb.dom.lightboxCaption.innerHTML"),
+          ijs("__StoryWeb.dom.lightboxCaption.innerHTML"))
+    lm = js_async(ictx, "__StoryWeb.onLightboxMotion()")
+    check("v1.4.0 lightbox: ✨ 움직이는 액자 toggle flips motion and persists it to IndexedDB",
+          lm is True and ij("__StoryWeb.state.illustrations.filter(function(x){return x.id===%d;})[0].motion" % lid) is True
+          and "magic-frame" in ijs("__StoryWeb.dom.lightboxStage.innerHTML")
+          and js_async(ictx, "__StoryWeb.dbGet('illustrations', %d).then(function(r){return r.motion;})" % lid) is True)
+    ijs("__StoryWeb.closeLightbox()")
+    check("v1.4.0 lightbox closes", ijs("__StoryWeb.dom.lightbox.hidden") is True)
+
+    got = js_async(ictx, "__StoryWeb.deleteIllustration(%d)" % rec3["id"])
+    check("v1.4.0 delete: deletes one illustration from IndexedDB + state (other stays)",
+          got is True and ij("__StoryWeb.state.illustrations.length") == 1
+          and js_async(ictx, "__StoryWeb.dbByIndex('illustrations','scenarioId',%d).then(function(r){return r.length;})" % isid) == 1)
+
+    # ---------- (8) JSON 백업 내보내기 · 가져오기 (illustrations 포함·복원) ----------
+    bdata = js_async(ictx, "__StoryWeb.collectBackupData()")
+    check("v1.4.0 export: backup data carries the scenario's illustrations array (dataUrl/model/cost/messageId)",
+          isinstance(bdata.get("illustrations"), list) and len(bdata["illustrations"]) == 1
+          and bdata["illustrations"][0]["model"] == "google/gemini-nano-banana-3"
+          and bdata["illustrations"][0]["dataUrl"] == "data:image/png;base64,QkJCQkJC"
+          and bdata["illustrations"][0].get("costUsd") == 0.0123, str(bdata.get("illustrations"))[:200])
+    old_ill_msg_id = bdata["illustrations"][0]["messageId"]
+    old_backup_ill_id = bdata["illustrations"][0]["id"]
+    new_sid = js_async(ictx, "__StoryWeb.applyBackup(" + json.dumps(bdata, ensure_ascii=False) + ")")
+    restored = js_async(ictx, "__StoryWeb.dbByIndex('illustrations','scenarioId',%d).then(function(r){return r;})" % new_sid)
+    new_msgs = js_async(ictx, "__StoryWeb.getAllMessages(%d)" % new_sid)
+    mapped_msg = [m for m in new_msgs if m["id"] == restored[0]["messageId"]] if restored else []
+    check("v1.4.0 import: illustrations restored into the new story slot with a fresh id",
+          new_sid != isid and len(restored) == 1 and restored[0]["id"] != old_backup_ill_id
+          and restored[0]["scenarioId"] == new_sid and restored[0]["dataUrl"] == "data:image/png;base64,QkJCQkJC"
+          and abs(restored[0]["costUsd"] - 0.0123) < 1e-9, str(restored)[:200])
+    check("v1.4.0 import: illustration.messageId is re-linked to the imported message (content matches '드디어 왔군')",
+          restored and restored[0]["messageId"] != old_ill_msg_id
+          and len(mapped_msg) == 1 and "드디어 왔군" in mapped_msg[0]["content"],
+          str((old_ill_msg_id, restored[0]["messageId"] if restored else None)))
+    check("v1.4.0 import: new story becomes active with its illustration loaded in state",
+          ij("__StoryWeb.state.activeScenarioId") == new_sid and ij("__StoryWeb.state.illustrations.length") == 1)
+
+    # ---------- (9) 🖼️ 아카이브: 장면 앨범 · 스토리 회고 · 점프 ----------
+    check("v1.4.0 HTML: topbar has archive button (#btnArchive) with monochrome inline SVG; archive modal has album/retro tabs",
+          'id="btnArchive"' in html and "archive-icon" in html
+          and 'id="archiveModal"' in html and 'id="archiveTabs"' in html
+          and 'data-archive-tab="album"' in html and 'data-archive-tab="retro"' in html
+          and 'id="archiveBody"' in html and 'id="btnArchiveEbook"' in html
+          and 'id="btnOpenArchive"' in html and 'id="btnOpenEbook"' in html)
+    topbar_html = _block(html, '<header id="topbar">', '</header>')
+    check("v1.4.0 HTML: archive button sits between story book button and model select in the 1-row topbar",
+          topbar_html.find('id="btnStories"') < topbar_html.find('id="btnArchive"') < topbar_html.find('class="model-wrap"'))
+    check("v1.4.0 HTML: archive/topbar buttons use monochrome currentColor SVG (not emoji)",
+          'stroke="currentColor"' in html and 'class="icon-btn archive-btn"' in html)
+
+    ictx.eval(r"""
+    __StoryWeb.state.albumSort = 'newest';
+    __StoryWeb.state.archiveTab = 'album';
+    __StoryWeb.state.illustrations = [
+      {id: 11, messageId: 501, turnNum: 1, model: 'openai/gpt-5.4-image-2', dataUrl: 'data:image/png;base64,QQ==', motion: true, costUsd: 0.02, sceneExcerpt: '첫 번째 장면 발췌'},
+      {id: 12, messageId: 503, turnNum: 2, model: 'google/gemini-3.1-flash-lite-image', dataUrl: 'data:image/webp;base64,RR==', motion: false, costUsd: 0.01, sceneExcerpt: '두 번째 장면 발췌'}
+    ];
+    __StoryWeb.state.memory = {
+      entities: [], foreshadowing: [],
+      events: [{id: 1, turnNum: 1, title: '복도에서의 조우', detail: '톰 리들과 마주쳤다', location: '복도', importance: '높음'}],
+      summaries: [{id: 2, fromTurn: 2, toTurn: 2, turnRange: '2턴', content: '계단에서 발소리가 멀어졌다.'}],
+      chronicles: [{id: 3, fromTurn: 3, toTurn: 5, turnRange: '3–5턴', content: '어둠 속의 약속이 이어졌다.'}]
+    };
+    """)
+    album_new = ijs("__StoryWeb.archiveAlbumHtml()")
+    check("v1.4.0 album: newest-first grid shows T.N · model label · scene excerpt · count · total cost",
+          "T.2" in album_new and "T.1" in album_new
+          and album_new.find("T.2") < album_new.find("T.1")
+          and "장면 그림 2장" in album_new and "합계" in album_new
+          and "제미나이 3.1 Flash Lite Image" in album_new and "GPT-5.4 Image 2" in album_new
+          and "첫 번째 장면 발췌" in album_new and "두 번째 장면 발췌" in album_new)
+    check("v1.4.0 album: each card has open (lightbox) · jump-to-scene · download · delete actions",
+          'data-album-open="11"' in album_new and 'data-album-jump="501"' in album_new
+          and 'data-album-download="11"' in album_new and 'data-album-delete="11"' in album_new)
+    ictx.eval("__StoryWeb.state.albumSort = 'oldest';")
+    album_old = ijs("__StoryWeb.archiveAlbumHtml()")
+    check("v1.4.0 album: 시간순 toggle orders T.1 before T.2",
+          album_old.find("T.1") < album_old.find("T.2") and "시간순" in album_old)
+
+    retro = ijs("__StoryWeb.archiveRetroHtml()")
+    ti = ij("__StoryWeb.retroTimelineItems().map(function(x){ return x.type + '@' + x.turn; })")
+    check("v1.4.0 retro: timeline mixes events · illustrations · summaries · chronicles in chronological turn order",
+          ti == ["event@1", "illustration@1", "summary@2", "illustration@2", "chronicle@3"], str(ti))
+    check("v1.4.0 retro: renders 사건 · 🎨 장면 · 요약 · 연대기 blocks with their content and model",
+          "복도에서의 조우" in retro and "톰 리들과 마주쳤다" in retro
+          and "retro-illust" in retro and "첫 번째 장면 발췌" in retro and "GPT-5.4 Image 2" in retro
+          and "계단에서 발소리가 멀어졌다." in retro and "어둠 속의 약속이 이어졌다." in retro
+          and retro.find("복도에서의 조우") < retro.find("계단에서 발소리가") < retro.find("어둠 속의 약속이"))
+    ictx.eval("""
+    __StoryWeb.dom.archiveBody = { innerHTML: '' };
+    __StoryWeb.dom.archiveModal = { hidden: true };
+    """)
+    check("v1.4.0 archive: openArchive('retro') shows modal and renders retro tab; tab click switches back to album",
+          ijs("__StoryWeb.openArchive('retro')") is True and ijs("__StoryWeb.dom.archiveModal.hidden") is False
+          and "retro-timeline" in ijs("__StoryWeb.dom.archiveBody.innerHTML")
+          and ijs("__StoryWeb.state.archiveTab") == "retro")
+    ijs(r"""
+    __StoryWeb.onArchiveClick({ target: { closest: function (sel) { return sel === '[data-archive-tab]' ? { getAttribute: function () { return 'album'; } } : null; } } });
+    """)
+    check("v1.4.0 archive: tab click → album tab rendered with album-grid",
+          ijs("__StoryWeb.state.archiveTab") == "album" and "album-grid" in ijs("__StoryWeb.dom.archiveBody.innerHTML"))
+    ictx.eval("__StoryWeb.state.albumSort = 'newest';")
+    ijs(r"""
+    __StoryWeb.onArchiveClick({ target: { closest: function (sel) { return sel === '[data-archive-sort]' ? { getAttribute: function () { return '1'; } } : null; } } });
+    """)
+    check("v1.4.0 archive: sort button toggles newest/oldest", ijs("__StoryWeb.state.albumSort") == "oldest")
+
+    ictx.eval(r"""
+    globalThis.__jumpScrolled = false;
+    __StoryWeb.dom.messages = { querySelector: function (sel) { return { scrollIntoView: function () { globalThis.__jumpScrolled = true; }, classList: { add: function () {}, remove: function () {} } }; } };
+    """)
+    jok = ijs("__StoryWeb.jumpToMessage(501)")
+    check("v1.4.0 album: '장면으로' jump closes the archive and scrolls the message into view",
+          jok is True and ijs("globalThis.__jumpScrolled") is True and ijs("__StoryWeb.dom.archiveModal.hidden") is True)
+    ictx.eval("__StoryWeb.dom.messages = { querySelector: function () { return null; } }; __toasts = [];")
+    check("v1.4.0 album: jump to an unloaded message explains '이전 대화 더 보기' instead of failing silently",
+          ijs("__StoryWeb.jumpToMessage(501)") is False)
+
+    # ---------- (10) 📖 전자책: 15턴 단위 장 · 소설 레이아웃 · 삽화 · HTML/TXT 내보내기 ----------
+    check("v1.4.0 HTML: #ebookModal has chapter select, 3 font sizes, theme button, HTML & TXT export buttons, ebookBody",
+          all(t in html for t in ['id="ebookModal"', 'id="ebookSheet"', 'id="ebookChapterSelect"', 'id="ebookFontGroup"',
+                                  'data-ebook-size="small"', 'data-ebook-size="medium"', 'data-ebook-size="large"',
+                                  'id="btnEbookTheme"', 'id="btnEbookHtml"', 'id="btnEbookTxt"', 'id="ebookBody"',
+                                  '📥 전자책 HTML 저장', '📄 텍스트 저장 (.txt)']))
+    check("v1.4.0 HTML: lightbox has motion toggle · download · delete buttons",
+          all(t in html for t in ['id="lightbox"', 'id="btnLightboxMotion"', 'id="btnLightboxDownload"', 'id="btnLightboxDelete"', 'id="btnLightboxClose"']))
+    check("v1.4.0: EBOOK_TURNS_PER_CHAPTER = 15, themes dark/sepia/light, sizes small/medium/large",
+          js("__StoryWeb.EBOOK_TURNS_PER_CHAPTER") == 15
+          and jsjson("__StoryWeb.EBOOK_THEMES") == ["dark", "sepia", "light"]
+          and jsjson("__StoryWeb.EBOOK_SIZES") == ["small", "medium", "large"])
+
+    ectx = make_story_ctx(app_src)
+    ejs = ectx.eval
+
+    def ej(expr):
+        return json.loads(ectx.eval("JSON.stringify(" + expr + ")"))
+
+    ectx.eval(r"""
+    __StoryWeb.dom.ebookBody = { innerHTML: '' };
+    __StoryWeb.dom.ebookChapterSelect = { innerHTML: '', value: '' };
+    __StoryWeb.dom.ebookSheet = { attrs: {}, setAttribute: function (k, v) { this.attrs[k] = v; } };
+    __StoryWeb.dom.btnEbookTheme = { textContent: '' };
+    __StoryWeb.dom.ebookFontGroup = { querySelectorAll: function () { return []; } };
+    __StoryWeb.dom.ebookModal = { hidden: true };
+    document.documentElement.classList = { list: {}, add: function (c) { this.list[c] = 1; }, remove: function (c) { delete this.list[c]; } };
+    globalThis.__blobs = [];
+    globalThis.Blob = function (parts, opts) { this.text = parts.join(''); this.type = (opts && opts.type) || ''; __blobs.push(this); };
+    globalThis.URL = { createObjectURL: function (b) { globalThis.__lastBlob = b; return 'blob:test'; }, revokeObjectURL: function () {} };
+    document.createElement = function (tag) { return { click: function () { globalThis.__clicked = (globalThis.__clicked || 0) + 1; }, style: {}, parentNode: null }; };
+    document.body = { appendChild: function () {} };
+
+    var __msgs20 = [{ id: 1, kind: 'intro', role: 'assistant', turnNum: 0, content: '오프닝 장면입니다.', variants: [{ content: '오프닝 장면입니다.' }], activeVariant: 0 }];
+    for (var t = 1; t <= 20; t++) {
+      var uc = '*행동 ' + t + '* "대사 ' + t + '"';
+      var ac = '1991년 9월 ' + t + '일 · 밤 · 장소' + t + '\n\n*서술 ' + t + '* "응답 ' + t + '"';
+      __msgs20.push({ id: 10 + t * 2, kind: 'chat', role: 'user', turnNum: t, content: uc, variants: [{ content: uc }], activeVariant: 0 });
+      __msgs20.push({ id: 11 + t * 2, kind: 'chat', role: 'assistant', turnNum: t, content: ac, variants: [{ content: ac }], activeVariant: 0 });
+    }
+    var __scn = { title: '테스트 소설', subtitle: '한 줄 설명', persona: { name: '헤일리', text: '소녀' } };
+    var __ill = { id: 5, messageId: 33, turnNum: 11, model: 'openai/gpt-5.4-image-2', dataUrl: 'data:image/png;base64,QQ==', motion: true, costUsd: 0.02, sceneExcerpt: '장면 발췌' };
+    """)
+    emodel = ej("__StoryWeb.composeEbookModel(__msgs20, [__ill], __scn, {})")
+    check("v1.4.0 ebook model: 20 turns + intro → 2 chapters (제1장 T.0–15, 제2장 T.16–20) at 15 turns per chapter",
+          [(c["label"], c["rangeLabel"]) for c in emodel["chapters"]] == [("제1장", "T.0–15"), ("제2장", "T.16–20")]
+          and emodel["maxTurn"] == 20 and emodel["illustCount"] == 1,
+          json.dumps([(c["label"], c["rangeLabel"]) for c in emodel["chapters"]], ensure_ascii=False))
+    ch1_blocks = emodel["chapters"][0]["blocks"]
+    ch2_blocks = emodel["chapters"][1]["blocks"]
+    check("v1.4.0 ebook model: blocks are scene-head / paragraphs, and the turn-11 illustration sits inside chapter 1 as an illust block",
+          any(b["type"] == "scene" and "1991년 9월 1일" in b["text"] for b in ch1_blocks)
+          and sum(1 for b in ch1_blocks if b["type"] == "para") >= 30
+          and sum(1 for b in ch1_blocks if b["type"] == "illust") == 1
+          and any(b["type"] == "illust" and b["illust"]["id"] == 5 for b in ch1_blocks)
+          and not any(b["type"] == "illust" for b in ch2_blocks),
+          str([b["type"] for b in ch1_blocks][:12]))
+    check("v1.4.0 ebook model: user *action* and dialogue + AI narration are all woven as paragraphs",
+          any("*행동 1*" in b["text"] for b in ch1_blocks if b["type"] == "para")
+          and any("*서술 1*" in b["text"] for b in ch1_blocks if b["type"] == "para")
+          and any('"대사 1"' in b["text"] for b in ch1_blocks if b["type"] == "para"))
+
+    ectx.eval("globalThis.__model = " + json.dumps(emodel, ensure_ascii=False) + ";")
+    erender = ejs("__StoryWeb.renderEbookView(__model)")
+    check("v1.4.0 ebook view: renders cover · TOC · chapter headers (제1장/제2장) · paragraphs · inline illustration",
+          "ebook-cover" in erender and "ebook-toc" in erender and "제1장" in erender and "제2장" in erender
+          and 'id="ebookCh1"' in erender and 'id="ebookCh2"' in erender
+          and 'class="ebook-scene"' in erender and '<span class="dialogue">' in erender and '<em class="action">' in erender
+          and "ebook-illust" in erender and "data:image/png;base64,QQ==" in erender
+          and "data-ebook-chapter=" in erender)
+    check("v1.4.0 ebook view: chapter select gets one <option> per chapter and chapter jump button selects it",
+          ejs("__StoryWeb.dom.ebookChapterSelect.innerHTML").count("<option") == 2
+          and "제2장" in ejs("__StoryWeb.dom.ebookChapterSelect.innerHTML"))
+    check("v1.4.0 ebook font size: 작게/보통/크게 switch sets data-ebook-size on #ebookSheet (CSS 14 / 16.5 / 19px)",
+          ejs("__StoryWeb.applyEbookSize('large')") == "large" and ej("__StoryWeb.dom.ebookSheet.attrs")["data-ebook-size"] == "large"
+          and ejs("__StoryWeb.applyEbookSize('small')") == "small" and ej("__StoryWeb.dom.ebookSheet.attrs")["data-ebook-size"] == "small"
+          and ejs("__StoryWeb.applyEbookSize('medium')") == "medium"
+          and '#ebookSheet[data-ebook-size="small"] .ebook-page { font-size: 14px; }' in css
+          and '#ebookSheet[data-ebook-size="large"] .ebook-page { font-size: 19px; }' in css)
+    check("v1.4.0 ebook theme: cycles dark → sepia → light → dark via data-ebook-theme",
+          ejs("__StoryWeb.applyEbookTheme('dark')") == "dark"
+          and ejs("__StoryWeb.cycleEbookTheme()") == "sepia" and ej("__StoryWeb.dom.ebookSheet.attrs")["data-ebook-theme"] == "sepia"
+          and ejs("__StoryWeb.cycleEbookTheme()") == "light"
+          and ejs("__StoryWeb.cycleEbookTheme()") == "dark"
+          and '#ebookSheet[data-ebook-theme="sepia"]' in css and '#ebookSheet[data-ebook-theme="light"]' in css)
+
+    e_single = ejs("__StoryWeb.buildEbookStandaloneHtml(__model)")
+    check("v1.4.0 export HTML: standalone single-file novel (doctype · inline <style> · no external http · no script)",
+          e_single.startswith("<!doctype html>") and "<style>" in e_single and "</style>" in e_single
+          and "http://" not in e_single and "https://" not in e_single and "<script" not in e_single
+          and "<title>테스트 소설</title>" in e_single)
+    check("v1.4.0 export HTML: has TOC anchors, 제1장/제2장 chapters and embedded illustration data URL",
+          'href="#ch1"' in e_single and 'id="ch2"' in e_single and "제1장" in e_single and "제2장" in e_single
+          and 'class="chapter"' in e_single and '<figure class="ebook-illust"' in e_single
+          and "data:image/png;base64,QQ==" in e_single and "<figcaption>T.11 · GPT-5.4 Image 2</figcaption>" in e_single)
+
+    e_txt = ejs("__StoryWeb.buildEbookText(__model)")
+    check("v1.4.0 export TXT: title · subtitle · 목차 · 제1장/제2장 · plain novel text without asterisks",
+          e_txt.startswith("테스트 소설") and "한 줄 설명" in e_txt and "목차" in e_txt
+          and "제1장" in e_txt and "제2장" in e_txt
+          and "행동 1 \"대사 1\"" in e_txt and "서술 1 \"응답 1\"" in e_txt
+          and "*행동" not in e_txt and "*서술" not in e_txt and "1991년 9월 1일 · 밤 · 장소1" in e_txt)
+    check("v1.4.0 export TXT: marks the illustration slot with T.N + model",
+          "〔삽화 · T.11 — GPT-5.4 Image 2〕" in e_txt)
+
+    ectx.eval("__StoryWeb.state.ebookModel = __model;")
+    dhtml = js_async(ectx, "__StoryWeb.downloadEbookHtml()")
+    dhtml_type = ejs("globalThis.__lastBlob.type")
+    dhtml_text = ejs("globalThis.__lastBlob.text")
+    dtxt = js_async(ectx, "__StoryWeb.downloadEbookTxt()")
+    dtxt_type = ejs("globalThis.__lastBlob.type")
+    dtxt_text = ejs("globalThis.__lastBlob.text")
+    check("v1.4.0 download: HTML file = text/html blob, file name `<제목>-전자책.html`, content = standalone novel",
+          dhtml is True and dhtml_type.startswith("text/html") and dhtml_text == e_single)
+    check("v1.4.0 download: TXT file = text/plain blob with UTF-8 BOM, content = novel text",
+          dtxt is True and dtxt_type.startswith("text/plain") and dtxt_text.startswith("\ufeff") and e_txt in dtxt_text)
+    check("v1.4.0 download: filenames are sanitized (safeFileName strips / \\ : * ? \" < > |)",
+          js("__StoryWeb.safeFileName('a/b:c*?\"<>|d')") == "a b c d"
+          and js("__StoryWeb.safeFileName('   ')") == "story")
+    check("v1.4.0 download: anchor click was triggered for both files",
+          ejs("globalThis.__clicked") == 2)
+
+    # 66턴 프리셋 전체도 5장으로 깔끔하게 묶인다
+    ectx.eval("var __PRESET__ = " + json.dumps(preset, ensure_ascii=False) + ";")
+    pmodel = ej("__StoryWeb.composeEbookModel(__PRESET__.messages, [], __PRESET__, __PRESET__.memory)")
+    check("v1.4.0 ebook (66-turn preset): 5 chapters T.0–15 / T.16–30 / T.31–45 / T.46–60 / T.61–66, all 66 turns kept",
+          [(c["label"], c["rangeLabel"]) for c in pmodel["chapters"]] ==
+          [("제1장", "T.0–15"), ("제2장", "T.16–30"), ("제3장", "T.31–45"), ("제4장", "T.46–60"), ("제5장", "T.61–66")]
+          and pmodel["maxTurn"] == 66 and pmodel["illustCount"] == 0
+          and sum(1 for c in pmodel["chapters"] for b in c["blocks"] if b["type"] == "para") >= 120,
+          json.dumps([(c["label"], c["rangeLabel"]) for c in pmodel["chapters"]], ensure_ascii=False))
+    p_txt = ejs("__StoryWeb.buildEbookText(__model)") if False else ectx.eval("(function(){ var m = __StoryWeb.composeEbookModel(__PRESET__.messages, [], __PRESET__, __PRESET__.memory); return __StoryWeb.buildEbookText(m); })()")
+    check("v1.4.0 ebook (66-turn preset): TXT contains all 5 chapter labels and ends with — 끝 —",
+          all(s in p_txt for s in ["제1장", "제2장", "제3장", "제4장", "제5장"]) and p_txt.rstrip().endswith("— 끝 —")
+          and len(p_txt) > 5000, str(len(p_txt)))
+
+    # ---------- (11) CSS: 움직이는 액자 · 아카이브 · 전자책 · 모바일 상단 바 390px 예산 ----------
+    check("v1.4.0 css: magic frame animations (illustPan pan/zoom, illustSparkle floating particles, .illust-sparkle overlay)",
+          ".illust-frame.magic-frame img" in css and "animation: illustPan" in css
+          and "@keyframes illustPan" in css and "@keyframes illustSparkle" in css
+          and ".illust-sparkle" in css and "mix-blend-mode: screen" in css)
+    check("v1.4.0 css: prefers-reduced-motion turns off illustration animations",
+          ".illust-frame.magic-frame img, .illust-sparkle { animation: none; }" in css)
+    check("v1.4.0 css: modal/sheet scroll locks (illust-open · archive-open · ebook-open · lightbox-open)",
+          all(s in css for s in ["html.illust-open, html.illust-open body { overflow: hidden; }",
+                                 "html.archive-open, html.archive-open body { overflow: hidden; }",
+                                 "html.ebook-open, html.ebook-open body { overflow: hidden; }",
+                                 "html.lightbox-open, html.lightbox-open body { overflow: hidden; }"]))
+    check("v1.4.0 css: album grid, retro timeline, ebook page/chapter/illust styles exist",
+          all(s in css for s in [".album-grid {", ".album-card {", ".retro-timeline {", ".retro-item {",
+                                 ".ebook-page {", ".ebook-chapter {", ".ebook-illust {", "p.ebook-scene {"]))
+    check("v1.4.0 css: ebook reader has dark / sepia / light palettes and theme variables",
+          '#ebookSheet[data-ebook-theme="sepia"]' in css and '#ebookSheet[data-ebook-theme="light"]' in css
+          and "--eb-bg:" in css and "--eb-dialogue:" in css)
+
+    media_i = css.find("@media (max-width: 420px)")
+    media_end = css.find("\n}\n", media_i)
+    media420 = css[media_i:media_end + 3] if media_i >= 0 and media_end > 0 else ""
+    check("v1.4.0 mobile 390px: @media (max-width: 420px) shrinks topbar icons to 34px, gap 4px, side padding 8px",
+          "gap: 4px" in media420 and "padding-left: 8px" in media420 and "padding-right: 8px" in media420
+          and re.search(r"#topbar \.icon-btn \{ width: (\d+)px; \}", media420) is not None,
+          media420[:200])
+    try:
+        icon_n = len(re.findall(r'class="icon-btn', topbar_html))
+        icon_w = int(re.search(r"#topbar \.icon-btn \{ width: (\d+)px; \}", media420).group(1))
+        gap_420 = int(re.search(r"#topbar \{ gap: (\d+)px;", media420).group(1))
+        pad_420 = int(re.search(r"#topbar \{[^}]*padding-left: (\d+)px; padding-right: (\d+)px;", media420).group(1))
+        model_w = 390 - (icon_n * icon_w + icon_n * gap_420 + pad_420 * 2)
+    except Exception:
+        icon_n = icon_w = gap_420 = pad_420 = model_w = -1
+    check("v1.4.0 mobile 390px: 5 topbar icons (☰·책·아카이브·테마·기억) + 5 gaps + padding still leave ≥150px for the model select",
+          icon_n == 5 and model_w >= 150 and "font-size: 13px" in media420,
+          str((icon_n, icon_w, gap_420, pad_420, model_w)))
+    check("v1.4.0 css: mobile topbar rules live in the same narrow-screen block as .msg-actions compaction",
+          ".msg-actions .act-branch" in media420 and "#topbar .icon-btn" in media420)
+
+    # ---------- (12) 정적 검사: 이벤트 바인딩 · ESC · 행동·메시지 흐름 ----------
+    check("v1.4.0: onMessagesClick handles illust (open modal) and illust-open (lightbox)",
+          "act === 'illust'" in app_src and "openIllustModal(id);" in app_src
+          and "act === 'illust-open'" in app_src and "openLightbox(id);" in app_src)
+    check("v1.4.0: bindGlobalEvents wires archive · ebook · illustration · lightbox buttons",
+          all(t in app_src for t in ["dom.btnArchive.addEventListener", "dom.btnIllustGenerate.addEventListener",
+                                     "dom.btnArchiveEbook.addEventListener", "dom.btnEbookHtml.addEventListener",
+                                     "dom.btnEbookTxt.addEventListener", "dom.btnLightboxMotion.addEventListener",
+                                     "dom.archiveModal.addEventListener('click'", "dom.ebookBody.addEventListener('click'"]))
+    check("v1.4.0: ESC closes lightbox → illustration modal → ebook → archive",
+          "if (dom.lightbox && !dom.lightbox.hidden) { closeLightbox(); return; }" in app_src
+          and "if (dom.ebookModal && !dom.ebookModal.hidden) { closeEbook(); return; }" in app_src
+          and "if (dom.archiveModal && !dom.archiveModal.hidden) { closeArchive(); return; }" in app_src)
+    check("v1.4.0: branch copies illustrations up to the branch turn with re-linked message ids",
+          "branchMsgIdMap" in app_src and "dbByIndex('illustrations', 'scenarioId', srcId)" in app_src
+          and "(bIll.turnNum || 0) > branchTurn" in app_src)
+    check("v1.4.0: exports exposed on __StoryWeb for tests",
+          all(t in app_src for t in ["generateIllustrationForMessage: generateIllustrationForMessage",
+                                     "composeEbookModel: composeEbookModel", "buildEbookStandaloneHtml: buildEbookStandaloneHtml",
+                                     "archiveAlbumHtml: archiveAlbumHtml", "archiveRetroHtml: archiveRetroHtml",
+                                     "compressImageDataUrl: compressImageDataUrl"]))
 
     # ------------------------------------------------------------------
     print("\n============================================")
