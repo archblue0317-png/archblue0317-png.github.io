@@ -7966,7 +7966,7 @@ var ROOM_THEMES = {
     slots: [
       { x: 67.5, y: 32.5, where: 'left-shelf-1' }, { x: 74.5, y: 32.5, where: 'left-shelf-2' },
       { x: 87.5, y: 38, where: 'right-shelf-1' }, { x: 94, y: 38, where: 'right-shelf-2' },
-      { x: 76.5, y: 71.5, where: 'desk' }, { x: 83, y: 73, where: 'desk' },
+      { x: 75.5, y: 70.5, where: 'desk' }, { x: 80, y: 74, where: 'desk' },
       { x: 36, y: 92, where: 'rug' }, { x: 59, y: 91.5, where: 'rug' }
     ]
   },
@@ -7979,7 +7979,7 @@ var ROOM_THEMES = {
     slots: [
       { x: 90.5, y: 27, where: 'bookcase-1' }, { x: 97.2, y: 38.3, where: 'bookcase-2' },
       { x: 93.5, y: 49.5, where: 'bookcase-3' }, { x: 71, y: 38.5, where: 'mantel' },
-      { x: 85.5, y: 69, where: 'desk' }, { x: 98.3, y: 68.5, where: 'desk' },
+      { x: 83.5, y: 69.5, where: 'desk' }, { x: 98.3, y: 68.5, where: 'desk' },
       { x: 38, y: 91.5, where: 'rug' }, { x: 63, y: 90, where: 'rug' }
     ]
   },
@@ -7993,7 +7993,7 @@ var ROOM_THEMES = {
       { x: 79, y: 38.5, where: 'left-shelf-1' }, { x: 90.5, y: 36.5, where: 'right-shelf-1' },
       { x: 96.5, y: 36.5, where: 'right-shelf-2' }, { x: 94, y: 68, where: 'desk' },
       { x: 29.5, y: 58.5, where: 'windowsill' }, { x: 30, y: 91.5, where: 'rug' },
-      { x: 50, y: 93, where: 'rug' }, { x: 66, y: 90.5, where: 'rug' }
+      { x: 41, y: 93.5, where: 'rug' }, { x: 66, y: 90.5, where: 'rug' }
     ]
   },
   hufflepuff: {
@@ -8018,7 +8018,7 @@ var ROOM_THEMES = {
     slots: [
       { x: 70, y: 31.5, where: 'bookcase-1' }, { x: 70, y: 40.5, where: 'bookcase-2' },
       { x: 66.3, y: 59.5, where: 'bookcase-3' }, { x: 66.3, y: 68.5, where: 'bookcase-4' },
-      { x: 79.5, y: 63.5, where: 'desk' }, { x: 92.5, y: 63, where: 'desk' },
+      { x: 77.5, y: 64.5, where: 'desk' }, { x: 92.5, y: 63, where: 'desk' },
       { x: 36, y: 89, where: 'rug' }, { x: 56, y: 89, where: 'rug' }
     ]
   }
