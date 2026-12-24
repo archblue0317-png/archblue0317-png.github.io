@@ -10,7 +10,7 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 3;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.8.0';
+var APP_VERSION = '1.8.1';
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
@@ -134,9 +134,9 @@ var SUMMARIZER_PROMPT = `너는 오픈월드 시뮬레이터의 '기억 관리�
     "changed_past": "바뀐 과거(없으면 없음)",
     "mystery_clues": "핵심 단서 / 로 구분"
   },
-  "new_events": [{"title": "짧은 제목", "detail": "무슨 일이 있었고 결과가 어땠는지 1문장", "location": "장소", "importance": "높음 또는 보통", "turn_num": 0}],
+  "new_events": [{"title": "짧은 제목", "detail": "무슨 일이 있었고 결과가 어땠는지 1문장", "location": "장소", "importance": "높음 또는 보통", "turn_num": 0, "date_str": "이 사건이 일어난 작중 날짜 (예: 1991년 9월 4일, 모르면 빈 문자열)"}],
   "entity_updates": [{"name": "인물/존재 이름", "category": "current|mirror|lore", "traits": "성격/특징 1문장", "attitude": "주인공과의 관계성/태도 1문장", "new_facts": ["새로 밝혀진 사실"], "first_turn": 0}],
-  "foreshadowing_add": [{"title": "떡밥 제목", "detail": "복선·의문·약속·미해결 1문장", "importance": "높음 또는 보통"}],
+  "foreshadowing_add": [{"title": "떡밥 제목", "detail": "복선·의문·약속·미해결 1문장", "importance": "높음 또는 보통", "date_str": "약속·일정이면 그 날짜 (예: 1991년 9월 7일, 없으면 빈 문자열)"}],
   "foreshadowing_resolve": [{"id": 0, "note": "회수 경위"}],
   "room_items_add": [{"name": "소품 이름", "from": "준 사람(없으면 빈 문자열)", "turn_num": 0, "note": "어떤 상황에서 받았거나 얻었는지 1문장", "icon": "potion|quill|letter|book|charm|cloth|tea|box"}],
   "summary": "이번 구간 핵심 줄거리 3~5줄(300자 이내).",
@@ -148,6 +148,8 @@ var SUMMARIZER_PROMPT = `너는 오픈월드 시뮬레이터의 '기억 관리�
 - 기존 인물 목록에 이미 있는 인물이라면 반드시 기존 \`name\`을 글자 그대로 재사용하고, 이름 뒤에 \`(1938)\`, \`(Su Li)\`, \`(mirror)\` 같은 괄호 부연을 절대 붙이지 마라.
 - \`entity_updates\`의 \`new_facts\`에는 '간식을 먹어봄', '인사를 나눔', '잠깐 대화를 함' 같은 일회성 자잘한 행동이나 이미 지나간 소소한 장면은 절대 적지 마라. 앞으로의 전개·관계·비밀·소지·목표·배경에 계속 영향을 주는 핵심 사실만 기록하라.
 - new_events 최대 3개, foreshadowing_add 최대 2개.
+- \`new_events\`의 \`date_str\`에는 그 사건이 실제로 일어난 작중 날짜를 '1991년 9월 4일' 형식으로 적어라. 대화의 장면 머리글(날짜)과 현재 세계 상태의 날짜를 기준으로 삼고, 알 수 없으면 빈 문자열로 둬라. (달력에 날짜별로 꽂히는 값이다)
+- \`foreshadowing_add\`가 약속·일정(만나기로 함, 과외, 스터디 등)이면 \`date_str\`에 약속 날짜를 적고, 매주 반복되는 약속이면 detail에 요일과 시각을 분명히 적어라(예: '월요일과 수요일 오후 8시 거울로 룬 문자 과외').
 - room_items_add에는 이번 구간에서 주인공이 실제로 선물받았거나 손에 넣은 의미 있는 물건·추억거리(예: 잉크와 깃펜, 마법약 병, 부엉이 편지, 목도리)가 새로 생겼을 때만 최대 2개 기록하라. 소모품·평범한 학용품·이미 방에 있는 물건·지어낸 물건은 적지 마라. from은 준 사람 이름(모르면 빈 문자열), icon은 potion|quill|letter|book|charm|cloth|tea|box 중 하나.
 - chronicle은 [연대기로 압축할 오래된 요약]이 주어졌을 때만 작성, 없으면 null.
 - 반드시 닫히는 중괄호 } 까지 완전한 JSON만 출력.`;
@@ -181,7 +183,10 @@ var RELATION_TONES = {
   subtle: { key: 'subtle', label: '미묘·복잡', color: '#9b7fd4' },
   neutral: { key: 'neutral', label: '중립·미지', color: '#8a8f98' }
 };
-var RELATION_WARM_WORDS = ['호감', '관심', '우호', '친근', '다정', '신뢰', '좋아', '애정', '따뜻', '친밀', '의지', '감사', '존경', '호의', '친구', '동료', '사랑', '반함', '흐뭇', '편안', '믿', '아끼', '소중', '보살', '다가', '웃'];
+var RELATION_WARM_WORDS = ['호감', '관심', '우호', '친근', '다정', '신뢰', '좋아', '애정', '따뜻', '친밀', '의지', '감사', '존경', '호의', '친구', '동료', '사랑', '반함', '흐뭇', '편안', '믿', '아끼', '소중', '보살', '다가', '웃', '안심', '안도', '친절'];
+/* v1.8.1: 적대가 아닌 상황성 '긴장' — '긴장했으나/긴장했지만/긴장 잘' 등은 긴장·적대 가중치에서 뺀다 */
+var RELATION_WARM_CUE_WORDS = ['안심', '안도', '친절', '우호', '편안', '호감', '친근', '다정', '친밀', '감사', '웃'];
+var RELATION_SOFT_TENSION_RE = /긴장(?:했으나|했지만|했어도|했던|하지만|하면서|하며|하느라|해서|해도|스러운|스러워|된|잘|많이)|(?:약간|살짝|조금|처음에[는]?)\s*긴장|긴장(?:은|도)?\s*(?:안|없|하지\s*않)/;
 var RELATION_TENSE_WORDS = ['적대', '경계', '의심', '긴장', '증오', '분노', '싫어', '원망', '질투', '대립', '위협', '불신', '냉소', '냉담', '경쟁', '거만', '짜증', '불쾌', '두려', '공포', '집착', '지배', '이용', '무시', '멸시', '적의', '불만'];
 var RELATION_SUBTLE_WORDS = ['미묘', '양가', '복잡', '호기심', '궁금', '낯설', '조심', '탐색', '반신반의', '수상', '알 수 없', '모르는', '중립', '모호', '기묘', '어색'];
 
@@ -675,8 +680,10 @@ function buildSystemPrompt(scenario, settings, memory, related, introText) {
   if (prompt) parts.push('\n\n══════════ [시나리오 세계관 — 《' + (scenario.title || '') + '》] ══════════\n' + prompt);
 
   var w = scenario.world || {};
+  var promptMsgs = (typeof state !== 'undefined' && state && state.messages) || [];
+  var wdToday = weekdayForStoryDate(w.date_str, scenario, { messages: promptMsgs });
   parts.push('\n\n══════════ [현재 세계 상태 — 서술은 이 값을 기준으로 이어 간다] ══════════\n' +
-    '- 날짜: ' + (w.date_str || '—') + '\n' +
+    '- 날짜: ' + (wdToday ? wdToday.fullLongText : (w.date_str || '—')) + '\n' +
     '- 시간: ' + (w.time_str || '—') + '\n' +
     '- 장소: ' + (w.location || '—') + '\n' +
     '- 기숙사/소속: ' + (w.dormitory || '—') + '\n' +
@@ -684,6 +691,13 @@ function buildSystemPrompt(scenario, settings, memory, related, introText) {
     '- 금고: ' + (w.vault_contents || '—') + '\n' +
     '- 바꾼 과거와 결과: ' + (w.changed_past || '—') + '\n' +
     '- 미스터리 단서: ' + (w.mystery_clues || '—'));
+
+  /* v1.8.1: 오늘 요일 + 다가오는 약속·일정 — AI가 주말·요일 계산을 틀리지 않게 */
+  if (wdToday) {
+    var upLines = roomUpcomingScheduleLines(scenario, memory, promptMsgs, 12);
+    parts.push('\n\n══════════ [날짜·요일 기준 — 다가오는 약속·일정] ══════════\n' +
+      (upLines.length ? upLines.join('\n') : ('- 오늘은 ' + wdToday.fullLongText + '이다. 요일·날짜를 계산하거나 주말·약속을 언급할 때는 반드시 이 기준을 따라라.')));
+  }
 
   var persona = String((scenario.persona && scenario.persona.text) || '').trim();
   parts.push('\n══════════ [플레이어 페르소나] ══════════\n' +
@@ -2407,6 +2421,13 @@ var state = {
   roomItemId: null,
   roomFinding: false,
   roomOutfitDraft: '',
+  /* v1.8.1: 📅 월간 달력 · 날짜별 사건·약속 · 전체 타임라인 · 일정 추가 */
+  roomCalYear: 0,
+  roomCalMonth: 0,
+  roomCalSelected: null,
+  roomCalView: 'calendar',
+  roomCalShowUndated: false,
+  roomCalAdding: false,
   modal: null,
   loadingOlderBusy: false
 };
@@ -4116,6 +4137,8 @@ async function branchFromMessage(msgId, title) {
     scenario.roomItems = src.roomItems.filter(function (it) { return !it || !it.turn || it.turn <= branchTurn; }).map(function (it) { return Object.assign({}, it); });
   }
   if (src.roomState && typeof src.roomState === 'object') scenario.roomState = Object.assign({}, src.roomState);
+  /* v1.8.1: 📅 직접 넣은 약속·일정도 분기에 복사 */
+  if (Array.isArray(src.roomSchedule)) scenario.roomSchedule = src.roomSchedule.map(function (s) { return Object.assign({}, s); });
   scenario.turnCount = branchTurn;
   scenario.createdAt = ts;
   scenario.updatedAt = ts;
@@ -6532,8 +6555,9 @@ async function applySummaryResult(parsed, ctx) {
   if (Array.isArray(parsed.new_events)) {
     for (var i = 0; i < parsed.new_events.length && i < 8; i++) {
       var ev = parsed.new_events[i];
-      var evTitle = '', evDetail = '', evLoc = '', evImp = '보통', evTurn = ctx.maxTurn;
+      var evTitle = '', evDetail = '', evLoc = '', evImp = '보통', evTurn = ctx.maxTurn, evDateStr = '';
       if (ev && typeof ev === 'object') {
+        evDateStr = String(ev.date_str || ev.dateStr || '').trim().slice(0, 60);
         evTitle = String(ev.title || '').trim().slice(0, 160);
         evDetail = String(ev.detail || '').trim().slice(0, 2000);
         if (!evTitle && evDetail) evTitle = evDetail.slice(0, 60);
@@ -6558,7 +6582,7 @@ async function applySummaryResult(parsed, ctx) {
       if (dup) continue;
       var evRec = {
         scenarioId: state.activeScenarioId, turnNum: evTurn, location: evLoc, importance: evImp,
-        title: evTitle, detail: evDetail, active: 1, createdAt: ts
+        title: evTitle, detail: evDetail, dateStr: evDateStr, active: 1, createdAt: ts
       };
       try {
         evRec.id = await dbAdd('events', evRec);
@@ -6642,7 +6666,7 @@ async function applySummaryResult(parsed, ctx) {
       if (fDup) continue;
       var fRec = {
         scenarioId: state.activeScenarioId, turnNum: ctx.maxTurn, importance: normImportance(f.importance),
-        title: fTitle, detail: fDetail, resolved: 0, createdAt: ts
+        title: fTitle, detail: fDetail, dateStr: String(f.date_str || f.dateStr || '').trim().slice(0, 60), resolved: 0, createdAt: ts
       };
       try {
         fRec.id = await dbAdd('foreshadowing', fRec);
@@ -7109,10 +7133,18 @@ function relationshipTone(entity) {
   var rel = String((entity && (entity.relationship || entity.attitude)) || '').trim();
   var traits = String((entity && entity.traits) || '');
   var text = (rel ? (rel + ' ' + rel) : traits).toLowerCase();
+  /* v1.8.1: '긴장했으나 … 안심함'처럼 웜한 단서가 함께 있거나 상황성 긴장 표현이면 '긴장'을 적대 가중치에서 제외 */
+  var softTension = false;
+  for (var sw = 0; sw < RELATION_WARM_CUE_WORDS.length; sw++) {
+    if (text.indexOf(RELATION_WARM_CUE_WORDS[sw]) !== -1) { softTension = true; break; }
+  }
+  if (!softTension && RELATION_SOFT_TENSION_RE.test(text)) softTension = true;
   function hits(words) {
     var n = 0;
     for (var i = 0; i < words.length; i++) {
-      if (text.indexOf(String(words[i]).toLowerCase()) !== -1) n++;
+      var w = String(words[i]).toLowerCase();
+      if (w === '긴장' && softTension) continue;
+      if (text.indexOf(w) !== -1) n++;
     }
     return n;
   }
@@ -8170,6 +8202,547 @@ function parseStoryDateParts(dateStr) {
   if (m) return { year: null, month: parseInt(m[1], 10), day: parseInt(m[2], 10) };
   return null;
 }
+/* ---------------- v1.8.1: 작중 날짜 요일 계산 · 월간 달력 · 일정/약속 ---------------- */
+
+var STORY_DEFAULT_YEAR = 1991;
+var STORY_WEEKDAY_SHORT = ['일', '월', '화', '수', '목', '금', '토'];
+var STORY_WEEKDAY_LONG = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'];
+var ROOM_CAL_WEEK_HEAD = ['일', '월', '화', '수', '목', '금', '토'];
+var ROOM_SCHEDULE_KEYWORD_RE = /약속|예정|스터디|모임|만나|보기로|하기로|과외|데이트|일정|요일|주말|오전|오후|방문|초대|파티|연습|수업|시험/;
+
+function storyDatePad2(n) { return (n < 10 ? '0' : '') + n; }
+
+function storyDateKeyOf(year, month, day) {
+  return String(year) + '-' + storyDatePad2(month) + '-' + storyDatePad2(day);
+}
+
+function parseStoryDateKey(key) {
+  var m = String(key || '').match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (!m) return null;
+  return { year: parseInt(m[1], 10), month: parseInt(m[2], 10), day: parseInt(m[3], 10) };
+}
+
+function weekdayFromStoryDate(year, month, day) {
+  var y = parseInt(year, 10), m = parseInt(month, 10), d = parseInt(day, 10);
+  if (!(y >= 1000 && y <= 2999) || !(m >= 1 && m <= 12) || !(d >= 1 && d <= 31)) return null;
+  var dt = new Date(Date.UTC(y, m - 1, d));
+  if (isNaN(dt.getTime()) || dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) return null;
+  return dt.getUTCDay();
+}
+
+function explicitWeekdayFromText(text) {
+  var m = String(text || '').match(/\(([일월화수목금토])\)|([일월화수목금토])\s*요일/);
+  if (!m) return -1;
+  return STORY_WEEKDAY_SHORT.indexOf(m[1] || m[2]);
+}
+
+function storyBaseYear(scenario, messages) {
+  var sc = scenario || {};
+  var cands = [sc.storyYear, sc.year, sc.world && sc.world.year];
+  for (var i = 0; i < cands.length; i++) {
+    var y = parseInt(cands[i], 10);
+    if (y >= 1000 && y <= 2999) return y;
+  }
+  var msgs = messages || (typeof state !== 'undefined' && state && state.messages) || [];
+  for (var j = msgs.length - 1, seen = 0; j >= 0 && seen < 60; j--, seen++) {
+    if (!msgs[j]) continue;
+    var t = String(currentContent(msgs[j]) || '');
+    var m = t.match(/(1[5-9]\d{2}|20\d{2})\s*년/);
+    if (m) return parseInt(m[1], 10);
+  }
+  return STORY_DEFAULT_YEAR;
+}
+
+/* v1.8.1: date_str에서 연·월·일을 파싱해 실제 그레고리력 요일을 계산한다.
+   date_str에 '(수)'·'수요일'이 이미 있으면 그 표기를 우선한다.
+   연도가 없으면 시나리오 연도 → 최근 대화의 연도 → 기본 1991 순으로 추정한다. */
+function weekdayForStoryDate(dateStr, scenario, opts) {
+  opts = opts || {};
+  var s = String(dateStr == null ? '' : dateStr).trim();
+  if (!s) return null;
+  var parts = parseStoryDateParts(s);
+  if (!parts) return null;
+  if (!(parts.month >= 1 && parts.month <= 12) || !(parts.day >= 1 && parts.day <= 31)) return null;
+  var year = parts.year || storyBaseYear(scenario, opts.messages);
+  var explicitWk = explicitWeekdayFromText(s);
+  var explicit = explicitWk >= 0;
+  var wk = explicit ? explicitWk : weekdayFromStoryDate(year, parts.month, parts.day);
+  if (wk == null || wk < 0) return null;
+  var shortName = STORY_WEEKDAY_SHORT[wk];
+  var longName = STORY_WEEKDAY_LONG[wk];
+  var month = parts.month, day = parts.day;
+  return {
+    year: year, month: month, day: day, weekday: wk, short: shortName, long: longName,
+    label: '(' + shortName + ')', explicit: explicit, hasYear: !!parts.year,
+    key: storyDateKeyOf(year, month, day),
+    monthDayText: month + '월 ' + day + '일',
+    shortText: month + '월 ' + day + '일 (' + shortName + ')',
+    fullText: year + '년 ' + month + '월 ' + day + '일 (' + shortName + ')',
+    fullLongText: year + '년 ' + month + '월 ' + day + '일 (' + longName + ')'
+  };
+}
+
+function formatStoryDateWithWeekday(dateStr, scenario, opts) {
+  var s = String(dateStr == null ? '' : dateStr).trim();
+  if (!s) return '';
+  var wd = weekdayForStoryDate(s, scenario, opts);
+  if (!wd || wd.explicit) return s;
+  var replaced = s.replace(/(\d{4}\s*년\s*\d{1,2}\s*월\s*\d{1,2}\s*일|\d{1,2}\s*월\s*\d{1,2}\s*일|\d{4}[.\-\/]\d{1,2}[.\-\/]\d{1,2})/, function (m) { return m + ' (' + wd.short + ')'; });
+  return replaced === s ? (s + ' (' + wd.short + ')') : replaced;
+}
+
+function extractStoryDateKeyFromText(text, scenario, opts) {
+  var s = String(text || '');
+  var m = s.match(/\d{4}\s*년\s*\d{1,2}\s*월\s*\d{1,2}\s*일/);
+  if (!m) m = s.match(/\d{1,2}\s*월\s*\d{1,2}\s*일/);
+  if (!m) m = s.match(/\d{4}[.\-\/]\d{1,2}[.\-\/]\d{1,2}/);
+  if (!m) return null;
+  var wd = weekdayForStoryDate(m[0], scenario, opts);
+  return wd ? wd.key : null;
+}
+
+/* 대화 메시지 첫 줄의 장면 머리글('1991년 9월 4일 · 오후 8:40 · 장소')에서 날짜를 읽는다 */
+function messageStoryDateKey(m, scenario, opts) {
+  var text = String(currentContent(m) || '');
+  if (!text) return null;
+  var head = text.split('\n')[0].slice(0, 140);
+  var cand = null;
+  var m1 = head.match(/\d{4}\s*년\s*\d{1,2}\s*월\s*\d{1,2}\s*일/);
+  if (m1) cand = m1[0];
+  if (!cand) { var m2 = head.match(/\d{4}[.\-\/]\d{1,2}[.\-\/]\d{1,2}/); if (m2) cand = m2[0]; }
+  if (!cand) { var m3 = head.match(/^\s*\d{1,2}\s*월\s*\d{1,2}\s*일/); if (m3) cand = m3[0]; }
+  if (!cand) return null;
+  var wd = weekdayForStoryDate(cand, scenario, opts);
+  return wd ? wd.key : null;
+}
+
+function turnDateKeyMap(messages, scenario) {
+  var map = {};
+  var opts = { messages: messages };
+  (messages || []).forEach(function (m) {
+    if (!m || m.kind === 'status') return;
+    var t = parseInt(m.turnNum, 10);
+    if (!isFinite(t) || t <= 0) return;
+    var key = messageStoryDateKey(m, scenario, opts);
+    if (key) map[t] = key;
+  });
+  return map;
+}
+
+function nearestTurnDateKey(turnDates, turn) {
+  var t = parseInt(turn, 10);
+  if (!isFinite(t) || t <= 0) return null;
+  for (var k = t; k >= Math.max(1, t - 80); k--) if (turnDates[k]) return turnDates[k];
+  return null;
+}
+
+/* 떡밥·약속 글에서 요일·시각 힌트를 읽는다 (예: '월요일과 수요일 오후 8시' → [1,3] · '오후 8시') */
+function scheduleHintFromText(text) {
+  var s = String(text || '');
+  var weekdays = [];
+  var re = /([일월화수목금토])요일/g, m;
+  while ((m = re.exec(s))) {
+    var idx = STORY_WEEKDAY_SHORT.indexOf(m[1]);
+    if (idx >= 0 && weekdays.indexOf(idx) === -1) weekdays.push(idx);
+  }
+  var weekend = /주말/.test(s);
+  var timeText = '';
+  var tm = s.match(/(오전|오후|아침|점심|저녁|밤)?\s*(\d{1,2})\s*(?::|시)\s*(\d{1,2})?\s*(분)?/);
+  if (tm && parseInt(tm[2], 10) >= 1 && parseInt(tm[2], 10) <= 24) timeText = (tm[1] ? tm[1] + ' ' : '') + parseInt(tm[2], 10) + '시' + (tm[3] ? ' ' + tm[3] + '분' : '');
+  var recurring = weekdays.length > 0;
+  var promiseLike = recurring || weekend || !!timeText || ROOM_SCHEDULE_KEYWORD_RE.test(s);
+  return { weekdays: weekdays, weekend: weekend, timeText: timeText, recurring: recurring, promiseLike: promiseLike };
+}
+
+function weekdayListLabel(weekdays) {
+  if (!weekdays || !weekdays.length) return '';
+  return weekdays.map(function (w) { return STORY_WEEKDAY_SHORT[w]; }).join('·') + '요일';
+}
+
+function nextWeekdayDateKey(fromKey, weekdays) {
+  var p = parseStoryDateKey(fromKey);
+  if (!p || !weekdays || !weekdays.length) return null;
+  var base = Date.UTC(p.year, p.month - 1, p.day);
+  for (var i = 0; i < 14; i++) {
+    var d = new Date(base + i * 86400000);
+    if (weekdays.indexOf(d.getUTCDay()) !== -1) return storyDateKeyOf(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate());
+  }
+  return null;
+}
+
+/* 사용자가 직접 넣는 일정/약속 (scenario.roomSchedule) */
+function roomScheduleList(scenario) {
+  var sc = scenario || (typeof state !== 'undefined' && state && state.scenario) || {};
+  var list = (sc && Array.isArray(sc.roomSchedule)) ? sc.roomSchedule : [];
+  return list.filter(function (s) { return s && String(s.title || '').trim(); }).map(function (s) {
+    return {
+      id: s.id, date: String(s.date || '').trim(), time: String(s.time || '').trim(),
+      title: String(s.title || '').trim(), detail: String(s.detail || ''), done: !!s.done
+    };
+  });
+}
+
+function normalizeRoomScheduleItem(item) {
+  if (!item || typeof item !== 'object') return null;
+  var title = String(item.title || '').trim().slice(0, 120);
+  if (!title) return null;
+  var date = String(item.date || '').trim();
+  if (!parseStoryDateKey(date)) {
+    var wd = date ? weekdayForStoryDate(date, (typeof state !== 'undefined' && state && state.scenario) || {}) : null;
+    date = wd ? wd.key : '';
+  }
+  return {
+    date: date, time: String(item.time || '').trim().slice(0, 40),
+    title: title, detail: String(item.detail || '').trim().slice(0, 400), done: !!item.done
+  };
+}
+
+async function addRoomSchedule(item) {
+  if (!state.scenario) return null;
+  var norm = normalizeRoomScheduleItem(item);
+  if (!norm) return null;
+  if (!Array.isArray(state.scenario.roomSchedule)) state.scenario.roomSchedule = [];
+  var maxId = 0;
+  state.scenario.roomSchedule.forEach(function (s) { var n = parseInt(s && s.id, 10); if (isFinite(n) && n > maxId) maxId = n; });
+  var rec = Object.assign({ id: maxId + 1, createdAt: nowIso() }, norm);
+  state.scenario.roomSchedule.push(rec);
+  await persistScenarioRoom();
+  refreshRoomIfOpen();
+  return rec;
+}
+
+async function deleteRoomSchedule(id) {
+  if (!state.scenario) return false;
+  var list = Array.isArray(state.scenario.roomSchedule) ? state.scenario.roomSchedule : [];
+  var before = list.length;
+  state.scenario.roomSchedule = list.filter(function (s) { return !s || s.id !== id; });
+  if (state.scenario.roomSchedule.length === before) return false;
+  await persistScenarioRoom();
+  refreshRoomIfOpen();
+  return true;
+}
+
+function roomCalendarKindRank(e) {
+  if (!e) return 9;
+  if (e.kind === 'schedule') return 0;
+  if (e.kind === 'foreshadow') return 1;
+  return 2;
+}
+
+function compareRoomCalendarEntries(a, b) {
+  var ka = roomCalendarKindRank(a), kb = roomCalendarKindRank(b);
+  if (ka !== kb) return ka - kb;
+  var ia = eventImportanceRank(a.importance), ib = eventImportanceRank(b.importance);
+  if (ia !== ib) return ia - ib;
+  return (b.turnNum || 0) - (a.turnNum || 0) || String(a.id).localeCompare(String(b.id));
+}
+
+/* 사건(events) · 미회수 떡밥(foreshadowing) · 직접 넣은 일정(roomSchedule)을 날짜별 항목으로 모은다 */
+function collectRoomCalendarEntries(scenario, memory, messages) {
+  var sc = scenario || (typeof state !== 'undefined' && state && state.scenario) || {};
+  var mem = memory || (typeof state !== 'undefined' && state && state.memory) || {};
+  var msgs = messages || (typeof state !== 'undefined' && state && state.messages) || [];
+  var opts = { messages: msgs };
+  var turnDates = turnDateKeyMap(msgs, sc);
+  var entries = [];
+
+  (mem.events || []).forEach(function (ev) {
+    if (!ev || ev.active === 0) return;
+    var key = null;
+    var rawDate = ev.dateStr || ev.date_str || ev.date || '';
+    if (rawDate) { var wdE = weekdayForStoryDate(rawDate, sc, opts); if (wdE) key = wdE.key; }
+    if (!key) key = extractStoryDateKeyFromText(String(ev.title || '') + ' ' + String(ev.detail || ''), sc, opts);
+    if (!key) key = nearestTurnDateKey(turnDates, ev.turnNum);
+    entries.push({
+      kind: 'event', id: 'ev-' + (ev.id != null ? ev.id : entries.length), dateKey: key,
+      title: String(ev.title || clip(ev.detail || '', 60)), detail: String(ev.detail || ''),
+      importance: ev.importance || '보통', turnNum: ev.turnNum || 0, location: String(ev.location || ''),
+      timeText: '', recurWeekdays: [], weekendHint: false, promiseLike: false
+    });
+  });
+
+  (mem.foreshadowing || []).forEach(function (f) {
+    if (!f || f.resolved) return;
+    var text = String(f.title || '') + ' ' + String(f.detail || '');
+    var key = null;
+    var rawDate = f.dateStr || f.date_str || f.date || '';
+    if (rawDate) { var wdF = weekdayForStoryDate(rawDate, sc, opts); if (wdF) key = wdF.key; }
+    if (!key) key = extractStoryDateKeyFromText(text, sc, opts);
+    var hint = scheduleHintFromText(text);
+    entries.push({
+      kind: 'foreshadow', id: 'fs-' + (f.id != null ? f.id : entries.length), dateKey: key,
+      title: String(f.title || ''), detail: String(f.detail || ''),
+      importance: f.importance || '보통', turnNum: f.turnNum || 0, location: '',
+      timeText: hint.timeText, recurWeekdays: hint.recurring ? hint.weekdays : [],
+      weekendHint: hint.weekend, promiseLike: hint.promiseLike
+    });
+  });
+
+  roomScheduleList(sc).forEach(function (s) {
+    var key = (s.date && parseStoryDateKey(s.date)) ? s.date : null;
+    entries.push({
+      kind: 'schedule', id: 'sch-' + s.id, schId: s.id, dateKey: key, title: s.title, detail: s.detail,
+      importance: '', turnNum: 0, location: '', timeText: s.time, recurWeekdays: [], done: !!s.done
+    });
+  });
+
+  return entries;
+}
+
+function roomCalendarEntriesForDate(entries, key) {
+  var parts = parseStoryDateKey(key);
+  if (!parts) return [];
+  var wk = weekdayFromStoryDate(parts.year, parts.month, parts.day);
+  return (entries || []).filter(function (e) {
+    if (!e) return false;
+    if (e.dateKey === key) return true;
+    if (e.recurWeekdays && e.recurWeekdays.length && wk != null && e.recurWeekdays.indexOf(wk) !== -1) return true;
+    return false;
+  }).sort(compareRoomCalendarEntries);
+}
+
+function roomCalendarUndatedEntries(entries) {
+  return (entries || []).filter(function (e) {
+    if (!e) return false;
+    if (e.dateKey) return false;
+    if (e.recurWeekdays && e.recurWeekdays.length) return false;
+    return true;
+  }).sort(compareRoomCalendarEntries);
+}
+
+/* 다가오는 약속·일정 — 직접 넣은 일정 + 약속·일정 성격의 미회수 떡밥(반복 요일이면 다음 날짜 계산) + 미래 날짜 사건 */
+function roomUpcomingEntries(entries, today, scenario) {
+  var todayKey = today ? today.key : '';
+  var out = [];
+  (entries || []).forEach(function (e) {
+    if (!e) return;
+    if (e.kind === 'schedule') {
+      if (e.done) return;
+      var wdS = e.dateKey ? weekdayForStoryDate(e.dateKey, scenario) : null;
+      out.push(Object.assign({}, e, { upcomingLabel: wdS ? wdS.shortText : '날짜 미지정' }));
+      return;
+    }
+    if (e.kind === 'foreshadow') {
+      if (!e.promiseLike) return;
+      if (e.dateKey && todayKey && e.dateKey < todayKey) return;
+      var nextKey = null;
+      if (e.recurWeekdays && e.recurWeekdays.length && todayKey) nextKey = nextWeekdayDateKey(todayKey, e.recurWeekdays);
+      else if (e.weekendHint && todayKey) nextKey = nextWeekdayDateKey(todayKey, [6, 0]);
+      else if (e.dateKey) nextKey = e.dateKey;
+      var wdN = nextKey ? weekdayForStoryDate(nextKey, scenario) : null;
+      var label = '';
+      if (wdN) label = (e.recurWeekdays && e.recurWeekdays.length ? '다음 · ' : '') + wdN.shortText;
+      else if (e.recurWeekdays && e.recurWeekdays.length) label = weekdayListLabel(e.recurWeekdays);
+      else if (e.weekendHint) label = '이번 주말';
+      else label = '날짜 미지정';
+      out.push(Object.assign({}, e, { upcomingLabel: label }));
+      return;
+    }
+    if (e.kind === 'event' && e.dateKey && todayKey && e.dateKey > todayKey) {
+      var wdE = weekdayForStoryDate(e.dateKey, scenario);
+      out.push(Object.assign({}, e, { upcomingLabel: '예정 · ' + (wdE ? wdE.shortText : e.dateKey) }));
+    }
+  });
+  return out;
+}
+
+/* buildSystemPrompt용 [날짜·요일 기준 — 다가오는 약속·일정] 줄들 */
+function roomUpcomingScheduleLines(scenario, memory, messages, limit) {
+  var sc = scenario || {};
+  var mem = memory || {};
+  var msgs = messages || (typeof state !== 'undefined' && state && state.messages) || [];
+  var opts = { messages: msgs };
+  var today = weekdayForStoryDate((sc.world && sc.world.date_str) || '', sc, opts);
+  if (!today) return [];
+  var lines = [];
+  var satKey = nextWeekdayDateKey(today.key, [6]);
+  var sunKey = nextWeekdayDateKey(today.key, [0]);
+  if (satKey) {
+    var satWd = weekdayForStoryDate(satKey, sc, opts);
+    var sunWd = sunKey ? weekdayForStoryDate(sunKey, sc, opts) : null;
+    lines.push('- 오늘은 ' + today.fullLongText + '이다. 이번 주 토요일은 ' + (satWd ? satWd.fullText : satKey) +
+      (sunWd && sunKey !== satKey ? ', 일요일은 ' + sunWd.fullText : '') +
+      '이다. 주말·요일을 계산할 때는 이 날짜와 요일을 기준으로 삼아라.');
+  }
+  var entries = collectRoomCalendarEntries(sc, mem, msgs);
+  var upcoming = roomUpcomingEntries(entries, today, sc);
+  var max = parseInt(limit, 10) || 12;
+  upcoming.slice(0, max).forEach(function (u) {
+    var tag = u.kind === 'schedule' ? '일정' : (u.kind === 'foreshadow' ? '약속·떡밥' : '예정');
+    var bits = [];
+    if (u.upcomingLabel) bits.push(u.upcomingLabel);
+    if (u.recurWeekdays && u.recurWeekdays.length) bits.push('매주 ' + weekdayListLabel(u.recurWeekdays));
+    if (u.timeText) bits.push(u.timeText);
+    var when = bits.length ? ('(' + bits.join(' · ') + ') ') : '';
+    var body = u.title + (u.detail && String(u.detail).trim() !== String(u.title).trim() ? (' — ' + clip(u.detail, 160)) : '');
+    lines.push('- [' + tag + '] ' + when + body);
+  });
+  if (upcoming.length > max) lines.push('- … 그 밖에 약속·일정 ' + (upcoming.length - max) + '건 더 있다.');
+  return lines;
+}
+
+/* ---------------- v1.8.1: 월간 달력 · 날짜별 사건·약속 패널 렌더 ---------------- */
+
+function roomCalendarEntryHtml(e) {
+  var tags = '';
+  if (e.kind === 'event') tags += '<span class="badge">T.' + (e.turnNum || 0) + '</span>';
+  if (e.kind === 'event' && e.importance === '높음') tags += '<span class="badge high">중요</span>';
+  if (e.kind === 'foreshadow') tags += '<span class="badge' + (e.importance === '높음' ? ' high' : '') + '">' + (e.importance === '높음' ? '중요' : '떡밥') + '</span>';
+  if (e.kind === 'schedule') tags += '<span class="badge high">일정</span>';
+  var metaBits = [];
+  if (e.upcomingLabel) metaBits.push(e.upcomingLabel);
+  if (e.recurWeekdays && e.recurWeekdays.length) metaBits.push('매주 ' + weekdayListLabel(e.recurWeekdays));
+  if (e.timeText) metaBits.push(e.timeText);
+  var cls = 'room-event room-cal-entry cal-' + e.kind + (e.kind === 'event' && e.importance === '높음' ? ' high' : '');
+  var detail = String(e.detail || '');
+  var html = '<li class="' + cls + '" data-cal-entry="' + esc(e.id) + '" data-cal-kind="' + esc(e.kind) + '">' +
+    '<div class="room-event-head">' + tags + '<b>' + esc(e.title || '') + '</b>' +
+    (e.kind === 'schedule' && e.schId != null ? '<button type="button" class="icon-btn room-cal-del" data-room-act="sched-del" data-sched-id="' + e.schId + '" aria-label="일정 삭제">🗑</button>' : '') +
+    '</div>' +
+    (metaBits.length ? '<p class="room-cal-meta">' + esc(metaBits.join(' · ')) + '</p>' : '') +
+    (detail && detail.trim() !== String(e.title || '').trim() ? '<p>' + esc(clip(detail, 200)) + (e.location ? (' — ' + esc(e.location)) : '') + '</p>' : (e.location ? '<p>— ' + esc(e.location) + '</p>' : '')) +
+    '</li>';
+  return html;
+}
+
+function roomCalendarGridHtml(year, month, entries, selectedKey, todayKey) {
+  var firstWk = weekdayFromStoryDate(year, month, 1);
+  if (firstWk == null) firstWk = 0;
+  var daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  var html = '<div class="room-cal" id="roomCalendar">';
+  html += '<div class="room-cal-head">' +
+    '<button type="button" class="room-cal-nav" data-room-act="cal-prev" aria-label="이전 달">◀</button>' +
+    '<b class="room-cal-title">' + year + '년 ' + month + '월</b>' +
+    '<button type="button" class="room-cal-nav" data-room-act="cal-next" aria-label="다음 달">▶</button>' +
+    '<button type="button" class="room-cal-today-btn" data-room-act="cal-today">오늘</button>' +
+    '</div>';
+  html += '<div class="room-cal-weekdays">';
+  ROOM_CAL_WEEK_HEAD.forEach(function (w, i) {
+    html += '<span class="room-cal-wd' + (i === 0 ? ' sun' : (i === 6 ? ' sat' : '')) + '">' + w + '</span>';
+  });
+  html += '</div><div class="room-cal-grid">';
+  for (var b = 0; b < firstWk; b++) html += '<span class="room-cal-blank" aria-hidden="true"></span>';
+  for (var d = 1; d <= daysInMonth; d++) {
+    var key = storyDateKeyOf(year, month, d);
+    var wk = (firstWk + d - 1) % 7;
+    var dayEntries = roomCalendarEntriesForDate(entries, key);
+    var kinds = { schedule: 0, foreshadow: 0, event: 0 };
+    dayEntries.forEach(function (e) { if (kinds[e.kind] != null) kinds[e.kind] = 1; });
+    var cls = 'room-cal-cell';
+    if (key === todayKey) cls += ' today';
+    if (key === selectedKey) cls += ' selected';
+    if (dayEntries.length) cls += ' has-entry';
+    html += '<button type="button" class="' + cls + '" data-room-act="cal-day" data-date="' + key + '" ' +
+      'aria-label="' + year + '년 ' + month + '월 ' + d + '일 (' + STORY_WEEKDAY_SHORT[wk] + ')' + (dayEntries.length ? ' · 기록 ' + dayEntries.length + '건' : '') + '" ' +
+      'aria-pressed="' + (key === selectedKey ? 'true' : 'false') + '">' +
+      '<span class="room-cal-num">' + d + '</span>' +
+      (dayEntries.length ? ('<span class="room-cal-dots">' +
+        (kinds.schedule ? '<i class="room-cal-dot dot-schedule"></i>' : '') +
+        (kinds.foreshadow ? '<i class="room-cal-dot dot-foreshadow"></i>' : '') +
+        (kinds.event ? '<i class="room-cal-dot dot-event"></i>' : '') + '</span>') : '') +
+      '</button>';
+  }
+  html += '</div>';
+  html += '<p class="room-cal-legend"><span class="room-cal-legend-today"></span>오늘 <span class="room-cal-legend-dot dot-event"></span>사건 <span class="room-cal-legend-dot dot-foreshadow"></span>약속·떡밥 <span class="room-cal-legend-dot dot-schedule"></span>일정</p>';
+  html += '</div>';
+  return html;
+}
+
+function roomCalendarDayHtml(entries, selKey, todayKey) {
+  var wd = weekdayForStoryDate(selKey, state.scenario);
+  var dayEntries = roomCalendarEntriesForDate(entries, selKey);
+  var undated = roomCalendarUndatedEntries(entries);
+  var label = wd ? wd.shortText : (selKey || '날짜 선택');
+  var html = '<div class="room-cal-dayview" id="roomCalDay">';
+  html += '<div class="room-cal-dayview-head"><b>' + esc(label) + '</b>' +
+    (selKey && selKey === todayKey ? '<span class="badge high">오늘</span>' : '') +
+    (dayEntries.length ? '<span class="room-cal-count">' + dayEntries.length + '건</span>' : '') + '</div>';
+  if (!dayEntries.length) html += '<p class="empty room-panel-empty">이 날짜에 기록된 사건·약속이 없어요.</p>';
+  else html += '<ul class="room-event-list">' + dayEntries.map(roomCalendarEntryHtml).join('') + '</ul>';
+  html += '<div class="room-cal-undated-head">' +
+    '<button type="button" class="room-cal-undated-btn" data-room-act="cal-toggle-undated" aria-expanded="' + (state.roomCalShowUndated ? 'true' : 'false') + '">' +
+    (state.roomCalShowUndated ? '▾' : '▸') + ' 날짜 미지정 / 전체 보기 (' + undated.length + '건)</button></div>';
+  if (state.roomCalShowUndated) {
+    if (!undated.length) html += '<p class="empty room-panel-empty">날짜 미지정 기록이 없어요.</p>';
+    else html += '<ul class="room-event-list room-cal-undated-list">' + undated.map(roomCalendarEntryHtml).join('') + '</ul>';
+  }
+  html += '</div>';
+  return html;
+}
+
+function roomCalendarTimelineHtml(entries, today) {
+  var dated = entries.filter(function (e) { return !!e.dateKey; }).sort(function (a, b) {
+    if (a.dateKey !== b.dateKey) return a.dateKey < b.dateKey ? -1 : 1;
+    return compareRoomCalendarEntries(a, b);
+  });
+  var rest = entries.filter(function (e) { return !e.dateKey; }).sort(compareRoomCalendarEntries);
+  var html = '<div class="room-cal-timeline" id="roomCalTimeline">';
+  html += '<h4 class="room-panel-sub">📋 전체 타임라인 <span class="room-cal-count">' + entries.length + '건</span></h4>';
+  if (!entries.length) html += '<p class="empty room-panel-empty">아직 기록된 사건·약속이 없어요.</p>';
+  if (dated.length) {
+    html += '<ul class="room-event-list">';
+    var lastKey = '';
+    dated.forEach(function (e) {
+      if (e.dateKey !== lastKey) {
+        var wd = weekdayForStoryDate(e.dateKey, state.scenario);
+        html += '<li class="room-cal-tl-date"><b>' + esc(wd ? wd.shortText : e.dateKey) + '</b>' + (today && e.dateKey === today.key ? ' <span class="badge high">오늘</span>' : '') + '</li>';
+        lastKey = e.dateKey;
+      }
+      html += roomCalendarEntryHtml(e);
+    });
+    html += '</ul>';
+  }
+  if (rest.length) {
+    html += '<h4 class="room-panel-sub">날짜 미지정 · 반복 일정 <span class="room-cal-count">' + rest.length + '건</span></h4>';
+    html += '<ul class="room-event-list">' + rest.map(roomCalendarEntryHtml).join('') + '</ul>';
+  }
+  html += '</div>';
+  return html;
+}
+
+function roomCalendarUpcomingHtml(entries, today) {
+  var upcoming = roomUpcomingEntries(entries, today, state.scenario);
+  var html = '<h4 class="room-panel-sub">🔔 다가오는 약속·일정</h4>';
+  if (!upcoming.length) return html + '<p class="empty room-panel-empty">아직 잡힌 약속·일정이 없어요. 아래 ➕ 일정/약속 추가로 직접 넣을 수도 있어요.</p>';
+  html += '<ul class="room-event-list">' + upcoming.map(roomCalendarEntryHtml).join('') + '</ul>';
+  return html;
+}
+
+function roomCalendarAdderHtml(today, selKey) {
+  var open = !!state.roomCalAdding;
+  var html = '<div class="room-cal-adder">' +
+    '<button type="button" class="btn tiny room-cal-add-btn" data-room-act="cal-add-toggle" aria-expanded="' + (open ? 'true' : 'false') + '">' + (open ? '✕ 일정/약속 추가 닫기' : '➕ 일정/약속 추가') + '</button>';
+  if (!open) return html + '</div>';
+  var defDate = selKey || (today ? today.key : '');
+  html += '<div class="room-form room-cal-form" id="roomScheduleForm">' +
+    '<label class="field"><span>날짜</span><input id="roomSchedDate" type="date" value="' + esc(defDate) + '"></label>' +
+    '<label class="field"><span>시간 (선택)</span><input id="roomSchedTime" type="text" placeholder="예: 오후 8시" autocomplete="off"></label>' +
+    '<label class="field"><span>제목</span><input id="roomSchedTitle" type="text" placeholder="예: 톰 리들과 룬 문자 스터디" autocomplete="off"></label>' +
+    '<label class="field"><span>메모 (선택)</span><input id="roomSchedDetail" type="text" placeholder="예: 거울을 통해. 매주 월·수요일" autocomplete="off"></label>' +
+    '<div class="room-form-actions"><button type="button" class="btn primary tiny" data-room-act="sched-save">추가</button></div>' +
+    '</div></div>';
+  return html;
+}
+
+function roomCalendarDisplayMonth() {
+  var w = (state.scenario && state.scenario.world) || {};
+  var today = weekdayForStoryDate(w.date_str, state.scenario);
+  var y = parseInt(state.roomCalYear, 10);
+  var m = parseInt(state.roomCalMonth, 10);
+  if (!isFinite(y) || y < 1000) y = today ? today.year : new Date().getFullYear();
+  if (!isFinite(m) || m < 1 || m > 12) m = today ? today.month : (new Date().getMonth() + 1);
+  return { year: y, month: m };
+}
+
+function roomCalendarSetMonth(y, m, selDay) {
+  state.roomCalYear = y;
+  state.roomCalMonth = m;
+  var daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  var d = parseInt(selDay, 10);
+  if (!isFinite(d) || d < 1) d = 1;
+  if (d > daysInMonth) d = daysInMonth;
+  state.roomCalSelected = storyDateKeyOf(y, m, d);
+}
 
 function seasonForMonth(month) {
   var m = parseInt(month, 10);
@@ -8241,8 +8814,14 @@ function computeRoomScene(scenario, messages) {
   var tp = parseStoryTimeParts(w.time_str);
   var weather = detectRoomWeather(msgs);
   var timeLabel = ROOM_TOD_LABELS[tp.tod] || '낮';
+  /* v1.8.1: 작중 날짜의 실제 요일 (예: 1991년 9월 4일 → 수) */
+  var wd = weekdayForStoryDate(w.date_str, sc, { messages: msgs });
   return {
     season: season.key, seasonLabel: season.label, month: month, day: day, year: dp ? dp.year : null,
+    weekday: wd ? wd.weekday : null, weekdayShort: wd ? wd.short : '', weekdayLong: wd ? wd.long : '', weekdayLabel: wd ? wd.label : '',
+    dateWithWeekday: wd ? wd.shortText : (dp ? (dp.month + '월 ' + dp.day + '일') : ''),
+    dateFullWithWeekday: wd ? wd.fullText : String(w.date_str || '').trim(),
+    dateLongWithWeekday: wd ? wd.fullLongText : String(w.date_str || '').trim(),
     timeOfDay: tp.tod, timeLabel: timeLabel, hour: tp.hour, minute: tp.minute,
     weather: weather.key, weatherLabel: weather.label, weatherIcon: weather.icon,
     dateText: String(w.date_str || '').trim(), timeText: String(w.time_str || '').trim(),
@@ -8339,40 +8918,34 @@ function roomItemDetailHtml(it) {
 }
 
 function roomEventsHtml() {
-  var w = (state.scenario && state.scenario.world) || {};
-  var scene = computeRoomScene(state.scenario, state.messages || []);
-  var events = sortEventsForSheet((state.memory.events || []).filter(function (e) { return e && e.active !== 0; }));
-  var fs = [];
-  try { fs = sortUnresolved((state.memory.foreshadowing || []).filter(function (f) { return f && !f.resolved; })); }
-  catch (e) { fs = (state.memory.foreshadowing || []).filter(function (f) { return f && !f.resolved; }); }
-  var worldBits = [w.date_str || '날짜 미상', w.time_str || scene.timeLabel, w.location || '장소 미상'];
+  var sc = state.scenario || {};
+  var w = sc.world || {};
+  var scene = computeRoomScene(sc, state.messages || []);
+  var opts = { messages: state.messages || [] };
+  var today = weekdayForStoryDate(w.date_str, sc, opts);
+  var todayKey = today ? today.key : null;
+  var entries = collectRoomCalendarEntries(sc, state.memory, state.messages);
+  var view = state.roomCalView === 'timeline' ? 'timeline' : 'calendar';
+  var dm = roomCalendarDisplayMonth();
+  var selKey = state.roomCalSelected || todayKey || '';
+  var dateLabel = today ? today.fullText : (w.date_str || '날짜 미상');
+  var worldBits = [dateLabel, w.time_str || scene.timeLabel, w.location || '장소 미상'];
   if (w.dormitory && w.dormitory !== '미배정') worldBits.push(w.dormitory);
   var html = '<div class="room-panel" id="roomEventsPanel">' +
     '<div class="room-panel-head"><b>📅 작중 날짜 · 주요 사건·일정</b><button type="button" class="icon-btn" data-room-act="close-panel" aria-label="닫기">✕</button></div>' +
     '<p class="room-panel-world">🗓️ ' + esc(worldBits.join(' · ')) + '</p>';
-  html += '<h4 class="room-panel-sub">주요 사건</h4>';
-  if (!events.length) html += '<p class="empty room-panel-empty">아직 기록된 사건이 없어요.</p>';
-  else {
-    html += '<ul class="room-event-list">';
-    events.slice(0, 6).forEach(function (ev) {
-      html += '<li class="room-event' + (ev.importance === '높음' ? ' high' : '') + '">' +
-        '<div class="room-event-head"><span class="badge">T.' + (ev.turnNum || 0) + '</span>' +
-        (ev.importance === '높음' ? '<span class="badge high">중요</span>' : '') +
-        '<b>' + esc(ev.title || '') + '</b></div>' +
-        '<p>' + esc(clip(ev.detail || '', 200)) + (ev.location ? (' — ' + esc(ev.location)) : '') + '</p></li>';
-    });
-    html += '</ul>';
+  html += '<div class="room-cal-views" role="group" aria-label="일정 보기 전환">' +
+    '<button type="button" class="room-cal-view-btn' + (view === 'calendar' ? ' active' : '') + '" data-room-act="cal-view-calendar" aria-pressed="' + (view === 'calendar' ? 'true' : 'false') + '">📅 달력 보기</button>' +
+    '<button type="button" class="room-cal-view-btn' + (view === 'timeline' ? ' active' : '') + '" data-room-act="cal-view-timeline" aria-pressed="' + (view === 'timeline' ? 'true' : 'false') + '">📋 전체 타임라인</button>' +
+    '</div>';
+  if (view === 'calendar') {
+    html += roomCalendarGridHtml(dm.year, dm.month, entries, selKey, todayKey);
+    html += roomCalendarDayHtml(entries, selKey, todayKey);
+  } else {
+    html += roomCalendarTimelineHtml(entries, today);
   }
-  html += '<h4 class="room-panel-sub">아직 풀리지 않은 약속·일정</h4>';
-  if (!fs.length) html += '<p class="empty room-panel-empty">남은 떡밥·약속이 없어요.</p>';
-  else {
-    html += '<ul class="room-event-list">';
-    fs.slice(0, 5).forEach(function (f) {
-      html += '<li class="room-event room-foreshadow"><div class="room-event-head"><span class="badge">' + esc(f.importance === '높음' ? '중요' : '보통') + '</span><b>' + esc(f.title || '') + '</b></div>' +
-        (f.detail ? ('<p>' + esc(clip(f.detail, 180)) + '</p>') : '') + '</li>';
-    });
-    html += '</ul>';
-  }
+  html += roomCalendarUpcomingHtml(entries, today);
+  html += roomCalendarAdderHtml(today, selKey);
   html += '</div>';
   return html;
 }
@@ -8467,8 +9040,8 @@ function renderRoom() {
   html += '<p class="room-outside-label" id="roomSkyLabel">🪟 창밖 · ' + esc(scene.skyLabel) + '</p>';
 
   /* 2) 좌측 상단 플로팅 날짜 배지 (프메 시계·달력 감성) → 주요 사건·일정 패널 */
-  html += '<button class="room-hud room-hud-date room-calendar" type="button" data-room-act="calendar" aria-label="작중 날짜와 주요 사건·일정 보기">' +
-    '<span class="room-hud-date-badge"><span class="room-cal-top">' + scene.month + '월</span><span class="room-cal-day">' + scene.day + '</span></span>' +
+  html += '<button class="room-hud room-hud-date room-calendar" type="button" data-room-act="calendar" aria-label="작중 날짜 ' + esc(scene.dateFullWithWeekday || (scene.month + '월 ' + scene.day + '일')) + ' — 주요 사건·일정 보기">' +
+    '<span class="room-hud-date-badge"><span class="room-cal-top">' + scene.month + '월</span><span class="room-cal-day">' + scene.day + '</span>' + (scene.weekdayShort ? ('<span class="room-cal-wk" aria-hidden="true">' + esc(scene.weekdayShort) + '</span>') : '') + '</span>' +
     '<span class="room-hud-date-info">' +
       '<span class="room-cal-when">' + esc(scene.timeLabel) + ' · ' + esc(scene.weatherIcon + ' ' + scene.weatherLabel) + '</span>' +
       (locText ? '<span class="room-cal-loc">📍 ' + esc(locText) + '</span>' : '') +
@@ -8555,6 +9128,12 @@ function openRoomModal() {
   ensureRoomStateShape();
   state.roomPanel = '';
   state.roomItemId = null;
+  state.roomCalView = 'calendar';
+  state.roomCalShowUndated = false;
+  state.roomCalAdding = false;
+  state.roomCalYear = 0;
+  state.roomCalMonth = 0;
+  state.roomCalSelected = null;
   renderRoom();
   if (dom.roomModal) dom.roomModal.hidden = false;
   if (document.documentElement && document.documentElement.classList) document.documentElement.classList.add('room-open');
@@ -8567,6 +9146,9 @@ function closeRoomModal() {
   state.roomPanel = '';
   state.roomItemId = null;
   state.roomOutfitDraft = '';
+  state.roomCalView = 'calendar';
+  state.roomCalShowUndated = false;
+  state.roomCalAdding = false;
 }
 
 function roomInputValue(id) {
@@ -8760,7 +9342,71 @@ async function onRoomClick(e) {
   if (act === 'frame') { closeRoomModal(); openArchive('album'); return; }
   if (act === 'diary') { closeRoomModal(); openArchive('retro'); return; }
   if (act === 'ebook') { closeRoomModal(); openEbook(); return; }
-  if (act === 'calendar') { state.roomPanel = (state.roomPanel === 'events') ? '' : 'events'; state.roomItemId = null; renderRoom(); return; }
+  if (act === 'calendar') {
+    if (state.roomPanel === 'events') state.roomPanel = '';
+    else {
+      state.roomPanel = 'events';
+      /* v1.8.1: 달력을 열면 오늘 작중 날짜의 달·날짜를 선택해 둔다 */
+      var wdOpen = weekdayForStoryDate((state.scenario && state.scenario.world && state.scenario.world.date_str) || '', state.scenario);
+      state.roomCalYear = wdOpen ? wdOpen.year : new Date().getFullYear();
+      state.roomCalMonth = wdOpen ? wdOpen.month : (new Date().getMonth() + 1);
+      state.roomCalSelected = wdOpen ? wdOpen.key : null;
+      state.roomCalView = 'calendar';
+      state.roomCalShowUndated = false;
+      state.roomCalAdding = false;
+    }
+    state.roomItemId = null; renderRoom(); return;
+  }
+  if (act === 'cal-prev' || act === 'cal-next') {
+    var dmPrev = roomCalendarDisplayMonth();
+    var selParts = parseStoryDateKey(state.roomCalSelected);
+    var ny = dmPrev.year, nm = dmPrev.month + (act === 'cal-next' ? 1 : -1);
+    if (nm < 1) { nm = 12; ny--; } else if (nm > 12) { nm = 1; ny++; }
+    roomCalendarSetMonth(ny, nm, selParts ? selParts.day : 1);
+    renderRoom(); return;
+  }
+  if (act === 'cal-today') {
+    var wdNow = weekdayForStoryDate((state.scenario && state.scenario.world && state.scenario.world.date_str) || '', state.scenario);
+    if (wdNow) { state.roomCalYear = wdNow.year; state.roomCalMonth = wdNow.month; state.roomCalSelected = wdNow.key; }
+    renderRoom(); return;
+  }
+  if (act === 'cal-day') {
+    var picked = btn.getAttribute('data-date');
+    if (picked) state.roomCalSelected = picked;
+    state.roomCalView = 'calendar';
+    renderRoom(); return;
+  }
+  if (act === 'cal-view-calendar') { state.roomCalView = 'calendar'; renderRoom(); return; }
+  if (act === 'cal-view-timeline') { state.roomCalView = 'timeline'; renderRoom(); return; }
+  if (act === 'cal-toggle-undated') { state.roomCalShowUndated = !state.roomCalShowUndated; renderRoom(); return; }
+  if (act === 'cal-add-toggle') { state.roomCalAdding = !state.roomCalAdding; renderRoom(); return; }
+  if (act === 'sched-save') {
+    var sTitle = roomInputValue('roomSchedTitle');
+    if (!sTitle) { showToast('일정 제목을 입력해 주세요.', '', 1800); return; }
+    var sRec = await addRoomSchedule({
+      date: roomInputValue('roomSchedDate'),
+      time: roomInputValue('roomSchedTime'),
+      title: sTitle,
+      detail: roomInputValue('roomSchedDetail')
+    });
+    state.roomCalAdding = false;
+    if (sRec) {
+      if (sRec.date) {
+        var sp = parseStoryDateKey(sRec.date);
+        if (sp) { state.roomCalYear = sp.year; state.roomCalMonth = sp.month; state.roomCalSelected = sRec.date; }
+      }
+      state.roomCalView = 'calendar';
+      showToast('📅 일정을 추가했어요: ' + sRec.title, 'ok', 1600);
+    }
+    renderRoom(); return;
+  }
+  if (act === 'sched-del') {
+    var schedId = parseInt(btn.getAttribute('data-sched-id'), 10);
+    if (isNaN(schedId)) return;
+    await deleteRoomSchedule(schedId);
+    showToast('일정을 지웠어요.', '', 1400);
+    return;
+  }
   if (act === 'mirror') { state.roomPanel = (state.roomPanel === 'status') ? '' : 'status'; state.roomItemId = null; renderRoom(); return; }
   if (act === 'theme') { await setRoomTheme(btn.getAttribute('data-theme')); return; }
   if (act === 'persona-avatar') {
@@ -10977,6 +11623,31 @@ if (typeof globalThis !== 'undefined') {
     addRoomItem: addRoomItem,
     deleteRoomItem: deleteRoomItem,
     parseStoryDateParts: parseStoryDateParts,
+    STORY_WEEKDAY_SHORT: STORY_WEEKDAY_SHORT,
+    STORY_WEEKDAY_LONG: STORY_WEEKDAY_LONG,
+    storyDateKeyOf: storyDateKeyOf,
+    parseStoryDateKey: parseStoryDateKey,
+    weekdayFromStoryDate: weekdayFromStoryDate,
+    weekdayForStoryDate: weekdayForStoryDate,
+    formatStoryDateWithWeekday: formatStoryDateWithWeekday,
+    messageStoryDateKey: messageStoryDateKey,
+    turnDateKeyMap: turnDateKeyMap,
+    scheduleHintFromText: scheduleHintFromText,
+    nextWeekdayDateKey: nextWeekdayDateKey,
+    roomScheduleList: roomScheduleList,
+    normalizeRoomScheduleItem: normalizeRoomScheduleItem,
+    addRoomSchedule: addRoomSchedule,
+    deleteRoomSchedule: deleteRoomSchedule,
+    collectRoomCalendarEntries: collectRoomCalendarEntries,
+    roomCalendarEntriesForDate: roomCalendarEntriesForDate,
+    roomCalendarUndatedEntries: roomCalendarUndatedEntries,
+    roomUpcomingEntries: roomUpcomingEntries,
+    roomUpcomingScheduleLines: roomUpcomingScheduleLines,
+    roomCalendarGridHtml: roomCalendarGridHtml,
+    roomCalendarDayHtml: roomCalendarDayHtml,
+    roomCalendarTimelineHtml: roomCalendarTimelineHtml,
+    roomCalendarDisplayMonth: roomCalendarDisplayMonth,
+    roomCalendarSetMonth: roomCalendarSetMonth,
     seasonForMonth: seasonForMonth,
     parseStoryTimeParts: parseStoryTimeParts,
     detectRoomWeather: detectRoomWeather,
