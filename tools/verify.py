@@ -639,11 +639,11 @@ def main():
     check("no other SCENARIO_ID identifier references",
           "SCENARIO_ID" not in app_src.replace("LEGACY_SCENARIO_ID", "S").replace("ACTIVE_SCENARIO_KEY", "A"),
           str(re.findall(r"[A-Za-z_]*SCENARIO_ID", app_src)))
-    check("cache buster style.css?v=22", bool(re.search(r'href="style\.css\?v=22"', html)))
+    check("cache buster style.css?v=23", bool(re.search(r'href="style\.css\?v=23"', html)))
     check("topbar is opaque with no backdrop blur",
           "backdrop-filter" not in css
           and "--header-bg: #141518;" in css and "--header-bg: #f7f4ee;" in css)
-    check("cache buster app.js?v=29", bool(re.search(r'src="app\.js\?v=29"', html)))
+    check("cache buster app.js?v=30", bool(re.search(r'src="app\.js\?v=30"', html)))
     # --- iOS 26 홈 화면 PWA 상단 흐림 근본 수정: 문서 스크롤 + 불투명 sticky 헤더/푸터 ---
     m_htmlbody = re.search(r"html,\s*body\s*\{([^}]*)\}", css, re.S)
     check("html, body rule has no overflow lock / fixed height",
@@ -931,9 +931,9 @@ def main():
     section("10. 최신 버전 새로고침 버튼 (v1.2.0)")
     check("html has btnForceReload with label 🔄 최신 버전 새로고침",
           'id="btnForceReload"' in html and "🔄 최신 버전 새로고침" in html)
-    check("html has version caption 버전 v1.4.1 (#appVersion)",
-          'id="appVersion"' in html and "버전 v1.4.1" in html)
-    check("app.js APP_VERSION bumped to 1.4.1", "var APP_VERSION = '1.4.1';" in app_src)
+    check("html has version caption 버전 v1.4.2 (#appVersion)",
+          'id="appVersion"' in html and "버전 v1.4.2" in html)
+    check("app.js APP_VERSION bumped to 1.4.1", "var APP_VERSION = '1.4.2';" in app_src)
     check("app.js binds btnForceReload click → forceReload",
           "dom.btnForceReload.addEventListener('click', function () { forceReload(); })" in app_src)
     check("forceReload clears CacheStorage and updates service workers",
@@ -2611,13 +2611,13 @@ def main():
     # ------------------------------------------------------------------
     section("22. v1.3.8 — 일회성 인물 사실 방지 · 알려진 사실 AI 압축")
 
-    check("v1.3.8: README has facts-compact bullet + current version line (style.css?v=22 · app.js?v=29)",
+    check("v1.3.8: README has facts-compact bullet + current version line (style.css?v=23 · app.js?v=30)",
           "v1.3.8" in readme and "인물 사실 압축" in readme
-          and "style.css?v=22" in readme and "app.js?v=29" in readme)
-    check("v1.3.8: index.html cache busters style.css?v=22 · app.js?v=29 + caption 버전 v1.4.1",
-          'href="style.css?v=22"' in html and 'src="app.js?v=29"' in html
-          and 'id="appVersion"' in html and "버전 v1.4.1" in html)
-    check("v1.3.8: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.4.1';" in app_src)
+          and "style.css?v=23" in readme and "app.js?v=30" in readme)
+    check("v1.3.8: index.html cache busters style.css?v=23 · app.js?v=30 + caption 버전 v1.4.2",
+          'href="style.css?v=23"' in html and 'src="app.js?v=30"' in html
+          and 'id="appVersion"' in html and "버전 v1.4.2" in html)
+    check("v1.3.8: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.4.2';" in app_src)
 
     prompt_rule_138 = ("`entity_updates`의 `new_facts`에는 '간식을 먹어봄', '인사를 나눔', '잠깐 대화를 함' 같은 "
                        "일회성 자잘한 행동이나 이미 지나간 소소한 장면은 절대 적지 마라. "
@@ -2815,13 +2815,13 @@ def main():
     section("23. v1.3.9 — 입력 툴바 상단 배치 (iOS 키보드 보조 바 대응)")
 
     readme_v139 = open(os.path.join(WEB, "README.md"), encoding="utf-8").read()
-    check("v1.3.9: README has toolbar-top bullet + current version line (style.css?v=22 · app.js?v=29)",
+    check("v1.3.9: README has toolbar-top bullet + current version line (style.css?v=23 · app.js?v=30)",
           "v1.3.9" in readme_v139 and "입력 툴바 상단 배치" in readme_v139
-          and "style.css?v=22" in readme_v139 and "app.js?v=29" in readme_v139)
-    check("v1.3.9: index.html cache busters style.css?v=22 · app.js?v=29 + caption 버전 v1.4.1",
-          'href="style.css?v=22"' in html and 'src="app.js?v=29"' in html
-          and 'id="appVersion"' in html and "버전 v1.4.1" in html)
-    check("v1.3.9: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.4.1';" in app_src)
+          and "style.css?v=23" in readme_v139 and "app.js?v=30" in readme_v139)
+    check("v1.3.9: index.html cache busters style.css?v=23 · app.js?v=30 + caption 버전 v1.4.2",
+          'href="style.css?v=23"' in html and 'src="app.js?v=30"' in html
+          and 'id="appVersion"' in html and "버전 v1.4.2" in html)
+    check("v1.3.9: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.4.2';" in app_src)
 
     m_composer_v139 = re.search(r'<footer id="composer">(.*?)</footer>', html, re.S)
     composer_v139 = m_composer_v139.group(1) if m_composer_v139 else ""
@@ -2867,13 +2867,13 @@ def main():
     # ------------------------------------------------------------------
     section("24. v1.3.10 — 입력창 높이·위치 개선 (하단 여백 24px · 기본 2줄 52px)")
 
-    check("v1.3.10: README has input height/position bullet + current version line (style.css?v=22 · app.js?v=29)",
+    check("v1.3.10: README has input height/position bullet + current version line (style.css?v=23 · app.js?v=30)",
           "v1.3.10" in readme and "입력창 높이·위치 개선" in readme
-          and "style.css?v=22" in readme and "app.js?v=29" in readme)
-    check("v1.3.10: index.html cache busters style.css?v=22 · app.js?v=29 + caption 버전 v1.4.1",
-          'href="style.css?v=22"' in html and 'src="app.js?v=29"' in html
-          and 'id="appVersion"' in html and "버전 v1.4.1" in html)
-    check("v1.3.10: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.4.1';" in app_src)
+          and "style.css?v=23" in readme and "app.js?v=30" in readme)
+    check("v1.3.10: index.html cache busters style.css?v=23 · app.js?v=30 + caption 버전 v1.4.2",
+          'href="style.css?v=23"' in html and 'src="app.js?v=30"' in html
+          and 'id="appVersion"' in html and "버전 v1.4.2" in html)
+    check("v1.3.10: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.4.2';" in app_src)
 
     # (1) #composer 하단 여백 24px
     m_composer_css_v1310 = re.search(r"\n#composer\s*\{([^}]*)\}", css, re.S)
@@ -2916,13 +2916,13 @@ def main():
     # ------------------------------------------------------------------
     section("25. v1.3.11 — 제미나이 안전 필터 완화 (safety_settings BLOCK_NONE) · 필터 중단 안내")
 
-    check("v1.3.11: README has 제미나이 안전 필터 완화 bullet + current version line (style.css?v=22 · app.js?v=29)",
+    check("v1.3.11: README has 제미나이 안전 필터 완화 bullet + current version line (style.css?v=23 · app.js?v=30)",
           "v1.3.11" in readme and "제미나이 안전 필터 완화" in readme
-          and "style.css?v=22" in readme and "app.js?v=29" in readme)
-    check("v1.3.11: index.html cache busters style.css?v=22 · app.js?v=29 + caption 버전 v1.4.1",
-          'href="style.css?v=22"' in html and 'src="app.js?v=29"' in html
-          and 'id="appVersion"' in html and "버전 v1.4.1" in html)
-    check("v1.3.11: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.4.1';" in app_src)
+          and "style.css?v=23" in readme and "app.js?v=30" in readme)
+    check("v1.3.11: index.html cache busters style.css?v=23 · app.js?v=30 + caption 버전 v1.4.2",
+          'href="style.css?v=23"' in html and 'src="app.js?v=30"' in html
+          and 'id="appVersion"' in html and "버전 v1.4.2" in html)
+    check("v1.3.11: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.4.2';" in app_src)
 
     # (1) 헬퍼: isGoogleModel / safetySettingsFor
     g_models = ["google/gemini-3.8-flash", "google/gemini-3-flash-preview", "google/gemini-4-hydrogen",
@@ -3136,13 +3136,13 @@ def main():
     # ------------------------------------------------------------------
     section("26. v1.3.12 — 허구 문학 창작 지침 추가 (모든 시나리오 공통 [창작 맥락] · 메타 거절 방지)")
 
-    check("v1.3.12: README has 허구 문학 창작 지침 bullet + current version line (style.css?v=22 · app.js?v=29)",
+    check("v1.3.12: README has 허구 문학 창작 지침 bullet + current version line (style.css?v=23 · app.js?v=30)",
           "v1.3.12" in readme and "허구 문학 창작 지침 추가" in readme
-          and "style.css?v=22" in readme and "app.js?v=29" in readme)
-    check("v1.3.12: index.html cache busters style.css?v=22 · app.js?v=29 + caption 버전 v1.4.1",
-          'href="style.css?v=22"' in html and 'src="app.js?v=29"' in html
-          and 'id="appVersion"' in html and "버전 v1.4.1" in html)
-    check("v1.3.12: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.4.1';" in app_src)
+          and "style.css?v=23" in readme and "app.js?v=30" in readme)
+    check("v1.3.12: index.html cache busters style.css?v=23 · app.js?v=30 + caption 버전 v1.4.2",
+          'href="style.css?v=23"' in html and 'src="app.js?v=30"' in html
+          and 'id="appVersion"' in html and "버전 v1.4.2" in html)
+    check("v1.3.12: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.4.2';" in app_src)
 
     # (1) 공통 창작 맥락 상수 내용
     framing = js("__StoryWeb.FICTION_CREATIVE_FRAMING")
@@ -3252,13 +3252,13 @@ def main():
         ("google/gemini-2.5-flash-lite", "플래시 2.5 라이트"),
     ]
 
-    check("v1.3.13: README has 프로 2.5 모델 ID 수정 bullet + current version line (style.css?v=22 · app.js?v=29)",
+    check("v1.3.13: README has 프로 2.5 모델 ID 수정 bullet + current version line (style.css?v=23 · app.js?v=30)",
           "v1.3.13" in readme and "프로 2.5 모델 ID 수정" in readme
-          and "style.css?v=22" in readme and "app.js?v=29" in readme)
-    check("v1.3.13: index.html cache busters style.css?v=22 · app.js?v=29 + caption 버전 v1.4.1",
-          'href="style.css?v=22"' in html and 'src="app.js?v=29"' in html
-          and 'id="appVersion"' in html and "버전 v1.4.1" in html)
-    check("v1.3.13: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.4.1';" in app_src)
+          and "style.css?v=23" in readme and "app.js?v=30" in readme)
+    check("v1.3.13: index.html cache busters style.css?v=23 · app.js?v=30 + caption 버전 v1.4.2",
+          'href="style.css?v=23"' in html and 'src="app.js?v=30"' in html
+          and 'id="appVersion"' in html and "버전 v1.4.2" in html)
+    check("v1.3.13: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.4.2';" in app_src)
 
     # (1) MODELS 배열: 8개 모델, 프로 2.5 제거 · 딥시크 V4 프로 추가 (v1.3.15)
     models_v1313 = jsjson("__StoryWeb.MODELS")
@@ -3447,15 +3447,15 @@ def main():
     # ------------------------------------------------------------------
     section("28. v1.3.14 — 장면 건너뛰기 방지 문구 다듬기 (프로 2.5 필수 추론 분기는 v1.3.15에서 정리)")
 
-    check("v1.3.14: README has 프로 2.5 필수 추론 처리 · 장면 건너뛰기 방지 bullet + current version line (style.css?v=22 · app.js?v=29)",
+    check("v1.3.14: README has 프로 2.5 필수 추론 처리 · 장면 건너뛰기 방지 bullet + current version line (style.css?v=23 · app.js?v=30)",
           "v1.3.14" in readme and "프로 2.5 필수 추론 처리" in readme
           and "장면 건너뛰기 방지 문구 다듬기" in readme
-          and "`APP_VERSION = 1.4.1`" in readme
-          and "style.css?v=22" in readme and "app.js?v=29" in readme)
-    check("v1.3.14: index.html cache busters style.css?v=22 · app.js?v=29 + caption 버전 v1.4.1",
-          'href="style.css?v=22"' in html and 'src="app.js?v=29"' in html
-          and 'id="appVersion"' in html and "버전 v1.4.1" in html)
-    check("v1.3.14: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.4.1';" in app_src)
+          and "`APP_VERSION = 1.4.2`" in readme
+          and "style.css?v=23" in readme and "app.js?v=30" in readme)
+    check("v1.3.14: index.html cache busters style.css?v=23 · app.js?v=30 + caption 버전 v1.4.2",
+          'href="style.css?v=23"' in html and 'src="app.js?v=30"' in html
+          and 'id="appVersion"' in html and "버전 v1.4.2" in html)
+    check("v1.3.14: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.4.2';" in app_src)
 
     # (1) 설정 시트 Reasoning(추론) 자동 안내 문구: v1.3.15에서 원래 문구로 원복
     check("v1.3.14/1.3.15: index.html auto option is back to '자동 (Gemini 3/3.8/4 → minimal · 그 외 → none)'",
@@ -3665,16 +3665,16 @@ def main():
           "v1.3.15" in readme
           and "딥시크 V4 프로 추가" in readme and "프로 2.5 제거" in readme
           and "구 프로 2.5 설정 자동 보정" in readme)
-    check("v1.3.15: README version line is `APP_VERSION = 1.4.1` with style.css?v=22 · app.js?v=29",
-          "`APP_VERSION = 1.4.1`" in readme
-          and "style.css?v=22" in readme and "app.js?v=29" in readme)
+    check("v1.3.15: README version line is `APP_VERSION = 1.4.2` with style.css?v=23 · app.js?v=30",
+          "`APP_VERSION = 1.4.2`" in readme
+          and "style.css?v=23" in readme and "app.js?v=30" in readme)
     check("v1.3.15: README feature list names 딥시크 V4 프로 and no longer lists 프로 2.5 in the model switcher",
           "딥시크 V4 프로 · 딥시크 V4 플래시" in readme
           and "프로 2.5/3.1" not in readme)
-    check("v1.3.15: index.html cache busters style.css?v=22 · app.js?v=29 + caption 버전 v1.4.1",
-          'href="style.css?v=22"' in html and 'src="app.js?v=29"' in html
-          and 'id="appVersion"' in html and "버전 v1.4.1" in html)
-    check("v1.3.15: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.4.1';" in app_src)
+    check("v1.3.15: index.html cache busters style.css?v=23 · app.js?v=30 + caption 버전 v1.4.2",
+          'href="style.css?v=23"' in html and 'src="app.js?v=30"' in html
+          and 'id="appVersion"' in html and "버전 v1.4.2" in html)
+    check("v1.3.15: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.4.2';" in app_src)
 
     # (2) MODELS 목록: 딥시크 V4 프로 포함 · gemini-2.5-pro* 미포함 · 총 8개
     models_v1315 = jsjson("__StoryWeb.MODELS")
@@ -3830,15 +3830,15 @@ def main():
     # (1) README · 버전 · 캐시 버스터
     check("v1.3.16: README has 모델 목록 활용순 정렬 bullet",
           "v1.3.16" in readme and "모델 목록 활용순 정렬" in readme)
-    check("v1.3.16: README version line is `APP_VERSION = 1.4.1` with style.css?v=22 · app.js?v=29",
-          "`APP_VERSION = 1.4.1`" in readme
-          and "style.css?v=22" in readme and "app.js?v=29" in readme)
+    check("v1.3.16: README version line is `APP_VERSION = 1.4.2` with style.css?v=23 · app.js?v=30",
+          "`APP_VERSION = 1.4.2`" in readme
+          and "style.css?v=23" in readme and "app.js?v=30" in readme)
     check("v1.3.16: README model switcher feature line follows the new order",
           "플래시 3.8 · 딥시크 V4 프로 · 딥시크 V4 플래시 · 하이드로젠 4 · 프로 3.1 · 클로드 소넷 5 · 플래시 3 · 플래시 2.5 라이트 + 직접 입력" in readme)
-    check("v1.3.16: index.html cache busters style.css?v=22 · app.js?v=29 + caption 버전 v1.4.1",
-          'href="style.css?v=22"' in html and 'src="app.js?v=29"' in html
-          and 'id="appVersion"' in html and "버전 v1.4.1" in html)
-    check("v1.3.16: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.4.1';" in app_src)
+    check("v1.3.16: index.html cache busters style.css?v=23 · app.js?v=30 + caption 버전 v1.4.2",
+          'href="style.css?v=23"' in html and 'src="app.js?v=30"' in html
+          and 'id="appVersion"' in html and "버전 v1.4.2" in html)
+    check("v1.3.16: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.4.2';" in app_src)
 
     # (2) MODELS 배열: 정확한 순서(id·label·tag) · 개수·유일성
     models_v1316 = jsjson("__StoryWeb.MODELS")
@@ -3872,13 +3872,13 @@ def main():
           "v1.4.0" in readme and "🎨 장면 그리기 (v1.4.0)" in readme
           and "🖼️ 앨범 · 스토리 회고 아카이브 (v1.4.0)" in readme
           and "📖 전자책(eBook) 보기 · 저장 (v1.4.0)" in readme)
-    check("v1.4.0: README version line is `APP_VERSION = 1.4.1` with style.css?v=22 · app.js?v=29 · DB_VERSION 2",
-          "`APP_VERSION = 1.4.1`" in readme and "style.css?v=22" in readme and "app.js?v=29" in readme
+    check("v1.4.0: README version line is `APP_VERSION = 1.4.2` with style.css?v=23 · app.js?v=30 · DB_VERSION 2",
+          "`APP_VERSION = 1.4.2`" in readme and "style.css?v=23" in readme and "app.js?v=30" in readme
           and "DB_VERSION = 2" in readme and "var DB_VERSION = 2;" in app_src)
-    check("v1.4.0: index.html cache busters style.css?v=22 · app.js?v=29 + caption 버전 v1.4.1",
-          'href="style.css?v=22"' in html and 'src="app.js?v=29"' in html
-          and 'id="appVersion"' in html and "버전 v1.4.1" in html)
-    check("v1.4.0: app.js APP_VERSION = 1.4.1", "var APP_VERSION = '1.4.1';" in app_src)
+    check("v1.4.0: index.html cache busters style.css?v=23 · app.js?v=30 + caption 버전 v1.4.2",
+          'href="style.css?v=23"' in html and 'src="app.js?v=30"' in html
+          and 'id="appVersion"' in html and "버전 v1.4.2" in html)
+    check("v1.4.0: app.js APP_VERSION = 1.4.2", "var APP_VERSION = '1.4.2';" in app_src)
     check("v1.4.0: openDB opens DB_VERSION 2 and adds illustrations to the scenario-scoped stores",
           "indexedDB.open(DB_NAME, DB_VERSION)" in app_src
           and "'chronicles', 'illustrations']" in app_src)
@@ -4644,16 +4644,16 @@ def main():
     check("v1.4.1: README has background generation / model default / prompt bullets and version line",
           "백그라운드 그림 생성" in readme and "v1.4.1" in readme
           and "제미나이 3.1 Flash Lite Image" in readme and "약 630원대" in readme
-          and "distinct faces" in readme and "`APP_VERSION = 1.4.1`" in readme
-          and "style.css?v=22" in readme and "app.js?v=29" in readme)
-    check("v1.4.1: index.html cache busters style.css?v=22 · app.js?v=29 + caption 버전 v1.4.1 + 모델 옵션 속도·가격 표기",
-          'href="style.css?v=22"' in html and 'src="app.js?v=29"' in html
-          and 'id="appVersion"' in html and "버전 v1.4.1" in html
+          and "distinct faces" in readme and "`APP_VERSION = 1.4.2`" in readme
+          and "style.css?v=23" in readme and "app.js?v=30" in readme)
+    check("v1.4.1: index.html cache busters style.css?v=23 · app.js?v=30 + caption 버전 v1.4.2 + 모델 옵션 속도·가격 표기",
+          'href="style.css?v=23"' in html and 'src="app.js?v=30"' in html
+          and 'id="appVersion"' in html and "버전 v1.4.2" in html
           and 'value="google/gemini-3.1-flash-lite-image" selected' in html
           and "빠름 · 약 50원대" in html and "고화질 · 약 100원대" in html
           and "느림(약 4분) · 약 630원대" in html
           and 'id="illustModelHint"' in html and "백그라운드에서 그려져요" in html)
-    check("v1.4.1: app.js APP_VERSION = 1.4.1", "var APP_VERSION = '1.4.1';" in app_src)
+    check("v1.4.1: app.js APP_VERSION = 1.4.1", "var APP_VERSION = '1.4.2';" in app_src)
 
     # ---------- (2) 모델 기본값 · 가격/속도 안내 · 설정 이전 ----------
     v141mods = jsjson("__StoryWeb.ILLUST_MODELS")
@@ -5032,6 +5032,488 @@ def main():
     check("v1.4.1: modal explains background behaviour in HTML (그리기를 누르면 이 창이 바로 닫히고 … 백그라운드 … 카드에 붙어요)",
           "그리기를 누르면 이 창이 바로 닫히고 그림은 백그라운드에서 그려져요" in html
           and "완성되면 원래 답변 카드에 붙어요" in html and "illust-bg-note" in html)
+
+    section("33. v1.4.2 — 💬 채팅·나레이션 보기 · 👤 캐릭터 프로필 사진(아바타) · 화자 추론 · 백업/분기 보존")
+
+    # ---------- (1) 버전 · README · 캐시 버스터 ----------
+    check("v1.4.2: README has chat view / avatar bullets and version line",
+          "채팅·나레이션 보기" in readme and "v1.4.2" in readme
+          and "`APP_VERSION = 1.4.2`" in readme and "style.css?v=23" in readme and "app.js?v=30" in readme
+          and "inferSpeaker" in readme and "chat-turn-bubble" in readme and "cropSquareImageDataUrl" in readme
+          and "제미나이 3.1 Flash Lite Image" in readme and "entity.avatar" in readme)
+    check("v1.4.2: index.html cache busters style.css?v=23 · app.js?v=30 + caption 버전 v1.4.2",
+          'href="style.css?v=23"' in html and 'src="app.js?v=30"' in html
+          and 'id="appVersion"' in html and "버전 v1.4.2" in html
+          and "스토리 스튜디오 v1.4.2" in html)
+    check("v1.4.2: app.js APP_VERSION = 1.4.2 and DEFAULT_SETTINGS.viewMode = 'novel'",
+          "var APP_VERSION = '1.4.2';" in app_src
+          and jsjson("__StoryWeb.DEFAULT_SETTINGS").get("viewMode") == "novel"
+          and js("__StoryWeb.APP_VERSION") == "1.4.2")
+
+    # ---------- (2) HTML · CSS 정적 ----------
+    check("v1.4.2 HTML: view mode control in settings (📖 소설형 / 💬 채팅·나레이션형 seg group #viewModeGroup) + quick toggle #btnViewMode",
+          'id="viewModeGroup"' in html and 'data-view-mode="novel"' in html and 'data-view-mode="chat"' in html
+          and "📖 소설형" in html and "💬 채팅·나레이션형" in html
+          and 'id="btnViewMode"' in html and "보기 스타일" in html)
+    check("v1.4.2 HTML: persona avatar controls in settings (preview + file accept image/* + AI 초상화 + 기본 아바타로)",
+          'id="personaAvatarPreview"' in html and 'id="personaAvatarFile"' in html
+          and 'accept="image/*"' in html and 'id="btnPersonaAiAvatar"' in html and "✨ AI 초상화" in html
+          and 'id="btnPersonaAvatarClear"' in html and "기본 아바타로" in html)
+    check("v1.4.2 HTML/app: entity avatar upload input template with accept=image/*, 🖼️ 사진 button and 160×160 hint",
+          'data-avatar-file="entity:' in app_src and 'accept="image/*"' in app_src
+          and "🖼️ 사진" in app_src and "160×160" in app_src)
+    check("v1.4.2 CSS: chat view styles (html[data-view=chat], .chat-narration, .chat-turn-bubble, .chat-avatar, .chat-turn.is-user) + theme vars",
+          'html[data-view="chat"]' in css and ".chat-narration {" in css and ".chat-turn-bubble {" in css
+          and ".chat-avatar {" in css and ".chat-turn.is-user {" in css and ".chat-turn-head {" in css
+          and ".chat-avatar img {" in css and "--chat-bubble:" in css and "--chat-bubble-line:" in css
+          and "border-radius: 4px 16px 16px 16px" in css)
+    check("v1.4.2 CSS: avatar editor + persona avatar UI styles, hidden clear button, view-mode label",
+          ".avatar-editor-panel {" in css and ".ent-avatar" in css and ".persona-avatar-block {" in css
+          and "#btnPersonaAvatarClear[hidden] { display: none; }" in css and ".view-mode-label {" in css
+          and ".avatar-edit-btn {" in css)
+    # 390px 모바일 레이아웃
+    m420_start = css.find("@media (max-width: 420px)")
+    m420 = css[m420_start:m420_start + 2400] if m420_start >= 0 else ""
+    check("v1.4.2 mobile 390px: @media (max-width: 420px) caps chat bubble/avatar/speaker sizes to fit 390px",
+          ".chat-turn-bubble { max-width: 90%; padding: 9px 12px; }" in m420
+          and ".chat-avatar { width: 28px; height: 28px; font-size: 11px; }" in m420
+          and ".chat-speaker { max-width: 55vw; }" in m420
+          and ".chat-avatar.ent-avatar { width: 32px; height: 32px; font-size: 12px; }" in m420)
+    chat_inner = 390 - 18 * 2
+    bubble_w = chat_inner * 0.90
+    head_w = 28 + 8 + 390 * 0.55 + 2
+    check("v1.4.2 mobile 390px arithmetic: bubble ≤ 354px content width and head row (28+8+55vw+2) stays inside 354px",
+          bubble_w <= chat_inner and head_w <= chat_inner,
+          "bubble=%.1f head=%.1f inner=%d" % (bubble_w, head_w, chat_inner))
+    header_html = re.search(r'<header id="topbar".*?</header>', html, re.S).group(0)
+    check("v1.4.2 mobile 390px: topbar still has only 5 icons (no extra header button; toggle lives in composer toolbar) — model select keeps ≥150px",
+          "btnViewMode" not in header_html and "btnViewMode" in html
+          and 390 - (5 * 34 + 5 * 4 + 16) >= 150)
+
+    # ---------- (3) 순수 함수 — 보기 모드 · 화자 추론 · 세그먼트 · 아바타 ----------
+    vctx = make_story_ctx(app_src)
+
+    def vj(expr):
+        return json.loads(vctx.eval("JSON.stringify(" + expr + ")"))
+
+    vctx.eval("""
+    __StoryWeb.state.memory.entities = [
+      {id:1, name:'톰 리들', category:'current', traits:'11세 소년, 검은 머리, 창백한 피부', facts:['슬리데린 1학년'], active:1},
+      {id:2, name:'드레이코 말포이', category:'current', traits:'11세 소년, 금발 머리', facts:['슬리데린 1학년'], active:1},
+      {id:3, name:'론 위즐리', category:'current', traits:'11세 소년, 빨간 머리, 주근깨', facts:[], active:1},
+      {id:4, name:'헤일리 송', category:'current', traits:'11세 여자아이, 검은 머리', facts:[], active:1},
+      {id:5, name:'수 리', category:'current', traits:'11세 여자아이', facts:[], active:1}
+    ];
+    __StoryWeb.state.scenario = {persona:{name:'헤일리 송', text:'11살 여자아이, 흰 피부, 검은 머리', avatar:''}, world:{dormitory:'래번클로'}};
+    """)
+    check("v1.4.2 normalizeViewMode: only 'chat' maps to chat, everything else → novel",
+          vctx.eval("__StoryWeb.normalizeViewMode('chat')") == "chat"
+          and vctx.eval("__StoryWeb.normalizeViewMode('novel')") == "novel"
+          and vctx.eval("__StoryWeb.normalizeViewMode('')") == "novel"
+          and vctx.eval("__StoryWeb.normalizeViewMode(null)") == "novel")
+    exp_settings = vj("__StoryWeb.settingsForExport()")
+    check("v1.4.2 settings export: includes viewMode and still excludes apiKey",
+          exp_settings.get("viewMode") == "novel" and "apiKey" not in exp_settings)
+
+    prompt_chat = vctx.eval("__StoryWeb.buildSystemPrompt({title:'x', systemPrompt:'세계관', coreRules:'대원칙'}, {lengthGuideOn:true, lengthGuideText:'분량'}, {entities:[], summaries:[], chronicles:[], events:[], foreshadowing:[]}, null, '')")
+    check("v1.4.2 buildSystemPrompt: adds light [화자·대사 구분] guidance (name in narration, keep natural prose, not forcing 이름: \"대사\")",
+          "[화자·대사 구분" in prompt_chat and "누가 말하는지" in prompt_chat
+          and "지문" in prompt_chat and "억지로 강요하지 말고" in prompt_chat
+          and '이름: "대사"' in prompt_chat and "소설형 문장 흐름" in prompt_chat)
+
+    check("v1.4.2 inferSpeaker ① explicit: `이름: \"대사\"` and `[이름] \"대사\"` map to the canonical entity name",
+          vctx.eval("__StoryWeb.inferSpeaker('톰: \\\"안녕\\\"')") == "톰 리들"
+          and vctx.eval("__StoryWeb.inferSpeaker('[말포이] \\\"흥.\\\"')") == "드레이코 말포이"
+          and vctx.eval("__StoryWeb.inferSpeaker('말포이: *눈을 가늘게 떴다.* \\\"흥.\\\"')") == "드레이코 말포이"
+          and vctx.eval("__StoryWeb.inferSpeaker('수 리: \\\"여기 있어.\\\"')") == "수 리")
+    check("v1.4.2 inferSpeaker ② subject in same block: 말포이는… + dialogue → 드레이코 말포이 (quotes stripped, so a name inside dialogue doesn't win)",
+          vctx.eval("__StoryWeb.inferSpeaker('*말포이는 눈을 가늘게 뜨며 낮추어 물었다.* \\\"흥.\\\"')") == "드레이코 말포이"
+          and vctx.eval("__StoryWeb.inferSpeaker('\\\"톰 리들은 어디 있지?\\\" *말포이는 웃었다.*')") == "드레이코 말포이")
+    check("v1.4.2 inferSpeaker ② alias tokens (톰 리들 → 리들은, 드레이코 말포이 → 말포이는) and context narration block",
+          vctx.eval("__StoryWeb.inferSpeaker('리들은 고개를 끄덕였다. \\\"그래.\\\"')") == "톰 리들"
+          and vctx.eval("__StoryWeb.inferSpeaker('말포이는 팔짱을 꼈다. \\\"네가?\\\"')") == "드레이코 말포이"
+          and vctx.eval("__StoryWeb.inferSpeaker('\\\"어디로 갔지?\\\"', {narration:['톰 리들은 인상을 찌푸렸다.']})") == "톰 리들"
+          and vctx.eval("__StoryWeb.inferSpeaker('\\\"두 명이야.\\\"', {narration:['복도는 조용했다.', '수 리가 문을 열었다.']})") == "수 리")
+    check("v1.4.2 inferSpeaker ③/④: unclear speaker keeps the previous speaker, otherwise null (clean nameless bubble)",
+          vctx.eval("__StoryWeb.inferSpeaker('\\\"응.\\\"', {prevSpeaker:'드레이코 말포이'})") == "드레이코 말포이"
+          and vctx.eval("__StoryWeb.inferSpeaker('\\\"누구야?\\\"')") is None
+          and vctx.eval("__StoryWeb.inferSpeaker('\\\"누구야?\\\"', {prevSpeaker:''})") is None)
+
+    chat_text = ('1991년 9월 1일 · 저녁 6:40 · 호그와트 급행열차\n\n'
+                 '기차가 덜컹거리며 달렸다.\n\n'
+                 '*말포이는 눈을 가늘게 뜨며 낮추어 물었다.* "흥, 네가 뭘 안다고."\n\n'
+                 '"어디서 왔지?"\n\n'
+                 '*론 위즐리가 웃음을 터뜨렸다.* "그래도 재밌잖아."\n\n'
+                 '창밖으로 어둠이 흘렀다.')
+    segs = vj("__StoryWeb.parseChatSegments(" + json.dumps(chat_text, ensure_ascii=False) + ")")
+    check("v1.4.2 parseChatSegments: scene-head → narration → 3 dialogue bubbles → narration, with inferred speakers",
+          [s["type"] for s in segs] == ["scene-head", "narration", "bubble", "bubble", "bubble", "narration"]
+          and segs[0]["text"].startswith("1991년 9월 1일")
+          and segs[1]["text"] == "기차가 덜컹거리며 달렸다."
+          and segs[2]["speaker"] == "드레이코 말포이" and segs[2]["source"] == "subject"
+          and segs[3]["speaker"] == "드레이코 말포이" and segs[3]["source"] == "carry"
+          and segs[4]["speaker"] == "론 위즐리"
+          and segs[5]["text"] == "창밖으로 어둠이 흘렀다.",
+          json.dumps([(s["type"], s.get("speaker"), s.get("source")) for s in segs], ensure_ascii=False))
+
+    chat_html = vctx.eval("__StoryWeb.renderChatNarrative(" + json.dumps(chat_text, ensure_ascii=False) + ")")
+    m_bub1 = re.search(r'<div class="chat-turn" data-speaker="드레이코 말포이">.*?</div></div>', chat_html, re.S)
+    bub1 = m_bub1.group(0) if m_bub1 else ""
+    check("v1.4.2 renderChatNarrative DOM: narration flows in p.chat-narration (no bubble) and dialogue sits in .chat-turn-bubble",
+          '<p class="chat-narration">기차가 덜컹거리며 달렸다.</p>' in chat_html
+          and '<p class="chat-narration">창밖으로 어둠이 흘렀다.</p>' in chat_html
+          and 'class="chat-turn-bubble"' in chat_html and 'class="chat-flow"' in chat_html
+          and 'class="scene-head chat-scene-head"' in chat_html
+          and "기차가 덜컹거리며 달렸다." not in bub1
+          and "흥, 네가 뭘 안다고." in bub1 and '<em class="action">' in bub1
+          and '<span class="dialogue">' in bub1, chat_html[:300])
+    check("v1.4.2 renderChatNarrative DOM: speaker name + small round avatar badge above bubble, initials deterministic (드말 · 론위)",
+          '<div class="chat-turn-head">' in chat_html
+          and '<span class="chat-speaker">드레이코 말포이</span>' in chat_html
+          and "chat-avatar chat-avatar-default" in chat_html and "data-avatar-color=" in chat_html
+          and ">드말</span>" in chat_html and ">론위</span>" in chat_html)
+    nameless = vctx.eval("__StoryWeb.renderChatNarrative(" + json.dumps('여관 주인은 컵을 닦았다.\n\n"일찍 일어났네."', ensure_ascii=False) + ")")
+    check("v1.4.2 renderChatNarrative: unclear speaker → clean nameless bubble (chat-turn-nameless, no head) while narration stays outside",
+          'class="chat-turn chat-turn-nameless"' in nameless and "chat-turn-head" not in nameless
+          and "chat-speaker" not in nameless and '<p class="chat-narration">여관 주인은 컵을 닦았다.</p>' in nameless
+          and '<div class="chat-turn-bubble"><p><span class="dialogue">' in nameless)
+
+    check("v1.4.2 default avatar: initials 1–2 chars for Korean/Latin/multi-word names, deterministic palette color from hash",
+          vctx.eval("__StoryWeb.avatarInitials('톰 리들')") == "톰리"
+          and vctx.eval("__StoryWeb.avatarInitials('헤일리 송')") == "헤송"
+          and vctx.eval("__StoryWeb.avatarInitials('리키')") == "리"
+          and vctx.eval("__StoryWeb.avatarInitials('Harry Potter')") == "HP"
+          and vctx.eval("__StoryWeb.avatarInitials('고블린 (그린고츠 직원)')") == "고"
+          and vctx.eval("__StoryWeb.avatarColorIndex('톰 리들')") == vctx.eval("__StoryWeb.avatarColorIndex('톰 리들')")
+          and len(vj("__StoryWeb.AVATAR_PALETTE")) == 16
+          and len(set(vctx.eval("__StoryWeb.avatarColorIndex(" + json.dumps(n, ensure_ascii=False) + ")") for n in ["톰 리들", "헤일리 송", "론 위즐리", "수 리", "리키", "드레이코 말포이"])) >= 3)
+    badge = vctx.eval("__StoryWeb.avatarBadgeHtml('톰 리들')")
+    custom_badge = vctx.eval("__StoryWeb.avatarBadgeHtml('톰 리들', {avatarUrl:'data:image/webp;base64,AAAA'})")
+    check("v1.4.2 avatarBadgeHtml: default badge carries inline background-color + initial; custom data URL renders <img> circle",
+          "chat-avatar-default" in badge and "background-color:#" in badge and ">톰리</span>" in badge
+          and "chat-avatar-custom" in custom_badge and '<img src="data:image/webp;base64,AAAA"' in custom_badge
+          and "alt=" in custom_badge)
+
+    av_prompt = vctx.eval("__StoryWeb.buildAvatarPrompt({name:'톰 리들', traits:'11세 소년, 단정한 이목구비, 검은 머리, 창백한 피부', facts:['슬리데린 1학년', '고아원 출신']})")
+    check("v1.4.2 buildAvatarPrompt: single bust portrait 1:1 from traits + facts + age/house clues, no text/watermark, child-safe note",
+          all(s in av_prompt for s in ["프로필 초상화", "단독", "상반신", "1:1", "정사각형", "톰 리들", "검은 머리",
+                                       "슬리데린", "초록·은색", "약 11세", "슬리데린 1학년", "고아원 출신",
+                                       "글자·말풍선·워터마크", "NOT an adult"]), av_prompt[:260])
+    persona_prompt = vctx.eval("__StoryWeb.buildPersonaAvatarPrompt({})")
+    check("v1.4.2 buildPersonaAvatarPrompt: uses persona name/text + world dormitory clue",
+          "헤일리 송" in persona_prompt and "11살 여자아이" in persona_prompt and "검은 머리" in persona_prompt
+          and "래번클로" in persona_prompt and "파랑·청동색" in persona_prompt)
+
+    # cropSquareImageDataUrl (가짜 Image/canvas로 중앙 크롭 확인)
+    vctx.eval("""
+    globalThis.__cropDraw = [];
+    globalThis.__cropMode = 'webp';
+    globalThis.Image = function () {
+      var self = this;
+      Object.defineProperty(self, 'src', { set: function (v) {
+        self._src = v; self.naturalWidth = 400; self.naturalHeight = 300;
+        setTimeout(function () { if (self.onload) self.onload(); }, 0);
+      }, get: function () { return self._src; } });
+    };
+    var __origCreateV = document.createElement;
+    document.createElement = function (tag) {
+      if (tag === 'canvas') {
+        return {
+          width: 0, height: 0,
+          getContext: function () { return { drawImage: function (img, sx, sy, sw, sh, dx, dy, dw, dh) { __cropDraw.push([sx, sy, sw, sh, dx, dy, dw, dh]); } }; },
+          toDataURL: function (type) {
+            if (__cropMode === 'webp' && type === 'image/webp') return 'data:image/webp;base64,Q1JPUFdFQg==';
+            if (__cropMode === 'jpeg' && type === 'image/jpeg') return 'data:image/jpeg;base64,Q1JPUEpQRw==';
+            return 'data:image/png;base64,UkFX';
+          }
+        };
+      }
+      return __origCreateV(tag);
+    };
+    """)
+    crop1 = js_async(vctx, "__StoryWeb.cropSquareImageDataUrl('data:image/png;base64,QUJD', 160, 0.85)")
+    check("v1.4.2 cropSquareImageDataUrl: 400x300 → center square (sx=50, sy=0, 300x300) drawn to 160x160 and saved as WebP",
+          crop1 == "data:image/webp;base64,Q1JPUFdFQg=="
+          and vj("__cropDraw") == [[50, 0, 300, 300, 0, 0, 160, 160]], str(vj("__cropDraw")))
+    vctx.eval("__cropDraw = []; __cropMode = 'jpeg';")
+    crop2 = js_async(vctx, "__StoryWeb.cropSquareImageDataUrl('data:image/png;base64,QUJD', 160, 0.85)")
+    check("v1.4.2 cropSquareImageDataUrl: falls back to JPEG when WebP isn't supported",
+          crop2 == "data:image/jpeg;base64,Q1JPUEpQRw==", crop2)
+    vctx.eval("__cropMode = 'webp';")
+
+    # ---------- (4) E2E — 보기 전환 · 아바타 업로드/삭제/AI 초상화 · 백업/분기 보존 ----------
+    e2ctx = make_story_ctx(app_src)
+
+    def ej(expr):
+        return json.loads(e2ctx.eval("JSON.stringify(" + expr + ")"))
+
+    js_async(e2ctx, "__StoryWeb.openDB()")
+    js_async(e2ctx, "__StoryWeb.loadSettings()")
+    js_async(e2ctx, "__StoryWeb.dbPut('settings', {key:'apiKey', value:'sk-or-test'})")
+    js_async(e2ctx, "__StoryWeb.loadSettings()")
+    esid = js_async(e2ctx, "__StoryWeb.createScenario({title:'채팅 보기 테스트', subtitle:'', systemPrompt:'세계관', personaName:'헤일리 송', personaText:'11살 여자아이, 흰 피부, 검은 머리', opening:'첫 장면.'})")
+    ent_tom = {"scenarioId": esid, "name": "톰 리들", "category": "current", "traits": "11세 소년, 단정한 이목구비, 검은 머리, 창백한 피부", "attitude": "", "facts": ["슬리데린 1학년"], "firstTurn": 1, "active": 1}
+    ent_ron = {"scenarioId": esid, "name": "론 위즐리", "category": "current", "traits": "11세 소년, 빨간 머리, 주근깨", "attitude": "", "facts": [], "firstTurn": 1, "active": 1}
+    js_async(e2ctx, "__StoryWeb.dbAdd('entities', " + json.dumps(ent_tom, ensure_ascii=False) + ")")
+    js_async(e2ctx, "__StoryWeb.dbAdd('entities', " + json.dumps(ent_ron, ensure_ascii=False) + ")")
+    user_content = '*고개를 끄덕였다.* "안녕, 톰."'
+    asst1_content = '1991년 9월 1일 · 저녁 6:40 · 기차\n\n*톰 리들은 인상을 찌푸리며 낮추어 말했다.* "이제야 받네."\n\n기차가 덜컹거렸다.\n\n"어디서 왔지?"'
+    asst2_content = '*론 위즐리가 웃음을 터뜨렸다.* "그래도 재밌잖아."'
+    for msg in [
+        {"scenarioId": esid, "turnNum": 1, "role": "user", "content": user_content, "kind": "chat", "createdAt": "2026-12-24T01:00:00Z", "variants": [{"content": user_content}]},
+        {"scenarioId": esid, "turnNum": 1, "role": "assistant", "content": asst1_content, "kind": "chat", "createdAt": "2026-12-24T01:00:01Z", "variants": [{"content": asst1_content}]},
+        {"scenarioId": esid, "turnNum": 2, "role": "assistant", "content": asst2_content, "kind": "chat", "createdAt": "2026-12-24T01:00:02Z", "variants": [{"content": asst2_content}]},
+    ]:
+        js_async(e2ctx, "__StoryWeb.dbAdd('messages', " + json.dumps(msg, ensure_ascii=False) + ")")
+    js_async(e2ctx, "__StoryWeb.activateScenario(%d)" % esid)
+
+    e2ctx.eval("""
+    globalThis.__toasts = [];
+    globalThis.__attrs = {};
+    document.documentElement.setAttribute = function (k, v) { __attrs[k] = String(v); };
+    document.documentElement.getAttribute = function (k) { return __attrs[k] || null; };
+    __StoryWeb.dom.toastWrap = { appendChild: function (el) { __toasts.push(String(el.textContent || '')); } };
+    __StoryWeb.dom.messages = { innerHTML: '', querySelector: function () { return null; } };
+    __StoryWeb.dom.memBody = { innerHTML: '', scrollTop: 0, querySelector: function () { return null; }, querySelectorAll: function () { return []; } };
+    globalThis.__viewBtns = {};
+    ['novel', 'chat'].forEach(function (m) {
+      __viewBtns[m] = {
+        _attrs: { 'data-view-mode': m, 'aria-pressed': m === 'novel' ? 'true' : 'false' },
+        _cls: m === 'novel',
+        getAttribute: function (k) { return this._attrs[k] || null; },
+        setAttribute: function (k, v) { this._attrs[k] = String(v); },
+        classList: { toggle: function (c, on) { __viewBtns[m]._cls = !!on; } }
+      };
+    });
+    __StoryWeb.dom.viewModeGroup = { querySelectorAll: function () { return [__viewBtns.novel, __viewBtns.chat]; } };
+    __StoryWeb.dom.btnViewMode = { textContent: '', title: '', _attrs: {}, setAttribute: function (k, v) { this._attrs[k] = String(v); } };
+    globalThis.__memClick = function (act, eid) {
+      var btn = {
+        getAttribute: function (k) { return k === 'data-mem-act' ? act : null; },
+        closest: function (s2) { return s2 === '[data-entity-id]' ? { getAttribute: function (k) { return k === 'data-entity-id' ? String(eid) : null; } } : null; }
+      };
+      return __StoryWeb.onMemoryClick({ target: { closest: function (sel) { return sel === '[data-mem-act]' ? btn : null; } } });
+    };
+    """)
+
+    # 보기 스타일 전환
+    e2ctx.eval("__StoryWeb.applyViewMode('novel'); __StoryWeb.renderMessages();")
+    novel_html = e2ctx.eval("__StoryWeb.dom.messages.innerHTML")
+    check("v1.4.2 E2E view: default novel renders classic markup (no .chat-turn-bubble / .chat-narration) with dialogue span",
+          "chat-turn-bubble" not in novel_html and "chat-narration" not in novel_html
+          and '<span class="dialogue">&quot;이제야 받네.&quot;</span>' in novel_html
+          and e2ctx.eval("__attrs['data-view']") == "novel"
+          and e2ctx.eval("__StoryWeb.dom.btnViewMode.textContent") == "📖")
+    toggled = js_async(e2ctx, "__StoryWeb.toggleViewMode()")
+    chat_html2 = e2ctx.eval("__StoryWeb.dom.messages.innerHTML")
+    check("v1.4.2 E2E view: toggle → chat mode persists viewMode to IndexedDB, sets html[data-view=chat], button 💬, seg buttons pressed",
+          toggled == "chat"
+          and e2ctx.eval("__StoryWeb.state.settings.viewMode") == "chat"
+          and js_async(e2ctx, "__StoryWeb.dbGet('settings','viewMode').then(function(r){return r.value;})") == "chat"
+          and e2ctx.eval("__attrs['data-view']") == "chat"
+          and e2ctx.eval("__StoryWeb.dom.btnViewMode.textContent") == "💬"
+          and e2ctx.eval("__viewBtns.chat._cls && __viewBtns.chat._attrs['aria-pressed'] === 'true' && !__viewBtns.novel._cls") is True
+          and "채팅·나레이션형으로 보는 중" in ej("__toasts")[-1])
+    m_bub_tom = re.search(r'<div class="chat-turn" data-speaker="톰 리들">.*?</div></div>', chat_html2, re.S)
+    bub_tom = m_bub_tom.group(0) if m_bub_tom else ""
+    check("v1.4.2 E2E view: chat DOM — narration flows without bubble, 톰 리들 bubble has name + initial avatar + dialogue, narration outside bubble",
+          '<p class="chat-narration">기차가 덜컹거렸다.</p>' in chat_html2
+          and '<p class="chat-narration">1991년 9월 1일' not in chat_html2
+          and 'class="scene-head chat-scene-head"' in chat_html2
+          and '<span class="chat-speaker">톰 리들</span>' in chat_html2 and ">톰리</span>" in chat_html2
+          and "이제야 받네." in bub_tom and "기차가 덜컹거렸다." not in bub_tom
+          and chat_html2.count('data-speaker="톰 리들"') == 2
+          and ">론위</span>" in chat_html2 and '<span class="chat-speaker">론 위즐리</span>' in chat_html2, chat_html2[:300])
+    check("v1.4.2 E2E view: user message is right-aligned player bubble (.chat-turn.is-user) with player name + avatar",
+          'class="chat-turn is-user" data-speaker="헤일리 송"' in chat_html2
+          and '<span class="chat-speaker">헤일리 송</span>' in chat_html2 and ">헤송</span>" in chat_html2
+          and 'class="chat-turn-bubble"><p><em class="action">고개를 끄덕였다.</em> <span class="dialogue">&quot;안녕, 톰.&quot;</span></p>' in chat_html2)
+    back_novel = js_async(e2ctx, "__StoryWeb.setViewMode('novel', {silent:true})")
+    back_html = e2ctx.eval("__StoryWeb.dom.messages.innerHTML")
+    check("v1.4.2 E2E view: switching back to novel restores the original rendering anytime",
+          back_novel == "novel" and "chat-turn-bubble" not in back_html
+          and '<span class="dialogue">&quot;이제야 받네.&quot;</span>' in back_html
+          and e2ctx.eval("__attrs['data-view']") == "novel")
+    js_async(e2ctx, "__StoryWeb.setViewMode('chat', {silent:true})")
+
+    # 업로드 · 삭제 · AI 초상화 스텁
+    e2ctx.eval("""
+    globalThis.__cropDraw = [];
+    globalThis.__cropOut = 'VVBMT0FE';
+    globalThis.FileReader = function () {
+      var self = this;
+      this.readAsDataURL = function (file) { self.result = file.dataUrl; setTimeout(function () { if (self.onload) self.onload(); }, 0); };
+    };
+    globalThis.Image = function () {
+      var self = this;
+      Object.defineProperty(self, 'src', { set: function (v) { self._src = v; self.naturalWidth = 400; self.naturalHeight = 300; setTimeout(function () { if (self.onload) self.onload(); }, 0); }, get: function () { return self._src; } });
+    };
+    var __origCreateE = document.createElement;
+    document.createElement = function (tag) {
+      if (tag === 'canvas') {
+        return {
+          width: 0, height: 0,
+          getContext: function () { return { drawImage: function (img, sx, sy, sw, sh, dx, dy, dw, dh) { __cropDraw.push([sx, sy, sw, sh, dx, dy, dw, dh]); } }; },
+          toDataURL: function (type) { return type === 'image/webp' ? ('data:image/webp;base64,' + __cropOut) : ('data:image/jpeg;base64,SlBH'); }
+        };
+      }
+      return __origCreateE(tag);
+    };
+    """)
+    eid = ej("__StoryWeb.state.memory.entities.filter(function(e){return e.name==='톰 리들';})[0].id")
+    upl = js_async(e2ctx, "__StoryWeb.handleAvatarFile('entity', %d, {type:'image/png', dataUrl:'data:image/png;base64,QUJD'})" % eid)
+    ent_av = js_async(e2ctx, "__StoryWeb.dbGet('entities', %d).then(function(e){return e.avatar;})" % eid)
+    chat_with_avatar = e2ctx.eval("__StoryWeb.dom.messages.innerHTML")
+    mem_html = e2ctx.eval("__StoryWeb.memEntitiesHtml()")
+    check("v1.4.2 E2E upload: phone photo (accept=image/*) → FileReader → 160x160 center crop WebP saved to entity.avatar in IndexedDB",
+          upl == "data:image/webp;base64,VVBMT0FE" and ent_av == "data:image/webp;base64,VVBMT0FE"
+          and ej("__cropDraw") == [[50, 0, 300, 300, 0, 0, 160, 160]],
+          str(ent_av))
+    check("v1.4.2 E2E upload: chat bubble for 톰 리들 now shows the custom photo <img> and the entity card shows preview + 🖼️ 사진",
+          'data-avatar-for="톰 리들"><img src="data:image/webp;base64,VVBMT0FE"' in chat_with_avatar
+          and 'class="chat-avatar chat-avatar-custom ent-avatar"' in mem_html
+          and 'src="data:image/webp;base64,VVBMT0FE"' in mem_html
+          and '🖼️ 사진' in mem_html and "data:image/webp;base64,VVBMT0FE" in chat_with_avatar)
+
+    e2ctx.eval("__StoryWeb.state.memTab = 'entities';")
+    js_async(e2ctx, "__memClick('toggle-avatar-panel', %d)" % eid)
+    panel_html = e2ctx.eval("__StoryWeb.dom.memBody.innerHTML")
+    check("v1.4.2 E2E editor panel: 🖼️ 사진 opens panel with 📷 폰에서 사진 선택(file accept=image/*), ✨ AI 초상화 생성, 기본 아바타로 되돌리기",
+          'data-avatar-panel="%d"' % eid in panel_html
+          and ('data-avatar-file="entity:%d"' % eid) in panel_html
+          and 'accept="image/*"' in panel_html and "📷 폰에서 사진 선택" in panel_html
+          and "✨ AI 초상화 생성" in panel_html and "기본 아바타로 되돌리기" in panel_html
+          and "제미나이 3.1 Flash Lite Image" in panel_html)
+
+    e2ctx.eval("""
+    __StoryWeb.state.memTab = 'entities';
+    globalThis.__pending = [];
+    globalThis.fetch = function (url, opts) {
+      return new Promise(function (resolve, reject) { __pending.push({ url: url, body: JSON.parse(opts.body), resolve: resolve }); });
+    };
+    globalThis.__cropOut = 'QUlQT1JU';
+    """)
+    e2ctx.eval("__StoryWeb.generateEntityAvatar(%d);" % eid)
+    check("v1.4.2 E2E AI portrait: uses the current cost-effective image model (제미나이 3.1 Flash Lite Image), modalities [image,text], safety_settings",
+          ej("__pending.length") == 1
+          and ej("__pending[0].body.model") == "google/gemini-3.1-flash-lite-image"
+          and ej("__pending[0].body.modalities") == ["image", "text"]
+          and ej("__pending[0].body.safety_settings.length") == 4
+          and ej("__pending[0].url") == "https://openrouter.ai/api/v1/chat/completions")
+    av_req_prompt = ej("__pending[0].body.messages[0].content")
+    check("v1.4.2 E2E AI portrait: prompt built from traits + facts + age/house clues (검은 머리 · 슬리데린 1학년 · 약 11세 · 워터마크 금지)",
+          all(s in av_req_prompt for s in ["프로필 초상화", "톰 리들", "검은 머리", "슬리데린 1학년", "약 11세", "슬리데린", "초록·은색", "워터마크", "단독", "상반신"]),
+          av_req_prompt[:260])
+    check("v1.4.2 E2E AI portrait: while pending, avatarJobs tracks it and the entity card shows disabled ✨ 초상화 생성 중…",
+          e2ctx.eval("__StoryWeb.isAvatarGenerating('entity', %d)" % eid) is True
+          and ej("Object.keys(__StoryWeb.avatarJobs).length") == 1
+          and "✨ 초상화 생성 중…" in e2ctx.eval("__StoryWeb.dom.memBody.innerHTML")
+          and "disabled" in e2ctx.eval("__StoryWeb.dom.memBody.innerHTML"))
+    e2ctx.eval("__pending[0].resolve({ ok: true, status: 200, json: function () { return Promise.resolve({ choices: [{ message: { images: [{ url: 'data:image/png;base64,' + new Array(40).join('Z') }] } }], usage: { cost: 0.04 } }); } });")
+    pump(e2ctx)
+    ent_ai = js_async(e2ctx, "__StoryWeb.dbGet('entities', %d).then(function(e){return e.avatar;})" % eid)
+    check("v1.4.2 E2E AI portrait: response image is auto-cropped (160x160) and saved to entity.avatar; toast shows name + cost; job cleared",
+          ent_ai == "data:image/webp;base64,QUlQT1JU"
+          and ej("Object.keys(__StoryWeb.avatarJobs).length") == 0
+          and "톰 리들" in ej("__toasts")[-1] and "프로필 사진을 만들었어요" in ej("__toasts")[-1]
+          and "$0.040000" in ej("__toasts")[-1]
+          and "생성 중" not in e2ctx.eval("__StoryWeb.dom.memBody.innerHTML"), ej("__toasts")[-1])
+
+    js_async(e2ctx, "__memClick('clear-avatar', %d)" % eid)
+    ent_cleared = js_async(e2ctx, "__StoryWeb.dbGet('entities', %d).then(function(e){return e.avatar;})" % eid)
+    chat_default = e2ctx.eval("__StoryWeb.dom.messages.innerHTML")
+    check("v1.4.2 E2E clear: 기본 아바타로 되돌리기 removes entity.avatar from IndexedDB and restores the default initial badge",
+          ent_cleared is None
+          and 'data-avatar-for="톰 리들"><img' not in chat_default
+          and ">톰리</span>" in chat_default
+          and "기본 아바타로 되돌렸어요" in ej("__toasts")[-1])
+
+    # 플레이어(페르소나) 아바타
+    e2ctx.eval("globalThis.__cropOut = 'UEVSU09OQQ==';")
+    p_upl = js_async(e2ctx, "__StoryWeb.handleAvatarFile('persona', null, {type:'image/jpeg', dataUrl:'data:image/png;base64,QUJD'})")
+    sc_row = js_async(e2ctx, "__StoryWeb.dbGet('scenarios', %d)" % esid)
+    chat_user = e2ctx.eval("__StoryWeb.dom.messages.innerHTML")
+    check("v1.4.2 E2E persona upload: saved as scenario.persona.avatar (160x160) and shown in the right-aligned player bubble",
+          p_upl == "data:image/webp;base64,UEVSU09OQQ=="
+          and sc_row.get("persona", {}).get("avatar") == "data:image/webp;base64,UEVSU09OQQ=="
+          and 'class="chat-turn is-user" data-speaker="헤일리 송"' in chat_user
+          and 'data-avatar-for="헤일리 송"><img src="data:image/webp;base64,UEVSU09OQQ=="' in chat_user)
+    e2ctx.eval("""
+    __StoryWeb.dom.scnPersonaName = { value: '헤일리 송' };
+    __StoryWeb.dom.scnPersonaText = { value: '11살 여자아이, 흰 피부, 검은 머리, 래번클로' };
+    __StoryWeb.dom.personaAvatarPreview = { innerHTML: '' };
+    __StoryWeb.dom.btnPersonaAiAvatar = { disabled: false, textContent: '' };
+    __StoryWeb.dom.btnPersonaAvatarClear = { hidden: false };
+    globalThis.__cropOut = 'UEVSU09OQUk=';
+    globalThis.__pending = [];
+    """)
+    e2ctx.eval("__StoryWeb.generatePersonaAvatar();")
+    persona_req_prompt = ej("__pending[0].body.messages[0].content") if ej("__pending.length") else ""
+    check("v1.4.2 E2E persona AI portrait: prompt carries persona name/text + house clue, model Flash Lite Image, button shows generating",
+          ej("__pending.length") == 1
+          and ej("__pending[0].body.model") == "google/gemini-3.1-flash-lite-image"
+          and "헤일리 송" in persona_req_prompt and "검은 머리" in persona_req_prompt
+          and "래번클로" in persona_req_prompt and "프로필 초상화" in persona_req_prompt
+          and e2ctx.eval("__StoryWeb.dom.btnPersonaAiAvatar.disabled") is True
+          and "생성 중" in e2ctx.eval("__StoryWeb.dom.btnPersonaAiAvatar.textContent"))
+    e2ctx.eval("__pending[0].resolve({ ok: true, status: 200, json: function () { return Promise.resolve({ choices: [{ message: { images: [{ url: 'data:image/png;base64,' + new Array(40).join('Z') }] } }], usage: { cost: 0.02 } }); } });")
+    pump(e2ctx)
+    sc_ai = js_async(e2ctx, "__StoryWeb.dbGet('scenarios', %d)" % esid)
+    check("v1.4.2 E2E persona AI portrait: auto-cropped avatar saved to scenario.persona.avatar, preview refreshed, toast shown",
+          sc_ai.get("persona", {}).get("avatar") == "data:image/webp;base64,UEVSU09OQUk="
+          and "data:image/webp;base64,UEVSU09OQUk=" in e2ctx.eval("__StoryWeb.dom.personaAvatarPreview.innerHTML")
+          and "내 캐릭터 프로필 사진을 만들었어요" in ej("__toasts")[-1]
+          and e2ctx.eval("__StoryWeb.dom.btnPersonaAiAvatar.disabled") is False)
+
+    # 시나리오 저장이 프로필 사진을 지우지 않는지
+    e2ctx.eval("""
+    __StoryWeb.dom.scnTitle = { value: '채팅 보기 테스트' };
+    __StoryWeb.dom.scnSubtitle = { value: '' };
+    __StoryWeb.dom.scnSystemPrompt = { value: '세계관' };
+    __StoryWeb.dom.scnCoreRules = { value: '' };
+    __StoryWeb.dom.scnGenerationHints = { value: '' };
+    """)
+    js_async(e2ctx, "__StoryWeb.saveScenarioEdits()")
+    sc_after_save = js_async(e2ctx, "__StoryWeb.dbGet('scenarios', %d)" % esid)
+    check("v1.4.2 E2E: saving the scenario (saveScenarioEdits) does not wipe persona.avatar",
+          sc_after_save.get("persona", {}).get("avatar") == "data:image/webp;base64,UEVSU09OQUk=")
+
+    # 백업 · 복원 · 분기 연동
+    js_async(e2ctx, "__StoryWeb.setEntityAvatar(%d, 'data:image/webp;base64,VE9NQVZB')" % eid)
+    backup = js_async(e2ctx, "__StoryWeb.collectBackupData()")
+    bjson = json.dumps(backup, ensure_ascii=False)
+    check("v1.4.2 backup export: includes entity avatar, persona avatar, and viewMode setting",
+          "VE9NQVZB" in bjson and "UEVSU09OQUk=" in bjson
+          and backup.get("settings", {}).get("viewMode") == "chat")
+    new_sid = js_async(e2ctx, "__StoryWeb.applyBackup(" + json.dumps(backup, ensure_ascii=False) + ")")
+    imp_ents = js_async(e2ctx, "__StoryWeb.dbByIndex('entities','scenarioId',%d)" % new_sid)
+    imp_sc = js_async(e2ctx, "__StoryWeb.dbGet('scenarios', %d)" % new_sid)
+    check("v1.4.2 backup import: avatars survive on the new story's entities and persona; viewMode stays chat",
+          any(e.get("avatar") == "data:image/webp;base64,VE9NQVZB" for e in imp_ents)
+          and imp_sc.get("persona", {}).get("avatar") == "data:image/webp;base64,UEVSU09OQUk="
+          and e2ctx.eval("__StoryWeb.state.settings.viewMode") == "chat"
+          and e2ctx.eval("__attrs['data-view']") == "chat",
+          json.dumps([e.get("name") for e in imp_ents], ensure_ascii=False))
+    js_async(e2ctx, "__StoryWeb.switchScenario(%d, {silent:true})" % esid)
+    bmid = ej("__StoryWeb.state.messages.filter(function(m){return m.role==='assistant' && m.kind==='chat';})[0].id")
+    bid = js_async(e2ctx, "__StoryWeb.branchFromMessage(%d, '분기 이야기')" % bmid)
+    br_ents = js_async(e2ctx, "__StoryWeb.dbByIndex('entities','scenarioId',%d)" % bid)
+    br_sc = js_async(e2ctx, "__StoryWeb.dbGet('scenarios', %d)" % bid)
+    check("v1.4.2 branch (🌿): copies entity avatars and persona avatar to the branched story",
+          bid and bid > 0
+          and any(e.get("avatar") == "data:image/webp;base64,VE9NQVZB" for e in br_ents)
+          and br_sc.get("persona", {}).get("avatar") == "data:image/webp;base64,UEVSU09OQUk=")
+
+    # 중복 인물 합치기에서도 아바타 보존
+    js_async(e2ctx, "__StoryWeb.switchScenario(%d, {silent:true})" % esid)
+    ron_dup = {"scenarioId": esid, "name": "론 위즐리 (Ron)", "category": "current", "traits": "", "attitude": "", "facts": [], "firstTurn": 1, "active": 1, "avatar": "data:image/webp;base64,Uk9OQVZB"}
+    js_async(e2ctx, "__StoryWeb.dbAdd('entities', " + json.dumps(ron_dup, ensure_ascii=False) + ")")
+    js_async(e2ctx, "__StoryWeb.loadMemory()")
+    merged_n = js_async(e2ctx, "__StoryWeb.mergeDuplicateEntities()")
+    ron_ents = [e for e in js_async(e2ctx, "__StoryWeb.dbByIndex('entities','scenarioId',%d)" % esid) if "론 위즐리" in e.get("name", "")]
+    check("v1.4.2 merge duplicates keeps an avatar from either card",
+          merged_n >= 1 and len(ron_ents) == 1 and ron_ents[0].get("avatar") == "data:image/webp;base64,Uk9OQVZB",
+          json.dumps(ron_ents, ensure_ascii=False)[:200])
 
     # ------------------------------------------------------------------
     print("\n============================================")

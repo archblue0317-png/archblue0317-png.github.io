@@ -10,7 +10,7 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 2;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.4.1';
+var APP_VERSION = '1.4.2';
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
@@ -114,6 +114,7 @@ var DEFAULT_SETTINGS = {
   lengthGuideText: DEFAULT_LENGTH_GUIDE,
   theme: 'dark',
   fontSize: 'medium',
+  viewMode: 'novel',
   illustModel: 'google/gemini-3.1-flash-lite-image',
   illustMotion: true
 };
@@ -711,6 +712,12 @@ function buildSystemPrompt(scenario, settings, memory, related, introText) {
   var hints = String(scenario.generationHints || '').trim() || DEFAULT_GENERATION_HINTS;
   parts.push('\n' + hints);
 
+  /* v1.4.2: 채팅·나레이션 보기에서 화자 추론이 잘 되도록, 자연스러운 지문+대사 구분을 해치지 않는 선에서 화자 표기를 살짝 보강 */
+  parts.push('\n══════════ [화자·대사 구분 — 읽기 쉽게] ══════════\n' +
+    '- 대사를 쓸 때는 누가 말하는지 대사 바로 앞이나 뒤의 지문으로 분명히 밝혀라. (예: *말포이는 눈을 가늘게 뜨며 낮추어 물었다.* "…")\n' +
+    '- 여러 인물이 대화할 때는 화자가 바뀔 때마다 이름이나 호칭을 드러내어, 독자가 누구의 대사인지 놓치지 않게 하라.\n' +
+    '- `이름: "대사"` 같은 형식을 억지로 강요하지 말고, 소설형 문장 흐름과 *행동·심리* 지문을 자연스럽게 유지하라.');
+
   if (settings.lengthGuideOn !== false) {
     var lg = String(settings.lengthGuideText || '').trim();
     if (lg) parts.push('\n[분량 지침]\n- ' + lg);
@@ -798,6 +805,681 @@ function renderNarrative(raw) {
   return out.join('');
 }
 
+/* ============================================================
+   v1.4.2 — 💬 채팅·나레이션 보기 & 👤 캐릭터 프로필 사진(아바타)
+   ============================================================ */
+
+var VIEW_MODES = ['novel', 'chat'];
+var AVATAR_SIZE = 160;
+var AVATAR_QUALITY = 0.85;
+
+/* 프로필 사진이 없는 캐릭터의 기본 아바타 — 이름에서 결정론적으로 뽑은 딥 톤 배경 */
+var AVATAR_PALETTE = [
+  { bg: '#4c5fd7', fg: '#ffffff' }, /* 인디고 */
+  { bg: '#7b4bb7', fg: '#ffffff' }, /* 퍼플 */
+  { bg: '#a8476b', fg: '#ffffff' }, /* 로즈 */
+  { bg: '#b0573a', fg: '#ffffff' }, /* 테라코타 */
+  { bg: '#8a6a1f', fg: '#ffffff' }, /* 앰버 */
+  { bg: '#3c7a4e', fg: '#ffffff' }, /* 그린 */
+  { bg: '#2f7b7a', fg: '#ffffff' }, /* 틸 */
+  { bg: '#3a6fa8', fg: '#ffffff' }, /* 블루 */
+  { bg: '#5a6285', fg: '#ffffff' }, /* 슬레이트 */
+  { bg: '#7a5a8f', fg: '#ffffff' }, /* 플럼 */
+  { bg: '#9a5a5a', fg: '#ffffff' }, /* 브릭 로즈 */
+  { bg: '#5f7a3a', fg: '#ffffff' }, /* 올리브 */
+  { bg: '#3f5f8f', fg: '#ffffff' }, /* 스틸 블루 */
+  { bg: '#8f4f7a', fg: '#ffffff' }, /* 모브 */
+  { bg: '#2f6a5a', fg: '#ffffff' }, /* 포레스트 틸 */
+  { bg: '#7a5330', fg: '#ffffff' }  /* 브론즈 */
+];
+
+function normalizeViewMode(v) {
+  return v === 'chat' ? 'chat' : 'novel';
+}
+
+function isChatView() {
+  return normalizeViewMode(state.settings && state.settings.viewMode) === 'chat';
+}
+
+function applyViewMode(mode) {
+  var m = normalizeViewMode(mode);
+  if (typeof document !== 'undefined' && document.documentElement && document.documentElement.setAttribute) {
+    document.documentElement.setAttribute('data-view', m);
+  }
+  if (dom.btnViewMode) {
+    dom.btnViewMode.textContent = m === 'chat' ? '💬' : '📖';
+    dom.btnViewMode.title = m === 'chat' ? '지금: 채팅·나레이션형 — 눌러서 소설형으로' : '지금: 소설형 — 눌러서 채팅·나레이션형으로';
+    if (dom.btnViewMode.setAttribute) {
+      dom.btnViewMode.setAttribute('aria-label', dom.btnViewMode.title);
+      dom.btnViewMode.setAttribute('aria-pressed', m === 'chat' ? 'true' : 'false');
+    }
+  }
+  updateViewModeButtons();
+  return m;
+}
+
+function updateViewModeButtons() {
+  if (!dom.viewModeGroup) return;
+  var cur = normalizeViewMode(state.settings && state.settings.viewMode);
+  var btns = dom.viewModeGroup.querySelectorAll ? dom.viewModeGroup.querySelectorAll('[data-view-mode]') : [];
+  for (var i = 0; i < btns.length; i++) {
+    var on = btns[i].getAttribute('data-view-mode') === cur;
+    if (btns[i].classList) btns[i].classList.toggle('active', on);
+    btns[i].setAttribute('aria-pressed', on ? 'true' : 'false');
+  }
+}
+
+async function setViewMode(mode, opts) {
+  opts = opts || {};
+  var m = normalizeViewMode(mode);
+  await setSetting('viewMode', m);
+  applyViewMode(m);
+  renderMessages();
+  if (!opts.silent) showToast(m === 'chat' ? '💬 채팅·나레이션형으로 보는 중' : '📖 소설형으로 보는 중', '', 1500);
+  return m;
+}
+
+function toggleViewMode() {
+  return setViewMode(isChatView() ? 'novel' : 'chat');
+}
+
+/* ---------------- 화자 추론(inferSpeaker) · 대사/나레이션 분리 ---------------- */
+
+function entityDisplayName(e) {
+  var base = stripEntityNameParens((e && e.name) || '').trim();
+  return base || ((e && e.name) || '');
+}
+
+function findEntityById(id) {
+  var list = (state.memory && state.memory.entities) || [];
+  for (var i = 0; i < list.length; i++) if (list[i] && list[i].id === id) return list[i];
+  return null;
+}
+
+function findEntityByName(name) {
+  var want = normalizeEntityName(name);
+  if (!want) return null;
+  var list = (state.memory && state.memory.entities) || [];
+  var best = null;
+  for (var i = 0; i < list.length; i++) {
+    var e = list[i];
+    if (!e || e.active === 0) continue;
+    var n = normalizeEntityName(e.name || '');
+    if (!n) continue;
+    if (n === want) return e;
+    if (n.indexOf(want) !== -1 || want.indexOf(n) !== -1) {
+      if (!best || n.length > normalizeEntityName(best.name || '').length) best = e;
+    }
+  }
+  return best;
+}
+
+function speakerAliasesForEntity(e) {
+  var base = entityDisplayName(e);
+  var out = [];
+  if (base) out.push(base);
+  var tokens = base.split(/\s+/).filter(Boolean);
+  if (tokens.length > 1) {
+    for (var i = 0; i < tokens.length; i++) {
+      var t = tokens[i];
+      if ((/^[가-힣]{2,}$/.test(t) || /^[A-Za-z]{3,}$/.test(t)) && out.indexOf(t) === -1) out.push(t);
+    }
+  }
+  if (Array.isArray(e.aliases)) {
+    e.aliases.forEach(function (a) { var s = String(a == null ? '' : a).trim(); if (s && out.indexOf(s) === -1) out.push(s); });
+  }
+  if (typeof e.alias === 'string' && e.alias.trim() && out.indexOf(e.alias.trim()) === -1) out.push(e.alias.trim());
+  return out;
+}
+
+function stripQuotedText(text) {
+  return String(text == null ? '' : text)
+    .replace(/"[^"\n]*"/g, ' ')
+    .replace(/“[^”\n]*”/g, ' ');
+}
+
+/* 명시적 화자 표기: `이름: "대사"`, `[이름] "대사"` */
+function extractExplicitSpeaker(text) {
+  var s = String(text == null ? '' : text);
+  var mb = s.match(/\[([^\[\]\n]{1,24})\]\s*[:：\-—]?\s*(?:\*[^*\n]{1,80}\*\s*)?["“]/);
+  if (mb && mb[1].trim()) return mb[1].trim();
+  var reColon = /(?:^|\n)\s*([가-힣A-Za-z][가-힣A-Za-z0-9 _'-]{0,23})\s*[:：]\s*(?:\*[^*\n]{1,80}\*\s*)?["“]/g;
+  var m = reColon.exec(s);
+  if (m && m[1].trim()) {
+    var nm = m[1].trim();
+    if (nm.split(/\s+/).length <= 3 && !/^\d+$/.test(nm)) return nm;
+  }
+  var reDot = /(?:^|[.?!]\s+)\s*([가-힣A-Za-z][가-힣A-Za-z0-9 _'-]{0,23})\s*[:：]\s*(?:\*[^*\n]{1,80}\*\s*)?["“]/;
+  var m2 = reDot.exec(s);
+  if (m2 && m2[1].trim()) {
+    var nm2 = m2[1].trim();
+    if (nm2.split(/\s+/).length <= 3 && !/^\d+$/.test(nm2)) return nm2;
+  }
+  return '';
+}
+
+function findSubjectIndex(text, alias) {
+  var from = 0, found = -1;
+  while (true) {
+    var idx = text.indexOf(alias, from);
+    if (idx === -1) break;
+    var before = idx > 0 ? text.charAt(idx - 1) : '';
+    var after = text.slice(idx + alias.length, idx + alias.length + 4);
+    var boundary = !/[가-힣A-Za-z0-9]/.test(before);
+    if (boundary && /^(?:은|는|이|가|께서|도|만|의|에게|한테|와|과|랑|이랑|,|\s*[—–-])/.test(after)) found = idx;
+    from = idx + alias.length;
+  }
+  return found;
+}
+
+/* 같은 문단(또는 지문)에 인물 이름이 주어(~은/는/이/가/도/의/에게…)로 나오면 그 인물을 화자로 매핑 */
+function findSubjectSpeaker(text) {
+  var src = stripQuotedText(text);
+  if (!src.trim()) return null;
+  var list = (state.memory && state.memory.entities) || [];
+  var cands = [];
+  for (var i = 0; i < list.length; i++) {
+    var e = list[i];
+    if (!e || e.active === 0) continue;
+    var aliases = speakerAliasesForEntity(e);
+    for (var j = 0; j < aliases.length; j++) {
+      var a = aliases[j];
+      if (a) cands.push({ alias: a, entity: e, full: j === 0, len: a.length });
+    }
+  }
+  cands.sort(function (x, y) { return y.len - x.len; });
+  var best = null;
+  for (var c = 0; c < cands.length; c++) {
+    var cand = cands[c];
+    var idx = findSubjectIndex(src, cand.alias);
+    if (idx !== -1) {
+      if (!best || idx > best.idx || (idx === best.idx && cand.full && !best.full)) {
+        best = { idx: idx, entity: cand.entity, full: cand.full };
+      }
+    }
+  }
+  return best ? best.entity : null;
+}
+
+/* 화자 추론 결과(이름·엔티티·근거) — ①명시적 표기 ②주어 패턴(같은 문단 → 직전 지문) ③직전 화자 유지 ④기본 말풍선 */
+function resolveSpeaker(text, opts) {
+  opts = opts || {};
+  var explicit = extractExplicitSpeaker(text);
+  if (explicit) {
+    var expEnt = findEntityByName(explicit);
+    return { name: expEnt ? entityDisplayName(expEnt) : explicit, entity: expEnt || null, source: 'explicit' };
+  }
+  var ent = findSubjectSpeaker(text);
+  if (ent) return { name: entityDisplayName(ent), entity: ent, source: 'subject' };
+  var narr = opts.narration || [];
+  for (var i = narr.length - 1; i >= 0; i--) {
+    var ent2 = findSubjectSpeaker(narr[i]);
+    if (ent2) return { name: entityDisplayName(ent2), entity: ent2, source: 'context' };
+  }
+  if (opts.prevSpeaker) {
+    var prevEnt = findEntityByName(opts.prevSpeaker);
+    return { name: opts.prevSpeaker, entity: prevEnt || null, source: 'carry' };
+  }
+  return { name: null, entity: null, source: 'none' };
+}
+
+function inferSpeaker(text, opts) {
+  return resolveSpeaker(text, opts).name || null;
+}
+
+function isDialogueBlockText(text) {
+  return /"[^"\n]+"|“[^”\n]+”/.test(String(text == null ? '' : text));
+}
+
+/* 여러 줄 블록에서 대사 줄마다 별도 말풍선 단위로 나눈다 (바로 앞의 지문 줄은 그 대사에 붙임) */
+function splitDialogueBlockUnits(block) {
+  var lines = String(block || '').split('\n');
+  var quoteLines = 0;
+  for (var i = 0; i < lines.length; i++) if (isDialogueBlockText(lines[i])) quoteLines++;
+  if (quoteLines < 2) return [block];
+  var units = [];
+  var pending = [];
+  for (var li = 0; li < lines.length; li++) {
+    var line = lines[li];
+    if (!line.trim()) continue;
+    if (isDialogueBlockText(line)) {
+      if (pending.length) { units.push(pending.join('\n')); pending = []; }
+      units.push(line);
+    } else {
+      pending.push(line);
+    }
+  }
+  if (pending.length) units.push(pending.join('\n'));
+  return units;
+}
+
+function parseChatSegments(raw, opts) {
+  opts = opts || {};
+  var text = String(raw == null ? '' : raw).replace(/\r\n?/g, '\n').trim();
+  var segments = [];
+  if (!text) return segments;
+  var lines = text.split('\n');
+  var firstIdx = 0;
+  while (firstIdx < lines.length && !lines[firstIdx].trim()) firstIdx++;
+  if (firstIdx < lines.length) {
+    var firstLine = lines[firstIdx].trim();
+    if (/^(19|20)\d{2}년/.test(firstLine) && firstLine.indexOf('·') !== -1) {
+      segments.push({ type: 'scene-head', text: firstLine });
+      lines = lines.slice(firstIdx + 1);
+    } else {
+      lines = lines.slice(firstIdx);
+    }
+  } else {
+    lines = [];
+  }
+  var body = lines.join('\n').trim();
+  if (!body) return segments;
+
+  var blocks = body.split(/\n\s*\n/);
+  var prevSpeaker = opts.prevSpeaker || null;
+  var recentNarration = [];
+
+  function pushNarration(t) {
+    segments.push({ type: 'narration', text: t });
+    recentNarration.push(t);
+    if (recentNarration.length > 2) recentNarration.shift();
+  }
+
+  for (var i = 0; i < blocks.length; i++) {
+    var block = blocks[i].trim();
+    if (!block) continue;
+    if (!isDialogueBlockText(block)) { pushNarration(block); continue; }
+    var units = splitDialogueBlockUnits(block);
+    for (var u = 0; u < units.length; u++) {
+      var unit = String(units[u] || '').trim();
+      if (!unit) continue;
+      if (!isDialogueBlockText(unit)) { pushNarration(unit); continue; }
+      var info = resolveSpeaker(unit, { prevSpeaker: prevSpeaker, narration: recentNarration });
+      if (info.name) prevSpeaker = info.name;
+      segments.push({ type: 'bubble', text: unit, speaker: info.name, entity: info.entity, source: info.source });
+    }
+  }
+  return segments;
+}
+
+/* ---------------- 아바타 (기본 이니셜 배지 · 커스텀 사진) ---------------- */
+
+function avatarHash(name) {
+  var s = String(name == null ? '' : name).trim();
+  var h = 0;
+  for (var i = 0; i < s.length; i++) h = ((h * 31) + s.charCodeAt(i)) | 0;
+  return Math.abs(h);
+}
+
+function avatarColorIndex(name) {
+  return avatarHash(name) % AVATAR_PALETTE.length;
+}
+
+function avatarColorFor(name) {
+  return AVATAR_PALETTE[avatarColorIndex(name)];
+}
+
+function avatarInitials(name) {
+  var s = stripEntityNameParens(String(name == null ? '' : name)).trim();
+  if (!s) return '?';
+  var tokens = s.split(/\s+/).filter(Boolean);
+  if (!tokens.length) return '?';
+  if (tokens.length >= 2) {
+    var a = tokens[0].charAt(0), b = tokens[tokens.length - 1].charAt(0);
+    return (a + b).toUpperCase();
+  }
+  var t = tokens[0];
+  if (/^[A-Za-z]/.test(t)) return t.slice(0, 2).toUpperCase();
+  return t.charAt(0);
+}
+
+function isImageDataUrl(url) {
+  return typeof url === 'string' && url.indexOf('data:image/') === 0;
+}
+
+function avatarBadgeHtml(name, opts) {
+  opts = opts || {};
+  var s = String(name == null ? '' : name).trim() || '?';
+  var extra = opts.extraClass ? (' ' + opts.extraClass) : '';
+  var url = opts.avatarUrl;
+  if (url === undefined && opts.entity) url = opts.entity.avatar;
+  if (isImageDataUrl(url)) {
+    return '<span class="chat-avatar chat-avatar-custom' + extra + '" data-avatar-for="' + esc(s) + '"><img src="' + esc(url) + '" alt="' + esc(s + ' 프로필 사진') + '"></span>';
+  }
+  var idx = avatarColorIndex(s);
+  var col = AVATAR_PALETTE[idx];
+  return '<span class="chat-avatar chat-avatar-default' + extra + '" data-avatar-color="' + idx + '" style="background-color:' + col.bg + ';color:' + col.fg + '" aria-hidden="true">' + esc(avatarInitials(s)) + '</span>';
+}
+
+function chatAvatarHtml(name, opts) {
+  opts = opts || {};
+  if (!name) return '';
+  if (opts.avatarUrl !== undefined) return avatarBadgeHtml(name, { avatarUrl: opts.avatarUrl || '' });
+  var ent = opts.entity;
+  if (ent === undefined) ent = findEntityByName(name);
+  return avatarBadgeHtml(name, { entity: ent || null });
+}
+
+function personaDisplayName() {
+  var p = state.scenario && state.scenario.persona;
+  var n = p && String(p.name || '').trim();
+  return n || '플레이어';
+}
+
+function personaAvatarUrl() {
+  var p = state.scenario && state.scenario.persona;
+  return isImageDataUrl(p && p.avatar) ? p.avatar : '';
+}
+
+function buildChatTurnHtml(seg, opts) {
+  opts = opts || {};
+  var isUser = !!opts.user;
+  var speaker = seg && seg.speaker ? seg.speaker : '';
+  var avatar = speaker ? chatAvatarHtml(speaker, isUser ? { avatarUrl: opts.playerAvatar || '' } : { entity: seg.entity }) : '';
+  var head = speaker
+    ? '<div class="chat-turn-head">' + avatar + '<span class="chat-speaker">' + esc(speaker) + '</span></div>'
+    : '';
+  var text = String((seg && seg.text) || '');
+  var blocks = text.split(/\n\s*\n/);
+  var inner = '';
+  for (var i = 0; i < blocks.length; i++) {
+    if (!blocks[i].trim()) continue;
+    inner += '<p>' + renderBlockHtml(blocks[i]) + '</p>';
+  }
+  return '<div class="chat-turn' + (isUser ? ' is-user' : '') + (speaker ? '' : ' chat-turn-nameless') + '"' +
+    (speaker ? ' data-speaker="' + esc(speaker) + '"' : '') + '>' +
+    head +
+    '<div class="chat-turn-bubble">' + inner + '</div>' +
+  '</div>';
+}
+
+function renderChatNarrative(raw, opts) {
+  opts = opts || {};
+  var segments = parseChatSegments(raw, opts);
+  if (!segments.length) return '';
+  var out = [];
+  for (var i = 0; i < segments.length; i++) {
+    var seg = segments[i];
+    if (seg.type === 'scene-head') {
+      out.push('<div class="scene-head chat-scene-head">' + esc(seg.text) + '</div>');
+    } else if (seg.type === 'narration') {
+      out.push('<p class="chat-narration">' + renderBlockHtml(seg.text) + '</p>');
+    } else {
+      out.push(buildChatTurnHtml(seg, opts));
+    }
+  }
+  return '<div class="chat-flow">' + out.join('') + '</div>';
+}
+
+/* 보기 모드에 맞는 본문 렌더러 (소설형이면 기존 renderNarrative 그대로) */
+function renderNarrativeFor(raw, opts) {
+  opts = opts || {};
+  if (!isChatView()) return renderNarrative(raw);
+  if (opts.user) {
+    var pname = opts.playerName || personaDisplayName();
+    return buildChatTurnHtml({ text: String(raw == null ? '' : raw), speaker: pname, entity: null }, { user: true, playerAvatar: opts.playerAvatar !== undefined ? opts.playerAvatar : personaAvatarUrl() });
+  }
+  return renderChatNarrative(raw, opts);
+}
+
+/* ---------------- 아바타 이미지 처리 (파일 읽기 · 160x160 정사각 중앙 크롭) ---------------- */
+
+function readFileAsDataUrl(file) {
+  return new Promise(function (resolve, reject) {
+    if (!file) { reject(new Error('선택한 사진이 없어요.')); return; }
+    if (typeof FileReader === 'undefined') { reject(new Error('이 환경에서는 사진 파일을 읽을 수 없어요.')); return; }
+    var fr = new FileReader();
+    fr.onload = function () { resolve(String(fr.result || '')); };
+    fr.onerror = function () { reject(new Error('사진 파일을 읽지 못했어요.')); };
+    try { fr.readAsDataURL(file); } catch (e) { reject(e); }
+  });
+}
+
+function cropSquareImageDataUrl(dataUrl, size, quality) {
+  var sz = Number(size) || AVATAR_SIZE;
+  var q = (quality != null) ? Number(quality) : AVATAR_QUALITY;
+  return new Promise(function (resolve) {
+    try {
+      if (typeof document === 'undefined' || !document.createElement || typeof Image === 'undefined') { resolve(dataUrl); return; }
+      var img = new Image();
+      img.onload = function () {
+        try {
+          var w = img.naturalWidth || img.width || 0;
+          var h = img.naturalHeight || img.height || 0;
+          if (!w || !h) { resolve(dataUrl); return; }
+          var side = Math.min(w, h);
+          var sx = Math.round((w - side) / 2);
+          var sy = Math.round((h - side) / 2);
+          var canvas = document.createElement('canvas');
+          if (!canvas || typeof canvas.getContext !== 'function') { resolve(dataUrl); return; }
+          canvas.width = sz;
+          canvas.height = sz;
+          var ctx = canvas.getContext('2d');
+          if (!ctx || typeof ctx.drawImage !== 'function') { resolve(dataUrl); return; }
+          ctx.drawImage(img, sx, sy, side, side, 0, 0, sz, sz);
+          var out = '';
+          try { out = canvas.toDataURL('image/webp', q); } catch (e1) {}
+          if (!out || out.indexOf('data:image/webp') !== 0) {
+            try { out = canvas.toDataURL('image/jpeg', q); } catch (e2) {}
+          }
+          if (isImageDataUrl(out)) resolve(out);
+          else resolve(dataUrl);
+        } catch (e) { resolve(dataUrl); }
+      };
+      img.onerror = function () { resolve(dataUrl); };
+      img.src = dataUrl;
+    } catch (e) { resolve(dataUrl); }
+  });
+}
+
+/* ---------------- AI 초상화 프롬프트 ---------------- */
+
+function buildAvatarPrompt(info) {
+  info = info || {};
+  var name = String(info.name || '인물').trim() || '인물';
+  var traits = String(info.traits || '');
+  var facts = Array.isArray(info.facts) ? info.facts.slice(0, 3).join(' / ') : String(info.facts || '');
+  var extra = String(info.text || '');
+  var clueText = [name, traits, facts, extra].join('\n');
+  var ages = detectIllustAges(clueText);
+  var minor = ages.length > 0 && ages[0] < 18;
+  var house = detectIllustHouses(clueText)[0] || null;
+  var desc = condenseIllustCharacter([traits, extra].join('\n'), 260, { dropAdultSize: minor });
+  if (!desc || desc.length < 4) desc = clip((traits || extra || '인물의 특징').replace(/\s+/g, ' '), 220);
+  var lines = [];
+  lines.push('[프로필 초상화 — 단독 상반신 인물 사진 한 장]');
+  lines.push('정사각형(1:1) 구도로, 아래 인물 한 명만 단독으로 그려 주세요. 상반신 초상화(머리부터 가슴 위)로 얼굴이 잘 보이게 중앙에 배치하세요. 글자·말풍선·워터마크·테두리·여러 명의 인물은 넣지 마세요.');
+  lines.push('');
+  lines.push('- 인물: ' + name + (house ? ' (' + house.name + ' [' + house.colorsKo + '])' : '') + (ages.length ? ' · 약 ' + ages[0] + '세' : '') + ': ' + desc);
+  if (facts) lines.push('- 알려진 사실 단서: ' + clip(String(facts).replace(/\s+/g, ' '), 160));
+  lines.push('- 배경: 인물에 집중할 수 있도록 부드럽게 흐린 단색·분위기 배경.');
+  lines.push('- 표정과 시선: 카메라를 바라보는 자연스럽고 차분한 표정.');
+  if (minor) lines.push('- 이 인물은 약 ' + ages[0] + '세의 어린이·청소년이에요. 나이에 맞는 얼굴과 체형으로 그리세요. (child about ' + ages[0] + ' years old — NOT an adult)');
+  lines.push('');
+  lines.push('화풍: 고급 판타지 소설 캐릭터 초상화 — 섬세한 묘사와 시네마틱 조명.');
+  return lines.join('\n');
+}
+
+function buildPersonaAvatarPrompt(opts) {
+  opts = opts || {};
+  var sc = state.scenario || {};
+  var p = sc.persona || {};
+  var w = sc.world || {};
+  var name = opts.name || p.name || '플레이어';
+  var text = opts.text != null ? opts.text : (p.text || '');
+  var clues = text + (w.dormitory && w.dormitory !== '미배정' ? ('\n기숙사: ' + w.dormitory) : '');
+  return buildAvatarPrompt({ name: name, traits: '', facts: [], text: clues });
+}
+
+/* ---------------- 아바타 저장 · AI 생성 · 파일 선택 ---------------- */
+
+var avatarJobs = {};
+
+function avatarJobKey(kind, id) {
+  return kind === 'persona' ? 'persona' : ('entity:' + id);
+}
+
+function isAvatarGenerating(kind, id) {
+  return !!avatarJobs[avatarJobKey(kind, id)];
+}
+
+async function setEntityAvatar(entityId, dataUrl, opts) {
+  opts = opts || {};
+  var ent = findEntityById(entityId);
+  if (!ent || !isImageDataUrl(dataUrl)) return false;
+  ent.avatar = dataUrl;
+  ent.avatarUpdatedAt = nowIso();
+  ent.updatedAt = ent.avatarUpdatedAt;
+  await dbPut('entities', ent);
+  if (state.memTab === 'entities') renderMemoryTab();
+  renderMessages();
+  if (!opts.quiet) showToast('프로필 사진을 저장했어요.', 'ok', 1500);
+  return true;
+}
+
+async function clearEntityAvatar(entityId, opts) {
+  var ent = findEntityById(entityId);
+  if (!ent) return false;
+  delete ent.avatar;
+  delete ent.avatarUpdatedAt;
+  ent.updatedAt = nowIso();
+  await dbPut('entities', ent);
+  if (state.memTab === 'entities') renderMemoryTab();
+  renderMessages();
+  if (!(opts && opts.quiet)) showToast('기본 아바타로 되돌렸어요.', '', 1500);
+  return true;
+}
+
+async function setPersonaAvatar(dataUrl, opts) {
+  opts = opts || {};
+  if (!state.scenario || !isImageDataUrl(dataUrl)) return false;
+  var p = Object.assign({ name: '플레이어', text: '' }, state.scenario.persona || {});
+  p.avatar = dataUrl;
+  state.scenario.persona = p;
+  state.scenario.updatedAt = nowIso();
+  await dbPut('scenarios', state.scenario);
+  for (var i = 0; i < state.scenarios.length; i++) {
+    if (state.scenarios[i].id === state.scenario.id) { state.scenarios[i] = Object.assign({}, state.scenario); break; }
+  }
+  refreshPersonaAvatarUI();
+  renderMessages();
+  if (!opts.quiet) showToast('내 프로필 사진을 저장했어요.', 'ok', 1500);
+  return true;
+}
+
+async function clearPersonaAvatar(opts) {
+  opts = opts || {};
+  if (!state.scenario) return false;
+  var p = Object.assign({ name: '플레이어', text: '' }, state.scenario.persona || {});
+  delete p.avatar;
+  state.scenario.persona = p;
+  state.scenario.updatedAt = nowIso();
+  await dbPut('scenarios', state.scenario);
+  for (var i = 0; i < state.scenarios.length; i++) {
+    if (state.scenarios[i].id === state.scenario.id) { state.scenarios[i] = Object.assign({}, state.scenario); break; }
+  }
+  refreshPersonaAvatarUI();
+  renderMessages();
+  if (!opts.quiet) showToast('기본 아바타로 되돌렸어요.', '', 1500);
+  return true;
+}
+
+async function handleAvatarFile(kind, id, file) {
+  if (!file) return null;
+  var type = String(file.type || '');
+  if (type && type.indexOf('image/') !== 0) {
+    showToast('이미지 파일만 프로필 사진으로 쓸 수 있어요.', 'error', 3200);
+    return null;
+  }
+  try {
+    var raw = await readFileAsDataUrl(file);
+    if (!isImageDataUrl(raw)) throw new Error('이미지 파일이 아니에요.');
+    var cropped = await cropSquareImageDataUrl(raw, AVATAR_SIZE, AVATAR_QUALITY);
+    if (kind === 'persona') {
+      var okP = await setPersonaAvatar(cropped);
+      return okP ? cropped : null;
+    }
+    var okE = await setEntityAvatar(parseInt(id, 10), cropped);
+    return okE ? cropped : null;
+  } catch (e) {
+    showToast('사진을 불러오지 못했어요: ' + (e.message || String(e)), 'error', 4000);
+    return null;
+  }
+}
+
+function avatarCostSuffix(res) {
+  var cost = res && res.usage && res.usage.cost != null && isFinite(Number(res.usage.cost)) ? Number(res.usage.cost) : null;
+  return cost != null ? (' · ' + illustCostText(cost)) : '';
+}
+
+async function generateEntityAvatar(entityId) {
+  var ent = findEntityById(entityId);
+  if (!ent) return null;
+  var key = avatarJobKey('entity', entityId);
+  if (avatarJobs[key]) { showToast('이 인물의 프로필 사진을 이미 만들고 있어요.'); return null; }
+  if (!ensureApiKey()) return null;
+  var model = defaultIllustModel();
+  var prompt = buildAvatarPrompt({ name: entityDisplayName(ent), traits: ent.traits || '', facts: ent.facts || [] });
+  avatarJobs[key] = { kind: 'entity', id: entityId, model: model, startedAt: nowIso() };
+  if (state.memTab === 'entities') renderMemoryTab();
+  try {
+    var res = await requestIllustration(model, prompt);
+    var avatarUrl = await cropSquareImageDataUrl(res.dataUrl, AVATAR_SIZE, AVATAR_QUALITY);
+    await setEntityAvatar(entityId, avatarUrl, { quiet: true });
+    showToast('🖼️ 「' + entityDisplayName(ent) + '」 프로필 사진을 만들었어요' + avatarCostSuffix(res), 'ok', 2600);
+    return avatarUrl;
+  } catch (e) {
+    showToast('프로필 사진 생성 실패: ' + (e.message || String(e)), 'error', 5000);
+    return null;
+  } finally {
+    delete avatarJobs[key];
+    if (state.memTab === 'entities') renderMemoryTab();
+    renderMessages();
+  }
+}
+
+async function generatePersonaAvatar(opts) {
+  opts = opts || {};
+  if (!state.scenario) return null;
+  var key = avatarJobKey('persona', null);
+  if (avatarJobs[key]) { showToast('내 프로필 사진을 이미 만들고 있어요.'); return null; }
+  if (!ensureApiKey()) return null;
+  var model = defaultIllustModel();
+  var pname = opts.name || (dom.scnPersonaName && dom.scnPersonaName.value && dom.scnPersonaName.value.trim()) || personaDisplayName();
+  var ptext = opts.text != null ? opts.text : ((dom.scnPersonaText && dom.scnPersonaText.value && dom.scnPersonaText.value.trim()) || ((state.scenario.persona && state.scenario.persona.text) || ''));
+  var prompt = buildPersonaAvatarPrompt({ name: pname, text: ptext });
+  avatarJobs[key] = { kind: 'persona', id: null, model: model, startedAt: nowIso() };
+  refreshPersonaAvatarUI();
+  try {
+    var res = await requestIllustration(model, prompt);
+    var avatarUrl = await cropSquareImageDataUrl(res.dataUrl, AVATAR_SIZE, AVATAR_QUALITY);
+    await setPersonaAvatar(avatarUrl, { quiet: true });
+    showToast('🖼️ 내 캐릭터 프로필 사진을 만들었어요' + avatarCostSuffix(res), 'ok', 2600);
+    return avatarUrl;
+  } catch (e) {
+    showToast('프로필 사진 생성 실패: ' + (e.message || String(e)), 'error', 5000);
+    return null;
+  } finally {
+    delete avatarJobs[key];
+    refreshPersonaAvatarUI();
+    renderMessages();
+  }
+}
+
+function refreshPersonaAvatarUI() {
+  if (!dom || !dom.personaAvatarPreview) return;
+  var name = (dom.scnPersonaName && dom.scnPersonaName.value && dom.scnPersonaName.value.trim()) || personaDisplayName();
+  dom.personaAvatarPreview.innerHTML = avatarBadgeHtml(name, { avatarUrl: personaAvatarUrl(), extraClass: 'ent-avatar persona-avatar' });
+  var busy = isAvatarGenerating('persona', null);
+  if (dom.btnPersonaAiAvatar) {
+    dom.btnPersonaAiAvatar.disabled = busy;
+    dom.btnPersonaAiAvatar.textContent = busy ? '✨ 초상화 생성 중…' : '✨ AI 초상화';
+  }
+  if (dom.btnPersonaAvatarClear) {
+    dom.btnPersonaAvatarClear.hidden = !personaAvatarUrl();
+  }
+}
+
 function buildStatusReport(scenario, memory) {
   scenario = scenario || {};
   memory = memory || {};
@@ -883,6 +1565,7 @@ var state = {
   suggestions: [],
   suggestLoading: false,
   memTab: 'world',
+  avatarEditId: null,
   modal: null,
   loadingOlderBusy: false
 };
@@ -890,7 +1573,7 @@ var state = {
 var DOM_IDS = [
   'btnSettings', 'btnStories', 'btnArchive', 'modelSelect', 'btnTheme', 'btnMemory', 'memDot',
   'story', 'btnLoadOlder', 'messages', 'statusBar', 'statusText',
-  'suggestBar', 'btnExpandInput', 'btnAction', 'input', 'btnSuggest', 'btnSend', 'btnStop',
+  'suggestBar', 'btnExpandInput', 'btnAction', 'btnViewMode', 'input', 'btnSuggest', 'btnSend', 'btnStop',
   'expandModal', 'expandComposerSheet', 'expandInput', 'btnExpandAction', 'btnExpandClose', 'btnExpandSend',
   'regenModal', 'regenSheet', 'regenUserInput', 'regenDirectionInput', 'btnRegenClose', 'btnRegenSubmit', 'btnRegenAction',
   'branchModal', 'branchSheet', 'branchTitleInput', 'branchOlderNote', 'btnBranchClose', 'btnBranchSubmit',
@@ -902,8 +1585,9 @@ var DOM_IDS = [
   'welcome', 'btnLoadPreset', 'btnNewStory',
   'settingsSheet', 'setApiKey', 'btnToggleKey', 'keyStatus', 'setTemperature', 'tempValue',
   'setMaxTokens', 'setReasoningMode', 'setReasoningExclude', 'setHistoryWindow',
-  'setLengthGuideOn', 'lengthGuideField', 'setLengthGuideText', 'fontSizeGroup',
+  'setLengthGuideOn', 'lengthGuideField', 'setLengthGuideText', 'fontSizeGroup', 'viewModeGroup',
   'scnTitle', 'scnSubtitle', 'scnSystemPrompt', 'scnPersonaName', 'scnPersonaText', 'scnCoreRules', 'scnGenerationHints',
+  'personaAvatarPreview', 'personaAvatarFile', 'btnPersonaAiAvatar', 'btnPersonaAvatarClear',
   'btnSaveScenario', 'btnResetCoreRules', 'btnExport', 'fileImport', 'btnLoadPreset2', 'btnNewStory2',
   'btnForceReload', 'appVersion',
   'storiesSheet', 'storiesBody', 'btnNewStory3', 'btnLoadPreset3', 'fileImport3',
@@ -1425,9 +2109,14 @@ function buildMessageHtml(m, lastRegenId) {
   } else if (isStatus) {
     html += '<pre class="status-box">' + esc(content) + '</pre>';
   } else if (isUser) {
-    html += '<div class="bubble">' + renderNarrative(content) + '</div>';
+    /* v1.4.2: 채팅·나레이션형에서는 오른쪽 정렬 플레이어 말풍선 + 이름·아바타 */
+    if (isChatView()) {
+      html += renderNarrativeFor(content, { user: true });
+    } else {
+      html += '<div class="bubble">' + renderNarrative(content) + '</div>';
+    }
   } else {
-    html += '<div class="msg-content">' + renderNarrative(content);
+    html += '<div class="msg-content">' + renderNarrativeFor(content, { role: m.role, msgId: m.id });
     if (state.streamTargetId === m.id) html += '<span class="stream-caret"></span>';
     html += '</div>';
     /* v1.4.0: 이 답변에 그린 장면 일러스트가 있으면 카드 안에 바로 보여 준다 */
@@ -1535,7 +2224,7 @@ function updateStreamDom() {
   var el = dom.messages.querySelector('[data-msg-id="' + id + '"] .msg-content');
   if (!el) return;
   var stick = isNearBottom();
-  el.innerHTML = renderNarrative(state.streamText) + '<span class="stream-caret"></span>';
+  el.innerHTML = renderNarrativeFor(state.streamText, { role: 'assistant', msgId: id }) + '<span class="stream-caret"></span>';
   if (stick) scrollToBottom();
 }
 
@@ -1670,6 +2359,7 @@ function fillSettingsForm() {
   dom.setLengthGuideText.value = state.settings.lengthGuideText || DEFAULT_LENGTH_GUIDE;
   dom.lengthGuideField.style.opacity = dom.setLengthGuideOn.checked ? '' : '0.55';
   updateFontSizeButtons();
+  updateViewModeButtons();
 
   var sc = state.scenario || {};
   dom.scnTitle.value = sc.title || '';
@@ -1677,6 +2367,7 @@ function fillSettingsForm() {
   dom.scnSystemPrompt.value = sc.systemPrompt || '';
   dom.scnPersonaName.value = (sc.persona && sc.persona.name) || '';
   dom.scnPersonaText.value = (sc.persona && sc.persona.text) || '';
+  refreshPersonaAvatarUI();
   dom.scnCoreRules.value = sc.coreRules || DEFAULT_CORE_RULES;
   dom.scnGenerationHints.value = sc.generationHints || DEFAULT_GENERATION_HINTS;
 }
@@ -5164,6 +5855,12 @@ async function mergeDuplicateEntities() {
     merged.important = anyPinned ? 1 : 0;
     merged.active = anyActive ? 1 : 0;
     merged.fixedNote = primary.fixedNote || merged.traits;
+    /* v1.4.2: 중복 인물을 합칠 때 프로필 사진(avatar)도 잃지 않는다 */
+    if (!isImageDataUrl(merged.avatar)) {
+      for (var ai = 0; ai < ordered.length; ai++) {
+        if (isImageDataUrl(ordered[ai].avatar)) { merged.avatar = ordered[ai].avatar; break; }
+      }
+    }
     merged.updatedAt = ts;
 
     try { await dbPut('entities', merged); } catch (e) { console.error('entity 병합 저장 실패', e); }
@@ -5423,13 +6120,26 @@ function memEntitiesHtml() {
   list.forEach(function (e) {
     var cat = e.category || 'current';
     var pinned = isEntityPinned(e);
+    var avatarUrl = isImageDataUrl(e.avatar) ? e.avatar : '';
+    var avatarBusy = isAvatarGenerating('entity', e.id);
     html += '<div class="mem-card' + (pinned ? ' pinned' : '') + '" data-entity-id="' + e.id + '">';
-    html += '<div class="mem-card-head"><span class="badge cat-' + esc(cat) + '">' + esc(catLabel(cat)) + '</span>' +
+    html += '<div class="mem-card-head">' +
+      avatarBadgeHtml(e.name || '', { avatarUrl: avatarUrl, extraClass: 'ent-avatar' }) +
+      '<span class="badge cat-' + esc(cat) + '">' + esc(catLabel(cat)) + '</span>' +
       '<b class="mem-name">' + esc(e.name || '') + '</b><span class="badge">첫 등장 T.' + (e.firstTurn || 0) + '</span>' +
       (pinned ? '<span class="badge high">중요</span>' : '') +
+      '<button class="avatar-edit-btn" type="button" data-mem-act="toggle-avatar-panel" aria-expanded="' + (state.avatarEditId === e.id ? 'true' : 'false') + '" title="프로필 사진 바꾸기">🖼️ 사진</button>' +
       '<button class="pin-btn' + (pinned ? ' pinned' : '') + '" type="button" data-mem-act="toggle-pin-entity" aria-label="' +
       (pinned ? '중요 인물 고정 해제' : '중요 인물로 맨 위에 고정') + '" aria-pressed="' + (pinned ? 'true' : 'false') + '" title="' +
       (pinned ? '고정 해제' : '맨 위에 고정') + '">' + (pinned ? '⭐' : '☆') + '</button></div>';
+    if (state.avatarEditId === e.id) {
+      html += '<div class="avatar-editor-panel" data-avatar-panel="' + e.id + '">' +
+        '<label class="btn tiny file-btn avatar-file-btn">📷 폰에서 사진 선택<input type="file" accept="image/*" data-avatar-file="entity:' + e.id + '" hidden></label>' +
+        '<button class="btn tiny" type="button" data-mem-act="ai-avatar"' + (avatarBusy ? ' disabled' : '') + '>' + (avatarBusy ? '✨ 초상화 생성 중…' : '✨ AI 초상화 생성') + '</button>' +
+        (avatarUrl ? '<button class="btn tiny danger-ghost" type="button" data-mem-act="clear-avatar">기본 아바타로 되돌리기</button>' : '') +
+        '<span class="hint avatar-editor-hint">정사각형 중앙 크롭 · 160×160으로 저장돼요. AI 초상화는 지금 고른 이미지 모델(' + esc(illustModelLabel(defaultIllustModel())) + ')로 만들어요.</span>' +
+      '</div>';
+    }
     html += '<label class="field"><span>이름</span><input type="text" data-ent="name" value="' + esc(e.name || '') + '"></label>';
     html += '<label class="field"><span>분류</span><select data-ent="category">' +
       '<option value="current"' + (cat === 'current' ? ' selected' : '') + '>현재 시점</option>' +
@@ -5584,8 +6294,33 @@ function onMemTabClick(e) {
   var t = tab.getAttribute('data-tab');
   if (!t) return;
   state.memTab = t;
+  state.avatarEditId = null;
   dom.memBody.scrollTop = 0;
   renderMemoryTab();
+}
+
+/* v1.4.2: 인물 카드 안의 <input type="file" accept="image/*"> 변경 처리 */
+async function onMemoryChange(e) {
+  var input = e && e.target;
+  if (!input || !input.getAttribute) return;
+  var spec = input.getAttribute('data-avatar-file');
+  if (!spec) return;
+  var parts = String(spec).split(':');
+  var kind = parts[0];
+  var id = parts[1];
+  var file = input.files && input.files[0];
+  try { input.value = ''; } catch (e2) {}
+  if (!file) return;
+  await handleAvatarFile(kind, id, file);
+}
+
+async function onPersonaAvatarFileChange(e) {
+  var input = e && e.target;
+  if (!input) return;
+  var file = input.files && input.files[0];
+  try { input.value = ''; } catch (e2) {}
+  if (!file) return;
+  await handleAvatarFile('persona', null, file);
 }
 
 function readCardValues(card, selectorPrefix, fields) {
@@ -5675,6 +6410,32 @@ async function onMemoryClick(e) {
       var ceid = parseInt(ccard ? ccard.getAttribute('data-entity-id') : '', 10);
       if (isNaN(ceid)) return;
       await compactEntityFacts(ceid);
+      return;
+    }
+
+    /* v1.4.2: 인물 카드 프로필 사진 (패널 열기 · AI 초상화 생성 · 기본 아바타로 되돌리기) */
+    if (act === 'toggle-avatar-panel') {
+      var acard = btn.closest('[data-entity-id]');
+      var aeid = parseInt(acard ? acard.getAttribute('data-entity-id') : '', 10);
+      if (isNaN(aeid)) return;
+      state.avatarEditId = (state.avatarEditId === aeid) ? null : aeid;
+      renderMemoryTab();
+      return;
+    }
+
+    if (act === 'ai-avatar') {
+      var aicard = btn.closest('[data-entity-id]');
+      var aieid = parseInt(aicard ? aicard.getAttribute('data-entity-id') : '', 10);
+      if (isNaN(aieid)) return;
+      await generateEntityAvatar(aieid);
+      return;
+    }
+
+    if (act === 'clear-avatar') {
+      var clcard = btn.closest('[data-entity-id]');
+      var cleid = parseInt(clcard ? clcard.getAttribute('data-entity-id') : '', 10);
+      if (isNaN(cleid)) return;
+      await clearEntityAvatar(cleid);
       return;
     }
 
@@ -5945,6 +6706,7 @@ async function activateScenario(id) {
   state.illustTargetId = null;
   state.lightboxId = null;
   state.ebookModel = null;
+  state.avatarEditId = null;
   await loadScenario();
   if (!state.scenario) {
     state.messages = [];
@@ -6181,6 +6943,8 @@ async function applyPreset(preset) {
     name: (preset.persona && preset.persona.name) || (preset.scenario && preset.scenario.persona && preset.scenario.persona.name) || '플레이어',
     text: (preset.persona && preset.persona.text) || (preset.scenario && preset.scenario.persona && preset.scenario.persona.text) || ''
   };
+  var presetPersonaAvatar = (preset.persona && preset.persona.avatar) || (preset.scenario && preset.scenario.persona && preset.scenario.persona.avatar) || '';
+  if (isImageDataUrl(presetPersonaAvatar)) scenario.persona.avatar = presetPersonaAvatar;
   scenario.coreRules = preset.coreRules || DEFAULT_CORE_RULES;
   scenario.generationHints = preset.generationHints || DEFAULT_GENERATION_HINTS;
   scenario.userNote = preset.userNote || '';
@@ -6400,11 +7164,14 @@ async function applyBackup(data) {
   }
 
   var impSettings = data.settings || {};
-  var keys = ['model', 'temperature', 'maxTokens', 'reasoningMode', 'reasoningExclude', 'historyWindow', 'lengthGuideOn', 'lengthGuideText', 'theme'];
+  var keys = ['model', 'temperature', 'maxTokens', 'reasoningMode', 'reasoningExclude', 'historyWindow', 'lengthGuideOn', 'lengthGuideText', 'theme', 'viewMode', 'fontSize', 'illustModel', 'illustMotion'];
   for (var s = 0; s < keys.length; s++) {
     if (impSettings[keys[s]] !== undefined) await setSetting(keys[s], impSettings[keys[s]]);
   }
   applyTheme(state.settings.theme || 'dark');
+  applyFontSize(state.settings.fontSize);
+  applyViewMode(state.settings.viewMode);
+  updateFontSizeButtons();
 
   await loadScenarioList();
   await activateScenario(newId);
@@ -6464,10 +7231,13 @@ async function saveScenarioEdits() {
   state.scenario.title = dom.scnTitle.value.trim() || '제목 없는 이야기';
   state.scenario.subtitle = dom.scnSubtitle.value.trim();
   state.scenario.systemPrompt = dom.scnSystemPrompt.value.trim();
+  var prevPersonaAvatar = (state.scenario.persona && isImageDataUrl(state.scenario.persona.avatar)) ? state.scenario.persona.avatar : '';
   state.scenario.persona = {
     name: (dom.scnPersonaName && dom.scnPersonaName.value.trim()) || (state.scenario.persona && state.scenario.persona.name) || '플레이어',
     text: dom.scnPersonaText.value.trim()
   };
+  /* v1.4.2: 시나리오 저장이 플레이어 프로필 사진을 지우지 않게 유지 */
+  if (prevPersonaAvatar) state.scenario.persona.avatar = prevPersonaAvatar;
   state.scenario.coreRules = dom.scnCoreRules.value.trim() || DEFAULT_CORE_RULES;
   state.scenario.generationHints = dom.scnGenerationHints.value.trim() || DEFAULT_GENERATION_HINTS;
   state.scenario.updatedAt = nowIso();
@@ -6735,6 +7505,22 @@ function bindGlobalEvents() {
       updateFontSizeButtons();
     });
   }
+  /* v1.4.2: 💬 보기 스타일 전환(소설형 ↔ 채팅·나레이션형) */
+  if (dom.viewModeGroup) {
+    dom.viewModeGroup.addEventListener('click', function (ev) {
+      var btn = ev.target && ev.target.closest ? ev.target.closest('[data-view-mode]') : null;
+      if (!btn || !dom.viewModeGroup.contains(btn)) return;
+      setViewMode(normalizeViewMode(btn.getAttribute('data-view-mode')));
+    });
+  }
+  if (dom.btnViewMode) {
+    dom.btnViewMode.addEventListener('click', function () { toggleViewMode(); });
+  }
+  /* v1.4.2: 플레이어 프로필 사진 (업로드 · AI 초상화 · 기본 아바타) */
+  if (dom.personaAvatarFile) dom.personaAvatarFile.addEventListener('change', onPersonaAvatarFileChange);
+  if (dom.btnPersonaAiAvatar) dom.btnPersonaAiAvatar.addEventListener('click', function () { generatePersonaAvatar(); });
+  if (dom.btnPersonaAvatarClear) dom.btnPersonaAvatarClear.addEventListener('click', function () { clearPersonaAvatar(); });
+  if (dom.scnPersonaName) dom.scnPersonaName.addEventListener('input', refreshPersonaAvatarUI);
 
   dom.btnSaveScenario.addEventListener('click', saveScenarioEdits);
   dom.btnResetCoreRules.addEventListener('click', function () {
@@ -6761,6 +7547,8 @@ function bindGlobalEvents() {
   dom.btnSummarize.addEventListener('click', function () { summarizePending(true); });
   dom.memTabs.addEventListener('click', onMemTabClick);
   dom.memBody.addEventListener('click', onMemoryClick);
+  /* v1.4.2: 인물 카드 프로필 사진 파일 선택 */
+  dom.memBody.addEventListener('change', onMemoryChange);
 
   // 시트 닫기
   var closers = document.querySelectorAll('[data-close]');
@@ -6840,6 +7628,7 @@ async function initApp() {
   applyTheme(state.settings.theme || 'dark');
   applyFontSize(state.settings.fontSize);
   updateFontSizeButtons();
+  applyViewMode(state.settings.viewMode);
   await loadScenarioList();
   var ids = state.scenarios.map(function (s) { return s.id; });
   var pick = chooseActiveScenarioId(state.settings[ACTIVE_SCENARIO_KEY], ids);
@@ -6981,6 +7770,58 @@ if (typeof globalThis !== 'undefined') {
     buildStatusReport: buildStatusReport,
     renderNarrative: renderNarrative,
     renderBlockHtml: renderBlockHtml,
+    /* v1.4.2: 채팅·나레이션 보기 & 캐릭터 프로필 사진 */
+    VIEW_MODES: VIEW_MODES,
+    AVATAR_SIZE: AVATAR_SIZE,
+    AVATAR_QUALITY: AVATAR_QUALITY,
+    AVATAR_PALETTE: AVATAR_PALETTE,
+    normalizeViewMode: normalizeViewMode,
+    isChatView: isChatView,
+    applyViewMode: applyViewMode,
+    updateViewModeButtons: updateViewModeButtons,
+    setViewMode: setViewMode,
+    toggleViewMode: toggleViewMode,
+    entityDisplayName: entityDisplayName,
+    findEntityById: findEntityById,
+    findEntityByName: findEntityByName,
+    speakerAliasesForEntity: speakerAliasesForEntity,
+    extractExplicitSpeaker: extractExplicitSpeaker,
+    findSubjectSpeaker: findSubjectSpeaker,
+    resolveSpeaker: resolveSpeaker,
+    inferSpeaker: inferSpeaker,
+    isDialogueBlockText: isDialogueBlockText,
+    splitDialogueBlockUnits: splitDialogueBlockUnits,
+    parseChatSegments: parseChatSegments,
+    chatAvatarHtml: chatAvatarHtml,
+    avatarBadgeHtml: avatarBadgeHtml,
+    avatarHash: avatarHash,
+    avatarColorIndex: avatarColorIndex,
+    avatarColorFor: avatarColorFor,
+    avatarInitials: avatarInitials,
+    isImageDataUrl: isImageDataUrl,
+    personaDisplayName: personaDisplayName,
+    personaAvatarUrl: personaAvatarUrl,
+    buildChatTurnHtml: buildChatTurnHtml,
+    renderChatNarrative: renderChatNarrative,
+    renderNarrativeFor: renderNarrativeFor,
+    readFileAsDataUrl: readFileAsDataUrl,
+    cropSquareImageDataUrl: cropSquareImageDataUrl,
+    buildAvatarPrompt: buildAvatarPrompt,
+    buildPersonaAvatarPrompt: buildPersonaAvatarPrompt,
+    avatarJobs: avatarJobs,
+    avatarJobKey: avatarJobKey,
+    isAvatarGenerating: isAvatarGenerating,
+    setEntityAvatar: setEntityAvatar,
+    clearEntityAvatar: clearEntityAvatar,
+    setPersonaAvatar: setPersonaAvatar,
+    clearPersonaAvatar: clearPersonaAvatar,
+    handleAvatarFile: handleAvatarFile,
+    generateEntityAvatar: generateEntityAvatar,
+    generatePersonaAvatar: generatePersonaAvatar,
+    refreshPersonaAvatarUI: refreshPersonaAvatarUI,
+    onMemoryChange: onMemoryChange,
+    onPersonaAvatarFileChange: onPersonaAvatarFileChange,
+    saveScenarioEdits: saveScenarioEdits,
     APP_VERSION: APP_VERSION,
     buildReloadUrl: buildReloadUrl,
     clampInputHeight: clampInputHeight,

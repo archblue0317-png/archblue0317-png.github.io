@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko" data-theme="dark" data-font="medium">
+<html lang="ko" data-theme="dark" data-font="medium" data-view="novel">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -16,7 +16,7 @@
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
   <title>스토리 스튜디오</title>
-  <link rel="stylesheet" href="style.css?v=22">
+  <link rel="stylesheet" href="style.css?v=23">
 </head>
 <body>
 <div id="app">
@@ -57,6 +57,7 @@
           <div class="toolbar-left">
             <button id="btnExpandInput" class="mini-btn expand-btn" type="button" title="넓게 쓰기" aria-label="넓게 쓰기">⤢</button>
             <button id="btnAction" class="mini-btn" type="button" title="행동·심리를 *별표*로 감싸기">*행동*</button>
+            <button id="btnViewMode" class="mini-btn view-mode-btn" type="button" title="지금: 소설형 — 눌러서 채팅·나레이션형으로" aria-label="보기 스타일 전환" aria-pressed="false">📖</button>
           </div>
           <div class="toolbar-right">
             <button id="btnSuggest" class="mini-btn" type="button" title="추천 대답 3개" aria-label="추천 대답">💡</button>
@@ -267,6 +268,12 @@
           <button class="seg-btn" type="button" data-font-size="large" aria-pressed="false">크게</button>
         </div>
         <p class="hint">이야기 본문과 내 말풍선의 글자 크기를 바꿔요. 보통이 지금 크기이고, 작게·크게는 2px씩 달라요.</p>
+        <div class="view-mode-label">보기 스타일</div>
+        <div id="viewModeGroup" class="seg-group view-mode-group" role="group" aria-label="보기 스타일">
+          <button class="seg-btn active" type="button" data-view-mode="novel" aria-pressed="true">📖 소설형</button>
+          <button class="seg-btn" type="button" data-view-mode="chat" aria-pressed="false">💬 채팅·나레이션형</button>
+        </div>
+        <p class="hint">소설형은 지금처럼 문단으로 이어 읽고, 채팅·나레이션형은 나레이션은 바탕에 흐르게, 인물 대사는 이름·프로필 사진이 붙은 말풍선 카드로 보여 줘요. 입력창 위의 📖/💬 버튼으로도 바로 오갈 수 있어요.</p>
       </div>
     </details>
 
@@ -323,6 +330,16 @@
         </div>
         <label class="field"><span>세계관 · 시나리오 프롬프트</span><textarea id="scnSystemPrompt" rows="8"></textarea></label>
         <label class="field"><span>플레이어 페르소나 이름</span><input id="scnPersonaName" type="text" autocomplete="off"></label>
+        <div class="persona-avatar-block">
+          <span class="field-label">내 캐릭터 프로필 사진</span>
+          <div id="personaAvatarPreview" class="persona-avatar-preview"></div>
+          <div class="persona-avatar-actions">
+            <label class="btn tiny file-btn">📷 폰에서 사진 선택<input id="personaAvatarFile" type="file" accept="image/*" hidden></label>
+            <button id="btnPersonaAiAvatar" class="btn tiny" type="button">✨ AI 초상화</button>
+            <button id="btnPersonaAvatarClear" class="btn tiny danger-ghost" type="button">기본 아바타로</button>
+          </div>
+          <p class="hint">내 말풍선에 쓰이는 프로필 사진이에요. 정사각형 중앙 크롭 · 160×160으로 저장되고, AI 초상화는 지금 고른 이미지 모델로 만들어요.</p>
+        </div>
         <label class="field"><span>플레이어 페르소나</span><textarea id="scnPersonaText" rows="6"></textarea></label>
         <label class="field"><span>공통 서사 대원칙</span><textarea id="scnCoreRules" rows="7"></textarea></label>
         <label class="field"><span>진행 지침 (GENERATION_HINTS)</span><textarea id="scnGenerationHints" rows="6"></textarea></label>
@@ -360,10 +377,10 @@
     <div class="reload-section">
       <button id="btnForceReload" class="btn" type="button">🔄 최신 버전 새로고침</button>
       <p class="hint reload-hint">업데이트가 있을 때 눌러 주세요. 홈 화면 아이콘을 지우지 않아도 서버의 최신 버전을 다시 불러오고, 대화·기억·API 키는 그대로 남아 있어요.</p>
-      <p id="appVersion" class="hint version-caption">버전 v1.4.1</p>
+      <p id="appVersion" class="hint version-caption">버전 v1.4.2</p>
     </div>
 
-    <p class="hint app-info">스토리 스튜디오 v1.4.1 · 정적 GitHub Pages · 외부 CDN 없음<br>API 키·대화·기억은 이 브라우저의 IndexedDB에만 저장됩니다.</p>
+    <p class="hint app-info">스토리 스튜디오 v1.4.2 · 정적 GitHub Pages · 외부 CDN 없음<br>API 키·대화·기억은 이 브라우저의 IndexedDB에만 저장됩니다.</p>
   </div>
 </section>
 
@@ -451,6 +468,6 @@
 
 <div id="toastWrap" aria-live="polite"></div>
 
-<script src="app.js?v=29"></script>
+<script src="app.js?v=30"></script>
 </body>
 </html>
