@@ -7868,8 +7868,8 @@ var ROOM_HOGWARTS_GEOMETRY = {
   diary: { x: 82.6, y: 52.8 },
   avatar: { x: 52, y: 61.5 },
   slots: [
-    { x: 56.8, y: 19, where: 'left-shelf-1' }, { x: 62.2, y: 26.5, where: 'left-shelf-2' },
-    { x: 78, y: 37.5, where: 'right-shelf-1' }, { x: 84, y: 45, where: 'right-shelf-2' },
+    { x: 56.3, y: 19, where: 'left-shelf-1' }, { x: 62.7, y: 26.5, where: 'left-shelf-2' },
+    { x: 84, y: 38.5, where: 'right-shelf-1' }, { x: 78, y: 41, where: 'right-shelf-2' },
     { x: 66.5, y: 43, where: 'bookcase' }, { x: 72.5, y: 52, where: 'desk' },
     { x: 40, y: 65, where: 'rug' }, { x: 33, y: 44.5, where: 'windowsill' }
   ]
