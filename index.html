@@ -16,7 +16,7 @@
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
   <title>스토리 스튜디오</title>
-  <link rel="stylesheet" href="style.css?v=21">
+  <link rel="stylesheet" href="style.css?v=22">
 </head>
 <body>
 <div id="app">
@@ -136,13 +136,14 @@
       <button id="btnIllustClose" class="icon-btn sheet-close" type="button" aria-label="닫기">✕</button>
     </header>
     <div class="illust-body">
-      <label class="field"><span>이미지 모델</span>
+      <label class="field"><span>이미지 모델 (체감 속도 · 장당 대략 비용)</span>
         <select id="illustModel" aria-label="이미지 모델">
-          <option value="openai/gpt-5.4-image-2" selected>GPT-5.4 Image 2 — 기본 추천</option>
-          <option value="google/gemini-nano-banana-3">제미나이 Nano Banana 3 — 표현력·디테일</option>
-          <option value="google/gemini-3.1-flash-lite-image">제미나이 3.1 Flash Lite Image — 빠름·저가</option>
+          <option value="google/gemini-3.1-flash-lite-image" selected>제미나이 3.1 Flash Lite Image — 빠름 · 약 50원대 (기본 추천)</option>
+          <option value="google/gemini-nano-banana-3">제미나이 Nano Banana 3 — 고화질 · 약 100원대</option>
+          <option value="openai/gpt-5.4-image-2">GPT-5.4 Image 2 — 느림(약 4분) · 약 630원대</option>
         </select>
       </label>
+      <p id="illustModelHint" class="hint illust-model-hint" aria-live="polite">이 모델: 빠름 · 장당 약 50원대 — 가장 빠르고 저렴해요. 기본 추천.</p>
       <div class="illust-style-row">
         <span class="illust-style-label">화풍 프리셋 (누르면 프롬프트에 덧붙여요)</span>
         <div class="illust-styles" id="illustStyleChips" role="group" aria-label="화풍 프리셋">
@@ -156,6 +157,7 @@
         <textarea id="illustPrompt" rows="8" spellcheck="false"></textarea></label>
       <label class="check-field illust-motion-field"><input id="illustMotion" type="checkbox" checked>
         <span>✨ 움직이는 액자 — 호그와트 초상화처럼 은은한 패닝·줌과 반짝이는 입자</span></label>
+      <p class="hint illust-bg-note">🎨 그리기를 누르면 이 창이 바로 닫히고 그림은 백그라운드에서 그려져요. 그동안 대화를 이어 가거나 다른 이야기를 봐도, 완성되면 원래 답변 카드에 붙어요. 진행 중인 그림은 카드 안 배지의 <b>취소</b>로 멈출 수 있어요.</p>
       <p id="illustStatus" class="hint illust-status" aria-live="polite"></p>
     </div>
     <footer class="illust-foot">
@@ -358,10 +360,10 @@
     <div class="reload-section">
       <button id="btnForceReload" class="btn" type="button">🔄 최신 버전 새로고침</button>
       <p class="hint reload-hint">업데이트가 있을 때 눌러 주세요. 홈 화면 아이콘을 지우지 않아도 서버의 최신 버전을 다시 불러오고, 대화·기억·API 키는 그대로 남아 있어요.</p>
-      <p id="appVersion" class="hint version-caption">버전 v1.4.0</p>
+      <p id="appVersion" class="hint version-caption">버전 v1.4.1</p>
     </div>
 
-    <p class="hint app-info">스토리 스튜디오 v1.4 · 정적 GitHub Pages · 외부 CDN 없음<br>API 키·대화·기억은 이 브라우저의 IndexedDB에만 저장됩니다.</p>
+    <p class="hint app-info">스토리 스튜디오 v1.4.1 · 정적 GitHub Pages · 외부 CDN 없음<br>API 키·대화·기억은 이 브라우저의 IndexedDB에만 저장됩니다.</p>
   </div>
 </section>
 
@@ -449,6 +451,6 @@
 
 <div id="toastWrap" aria-live="polite"></div>
 
-<script src="app.js?v=28"></script>
+<script src="app.js?v=29"></script>
 </body>
 </html>

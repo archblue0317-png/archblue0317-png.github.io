@@ -1826,6 +1826,52 @@ details.mem-details.resolved-drawer > summary .count {
   line-height: 1.5;
 }
 
+/* v1.4.1 — 백그라운드 그림 생성 중 답변 카드 안에 보이는 조용한 진행 배지 */
+.msg-illust.illust-pending {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--muted);
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+.illust-spinner {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--line);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: illustSpin 0.9s linear infinite;
+}
+@keyframes illustSpin {
+  to { transform: rotate(360deg); }
+}
+.illust-pending-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.illust-pending-cancel {
+  flex: 0 0 auto;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--pill);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 4px 10px;
+}
+.act-illust.is-generating { opacity: .65; }
+.illust-model-hint { margin: 0; }
+.illust-model-hint.warn { color: #e8b35c; }
+.illust-bg-note { margin: 0; }
+
 /* ---------------- 🎨 장면 그리기 모달 ---------------- */
 #illustModal {
   position: fixed;
@@ -2487,4 +2533,5 @@ html.ebook-open, html.ebook-open body { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .sheet, .toast, .stream-caret, .spinner { transition: none; animation: none; }
   .illust-frame.magic-frame img, .illust-sparkle { animation: none; }
+  .illust-spinner { animation: none; }
 }

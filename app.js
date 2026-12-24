@@ -10,7 +10,7 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 2;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.4.0';
+var APP_VERSION = '1.4.1';
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
@@ -28,13 +28,21 @@ var MODELS = [
 ];
 var CUSTOM_MODEL_VALUE = '__custom__';
 
-/* v1.4.0: 🎨 장면 그리기용 이미지 모델 — 기본값은 사용자가 선호한 GPT-5.4 Image 2 */
+/* v1.4.1: 이미지 모델 기본값을 빠르고 저렴한 제미나이 3.1 Flash Lite Image로 바꾸고(추천 순 정렬),
+   모달 드롭다운과 설명란에 체감 속도·장당 대략 비용을 솔직하게 표기한다.
+   (실측: GPT-5.4 Image 2는 장당 ~$0.469(약 633원)에 약 4분 소요. OpenRouter /api/v1/models에 세 ID 모두 존재 확인) */
 var ILLUST_MODELS = [
-  { id: 'openai/gpt-5.4-image-2', label: 'GPT-5.4 Image 2', tag: '기본 추천' },
-  { id: 'google/gemini-nano-banana-3', label: '제미나이 Nano Banana 3', tag: '표현력·디테일' },
-  { id: 'google/gemini-3.1-flash-lite-image', label: '제미나이 3.1 Flash Lite Image', tag: '빠름·저가' }
+  { id: 'google/gemini-3.1-flash-lite-image', label: '제미나이 3.1 Flash Lite Image', tag: '기본 추천', speed: '빠름', price: '약 50원대',
+    desc: '빠름 · 장당 약 50원대 — 가장 빠르고 저렴해요. 기본 추천.' },
+  { id: 'google/gemini-nano-banana-3', label: '제미나이 Nano Banana 3', tag: '고화질', speed: '보통', price: '약 100원대',
+    desc: '고화질 · 장당 약 100원대 — 표현력과 디테일이 좋아요.' },
+  { id: 'openai/gpt-5.4-image-2', label: 'GPT-5.4 Image 2', tag: '고화질·느림', speed: '약 4분', price: '약 630원대',
+    desc: '느림(약 4분) · 장당 약 630원대 — 고화질이지만 한 장에 4분쯤 걸리고 비용이 많이 들어요. 꼭 필요할 때만.' }
 ];
-var DEFAULT_ILLUST_MODEL = 'openai/gpt-5.4-image-2';
+var DEFAULT_ILLUST_MODEL = 'google/gemini-3.1-flash-lite-image';
+/* v1.4.1: v1.4.0은 드롭다운 기본값(GPT-5.4 Image 2)을 그리기만 해도 설정에 저장했다.
+   이 버전 번호가 없는 기기는 한 번만 새 기본값으로 옮긴다(그 뒤에 직접 고른 선택은 유지). */
+var ILLUST_MODEL_DEFAULT_VERSION = 2;
 var ILLUST_STYLES = [
   { label: '판타지 일러스트', suffix: '화풍: 판타지 일러스트 — 유화풍 붓결과 풍부한 빛·색감이 살아 있는 장면 그림.' },
   { label: '수채화', suffix: '화풍: 부드러운 수채화 — 옅은 번짐과 종이 질감이 살아 있는 우아한 그림.' },
@@ -106,7 +114,7 @@ var DEFAULT_SETTINGS = {
   lengthGuideText: DEFAULT_LENGTH_GUIDE,
   theme: 'dark',
   fontSize: 'medium',
-  illustModel: 'openai/gpt-5.4-image-2',
+  illustModel: 'google/gemini-3.1-flash-lite-image',
   illustMotion: true
 };
 
@@ -853,8 +861,8 @@ var state = {
   loadingOlder: false,
   memory: { entities: [], events: [], foreshadowing: [], summaries: [], chronicles: [] },
   illustrations: [],
-  illustBusy: false,
   illustTargetId: null,
+  /* v1.4.1: 백그라운드 그림 작업의 진행 여부(메시지 id)는 모듈 전역 Set(generatingIllustMsgIds)으로 관리한다 */
   lightboxId: null,
   archiveTab: 'album',
   albumSort: 'newest',
@@ -886,7 +894,7 @@ var DOM_IDS = [
   'expandModal', 'expandComposerSheet', 'expandInput', 'btnExpandAction', 'btnExpandClose', 'btnExpandSend',
   'regenModal', 'regenSheet', 'regenUserInput', 'regenDirectionInput', 'btnRegenClose', 'btnRegenSubmit', 'btnRegenAction',
   'branchModal', 'branchSheet', 'branchTitleInput', 'branchOlderNote', 'btnBranchClose', 'btnBranchSubmit',
-  'illustModal', 'illustSheet', 'btnIllustClose', 'illustModel', 'illustStyleChips', 'illustPrompt', 'illustMotion', 'illustStatus', 'btnIllustCancel', 'btnIllustGenerate',
+  'illustModal', 'illustSheet', 'btnIllustClose', 'illustModel', 'illustModelHint', 'illustStyleChips', 'illustPrompt', 'illustMotion', 'illustStatus', 'btnIllustCancel', 'btnIllustGenerate',
   'archiveModal', 'archiveSheet', 'archiveTabs', 'archiveBody', 'btnArchiveClose', 'btnArchiveEbook',
   'ebookModal', 'ebookSheet', 'btnEbookClose', 'ebookChapterSelect', 'ebookFontGroup', 'btnEbookTheme', 'btnEbookEpub', 'btnEbookHtml', 'btnEbookTxt', 'ebookBody',
   'lightbox', 'btnLightboxClose', 'lightboxStage', 'lightboxCaption', 'btnLightboxMotion', 'btnLightboxDownload', 'btnLightboxDelete',
@@ -1047,16 +1055,32 @@ function loadSettings() {
   return dbAll('settings').then(function (rows) {
     var s = Object.assign({}, DEFAULT_SETTINGS);
     rows.forEach(function (r) { if (r && r.key) s[r.key] = r.value; });
+    var writes = [];
     /* v1.3.13: 저장된 모델 ID가 구 ID면 현 ID로 보정하고 IndexedDB에도 다시 저장한다. */
     var migratedModel = migrateModelId(s.model);
     if (migratedModel !== s.model) {
       s.model = migratedModel;
-      state.settings = s;
-      return dbPut('settings', { key: 'model', value: migratedModel }).catch(function (e) {
-        console.error('모델 ID 보정 저장 실패', e);
-      });
+      writes.push({ key: 'model', value: migratedModel });
+    }
+    /* v1.4.1: 이미지 모델 기본값을 가성비 모델로 한 번만 옮긴다. v1.4.0에서 기본값 그대로 그린 기록이
+       GPT-5.4 Image 2(장당 약 630원)로 저장돼 있어도, 사용자가 모르고 비싼 모델을 다시 누르지 않게 한다. */
+    if (Number(s.illustModelDefaultVersion || 0) < ILLUST_MODEL_DEFAULT_VERSION) {
+      s.illustModel = DEFAULT_ILLUST_MODEL;
+      s.illustModelDefaultVersion = ILLUST_MODEL_DEFAULT_VERSION;
+      writes.push({ key: 'illustModel', value: DEFAULT_ILLUST_MODEL });
+      writes.push({ key: 'illustModelDefaultVersion', value: ILLUST_MODEL_DEFAULT_VERSION });
     }
     state.settings = s;
+    if (!writes.length) return;
+    var chain = Promise.resolve();
+    writes.forEach(function (w) {
+      chain = chain.then(function () {
+        return dbPut('settings', w).catch(function (e) {
+          console.error('설정 보정 저장 실패', e);
+        });
+      });
+    });
+    return chain;
   });
 }
 
@@ -1359,11 +1383,16 @@ function buildActionsHtml(m, lastRegenId) {
       parts.push('<span class="ver-switch"><button type="button" data-act="ver-prev" data-id="' + m.id + '" aria-label="이전 버전">‹</button><span class="ver-label">' +
         ((m.activeVariant || 0) + 1) + ' / ' + vs.length + '</span><button type="button" data-act="ver-next" data-id="' + m.id + '" aria-label="다음 버전">›</button></span>');
     }
-    /* v1.4.0: 🎨 장면 그리기 — 이미 그림이 있으면 “🎨 다시 그리기” */
+    /* v1.4.0: 🎨 장면 그리기 — 이미 그림이 있으면 “🎨 다시 그리기”
+       v1.4.1: 백그라운드에서 그리는 중이면 비활성 “🎨 그리는 중…” 버튼으로 바뀐다 */
     var hasIllust = !!illustrationForMessage(m.id);
-    parts.push('<button type="button" class="act-illust" data-act="illust" data-id="' + m.id + '" title="' +
-      (hasIllust ? '이 장면을 다시 그림으로' : '이 장면을 그림으로 그리기') + '">' +
-      (hasIllust ? '🎨 다시 그리기' : '🎨 장면 그리기') + '</button>');
+    if (isIllustGenerating(m.id)) {
+      parts.push('<button type="button" class="act-illust is-generating" data-act="illust" data-id="' + m.id + '" disabled title="그림을 그리고 있어요">🎨 그리는 중…</button>');
+    } else {
+      parts.push('<button type="button" class="act-illust" data-act="illust" data-id="' + m.id + '" title="' +
+        (hasIllust ? '이 장면을 다시 그림으로' : '이 장면을 그림으로 그리기') + '">' +
+        (hasIllust ? '🎨 다시 그리기' : '🎨 장면 그리기') + '</button>');
+    }
   }
   if (m.id !== lastRegenId && m.role === 'assistant' && m.kind !== 'status') {
     // 이미 지난 답변은 다시 생성 불가지만 분기·편집·삭제는 가능
@@ -1403,6 +1432,8 @@ function buildMessageHtml(m, lastRegenId) {
     html += '</div>';
     /* v1.4.0: 이 답변에 그린 장면 일러스트가 있으면 카드 안에 바로 보여 준다 */
     html += buildIllustrationHtml(m);
+    /* v1.4.1: 백그라운드에서 그리는 중이면 카드 안에 조용한 진행 배지 */
+    html += buildIllustPendingHtml(m);
   }
 
   if (m.truncated && !isStatus) {
@@ -2702,6 +2733,8 @@ function onMessagesClick(e) {
     switchVariant(id, 1);
   } else if (act === 'illust') {
     openIllustModal(id);
+  } else if (act === 'illust-cancel') {
+    cancelIllustGeneration(id);
   } else if (act === 'illust-open') {
     openLightbox(id);
   }
@@ -2852,24 +2885,154 @@ function precedingUserMessage(msgId) {
   return uid != null ? findMessage(uid) : null;
 }
 
-/* 장면 프롬프트 = 해당 AI 답변 본문 + 직전 사용자 행동 + 본문에 등장한 인물의 외모/특징(entities) + 플레이어 페르소나 */
+/* ============================================================
+   v1.4.1 — 장면 프롬프트 정리 도우미 (인물 얼굴 복붙·나이·교복 색 오류 방지)
+   ============================================================ */
+
+/* 호그와트 기숙사별 넥타이·안감 색 — 장면·기억·세계 상태에서 찾아 명시한다 */
+var HOUSE_HINTS = [
+  { name: '래번클로', en: 'Ravenclaw', aliases: ['래번클로', '래븐클로', '레이븐클로', 'Ravenclaw'], colorsEn: 'blue and bronze', colorsKo: '파랑·청동색' },
+  { name: '그리핀도르', en: 'Gryffindor', aliases: ['그리핀도르', '그리핀더', 'Gryffindor'], colorsEn: 'scarlet red and gold', colorsKo: '빨강·금색' },
+  { name: '슬리데린', en: 'Slytherin', aliases: ['슬리데린', '슬라이데린', 'Slytherin'], colorsEn: 'green and silver', colorsKo: '초록·은색' },
+  { name: '후플푸프', en: 'Hufflepuff', aliases: ['후플푸프', 'Hufflepuff'], colorsEn: 'yellow and black', colorsKo: '노랑·검정' }
+];
+
+/* 인물 외모가 드러나는 문장만 남기는 데 쓰는 키워드와, 그림에 넣지 않을 성인 신체 묘사 */
+var ILLUST_LOOK_RE = /(머리|피부|눈매|눈빛|눈동자|눈썹|입술|키가|키는|체구|체형|나이|학년|\d+\s*(?:세|살)|소년|소녀|여자아이|남자아이|여성|남성|여자|남자|얼굴|안경|주근깨|흉터|금발|적발|빨간 머리|갈색 머리|검은 머리|흰 머리|은발|백발|단발|장발|생머리|곱슬|미소|웃는|표정|분위기)/;
+var ILLUST_UNSAFE_BODY_RE = /(가슴은|가슴이|가슴 사이즈|엉덩이|허벅지|음모|항문|출렁|살집|알몸|나체|성인 체형|잔털|유두|애무|성관계|볼륨은)/;
+/* v1.4.1: 아동 캐릭터의 그림 프롬프트에서는 성인 시절의 신체 치수·성인 표현 문장을 더 걸러 낸다 */
+var ILLUST_ADULT_SIZE_RE = /(성인|어른|원래\s*만|\d{2,3}\s*cm|\d\s*kg)/;
+
+function detectIllustHouses(text) {
+  var src = String(text || '');
+  var out = [];
+  for (var i = 0; i < HOUSE_HINTS.length; i++) {
+    var h = HOUSE_HINTS[i];
+    for (var j = 0; j < h.aliases.length; j++) {
+      if (src.indexOf(h.aliases[j]) !== -1) { out.push(h); break; }
+    }
+  }
+  return out;
+}
+
+/* 장면·기억에서 나이 단서를 뽑는다. '원래 만 35세 성인이었으나 이 세계에서는 11살' 같은 문장은
+   '이 세계에서의 나이'(11살)만 남긴다. 1학년 → 11세(호그와트 입학 나이) 기준으로 옮긴다. */
+function detectIllustAges(text) {
+  var src = String(text || '');
+  var ages = [];
+  var m;
+  var reAge = /(?:만\s*)?(\d{1,2})\s*(?:세|살)/g;
+  while ((m = reAge.exec(src)) !== null) {
+    var before = src.slice(Math.max(0, m.index - 14), m.index);
+    if (/(원래|현실|이전에|성인|어른)/.test(before)) continue;
+    var a = parseInt(m[1], 10);
+    if (a >= 5 && a <= 90 && ages.indexOf(a) === -1) ages.push(a);
+  }
+  var reGrade = /([1-7])\s*학년/g;
+  while ((m = reGrade.exec(src)) !== null) {
+    var ga = parseInt(m[1], 10) + 10;
+    if (ages.indexOf(ga) === -1) ages.push(ga);
+  }
+  if (/(신입생|first[- ]year)/i.test(src) && ages.indexOf(11) === -1) ages.push(11);
+  ages.sort(function (x, y) { return x - y; });
+  return ages;
+}
+
+/* 대사("…")는 그림 모델이 거의 반영하지 못한다. 지문(*…*)과 서술만 남겨 장면을 짧고 선명하게 만든다. */
+function stripIllustDialogue(text) {
+  var s = String(text || '');
+  s = s.replace(/"[^"\n]{0,400}"/g, ' ');
+  s = s.replace(/“[^”\n]{0,400}”/g, ' ');
+  s = s.replace(/「[^」\n]{0,400}」/g, ' ');
+  s = s.replace(/『[^』\n]{0,400}』/g, ' ');
+  return s;
+}
+
+/* 장면 본문을 핵심 행동·장소·소품 중심으로 압축한다 */
+function condenseIllustScene(answer, maxLen) {
+  var limit = maxLen || 560;
+  var raw = String(answer || '').trim();
+  if (!raw) return '';
+  var head = '';
+  var body = raw;
+  var nl = raw.indexOf('\n');
+  if (nl > 0) {
+    var first = raw.slice(0, nl).trim();
+    if (first.length <= 90) { head = first; body = raw.slice(nl + 1); }
+  }
+  var noDialogue = stripIllustDialogue(body);
+  var cleaned = noDialogue
+    .replace(/\*\*?([^*\n]+)\*\*?/g, '$1')
+    .replace(/\(\s*\)/g, ' ')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n+/g, ' / ')
+    .replace(/(\s*\/\s*)+/g, ' / ')
+    .replace(/^[\s/·]+|[\s/·]+$/g, '')
+    .trim();
+  /* 대사만 있는 장면이면 지문이 거의 없다 → 원문을 짧게 남긴다 */
+  if (cleaned.length < 30) cleaned = raw.replace(/\s+/g, ' ').trim();
+  var out = head ? ('장소·시점: ' + head + '\n' + cleaned) : cleaned;
+  return clip(out, limit);
+}
+
+/* 인물 설명(persona·entity traits)을 외모·나이·분위기 문장만 남겨 짧게 압축한다.
+   아동이나 어린 학생에게 성인 신체 묘사가 그림 프롬프트로 넘어가지 않도록 걸러 낸다. */
+function condenseIllustCharacter(text, maxLen, opts) {
+  opts = opts || {};
+  var limit = maxLen || 240;
+  var raw = String(text || '').replace(/\r/g, '');
+  raw = raw.replace(/^#{1,6}\s*/gm, '').replace(/\*\*?|__/g, '');
+  var lines = raw.split(/\n+/);
+  var parts = [];
+  for (var i = 0; i < lines.length; i++) {
+    var segs = lines[i].split(/\.\s+/);
+    for (var j = 0; j < segs.length; j++) parts.push(segs[j]);
+  }
+  var out = [];
+  var total = 0;
+  for (var k = 0; k < parts.length; k++) {
+    var seg = String(parts[k] || '').replace(/^[-•*·\s]+/, '').replace(/\s+/g, ' ').trim().replace(/\.+$/, '');
+    if (!seg || seg.length < 2) continue;
+    if (ILLUST_UNSAFE_BODY_RE.test(seg)) continue;
+    if (opts.dropAdultSize && ILLUST_ADULT_SIZE_RE.test(seg)) continue;
+    if (/\d+\s*(?:세|살)/.test(seg) && /(원래|현실|성인|이전)/.test(seg)) continue;
+    if (!ILLUST_LOOK_RE.test(seg)) continue;
+    if (total + seg.length > limit) {
+      var rest = limit - total;
+      if (rest > 24) { out.push(seg.slice(0, rest - 1)); total += rest; }
+      break;
+    }
+    out.push(seg);
+    total += seg.length + 2;
+  }
+  var joined = out.join('. ').replace(/\s+/g, ' ').trim();
+  if (!joined) joined = raw.replace(/\s+/g, ' ').trim();
+  return clip(joined, limit);
+}
+
+/* v1.4.1: 짧은 이름이 다른 낱말 속에 우연히 들어간 경우('리키' ← '가리키자')를 장면 등장인물로 잘못 잡지 않는다.
+   앞 글자가 한글이면 이름이 그 낱말의 일부로 보므로, 4자 이상 이름이 아니면 건너뜄다. */
+function hayHasEntityName(hay, name) {
+  var n = String(name || '');
+  if (!n) return false;
+  var idx = hay.indexOf(n);
+  while (idx !== -1) {
+    var before = idx > 0 ? hay.charAt(idx - 1) : '';
+    if (!/[가-힣]/.test(before) || n.length >= 4) return true;
+    idx = hay.indexOf(n, idx + 1);
+  }
+  return false;
+}
+
+/* 장면 프롬프트 = 핵심 장면(압축) + 직전 사용자 행동 + 등장인물별 다른 외모 + 나이·기숙사 색 지시 + 화풍 */
 function buildIllustPrompt(msg, prevUserMsg, opts) {
   opts = opts || {};
   var entities = opts.entities || (state.memory && state.memory.entities) || [];
   var persona = opts.persona || (state.scenario && state.scenario.persona) || {};
+  var world = opts.world || (state.scenario && state.scenario.world) || {};
+  var summaries = opts.summaries || (state.memory && state.memory.summaries) || [];
   var answer = String(currentContent(msg || '') || '').trim();
   var prev = String(prevUserMsg ? currentContent(prevUserMsg) : '').trim();
-  var lines = [];
-  lines.push('[장면 일러스트 — 소설 속 한 장면을 그림 한 장으로]');
-  lines.push('아래 장면을 영화 같은 한 컷의 서사 일러스트로 그려 주세요. 등장인물의 얼굴·표정·의상·자세, 배경·소품, 조명·분위기·색감을 구체적으로. 글자·말풍선·워터마크·테두리는 넣지 마세요.');
-  lines.push('');
-  lines.push('[장면 본문]');
-  lines.push(clip(answer, 1600));
-  if (prev) {
-    lines.push('');
-    lines.push('[직전 장면 — 플레이어의 행동·대사]');
-    lines.push(clip(prev, 500));
-  }
   var hay = answer + '\n' + prev;
   var found = [];
   for (var i = 0; i < entities.length; i++) {
@@ -2877,7 +3040,7 @@ function buildIllustPrompt(msg, prevUserMsg, opts) {
     if (!e || e.active === 0) continue;
     var base = stripEntityNameParens(e.name || '');
     if (!base || base.length < 2) continue;
-    if (hay.indexOf(base) === -1 && hay.indexOf(e.name || '') === -1) continue;
+    if (!hayHasEntityName(hay, base) && !(String(e.name || '').length >= 4 && hayHasEntityName(hay, e.name))) continue;
     found.push(e);
   }
   found.sort(function (a, b) { return (b.name || '').length - (a.name || '').length; });
@@ -2889,19 +3052,79 @@ function buildIllustPrompt(msg, prevUserMsg, opts) {
     seen[k] = 1;
     chars.push(ent);
   });
+
+  /* 최근 요약 2개와 세계 상태(기숙사·장소)도 기숙사 색·나이 단서로만 쓴다 */
+  var recentSummaries = '';
+  var sarr = Array.isArray(summaries) ? summaries.slice().sort(function (a, b) { return (a.toTurn || a.id || 0) - (b.toTurn || b.id || 0); }) : [];
+  for (var si = Math.max(0, sarr.length - 2); si < sarr.length; si++) recentSummaries += ' ' + String(sarr[si].content || '');
+  var personaText = String(persona.text || '');
+  var charsText = chars.map(function (ent) {
+    return [ent.traits || '', Array.isArray(ent.facts) ? ent.facts.join(' ') : ''].join(' ');
+  }).join(' ');
+  var dormitory = String(world.dormitory || '').trim();
+  var location = String(world.location || '').trim();
+
+  /* 기숙사: 세계 상태(기숙사) → 페르소나 → 장면 → 인물 → 요약 순으로 앞선 것 우선 */
+  var houses = detectIllustHouses([dormitory, personaText, hay, charsText, recentSummaries].join('\n'));
+  /* 나이: 인물·장면 단서 우선, 없으면 페르소나(이 세계 나이)에서 */
+  var ages = detectIllustAges([charsText, hay, recentSummaries].join('\n'));
+  if (!ages.length) ages = detectIllustAges(personaText);
+  var studentAges = ages.filter(function (a) { return a < 18; });
+  var personaAges = detectIllustAges(personaText);
+  var personaMinor = personaAges.length > 0 && personaAges[0] < 18;
+  var personaAgeNote = personaMinor ? (' · 약 ' + personaAges[0] + '세') : '';
+
+  var lines = [];
+  lines.push('[장면 일러스트 — 소설 속 한 장면을 그림 한 장으로]');
+  lines.push('아래 장면을 영화 같은 한 컷의 서사 일러스트(그림 한 장)로 그려 주세요. 글자·말풍선·워터마크·테두리는 넣지 마세요. 대사의 내용이 아니라 인물의 행동·표정·자세, 배경·소품, 조명·분위기를 그립니다.');
+  lines.push('');
+
+  lines.push('[장면 — 핵심 행동·장소·소품]');
+  lines.push(condenseIllustScene(answer, 560) || '(장면 설명 없음)');
+  if (prev) {
+    lines.push('');
+    lines.push('[직전 행동 — 플레이어]');
+    lines.push(condenseIllustScene(prev, 220));
+  }
+  if (location || (dormitory && dormitory !== '미배정')) {
+    lines.push('');
+    lines.push('[배경 단서] ' + [location ? '장소: ' + location : '', dormitory && dormitory !== '미배정' ? '기숙사: ' + dormitory : ''].filter(Boolean).join(' · '));
+  }
+
   if (chars.length || (persona && (persona.name || persona.text))) {
     lines.push('');
-    lines.push('[등장인물 외모·특징]');
+    lines.push('[등장인물 — 각자 다른 외모로]');
     if (persona && (persona.name || persona.text)) {
-      lines.push('- ' + (persona.name || '플레이어') + ' (플레이어): ' + clip(String(persona.text || '').replace(/\s+/g, ' '), 420));
+      var pDesc = condenseIllustCharacter(personaText, 240, { dropAdultSize: personaMinor }) || '플레이어';
+      lines.push('- ' + (persona.name || '플레이어') + ' (플레이어' + personaAgeNote + '): ' + pDesc);
     }
     chars.forEach(function (ent) {
-      var bits = [];
-      if (ent.traits) bits.push(String(ent.traits));
-      if (Array.isArray(ent.facts) && ent.facts.length) bits.push('알려진 사실: ' + ent.facts.slice(0, 4).join(' / '));
-      lines.push('- ' + ent.name + ': ' + clip(bits.join(' · ').replace(/\s+/g, ' '), 420));
+      var facts = Array.isArray(ent.facts) ? ent.facts.slice(0, 2).join(' / ') : '';
+      var entAges = detectIllustAges([ent.traits || '', facts].join(' '));
+      var entMinor = entAges.length > 0 && entAges[0] < 18;
+      var desc = condenseIllustCharacter(ent.traits || '', 220, { dropAdultSize: entMinor }) || clip(String(ent.traits || ''), 220);
+      lines.push('- ' + ent.name + ': ' + (desc || '외모 설명 없음') + (facts ? ' · 메모: ' + clip(String(facts).replace(/\s+/g, ' '), 80) : ''));
     });
   }
+
+  lines.push('');
+  lines.push('[얼굴·나이·교복 색 — 반드시 지켜요]');
+  lines.push('- 등장인물마다 얼굴형·눈매·코·입술·머리색과 머리 모양·피부톤·체형·나이가 뚜렷하게 달라야 해요. 한 사람의 얼굴을 다른 사람에게 복사하거나 모두 같은 얼굴·같은 머리·같은 옷으로 그리지 마세요. (distinct faces — no clone faces, no copy-pasted face)');
+  if (studentAges.length) {
+    lines.push('- 이 장면의 학생 캐릭터는 약 ' + studentAges.join('·') + '세 어린이(초기 청소년)예요. 얼굴·체형·키·옷차림을 그 나이에 맞게 그리세요. 성인(어른) 얼굴·체형으로 그리지 마세요. (children about ' + studentAges.join('/') + ' years old — NOT adults)');
+  }
+  if (houses.length) {
+    var houseLine = houses.map(function (h) { return h.name + '(' + h.en + ') = ' + h.colorsKo + ' [' + h.colorsEn + ']'; }).join(' / ');
+    lines.push('- 기숙사 색은 ' + houseLine + ' 이에요. 각 학생은 자기 기숙사의 넥타이·안감·휘장 색을 입어요.');
+    if (houses.length === 1) {
+      lines.push('- 이 장면의 학생 교복은 ' + houses[0].name + ' 색(' + houses[0].colorsKo + ', ' + houses[0].colorsEn + ')을 써야 해요. 다른 기숙사 색(예: 슬리데린의 초록 넥타이)으로 바꾸지 마세요.');
+    } else {
+      lines.push('- 학생마다 자기 기숙사 넥타이 색을 따로 그리세요. 모든 학생에게 같은 색(예: 전부 초록) 넥타이를 입히지 마세요.');
+    }
+  } else {
+    lines.push('- 모든 학생에게 같은 색 넥타이·같은 교복 색을 똑같이 입히지 말고, 인물마다 외모와 옷차림을 구분해 주세요.');
+  }
+
   lines.push('');
   lines.push('화풍: 고급 판타지 소설 표지 일러스트 — 섬세한 묘사와 시네마틱 조명.');
   return lines.join('\n');
@@ -2954,17 +3177,48 @@ function compressImageDataUrl(dataUrl, opts) {
   });
 }
 
-/* ---------------- 장면 그리기: OpenRouter 호출 · 저장 ---------------- */
+/* ---------------- 장면 그리기: OpenRouter 호출 · 백그라운드 저장 (v1.4.1) ---------------- */
 
-async function requestIllustration(model, prompt) {
+/* v1.4.1: 진행 중인 그림 작업. 메시지 id → job. 그리는 동안에도 앱을 자유롭게 쓸 수 있게
+   전역 잠금(state.illustBusy) 대신 메시지별 작업으로 관리한다. */
+var illustJobs = {};
+var generatingIllustMsgIds = new Set();
+
+function isIllustGenerating(msgId) {
+  return generatingIllustMsgIds.has(msgId);
+}
+
+function illustModelDesc(id) {
+  var raw = String(id == null ? '' : id);
+  for (var i = 0; i < ILLUST_MODELS.length; i++) {
+    if (ILLUST_MODELS[i].id === raw) return ILLUST_MODELS[i].desc || '';
+  }
+  return '';
+}
+
+/* 모달의 모델 설명란 — 고른 모델의 체감 속도와 장당 대략 비용을 솔직하게 보여 준다 */
+function syncIllustModelHint() {
+  if (!dom.illustModelHint) return;
+  var id = (dom.illustModel && dom.illustModel.value) || defaultIllustModel();
+  var desc = illustModelDesc(id);
+  dom.illustModelHint.textContent = desc ? ('이 모델: ' + desc) : '';
+  if (dom.illustModelHint.classList && dom.illustModelHint.classList.toggle) {
+    dom.illustModelHint.classList.toggle('warn', id === 'openai/gpt-5.4-image-2');
+  }
+}
+
+async function requestIllustration(model, prompt, signal) {
   if (!state.settings.apiKey || !state.settings.apiKey.trim()) {
     throw new Error('OpenRouter API 키가 필요해요. ☰ 설정에서 입력해 주세요.');
   }
   var payload = buildIllustPayload(model, prompt);
+  var init = { method: 'POST', headers: buildHeaders(), body: JSON.stringify(payload) };
+  if (signal) init.signal = signal;
   var res;
   try {
-    res = await fetch(OPENROUTER_URL, { method: 'POST', headers: buildHeaders(), body: JSON.stringify(payload) });
+    res = await fetch(OPENROUTER_URL, init);
   } catch (e) {
+    if (e && (e.name === 'AbortError' || e.code === 20)) throw e;
     throw new Error('네트워크에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.');
   }
   if (!res.ok) throw await apiErrorFromResponse(res);
@@ -2972,12 +3226,15 @@ async function requestIllustration(model, prompt) {
   return parseIllustResponse(data);
 }
 
-async function saveIllustrationRecord(rec) {
+async function saveIllustrationRecord(rec, opts) {
+  opts = opts || {};
   if (rec.id != null) {
     await dbPut('illustrations', rec);
   } else {
     rec.id = await dbAdd('illustrations', rec);
   }
+  /* 다른 이야기를 보고 있는 동안 완료된 그림은 IndexedDB에만 저장하고 현재 화면의 목록은 건드리지 않는다 */
+  if (opts.updateState === false) return rec;
   var list = (state.illustrations || []).slice();
   var found = -1;
   for (var i = 0; i < list.length; i++) {
@@ -2995,13 +3252,38 @@ async function deleteIllustration(id) {
   return true;
 }
 
-/* 실제 생성 흐름: 요청 → canvas 압축 → IndexedDB 저장(있으면 덮어쓰기) → 화면 갱신 */
+/* 이 메시지에 이미 그려 둔 그림(다른 이야기 것 포함)을 찾는다 — 다시 그리면 같은 기록을 덮어쓴다 */
+async function findExistingIllustration(msgId) {
+  var inState = illustrationForMessage(msgId);
+  if (inState) return inState;
+  try {
+    var all = await dbAll('illustrations');
+    for (var i = (all || []).length - 1; i >= 0; i--) {
+      if (all[i] && all[i].messageId === msgId) return all[i];
+    }
+  } catch (e) {}
+  return null;
+}
+
+function storyTitleById(id) {
+  var list = state.scenarios || [];
+  for (var i = 0; i < list.length; i++) if (list[i] && list[i].id === id) return list[i].title || '';
+  return '';
+}
+
+/* v1.4.1: 실제 생성 흐름 — 요청을 백그라운드로 보내고, 시작하자마자 카드에 진행 배지를 띄운다.
+   완료되면 시작할 때의 scenarioId·msgId에 정확히 저장하고, 그 이야기를 보고 있을 때만 카드에 붙인다.
+   그 사이 사용자는 대화·스크롤·아카이브·설정·다른 이야기 전환을 자유롭게 할 수 있다. */
 async function generateIllustrationForMessage(msgId, opts) {
   opts = opts || {};
-  if (state.illustBusy) return null;
+  var activeSid = state.activeScenarioId;
   var msg = findMessage(msgId);
   if (!msg || msg.role !== 'assistant' || msg.kind === 'status') {
     showToast('답변 메시지에서만 장면을 그릴 수 있어요.', 'error');
+    return null;
+  }
+  if (generatingIllustMsgIds.has(msgId)) {
+    showToast('이 장면은 이미 그리고 있어요. 카드 안 배지에서 취소할 수 있어요.');
     return null;
   }
   if (!ensureApiKey()) return null;
@@ -3009,19 +3291,31 @@ async function generateIllustrationForMessage(msgId, opts) {
   var prompt = String(opts.prompt != null ? opts.prompt : buildIllustPrompt(msg, precedingUserMessage(msgId))).trim();
   if (!prompt) { showToast('장면 프롬프트를 입력해 주세요.', 'error'); return null; }
   var motion = opts.motion !== false;
-  state.illustBusy = true;
-  updateIllustUI();
-  if (dom.illustStatus) dom.illustStatus.textContent = '🎨 그림을 그리고 있어요… (' + illustModelLabel(model) + ')';
+  var controller = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+  var job = {
+    msgId: msgId,
+    scenarioId: activeSid,
+    turnNum: msg.turnNum || 0,
+    model: model,
+    controller: controller,
+    cancelled: false,
+    startedAt: nowIso()
+  };
+  illustJobs[msgId] = job;
+  generatingIllustMsgIds.add(msgId);
+  if (state.activeScenarioId === activeSid) renderMessages();
   try {
-    var res = await requestIllustration(model, prompt);
+    var res = await requestIllustration(model, prompt, controller ? controller.signal : null);
+    if (job.cancelled) return null;
     var dataUrl = await compressImageDataUrl(res.dataUrl);
-    var existing = illustrationForMessage(msgId);
+    if (job.cancelled) return null;
+    var existing = await findExistingIllustration(msgId);
     var ts = nowIso();
-    var rec = existing ? Object.assign({}, existing) : { scenarioId: state.activeScenarioId, messageId: msgId, createdAt: ts };
+    var rec = existing ? Object.assign({}, existing) : { scenarioId: activeSid, messageId: msgId, createdAt: ts };
     var usage = res.usage || {};
-    rec.scenarioId = state.activeScenarioId;
+    rec.scenarioId = activeSid;
     rec.messageId = msgId;
-    rec.turnNum = msg.turnNum || 0;
+    rec.turnNum = job.turnNum;
     rec.model = model;
     rec.prompt = prompt;
     rec.motion = motion;
@@ -3032,29 +3326,51 @@ async function generateIllustrationForMessage(msgId, opts) {
     if (usage.completion_tokens != null) rec.completionTokens = usage.completion_tokens;
     rec.sceneExcerpt = clip(String(currentContent(msg) || '').replace(/\s+/g, ' '), 140);
     rec.updatedAt = ts;
-    await saveIllustrationRecord(rec);
-    if (dom.illustStatus) dom.illustStatus.textContent = '✅ 그림을 완성했어요 — ' + illustModelLabel(model) + (rec.costUsd != null ? ' · ' + illustCostText(rec.costUsd) : '');
-    showToast('🎨 장면 그림을 그렸어요', 'ok', 2000);
-    renderMessages();
-    if (dom.archiveModal && !dom.archiveModal.hidden) renderArchive();
-    if (state.lightboxId === rec.id) renderLightbox();
+    var isActive = (state.activeScenarioId === activeSid);
+    await saveIllustrationRecord(rec, { updateState: isActive });
+    var doneToast = '🎨 T.' + (rec.turnNum || 0) + ' 장면 그림이 완성되었어요!';
+    if (isActive) {
+      showToast(doneToast, 'ok', 2600);
+      renderMessages();
+      if (dom.archiveModal && !dom.archiveModal.hidden) renderArchive();
+      if (state.lightboxId === rec.id) renderLightbox();
+    } else {
+      var otherTitle = storyTitleById(activeSid);
+      showToast(doneToast + (otherTitle ? ' 「' + otherTitle + '」' : ' 다른 이야기'), 'ok', 3200);
+    }
     return rec;
   } catch (e) {
-    if (dom.illustStatus) dom.illustStatus.textContent = '⚠️ ' + (e.message || String(e));
+    if (job.cancelled) return null;
     showToast('그림 생성 실패: ' + (e.message || String(e)), 'error', 5200);
     return null;
   } finally {
-    state.illustBusy = false;
-    updateIllustUI();
+    if (illustJobs[msgId] === job) delete illustJobs[msgId];
+    generatingIllustMsgIds.delete(msgId);
+    if (state.activeScenarioId === activeSid) renderMessages();
   }
+}
+
+/* 카드 안 배지의 [취소] — 진행 중인 요청을 중단한다 */
+function cancelIllustGeneration(msgId) {
+  var job = illustJobs[msgId];
+  if (!job) return false;
+  job.cancelled = true;
+  try {
+    if (job.controller && typeof job.controller.abort === 'function') job.controller.abort();
+  } catch (e) {}
+  delete illustJobs[msgId];
+  generatingIllustMsgIds.delete(msgId);
+  if (state.activeScenarioId === job.scenarioId) renderMessages();
+  showToast('🎨 그림 그리기를 취소했어요.', '', 1800);
+  return true;
 }
 
 /* ---------------- 장면 그리기 모달 UI ---------------- */
 
 function updateIllustUI() {
   if (dom.btnIllustGenerate) {
-    dom.btnIllustGenerate.disabled = !!state.illustBusy;
-    dom.btnIllustGenerate.textContent = state.illustBusy ? '🎨 그리는 중…' : '🎨 그리기';
+    dom.btnIllustGenerate.disabled = false;
+    dom.btnIllustGenerate.textContent = '🎨 그리기';
   }
 }
 
@@ -3090,6 +3406,10 @@ function openIllustModal(msgId) {
     return false;
   }
   if (!dom.illustModal || !dom.illustPrompt) return false;
+  if (isIllustGenerating(msgId)) {
+    showToast('이 장면은 지금 그리고 있어요. 카드 안 배지에서 취소할 수 있어요.');
+    return false;
+  }
   var existing = illustrationForMessage(msgId);
   state.illustTargetId = msgId;
   if (dom.illustModel) dom.illustModel.value = existing && existing.model ? existing.model : defaultIllustModel();
@@ -3099,6 +3419,7 @@ function openIllustModal(msgId) {
   dom.illustModal.hidden = false;
   if (document.documentElement && document.documentElement.classList) document.documentElement.classList.add('illust-open');
   updateIllustUI();
+  syncIllustModelHint();
   syncIllustStyleChips();
   return true;
 }
@@ -3113,16 +3434,30 @@ function closeIllustModal() {
 async function onIllustGenerate() {
   var msgId = state.illustTargetId;
   if (msgId == null) return null;
-  if (state.illustBusy) return null;
   var model = (dom.illustModel && dom.illustModel.value) || defaultIllustModel();
   var prompt = dom.illustPrompt ? String(dom.illustPrompt.value || '').trim() : '';
   if (!prompt) { showToast('장면 프롬프트를 입력해 주세요.', 'error'); return null; }
   var motion = dom.illustMotion ? !!dom.illustMotion.checked : true;
+  /* v1.4.1: 누르는 즉시 모달을 닫고, 그림은 백그라운드에서 그린다 */
+  closeIllustModal();
   await setSetting('illustModel', model);
   await setSetting('illustMotion', motion);
-  var rec = await generateIllustrationForMessage(msgId, { model: model, prompt: prompt, motion: motion });
-  if (rec) closeIllustModal();
-  return rec;
+  if (generatingIllustMsgIds.has(msgId)) return null;
+  generateIllustrationForMessage(msgId, { model: model, prompt: prompt, motion: motion });
+  return true;
+}
+
+/* v1.4.1: 답변 카드 안의 조용한 진행 배지 — 그리는 동안 취소 버튼과 함께 보인다 */
+function buildIllustPendingHtml(m) {
+  if (!m || m.role !== 'assistant' || m.kind === 'status') return '';
+  if (!isIllustGenerating(m.id)) return '';
+  var job = illustJobs[m.id] || {};
+  var modelTxt = job.model ? illustModelLabel(job.model) : '';
+  return '<div class="msg-illust illust-pending" data-illust-pending="' + m.id + '" data-msg-id="' + m.id + '" role="status">' +
+    '<span class="illust-spinner" aria-hidden="true"></span>' +
+    '<span class="illust-pending-text">🎨 장면 그리는 중…' + (modelTxt ? ' · ' + esc(modelTxt) : '') + ' · 취소 가능</span>' +
+    '<button type="button" class="illust-pending-cancel" data-act="illust-cancel" data-id="' + m.id + '" aria-label="그림 그리기 취소">취소</button>' +
+  '</div>';
 }
 
 /* 답변 카드 안의 장면 일러스트 HTML */
@@ -6298,8 +6633,9 @@ function bindGlobalEvents() {
   dom.btnIllustCancel.addEventListener('click', closeIllustModal);
   dom.btnIllustGenerate.addEventListener('click', function () { onIllustGenerate(); });
   dom.illustModal.addEventListener('click', function (ev) {
-    if (ev.target === dom.illustModal && !state.illustBusy) closeIllustModal();
+    if (ev.target === dom.illustModal) closeIllustModal();
   });
+  if (dom.illustModel) dom.illustModel.addEventListener('change', syncIllustModelHint);
   if (dom.illustStyleChips) dom.illustStyleChips.addEventListener('click', onIllustStyleClick);
   if (dom.illustPrompt) dom.illustPrompt.addEventListener('input', syncIllustStyleChips);
   dom.btnLightboxClose.addEventListener('click', closeLightbox);
@@ -6456,7 +6792,7 @@ function bindGlobalEvents() {
       return;
     }
     if (dom.lightbox && !dom.lightbox.hidden) { closeLightbox(); return; }
-    if (dom.illustModal && !dom.illustModal.hidden && !state.illustBusy) { closeIllustModal(); return; }
+    if (dom.illustModal && !dom.illustModal.hidden) { closeIllustModal(); return; }
     if (dom.ebookModal && !dom.ebookModal.hidden) { closeEbook(); return; }
     if (dom.archiveModal && !dom.archiveModal.hidden) { closeArchive(); return; }
     if (expandOpen) {
@@ -6683,6 +7019,21 @@ if (typeof globalThis !== 'undefined') {
     EBOOK_SIZES: EBOOK_SIZES,
     illustModelLabel: illustModelLabel,
     defaultIllustModel: defaultIllustModel,
+    illustModelDesc: illustModelDesc,
+    syncIllustModelHint: syncIllustModelHint,
+    HOUSE_HINTS: HOUSE_HINTS,
+    detectIllustHouses: detectIllustHouses,
+    detectIllustAges: detectIllustAges,
+    stripIllustDialogue: stripIllustDialogue,
+    condenseIllustScene: condenseIllustScene,
+    condenseIllustCharacter: condenseIllustCharacter,
+    hayHasEntityName: hayHasEntityName,
+    illustJobs: illustJobs,
+    generatingIllustMsgIds: generatingIllustMsgIds,
+    isIllustGenerating: isIllustGenerating,
+    cancelIllustGeneration: cancelIllustGeneration,
+    findExistingIllustration: findExistingIllustration,
+    buildIllustPendingHtml: buildIllustPendingHtml,
     illustrationForMessage: illustrationForMessage,
     illustrationById: illustrationById,
     illustCostText: illustCostText,
