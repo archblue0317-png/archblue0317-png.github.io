@@ -8,6 +8,7 @@ my-story-web 정적 검증 스크립트
 """
 import base64
 import json
+import math
 import os
 import re
 import sys
@@ -5848,12 +5849,13 @@ def main():
     nodes30 = lay30["nodes"]
     min_gap = 1e9
     clear = True
+    lay30_w, lay30_vy, lay30_h = lay30["width"], lay30.get("viewY", 0), lay30["height"]
     for i in range(len(nodes30)):
         a = nodes30[i]
-        if a["x"] - a["r"] < 0 or a["x"] + a["r"] > 360 or a["y"] - a["r"] < 0 or a["y"] + a["r"] > 360:
+        if a["x"] - a["r"] < 0 or a["x"] + a["r"] > lay30_w or a["y"] - a["r"] < lay30_vy or a["y"] + a["r"] > lay30_vy + lay30_h:
             clear = False
         label_y = a["y"] + a["r"] + (10 if a["ring"] == 2 else 12)
-        if label_y > 360:
+        if label_y > lay30_vy + lay30_h:
             clear = False
         for j in range(i + 1, len(nodes30)):
             b = nodes30[j]
@@ -5861,13 +5863,13 @@ def main():
             gap = d - a["r"] - b["r"]
             if gap < min_gap:
                 min_gap = gap
-    check("v1.5.0 buildRelationGraphLayout(30): inner ring 10 (r=21) + outer ring 20 (r=13), no node overlaps (gap ≥ 4) and all nodes+labels inside 360 viewBox",
+    check("v1.5.0 buildRelationGraphLayout(30): inner ring 10 (r=21) + outer ring 20 (r=13), no node overlaps (gap ≥ 4) and all nodes+labels inside 392×412 viewBox",
           len(nodes30) == 30 and sum(1 for n in nodes30 if n["ring"] == 1) == 10 and sum(1 for n in nodes30 if n["ring"] == 2) == 20
           and clear and min_gap >= 4.0,
           "clear=%s min_gap=%.1f" % (clear, min_gap))
-    check("v1.5.0 buildRelationGraphLayout(4): single inner ring, radius 100 around center (180,180), first node at top",
+    check("v1.5.0 buildRelationGraphLayout(4): single inner ring, radius 100 around center (196,180), first node at top",
           len(gj("__StoryWeb.buildRelationGraphLayout([{id:1},{id:2},{id:3},{id:4}])")["nodes"]) == 4
-          and abs(gj("__StoryWeb.buildRelationGraphLayout([{id:1},{id:2},{id:3},{id:4}])")["nodes"][0]["x"] - 180) < 0.2
+          and abs(gj("__StoryWeb.buildRelationGraphLayout([{id:1},{id:2},{id:3},{id:4}])")["nodes"][0]["x"] - 196) < 0.2
           and gj("__StoryWeb.buildRelationGraphLayout([{id:1},{id:2},{id:3},{id:4}])")["nodes"][0]["y"] < 180)
 
     # ---------- (4) E2E — 관계도 전환·노드 선택·상세 패널 · 속마음 생성/재열람/누적/삭제 · 백업/분기 ----------
@@ -5951,7 +5953,7 @@ def main():
     graph_html = e3ctx.eval("__StoryWeb.dom.memBody.innerHTML")
     node_ids = e3j("(function(){var m=__StoryWeb.dom.memBody.innerHTML.match(/data-graph-node=\"(\\d+)\"/g)||[]; return m.map(function(s){return parseInt(s.replace(/[^0-9]/g,''),10);});})()")
     check("v1.5.0 E2E graph: SVG with player center node (나 · 헤일리 송) + 인물 노드/연결선, important filter shows top 10 of 12 (⭐ 고정 first)",
-          'id="relGraph"' in graph_html and 'viewBox="0 -16 360 392"' in graph_html
+          'id="relGraph"' in graph_html and 'viewBox="0 -16 392 412"' in graph_html
           and 'class="rel-center"' in graph_html and "나 · 헤일리 송" in graph_html
           and 'data-graph-node="%d"' % tom_id in graph_html
           and graph_html.count("data-graph-node=") == 10 and graph_html.count("data-graph-edge=") == 10
@@ -6956,7 +6958,7 @@ def main():
           and "`APP_VERSION = 1.7.1`" in readme and "style.css?v=30" in readme and "app.js?v=37" in readme
           and "상징 SVG 기본 아바타" in readme and "avatarCropModal" in readme and "avatarLightbox" in readme
           and "avatarSymbolKeyFor" in readme and "avatarOriginal" in readme and "scrollRelDetailIntoView" in readme
-          and 'viewBox="0 -16 360 392"' in readme)
+          and 'viewBox="0 -16 392 412"' in readme)
 
     # ---------- (2) HTML · CSS 정적 ----------
     check("v1.6.1 HTML: ✂️ #avatarCropModal(#avatarCropSheet·#avatarCropStage·#avatarCropImg·#avatarCropZoom min=1 max=3·#avatarCropZoomValue·#btnAvatarCropSave 💾 이 위치로 저장·#btnAvatarCropCancel·#btnAvatarCropClose) · 👤 #avatarLightbox(#avatarLightboxStage·#avatarLightboxCaption·#btnAvatarLightboxClose·#btnAvatarLightboxClose2 닫기·#btnAvatarLightboxChange)",
@@ -6990,9 +6992,9 @@ def main():
           and ".avatar-lightbox-frame img { max-width: 100%; max-height: 68dvh; }" in css
           and (380 + 14 * 2 > 390) and (362 <= 390 - 10 * 2) and (220 + 16 * 2 <= 362))
     crop_390_w = 390 - 10 * 2 - 16 * 2
-    check("v1.6.1 mobile 390px arithmetic: 크롭 시트 내용폭 %dpx ≥ 220px 스테이지 · 슬라이더 행 ≥ 180px · 관계도 박스 390-28=362px 안 344px SVG(viewBox 360×392 → 높이 ~375px)" % crop_390_w,
+    check("v1.6.1 mobile 390px arithmetic: 크롭 시트 내용폭 %dpx ≥ 220px 스테이지 · 슬라이더 행 ≥ 180px · 관계도 박스 390-28=362px 안 344px SVG(viewBox 392×412 → 높이 ~362px)" % crop_390_w,
           crop_390_w >= 220 and (crop_390_w - 48 - 60) >= 90
-          and abs(344 * 392 / 360 - 374.6) < 1)
+          and abs(344 * 412 / 392 - 361.6) < 1)
 
     # ---------- (3) 순수 함수 — 크롭 기하 · 확대/이동 · 클램프 ----------
     c161 = make_story_ctx(app_src)
@@ -7112,11 +7114,11 @@ def main():
           and ring_by_name161.get("가방 가게 주인") == 2 and ring_by_name161.get("호치 여사") == 2
           and all(nd["id"] != 1 for nd in lay_all161["nodes"]),
           json.dumps(ring_by_name161, ensure_ascii=False))
-    gconst161 = g161j("({w:__StoryWeb.GRAPH_W, h:__StoryWeb.GRAPH_H, vy:__StoryWeb.GRAPH_VIEW_Y, out:__StoryWeb.GRAPH_OUTER_RING})")
-    check('v1.6.1 관계도 상수: GRAPH_W 360 · GRAPH_H 392 · GRAPH_VIEW_Y -16 · GRAPH_OUTER_RING 138 · SVG viewBox는 "0 -16 360 392" (GRAPH_VIEW_Y 템플릿)',
-          gconst161 == {"w": 360, "h": 392, "vy": -16, "out": 138}
+    gconst161 = g161j("({w:__StoryWeb.GRAPH_W, h:__StoryWeb.GRAPH_H, vy:__StoryWeb.GRAPH_VIEW_Y, out:__StoryWeb.GRAPH_OUTER_RING, cx:__StoryWeb.GRAPH_CX})")
+    check('v1.6.1/v1.7.1 관계도 상수: GRAPH_W 392 · GRAPH_H 412 · GRAPH_VIEW_Y -16 · GRAPH_CX 196 · GRAPH_OUTER_RING 155 · SVG viewBox는 "0 -16 392 412" (GRAPH_VIEW_Y 템플릿)',
+          gconst161 == {"w": 392, "h": 412, "vy": -16, "out": 155, "cx": 196}
           and """viewBox="0 ' + GRAPH_VIEW_Y + ' ' + GRAPH_W + ' ' + GRAPH_H + '" """ in app_src)
-    # 여백 검증 (모든 노드: 좌우 ≥28, 위 ≥ -16+28=12, 아래 라벨 끝 ≤ 392-16-28=348)
+    # 여백 검증 (모든 노드: 좌우 ≥28, 위 ≥ -16+28=12, 아래 라벨 끝 ≤ 412-16-28=368)
     g161.eval("""
     globalThis.__many161 = [];
     for (var k = 1; k <= 30; k++) __many161.push({ id: 500 + k, name: '인물' + k, category: 'current', attitude: '', traits: '', facts: [] });
@@ -7131,7 +7133,7 @@ def main():
             top_m = (nd["y"] - nd["r"]) - vy
             bottom_m = (vy + H) - (label_y + 3)
             left_m = nd["x"] - nd["r"]
-            right_m = 360 - (nd["x"] + nd["r"])
+            right_m = lay["width"] - (nd["x"] + nd["r"])
             w_m = min(top_m, bottom_m, left_m, right_m)
             marg_worst = min(marg_worst, w_m)
             if w_m < 28:
@@ -7695,7 +7697,7 @@ def main():
           str(br17_sc.get("roomState")))
 
     # ------------------------------------------------------------------
-    section("40. v1.7.1 — 📱 내 방 풀스크린 확장 · 현대 방 벽 액자·테마 칩 보정")
+    section("40. v1.7.1 — 📱 내 방 풀스크린 확장 · 현대 방 벽 액자·테마 칩 · 관계도 토큰·6시 여백 · 1글자 화자 추론")
 
     # ---------- (1) 버전 · 문서 ----------
     check("v1.7.1: APP_VERSION = 1.7.1 · index.html style.css?v=30 · app.js?v=37 · caption 버전 v1.7.1 / 스토리 스튜디오 v1.7.1 · README v1.7.1 항목 + 풀스크린·현대 방 HUD·테마 칩 설명",
@@ -7870,6 +7872,155 @@ def main():
     one_screen = 41 + 33 + stage_h390 + 85 + 68 + 12
     check("v1.7.1 모바일 390×844 한 화면 예산: 헤더 41 + 테마 바 33 + 스테이지 %.1f + 소품 바 85 + 하단 액션 68 + 여백 12 = %.0fpx ≤ 600px(Safari 주소창·툴바를 뺀 보수적 가시 높이) → 스테이지·소품 영역·버튼이 스크롤 없이 시원하게 배치" % (stage_h390, one_screen),
           one_screen <= 600.0)
+
+
+    # ---------- (5) v1.7.1 관계도: 일반명사 토큰 제외 · 6시 라벨 ↔ 바깥 링 비겹침 ----------
+    r40.eval("""
+    __StoryWeb.state.scenario = { title:'관계도 토큰 테스트', persona:{name:'헤일리 송', text:'11살 여자아이'}, world:{} };
+    __StoryWeb.state.memory.entities = [
+      {id:1, name:'헤일리 송', category:'current', active:1, firstTurn:1},
+      {id:2, name:'톰 리들', category:'current', active:1, firstTurn:1},
+      {id:3, name:'론 위즐리', category:'current', active:1, firstTurn:1},
+      {id:4, name:'수 리', category:'current', active:1, firstTurn:1},
+      {id:5, name:'가방 가게 주인', category:'current', active:1, firstTurn:1},
+      {id:6, name:'마법 동물원 주인', category:'current', active:1, firstTurn:1},
+      {id:7, name:'여관 주인', category:'current', active:1, firstTurn:1},
+      {id:8, name:'사서 마녀', category:'current', active:1, firstTurn:1},
+      {id:9, name:'드레이코 말포이', category:'current', active:1, firstTurn:1}
+    ];
+    globalThis.__tok40 = {
+      shop: __StoryWeb.graphEntityCountTokens({id:5, name:'가방 가게 주인'}),
+      zoo: __StoryWeb.graphEntityCountTokens({id:6, name:'마법 동물원 주인'}),
+      inn: __StoryWeb.graphEntityCountTokens({id:7, name:'여관 주인'}),
+      lib: __StoryWeb.graphEntityCountTokens({id:8, name:'사서 마녀'})
+    };
+    globalThis.__msg40 = function (lines) {
+      __StoryWeb.state.messages = lines.map(function (c, i) { return { id: i + 1, turnNum: i + 1, role:'assistant', kind:'chat', content: c }; });
+      return __StoryWeb.state.messages;
+    };
+    """)
+    tok40 = r40j("__tok40")
+    check("v1.7.1 관계도 토큰: '가방 가게 주인' → ['가방 가게 주인','가방 가게'] (단일 '가방' 없음) · '마법 동물원 주인' → ['마법 동물원 주인','마법 동물원'] · '여관 주인'·'사서 마녀'는 전체 이름만(단일 일반명사 토큰 없음)",
+          tok40.get("shop") == ["가방 가게 주인", "가방 가게"]
+          and tok40.get("zoo") == ["마법 동물원 주인", "마법 동물원"]
+          and tok40.get("inn") == ["여관 주인"]
+          and tok40.get("lib") == ["사서 마녀"], str(tok40))
+    cnt40 = r40j("""(function(){
+      var out = {};
+      __msg40(['가방에서 양피지 냄새가 났다. 책가방 속을 뒤졌다.']);
+      out.bagOnly = __StoryWeb.graphEntityMentionCount({id:5, name:'가방 가게 주인'});
+      out.bagScore = __StoryWeb.graphEntityMentionScore({id:5, name:'가방 가게 주인'});
+      __msg40(['가방 가게 주인이 웃으며 인사했다.', '가방 가게 앞에서 멈추었다.', '여관 주인은 웃었다. 여관에서 묵었다.', '사서 마녀가 책을 건넸다. 사서가 책을 정리했다.', '마법 동물원 주인이 문을 열었다. 마법적인 동물이 뛰어놀았다. 동물원은 넓었다.']);
+      out.shop = __StoryWeb.graphEntityMentionCount({id:5, name:'가방 가게 주인'});
+      out.zoo = __StoryWeb.graphEntityMentionCount({id:6, name:'마법 동물원 주인'});
+      out.inn = __StoryWeb.graphEntityMentionCount({id:7, name:'여관 주인'});
+      out.lib = __StoryWeb.graphEntityMentionCount({id:8, name:'사서 마녀'});
+      __msg40(['가방에서 양피지 냄새가 났다. 그가 가방을 열었다.', '가방은 낡았다.']);
+      out.bagNoise = __StoryWeb.graphEntityMentionCount({id:5, name:'가방 가게 주인'});
+      return out;
+    })()""")
+    check("v1.7.1 관계도 등장 점수: \"가방에서 양피지 냄새가 났다. 책가방 속을 뒤졌다.\" → '가방 가게 주인' 0건·0점 · '가방 가게' 구문/전체 이름 문장 2건만 · '여관에서'·'사서가'·'마법적인 동물'·'동물원'은 0 오탐(각 전체 이름 1건) · '가방은/가방을' 잡음 0",
+          cnt40.get("bagOnly") == 0 and cnt40.get("bagScore") == 0 and cnt40.get("bagNoise") == 0
+          and cnt40.get("shop") == 2 and cnt40.get("zoo") == 1 and cnt40.get("inn") == 1 and cnt40.get("lib") == 1,
+          str(cnt40))
+
+    r40.eval("""
+    globalThis.__many40 = [];
+    for (var k = 1; k <= 30; k++) __many40.push({ id: 400 + k, name: '가나다라마바사' + k, category:'current', attitude:'', traits:'', facts:[] });
+    """)
+    lay27 = r40j("__StoryWeb.buildRelationGraphLayout(__many40.slice(0, 27))")
+    lay30b = r40j("__StoryWeb.buildRelationGraphLayout(__many40)")
+
+    def label_box40(nd):
+        ring = nd["ring"]
+        fs = 9.5 if ring == 2 else 10.5
+        max_len = 4 if ring == 2 else 5
+        w = max_len * fs + 2.5
+        base = nd["y"] + nd["r"] + (10 if ring == 2 else 12)
+        return (nd["x"] - w / 2.0, base - fs * 0.82 - 1.25, nd["x"] + w / 2.0, base + fs * 0.24 + 1.25)
+
+    def circle_box40(nd):
+        rr = nd["r"] + 1.2
+        return (nd["x"] - rr, nd["y"] - rr, nd["x"] + rr, nd["y"] + rr)
+
+    def intersects40(a, b):
+        return not (a[2] <= b[0] or b[2] <= a[0] or a[3] <= b[1] or b[3] <= a[1])
+
+    def six_oclock40(lay):
+        inner_bottom = max([n for n in lay["nodes"] if n["ring"] == 1], key=lambda n: n["y"])
+        outer = [n for n in lay["nodes"] if n["ring"] == 2]
+        lb = label_box40(inner_bottom)
+        bad = [n for n in outer if intersects40(lb, circle_box40(n)) or intersects40(lb, label_box40(n))]
+        def clearance(nd):
+            rr = nd["r"] + 1.2
+            nx = min(max(nd["x"], lb[0]), lb[2])
+            ny = min(max(nd["y"], lb[1]), lb[3])
+            return math.hypot(nd["x"] - nx, nd["y"] - ny) - rr
+        vgap = min(clearance(n) for n in outer)
+        mingap = 1e9
+        for i in range(len(lay["nodes"])):
+            for j in range(i + 1, len(lay["nodes"])):
+                a, b = lay["nodes"][i], lay["nodes"][j]
+                d = ((a["x"] - b["x"]) ** 2 + (a["y"] - b["y"]) ** 2) ** 0.5 - a["r"] - b["r"]
+                mingap = min(mingap, d)
+        W, H, vy = lay["width"], lay["height"], lay.get("viewY", 0)
+        marg = 999
+        for nd in lay["nodes"]:
+            label_y = nd["y"] + nd["r"] + (10 if nd["ring"] == 2 else 12)
+            marg = min(marg, nd["x"] - nd["r"], W - (nd["x"] + nd["r"]), (nd["y"] - nd["r"]) - vy, (vy + H) - (label_y + 3))
+        return inner_bottom, bad, vgap, mingap, marg
+
+    ib27, bad27, vgap27, mg27, mm27 = six_oclock40(lay27)
+    ib30, bad30, vgap30, mg30, mm30 = six_oclock40(lay30b)
+    check("v1.7.1 관계도 6시 라벨 비겹침(실측 27명=안쪽 10+바깥 17, 스크린샷과 같은 구성): 안쪽 6시 노드 라벨 박스 ↔ 바깥 링 노드·라벨 교차 %d건 · 최소 여유 %.1fpx · 노드 간 최소 간격 %.1f(≥4) · 30명(바깥 20) 교차 %d건·세로 여유 %.1fpx · 392×412 viewBox 최소 여백 %.1f ≥ 28" % (
+              len(bad27), vgap27, mg27, len(bad30), vgap30, min(mm27, mm30)),
+          len(lay27["nodes"]) == 27 and len(lay30b["nodes"]) == 30
+          and sum(1 for n in lay27["nodes"] if n["ring"] == 2) == 17
+          and sum(1 for n in lay30b["nodes"] if n["ring"] == 2) == 20
+          and not bad27 and vgap27 >= 2.0 and not bad30 and vgap30 >= 1.5
+          and min(mg27, mg30) >= 4.0 and min(mm27, mm30) >= 28.0,
+          "bad27=%d vgap27=%.1f bad30=%d vgap30=%.1f mm=%.1f" % (len(bad27), vgap27, len(bad30), vgap30, min(mm27, mm30)))
+    check("v1.7.1 관계도 상수: GRAPH_OUTER_RING 155(138→155) · GRAPH_W 392 · GRAPH_H 412 · GRAPH_CX 196 · viewBox=\"0 -16 392 412\" — 바깥 링을 넓히고 viewBox 높이에 여유를 둬 6시 노드가 안쪽 라벨을 덮지 않음",
+          r40j("({w:__StoryWeb.GRAPH_W, h:__StoryWeb.GRAPH_H, vy:__StoryWeb.GRAPH_VIEW_Y, cx:__StoryWeb.GRAPH_CX, out:__StoryWeb.GRAPH_OUTER_RING})")
+          == {"w": 392, "h": 412, "vy": -16, "cx": 196, "out": 155})
+
+    # ---------- (6) v1.7.1 화자 추론: 1글자 이름 + 조사 · '그가' 주어 이어받기 ----------
+    sp40 = r40j("""(function(){
+      var n1 = '톰은 거울 너머로 불쑥 내밀어진 헤일리의 손가락 브이(V) 자를 한심하다는 듯 서늘한 눈길로 내려다보았다. 1930년대의 영국 소년에게 그 제스처가 무슨 뜻인지 와닿을 리 없었지만, 적어도 그녀가 제 말에 기죽이는커녕 혼자 뿌듯함에 도취해 있다는 사실만큼은 똑똑히 읽어냈다.';
+      var n2 = "톰의 눈매가 가늘어졌다. '나랑 연결된 게 신기해서 고서를 읽기 위해 공부를 시작했다'는 말에, 그 오만한 자존심이 미세하게 자극받은 기색이었다. 그가 무릎 위에 얹어두었던 책장을 길고 창백한 손가락으로 가볍게 넘겼다.";
+      return {
+        t1: __StoryWeb.inferSpeaker('\"큰 문자……?\"', {narration:[n1], role:'assistant'}),
+        t2: __StoryWeb.inferSpeaker('\"꼴랑 그 회중시계 하나 때문에 고대 문자를 파고들겠다고?\"', {narration:[n2], role:'assistant'}),
+        t3: __StoryWeb.inferSpeaker('\"정말?\"', {narration:['론은 고개를 끄덕였다.']}),
+        t4: __StoryWeb.inferSpeaker('\"여기 있어.\"', {narration:['수는 책장 뒤에서 얼굴을 내밀었다.']}),
+        same: __StoryWeb.inferSpeaker('*톰은 눈을 가늘게 뜨며 말했다.* \"큰 문자……?\"', {role:'assistant'}),
+        pronNoAnte: __StoryWeb.inferSpeaker('\"응.\"', {narration:['그가 눈을 굴렸다.']}),
+        pronCarry: __StoryWeb.inferSpeaker('\"주말에 나와.\"', {narration:['그는 초조한 듯 주스 잔만 만지작거렸다.'], prevSpeaker:'드레이코 말포이'}),
+        bagNoun: __StoryWeb.inferSpeaker('\"응.\"', {narration:['가방은 낡아 있었다.']}),
+        playerExcl: __StoryWeb.inferSpeaker('헤일리는 눈을 굴렸다. \"정말?\"', {role:'assistant'}) === null,
+        suDep: __StoryWeb.inferSpeaker('\"응.\"', {narration:['그럴 수는 없었다.']}),
+        suFull: __StoryWeb.inferSpeaker('\"어디로 갔지?\"', {narration:['수 리는 인상을 찌푸렸다.']})
+      };
+    })()""")
+    check("v1.7.1 화자 추론(1글자 이름+조사): \"톰은 거울 너머로 … 내려다보았다.\" 뒤 대사 → 톰 리들 · \"톰의 눈매가 가늘어졌다. … 그가 … 넘겼다.\" 뒤 대사 → 톰 리들 · \"론은 …\" → 론 위즐리 · \"수는 …\" → 수 리 · 같은 문단 '*톰은 …*' 대사 → 톰 리들",
+          sp40.get("t1") == "톰 리들" and sp40.get("t2") == "톰 리들"
+          and sp40.get("t3") == "론 위즐리" and sp40.get("t4") == "수 리"
+          and sp40.get("same") == "톰 리들" and sp40.get("suFull") == "수 리", str(sp40))
+    check("v1.7.1 화자 추론 안전장치: 선행 주어 없는 '그가 …'는 None · prevSpeaker가 있으면 '그는 …'에서 기존 화자(드레이코 말포이) 유지 · '가방은 낡아 있었다'는 '가방 가게 주인'으로 오탐하지 않음 · '그럴 수는 없었다'의 의존명사 '수'는 수 리로 오탐하지 않음 · role assistant에서 플레이어 헤일리 제외",
+          sp40.get("pronNoAnte") is None and sp40.get("pronCarry") == "드레이코 말포이"
+          and sp40.get("bagNoun") is None and sp40.get("suDep") is None and sp40.get("playerExcl") is True, str(sp40))
+
+    shot40_msg = ('톰은 거울 너머로 불쑥 내밀어진 헤일리의 손가락 브이(V) 자를 한심하다는 듯 서늘한 눈길로 내려다보았다. 1930년대의 영국 소년에게 그 제스처가 무슨 뜻인지 와닿을 리 없었지만, 적어도 그녀가 제 말에 기죽이는커녕 혼자 뿌듯함에 도취해 있다는 사실만큼은 똑똑히 읽어냈다.\n\n'
+                   '"큰 문자……?"\n\n'
+                   "톰의 눈매가 가늘어졌다. '나랑 연결된 게 신기해서 고서를 읽기 위해 공부를 시작했다'는 말에, 그 오만한 자존심이 미세하게 자극받은 기색이었다. 그가 무릎 위에 얹어두었던 책장을 길고 창백한 손가락으로 가볍게 넘겼다.\n\n"
+                   '"꼴랑 그 회중시계 하나 때문에 고대 문자를 파고들겠다고? 겨우 1학년 주제에 참."')
+    segs40 = r40j("__StoryWeb.parseChatSegments(" + json.dumps(shot40_msg, ensure_ascii=False) + ", {role:'assistant'})")
+    bubble40 = [sg for sg in segs40 if sg.get("type") == "bubble"]
+    check("v1.7.1 화면 회귀(parseChatSegments): 채팅 화면 스크린샷 문단 그대로 — 말풍선 2개 모두 '+ 화자'가 아닌 톰 리들(context) · 나레이션 2개 · 플레이어 이름표 없음",
+          len(bubble40) == 2 and all(b.get("speaker") == "톰 리들" and b.get("source") == "context" for b in bubble40)
+          and sum(1 for sg in segs40 if sg.get("type") == "narration") == 2
+          and all(b.get("speaker") != "헤일리 송" for b in segs40),
+          str([(sg.get("type"), sg.get("speaker"), sg.get("source")) for sg in segs40]))
 
     # ------------------------------------------------------------------
     print("\n============================================")

@@ -164,10 +164,10 @@ var SUGGEST_PROMPT = `너는 스토리 시뮬레이터의 '선택지 추천 도�
 
 /* ---------------- v1.5.0: 🕸️ 나 중심 관계도 망 · 👁️ 상대방 시선(POV) 속마음 ---------------- */
 
-var GRAPH_W = 360, GRAPH_H = 392, GRAPH_VIEW_Y = -16;   /* v1.6.1: 위쪽 여백 16을 더해 viewBox="0 -16 360 392" — 12시·6시 노드가 잘리지 않게 */
-var GRAPH_CX = 180, GRAPH_CY = 180;
+var GRAPH_W = 392, GRAPH_H = 412, GRAPH_VIEW_Y = -16;   /* v1.7.1: 바깥 링 155 확대에 맞춰 viewBox="0 -16 392 412" (6시 라벨 ↔ 바깥 링 여유) */
+var GRAPH_CX = 196, GRAPH_CY = 180;
 var GRAPH_CENTER_R = 30;
-var GRAPH_INNER_RING = 100, GRAPH_OUTER_RING = 138;     /* v1.6.1: 바깥 링 150 → 138 (좌우·아래 라벨 여백 ≥28) */
+var GRAPH_INNER_RING = 100, GRAPH_OUTER_RING = 155;     /* v1.7.1: 138 → 155 (안쪽 6시 라벨 바로 아래에 바깥 링 노드가 직격하지 않게) */
 var GRAPH_INNER_NODE_R = 21, GRAPH_OUTER_NODE_R = 13;
 var GRAPH_INNER_MAX = 10, GRAPH_OUTER_MAX = 20;   /* 전체 최대 30명(1차 링 10 + 바깥 링 20) */
 var GRAPH_IMPORTANT_MAX = 10;
@@ -972,6 +972,30 @@ function findEntityByName(name) {
   return best;
 }
 
+/* v1.7.1: 화자 추론용 별칭 — '톰 리들'→'톰', '론 위즐리'→'론', '수 리'→'수'처럼 첫 토큰이 1글자여도
+   뒤에 한국어 조사가 바로 붙을 때(톰은·톰의·론이·수는…)만 안전하게 매칭하기 위해 후보에 넣는다.
+   '그·나·너·저' 같은 대명사·범용 1글자는 제외한다. */
+var GRAPH_SUBJECT_SINGLE_CHAR_SKIP = { '그': 1, '나': 1, '너': 1, '저': 1, '우': 1, '이': 1, '가': 1, '은': 1, '는': 1, '도': 1, '만': 1, '의': 1, '에': 1, '과': 1, '와': 1, '랑': 1, '아': 1, '어': 1, '여': 1, '해': 1, '달': 1, '별': 1, '봄': 1 };
+
+function subjectAliasesForEntity(e) {
+  var out = [];
+  function add(a) {
+    a = String(a == null ? '' : a).trim();
+    if (!a || out.indexOf(a) !== -1) return;
+    if (a.length === 1 && GRAPH_SUBJECT_SINGLE_CHAR_SKIP[a]) return;
+    if (GRAPH_GENERIC_NAME_WORDS[a]) return;   /* 가방·마법·주인 같은 일반 명사 단독 토큰은 화자 후보에서 제외 */
+    out.push(a);
+  }
+  speakerAliasesForEntity(e).forEach(add);
+  var base = entityDisplayName(e) || '';
+  var toks = base.split(/\s+/).filter(Boolean);
+  if (toks.length > 1) {
+    var first = toks[0];
+    if (/^[가-힣]$/.test(first)) add(first);
+  }
+  return out;
+}
+
 function speakerAliasesForEntity(e) {
   var base = entityDisplayName(e);
   var out = [];
@@ -1091,6 +1115,16 @@ function subjectHitsIn(seg, alias) {
   return hits;
 }
 
+/* v1.7.1: 1글자 이름 '수'가 '할 수는/될 수가/볼 수밖에' 같은 의존 명사 '수'와 헷갈리지 않도록,
+   앞 단어가 ㄹ 받침으로 끝나면(할·될·볼·갈·알…) 화자 후보에서 뺀다. */
+function isDependentSuContext(seg, idx) {
+  var before = String(seg || '').slice(0, idx).replace(/\s+$/, '');
+  if (!before) return false;
+  var code = before.charCodeAt(before.length - 1) - 0xAC00;
+  if (code < 0 || code > 11171) return false;
+  return (code % 28) === 8;   /* 종성 ㄹ */
+}
+
 /* v1.6.0: 앞선 나레이션 문맥(context)에서 화자를 고를 때, 발화 동사가 없는 단순 관찰·표정 반응 문장은
    화자 후보 우선순위를 낮춘다. (예: "옆에서 지켜보던 수 리는 … 표정을 짓고 있었다." 뒤에 이어지는 말포이의 대사가 수 리로 잘못 잡히지 않게) */
 var SPEECH_VERB_RE = /(?:말하|말했|말을\s|말했|물어|물었|대답|대꾸|덧붙|중얼|속삭|외치|소리치|지적|되묻|되물|답하|답했|불러|불렀|알려|알렸|설명|제안|고백|선언|비웃|조소|웃으며|웃으면서|소곤|내뱉|읊조|읊었|말끝|말투)/;
@@ -1115,10 +1149,10 @@ function findSubjectSpeaker(text, opts) {
     var e = list[i];
     if (!e || e.active === 0) continue;
     if (excludePlayer && isPlayerSpeakerCandidate(e)) continue;
-    var aliases = speakerAliasesForEntity(e);
+    var aliases = subjectAliasesForEntity(e);
     for (var j = 0; j < aliases.length; j++) {
       var a = aliases[j];
-      if (a) cands.push({ alias: a, entity: e, full: j === 0, len: a.length });
+      if (a) cands.push({ alias: a, entity: e, full: j === 0, len: a.length, single: a.length === 1 });
     }
   }
   if (!cands.length) return null;
@@ -1126,19 +1160,26 @@ function findSubjectSpeaker(text, opts) {
 
   function pickIn(seg, mode) {
     if (!seg || !seg.trim()) return null;
-    var best = null;
+    var bestLong = null, bestSingle = null;
     for (var c = 0; c < cands.length; c++) {
       var cand = cands[c];
       var hits = subjectHitsIn(seg, cand.alias);
+      if (cand.alias === '수') {
+        hits = hits.filter(function (hIdx) { return !isDependentSuContext(seg, hIdx); });
+      }
       if (!hits.length) continue;
       var idx = mode === 'first' ? hits[0] : hits[hits.length - 1];
-      if (!best) { best = { idx: idx, entity: cand.entity, full: cand.full }; continue; }
-      var better = mode === 'first'
-        ? (idx < best.idx || (idx === best.idx && cand.full && !best.full))
-        : (idx > best.idx || (idx === best.idx && cand.full && !best.full));
-      if (better) best = { idx: idx, entity: cand.entity, full: cand.full };
+      var cur = { idx: idx, entity: cand.entity, full: cand.full };
+      var bucket = cand.single ? 'single' : 'long';
+      var prev = bucket === 'single' ? bestSingle : bestLong;
+      var better = !prev || (mode === 'first'
+        ? (idx < prev.idx || (idx === prev.idx && cand.full && !prev.full))
+        : (idx > prev.idx || (idx === prev.idx && cand.full && !prev.full)));
+      if (better) { if (bucket === 'single') bestSingle = cur; else bestLong = cur; }
     }
-    return best;
+    /* v1.7.1: 1글자 이름(톰·론·수)은 같은 절에 2글자 이상 이름이 있으면 그쪽을 우선하고,
+       조사가 붙은 1글자 이름만 있을 때만 쓴다. */
+    return bestLong || bestSingle;
   }
 
   /* 지문 맥락용: 대사 내용을 뺀 서술의 주어 (예: '그 순진한 반응에 말포이는 …')
@@ -1148,13 +1189,17 @@ function findSubjectSpeaker(text, opts) {
     var stripped = stripQuotedText(raw);
     var sentences = stripped.split(/[.!?。！？\n]+/);
     var speechPick = null, neutralPick = null, reactionPick = null;
+    var lastSubject = null;
     for (var si = 0; si < sentences.length; si++) {
       var sSent = String(sentences[si] || '').trim();
       if (!sSent) continue;
-      /* '그는/그녀는'으로 이어지는 지문 — 직전 말풍선 화자가 있으면 기존 화자를 유지한다 */
-      if (opts.prevSpeaker && /^(그는|그녀는|그가|그녀가)/.test(sSent)) continue;
-      var sHit = pickIn(sSent, 'last');
+      var isPronounSubject = /^(그는|그녀는|그가|그녀가)/.test(sSent);
+      /* '그는/그녀는'으로 이어지는 지문 — 직전 말풍선 화자가 있으면 기존 화자를 유지한다.
+         단, 같은 지문 앞 문장에서 주어(예: '톰의 눈매가 …')를 이미 찾았으면 '그가 …'는 그 주어를 이어받는다. */
+      if (isPronounSubject && !lastSubject && opts.prevSpeaker) continue;
+      var sHit = isPronounSubject ? (lastSubject || null) : pickIn(sSent, 'last');
       if (!sHit) continue;
+      if (!isPronounSubject) lastSubject = sHit;
       if (isReactionOnlySentence(sSent)) { reactionPick = sHit; continue; }
       if (SPEECH_VERB_RE.test(sSent)) speechPick = sHit;
       else neutralPick = sHit;
@@ -7060,7 +7105,9 @@ function graphEntityMentionTokens(entity) {
 
 /* v1.6.1: 등장 횟수를 셀 때는 '주인'·'가게'·'마녀' 같은 흔한 역할 단어를 토큰에서 빼고,
    '론'·'톰' 같은 한 글자 이름은 조사가 붙은 꼴(론은·톰이·론을…)만 매칭해 상점 NPC 이름의 오탐을 줄인다. */
-var GRAPH_GENERIC_NAME_WORDS = { '주인': 1, '가게': 1, '여사': 1, '교수': 1, '마녀': 1, '직원': 1, '아이': 1, '올빼미': 1, '동물원': 1, '마법': 1, '동물': 1, '가문': 1 };
+/* v1.7.1: 가방·여관·사서·도서관처럼 호그와트 대화에 흔한 일반 명사/직업명도 제외해 '가방 가게 주인' 같은 서술형 NPC의 과대 집계를 막는다 */
+var GRAPH_GENERIC_NAME_WORDS = { '주인': 1, '가게': 1, '여사': 1, '교수': 1, '마녀': 1, '직원': 1, '아이': 1, '올빼미': 1, '동물원': 1, '마법': 1, '동물': 1, '가문': 1,
+  '가방': 1, '여관': 1, '사서': 1, '도서관': 1, '기숙사': 1, '열차': 1, '상점': 1, '학교': 1, '학생': 1, '선생': 1, '점원': 1, '주인장': 1 };
 var GRAPH_SINGLE_CHAR_SKIP = { '수': 1, '이': 1, '아': 1, '어': 1, '해': 1, '달': 1, '별': 1, '봄': 1, '여': 1, '그': 1, '저': 1, '나': 1, '너': 1, '우': 1 };
 var GRAPH_KOREAN_PARTICLES = ['에게는', '에게서', '에게', '에서', '부터', '까지', '처럼', '보다', '이랑', '하고', '은', '는', '이', '가', '을', '를', '의', '에', '도', '만', '과', '와', '랑', '야', '아'];
 var GRAPH_KOREAN_PARTICLE_RE = new RegExp('^(' + GRAPH_KOREAN_PARTICLES.join('|') + ')');
@@ -7080,11 +7127,17 @@ function graphEntityCountTokens(entity) {
   add(nm);
   var toks = nm.split(' ').filter(Boolean);
   if (toks.length >= 2) {
+    var genericCount = 0;
     for (var i = 0; i < toks.length; i++) {
       var tk = toks[i];
-      if (GRAPH_GENERIC_NAME_WORDS[tk]) continue;
+      if (GRAPH_GENERIC_NAME_WORDS[tk]) { genericCount++; continue; }
       if (/^[가-힣]$/.test(tk)) { if (!GRAPH_SINGLE_CHAR_SKIP[tk]) add(tk, true); }
       else add(tk);
+    }
+    /* v1.7.1: '가방 가게 주인'·'마법 동물원 주인'처럼 일반 명사로만 이뤄진 서술형 NPC 이름은
+       단일 토큰(가방·마법…) 대신 앞쪽 구문 전체('가방 가게'·'마법 동물원')로만 매칭한다. */
+    if (toks.length >= 3 && genericCount >= 2) {
+      add(toks[0] + ' ' + toks[1]);
     }
   }
   return out;
