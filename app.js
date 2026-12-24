@@ -10,7 +10,7 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 3;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.6.1';
+var APP_VERSION = '1.7.0';
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
@@ -7858,6 +7858,56 @@ var ROOM_WEATHER_PATTERNS = [
   { key: 'wind', label: '바람', icon: '🍃', words: ['바람이 세', '강풍', '돌풍'] }
 ];
 
+/* v1.7.0 — 🏡 프린세스 메이커 5 감성 아이소메트릭 방 테마 5종.
+   좌표는 방 일러스트(960×540, 16:9) 안의 백분율(%)이며, 핫스팟은 모두 중심(left/top) 기준이다.
+   window: 창밖 시간·날씨 오버레이 영역, frame: 벽 액자, diary: 책상 위 다이어리,
+   avatar: 러그 위 주인공 토큰, slots: 선반·책장·책상·러그·창턱 소품 슬롯(최대 8개). */
+var ROOM_HOGWARTS_GEOMETRY = {
+  window: { x: 28.5, y: 8.5, w: 11, h: 29.5 },
+  frame: { x: 48.1, y: 25.2, w: 7.4, h: 12 },
+  diary: { x: 82.6, y: 52.8 },
+  avatar: { x: 52, y: 61.5 },
+  slots: [
+    { x: 59.5, y: 19.5, where: 'left-shelf-1' }, { x: 59.5, y: 26.5, where: 'left-shelf-2' },
+    { x: 81, y: 36, where: 'right-shelf-1' }, { x: 81, y: 42.5, where: 'right-shelf-2' },
+    { x: 67, y: 44, where: 'bookcase' }, { x: 72.2, y: 51.8, where: 'desk' },
+    { x: 40, y: 65, where: 'rug' }, { x: 34, y: 44.5, where: 'windowsill' }
+  ]
+};
+function roomHogwartsTheme(key, label, chip, file, alt) {
+  return {
+    key: key, label: label, chip: chip, file: file, alt: alt,
+    window: ROOM_HOGWARTS_GEOMETRY.window, frame: ROOM_HOGWARTS_GEOMETRY.frame,
+    diary: ROOM_HOGWARTS_GEOMETRY.diary, avatar: ROOM_HOGWARTS_GEOMETRY.avatar,
+    slots: ROOM_HOGWARTS_GEOMETRY.slots
+  };
+}
+var ROOM_THEMES = {
+  ravenclaw: roomHogwartsTheme('ravenclaw', '래번클로', '🦅 래번클로', 'assets/rooms/ravenclaw.webp', '래번클로 기숙사 방'),
+  gryffindor: roomHogwartsTheme('gryffindor', '그리핀도르', '🦁 그리핀도르', 'assets/rooms/gryffindor.webp', '그리핀도르 기숙사 방'),
+  slytherin: roomHogwartsTheme('slytherin', '슬리데린', '🐍 슬리데린', 'assets/rooms/slytherin.webp', '슬리데린 기숙사 방'),
+  hufflepuff: roomHogwartsTheme('hufflepuff', '후플푸프', '🦡 후플푸프', 'assets/rooms/hufflepuff.webp', '후플푸프 기숙사 방'),
+  modern: {
+    key: 'modern', label: '현대 방', chip: '🏙️ 현대 방', file: 'assets/rooms/modern.webp', alt: '현대적인 방',
+    window: { x: 13, y: 6.5, w: 23.5, h: 29.5 },
+    frame: { x: 59, y: 17.5, w: 8.5, h: 21 },
+    diary: { x: 73, y: 45.5 },
+    avatar: { x: 59, y: 67 },
+    slots: [
+      { x: 88, y: 27.5, where: 'bookcase-1' }, { x: 88, y: 38.5, where: 'bookcase-2' }, { x: 88, y: 50, where: 'bookcase-3' },
+      { x: 64, y: 40, where: 'desk' }, { x: 30.5, y: 50, where: 'bedside' }, { x: 44.5, y: 39, where: 'dresser' },
+      { x: 47, y: 57, where: 'rug' }, { x: 25, y: 36.5, where: 'windowsill' }
+    ]
+  }
+};
+var ROOM_THEME_ORDER = ['ravenclaw', 'gryffindor', 'slytherin', 'hufflepuff', 'modern'];
+var ROOM_DEFAULT_THEME = 'ravenclaw';
+
+function roomThemeKey(k) {
+  var s = String(k == null ? '' : k).trim().toLowerCase();
+  return Object.prototype.hasOwnProperty.call(ROOM_THEMES, s) ? s : ROOM_DEFAULT_THEME;
+}
+
 function normalizeRoomItemIcon(k) {
   var s = String(k == null ? '' : k).toLowerCase().trim();
   var map = {
@@ -7913,6 +7963,7 @@ function roomStateOf(scenario) {
   return {
     condition: String(rs.condition || '').trim(), conditionManual: !!rs.conditionManual,
     outfit: String(rs.outfit || '').trim(), outfitManual: !!rs.outfitManual,
+    theme: roomThemeKey(rs.theme),
     updatedAt: rs.updatedAt || ''
   };
 }
@@ -7921,9 +7972,17 @@ function ensureRoomStateShape() {
   if (!state.scenario) return null;
   if (!Array.isArray(state.scenario.roomItems)) state.scenario.roomItems = [];
   if (!state.scenario.roomState || typeof state.scenario.roomState !== 'object') {
-    state.scenario.roomState = { condition: '', conditionManual: false, outfit: '', outfitManual: false, updatedAt: '' };
+    state.scenario.roomState = { condition: '', conditionManual: false, outfit: '', outfitManual: false, theme: ROOM_DEFAULT_THEME, updatedAt: '' };
+  } else if (!state.scenario.roomState.theme) {
+    state.scenario.roomState.theme = ROOM_DEFAULT_THEME;
   }
+  state.scenario.roomState.theme = roomThemeKey(state.scenario.roomState.theme);
   return state.scenario;
+}
+
+function roomThemeOf(scenario) {
+  var rs = roomStateOf(scenario);
+  return ROOM_THEMES[roomThemeKey(rs.theme)];
 }
 
 async function persistScenarioRoom() {
@@ -8241,6 +8300,24 @@ function roomItemEditorHtml() {
     '</div></div>';
 }
 
+function roomThemeChipsHtml(activeKey) {
+  var html = '<div class="room-theme-bar" id="roomThemeBar" role="group" aria-label="방 테마">';
+  ROOM_THEME_ORDER.forEach(function (k) {
+    var t = ROOM_THEMES[k];
+    var on = k === activeKey;
+    html += '<button type="button" class="room-theme-chip' + (on ? ' active' : '') + '" data-room-act="theme" data-theme="' + esc(k) + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + esc(t.chip) + '</button>';
+  });
+  return html + '</div>';
+}
+
+/* v1.7.0: 방 안 가구 위 핫스팟 좌표(백분율) — 중심 기준 개별 좌표 */
+function roomSpotStyle(x, y, w, h) {
+  var s = 'left:' + x + '%;top:' + y + '%';
+  if (w != null) s += ';width:' + w + '%';
+  if (h != null) s += ';height:' + h + '%';
+  return s;
+}
+
 function renderRoom() {
   if (!dom.roomBody) return;
   ensureRoomStateShape();
@@ -8252,35 +8329,67 @@ function renderRoom() {
   var latest = roomLatestIllustration();
   var pname = personaDisplayName();
   var pav = personaAvatarUrl();
+  var themeKey = roomStateOf(sc).theme;
+  var theme = ROOM_THEMES[themeKey];
+  var locText = String(scene.locationText || '').trim();
 
-  var html = '<div class="room-stage" id="roomStage" data-time="' + esc(scene.timeOfDay) + '" data-season="' + esc(scene.season) + '" data-weather="' + esc(scene.weather) + '">';
-  html += '<div class="room-window" aria-hidden="true"><div class="room-sky"><span class="room-celestial"></span><span class="room-cloud"></span><span class="room-stars"></span><span class="room-precip"></span></div><span class="room-window-sill"></span></div>';
+  var html = roomThemeChipsHtml(themeKey);
+  html += '<div class="room-stage" id="roomStage" data-time="' + esc(scene.timeOfDay) + '" data-season="' + esc(scene.season) + '" data-weather="' + esc(scene.weather) + '" data-theme="' + esc(themeKey) + '">';
+  html += '<div class="room-art" id="roomArt">';
+  html += '<img class="room-bg" src="' + esc(theme.file) + '" alt="' + esc(theme.alt) + '" width="960" height="540" draggable="false">';
+  /* 1) 창밖 시간·날씨 오버레이 — 방 일러스트의 창문 유리 영역 위에만 */
+  html += '<div class="room-window room-window-fx" style="' + roomSpotStyle(theme.window.x, theme.window.y, theme.window.w, theme.window.h) + '" aria-hidden="true">' +
+    '<span class="room-sky"><span class="room-celestial"></span><span class="room-stars"></span><span class="room-precip"></span></span>' +
+    '</div>';
   html += '<p class="room-outside-label" id="roomSkyLabel">🪟 창밖 · ' + esc(scene.skyLabel) + '</p>';
 
-  html += '<button class="room-obj room-frame' + (latest ? ' has-art' : '') + '" type="button" data-room-act="frame" aria-label="벽 액자 — 장면 앨범 열기">' +
-    '<span class="room-frame-inner">' + (latest ? ('<img src="' + esc(latest.dataUrl) + '" alt="T.' + (latest.turnNum || 0) + ' 최근 장면 그림" loading="lazy">') : '<span class="room-frame-empty">🖼️</span>') + '</span>' +
-    '<span class="room-obj-label">🖼️ ' + (latest ? ('최근 장면 · T.' + (latest.turnNum || 0)) : '장면 액자') + ' → 앨범</span></button>';
+  /* 2) 좌측 상단 플로팅 날짜 배지 (프메 시계·달력 감성) → 주요 사건·일정 패널 */
+  html += '<button class="room-hud room-hud-date room-calendar" type="button" data-room-act="calendar" aria-label="작중 날짜와 주요 사건·일정 보기">' +
+    '<span class="room-hud-date-badge"><span class="room-cal-top">' + scene.month + '월</span><span class="room-cal-day">' + scene.day + '</span></span>' +
+    '<span class="room-hud-date-info">' +
+      '<span class="room-cal-when">' + esc(scene.timeLabel) + ' · ' + esc(scene.weatherIcon + ' ' + scene.weatherLabel) + '</span>' +
+      (locText ? '<span class="room-cal-loc">📍 ' + esc(locText) + '</span>' : '') +
+      '<span class="room-hud-date-hint">📅 주요 사건·일정</span>' +
+    '</span></button>';
 
-  html += '<button class="room-obj room-calendar" type="button" data-room-act="calendar" aria-label="벽 달력 — 작중 날짜와 주요 사건·일정">' +
-    '<span class="room-cal-top">' + scene.month + '월</span>' +
-    '<span class="room-cal-day">' + scene.day + '</span>' +
-    '<span class="room-cal-time">' + esc((scene.timeText || scene.timeLabel) + (scene.locationText ? (' · ' + scene.locationText) : '')) + '</span>' +
-    '<span class="room-obj-label">📅 주요 사건·일정</span></button>';
-
-  html += '<button class="room-obj room-mirror" type="button" data-room-act="mirror" aria-label="내 아바타와 상태 — 컨디션·차림새 바꾸기">' +
-    '<span class="room-mirror-avatar">' + avatarBadgeHtml(pname, { avatarUrl: pav, viewKey: 'persona', extraClass: 'room-avatar' }) + '</span>' +
-    '<span class="room-mirror-info"><b class="room-mirror-name">' + esc(pname) + '</b>' +
+  /* 3) 우측 상단 플로팅 반투명 상태창 (프메5 스테이터스 창 감성) → 상태·차림새 패널 */
+  html += '<button class="room-hud room-hud-status room-mirror" type="button" data-room-act="mirror" aria-label="🪞 내 상태 카드 — 컨디션·차림새 바꾸기">' +
+    '<span class="room-hud-status-avatar" data-room-act="persona-avatar">' + avatarBadgeHtml(pname, { avatarUrl: pav, viewKey: 'persona', extraClass: 'room-avatar' }) + '</span>' +
+    '<span class="room-hud-status-info">' +
+      '<b class="room-mirror-name">' + esc(pname) + '</b>' +
       '<span class="room-condition" id="roomConditionText">' + esc(cond.icon + ' ' + cond.label) + (cond.auto ? ' <i>자동</i>' : '') + '</span>' +
       '<span class="room-outfit" id="roomOutfitText">👗 ' + esc(outfit.label) + (outfit.auto ? ' <i>자동</i>' : '') + '</span>' +
-    '</span>' +
-    '<span class="room-obj-label">🪞 내 상태 카드</span></button>';
+    '</span></button>';
 
-  html += '<button class="room-obj room-diary" type="button" data-room-act="diary" aria-label="책상 위 다이어리 — 스토리 회고·연대기 열기">' +
+  /* 4) 벽 액자 핫스팟 — 최근 그린 장면 썸네일 → 장면 앨범 */
+  html += '<button class="room-spot room-frame' + (latest ? ' has-art' : '') + '" type="button" data-room-act="frame" style="' + roomSpotStyle(theme.frame.x, theme.frame.y, theme.frame.w, theme.frame.h) + '" aria-label="벽 액자 — 장면 앨범 열기">' +
+    '<span class="room-frame-inner">' + (latest ? ('<img src="' + esc(latest.dataUrl) + '" alt="T.' + (latest.turnNum || 0) + ' 최근 장면 그림" loading="lazy">') : '<span class="room-frame-empty">🖼️</span>') + '</span>' +
+    '<span class="room-spot-label">🖼️ ' + (latest ? ('최근 장면 · T.' + (latest.turnNum || 0)) : '장면 액자') + ' → 앨범</span></button>';
+
+  /* 4) 책상 위 다이어리 핫스팟 → 스토리 회고 */
+  html += '<button class="room-spot room-diary" type="button" data-room-act="diary" style="' + roomSpotStyle(theme.diary.x, theme.diary.y) + '" aria-label="책상 위 다이어리 — 스토리 회고·연대기 열기">' +
     '<span class="room-diary-icon" aria-hidden="true">📖</span>' +
-    '<span class="room-diary-text"><b>다이어리</b><span>스토리 회고 · 연대기</span></span>' +
-    '<span class="room-obj-label">📖 회고 보기 →</span></button>';
+    '<span class="room-spot-label">📖 다이어리 · 스토리 회고 · 연대기</span></button>';
 
-  html += '<div class="room-shelf" id="roomShelf"><div class="room-shelf-title">🎁 추억의 소품 <span class="room-shelf-count">' + items.length + '개</span></div>';
+  /* 4) 러그 위 주인공 토큰 → 내 상태창/프로필 */
+  html += '<button class="room-spot room-avatar-spot" type="button" data-room-act="mirror" style="' + roomSpotStyle(theme.avatar.x, theme.avatar.y) + '" aria-label="러그 위 ' + esc(pname) + ' — 내 상태·프로필 보기">' +
+    '<span class="room-avatar-token">' + avatarBadgeHtml(pname, { avatarUrl: pav, viewKey: 'persona', extraClass: 'room-avatar' }) + '</span>' +
+    '<span class="room-avatar-tag">' + esc(pname) + '</span></button>';
+
+  /* 4) 선반·책장·책상·러그·창턱 소품 슬롯 — 최대 8개까지 방 안에 배치 */
+  var slotCount = theme.slots.length;
+  items.slice(0, slotCount).forEach(function (it, idx) {
+    var slot = theme.slots[idx];
+    var active = state.roomItemId === it.id;
+    html += '<button class="room-spot room-item-spot' + (active ? ' active' : '') + '" type="button" data-room-act="item" data-item-id="' + it.id + '" data-slot="' + (idx + 1) + '" data-where="' + esc(slot.where || '') + '" style="' + roomSpotStyle(slot.x, slot.y) + '" aria-label="' + esc(it.name) + ' — 자세히 보기" title="' + esc(it.name) + '">' +
+      '<span class="room-item-bubble">' + roomIconSvg(it.iconKey) + '</span>' +
+      '<span class="room-spot-label">' + esc(it.name) + '</span></button>';
+  });
+  html += '</div>'; /* /.room-art */
+  html += '</div>'; /* /.room-stage */
+
+  /* 컴팩트 가로 칩 바: 놓인 소품 전체 목록 */
+  html += '<div class="room-shelf" id="roomShelf"><div class="room-shelf-title">🎁 놓인 추억의 소품 <span class="room-shelf-count">' + items.length + '개</span></div>';
   if (!items.length) {
     html += '<p class="room-shelf-empty">아직 방에 놓인 소품이 없어요. 대화에서 선물받거나 얻은 소품은 기억 정리 때 자동으로 놓이고, 아래 <b>✨ 지나간 대화에서 소품 찾기</b>로 기존 이야기에서도 찾아올 수 있어요.</p>';
   } else {
@@ -8295,7 +8404,7 @@ function renderRoom() {
     });
     html += '</div>';
   }
-  html += '</div></div>';
+  html += '</div>';
 
   html += '<div class="room-tools">' +
     '<button type="button" class="btn tiny" data-room-act="add-item">➕ 소품 직접 놓기</button>' +
@@ -8397,6 +8506,20 @@ async function autoRoomOutfit() {
   await persistScenarioRoom();
   refreshRoomIfOpen();
   showToast('세계 상태에 맞게 차림새를 자동으로 맞췄어요.', 'ok', 1600);
+  return true;
+}
+
+/* v1.7.0: 방 테마(래번클로·그리핀도르·슬리데린·후플푸프·현대 방) 전환 — roomState.theme에 이야기별 저장 */
+async function setRoomTheme(key) {
+  if (!state.scenario) return false;
+  var k = roomThemeKey(key);
+  ensureRoomStateShape();
+  var rs = state.scenario.roomState;
+  rs.theme = k;
+  rs.updatedAt = nowIso();
+  await persistScenarioRoom();
+  refreshRoomIfOpen();
+  showToast('방 테마를 「' + ROOM_THEMES[k].label + '」(으)로 바꿨어요.', 'ok', 1400);
   return true;
 }
 
@@ -8516,6 +8639,13 @@ async function onRoomClick(e) {
   if (act === 'ebook') { closeRoomModal(); openEbook(); return; }
   if (act === 'calendar') { state.roomPanel = (state.roomPanel === 'events') ? '' : 'events'; state.roomItemId = null; renderRoom(); return; }
   if (act === 'mirror') { state.roomPanel = (state.roomPanel === 'status') ? '' : 'status'; state.roomItemId = null; renderRoom(); return; }
+  if (act === 'theme') { await setRoomTheme(btn.getAttribute('data-theme')); return; }
+  if (act === 'persona-avatar') {
+    /* v1.7.0: 상태창 작은 아바타 — 사진이 있으면 크게 보기(라이트박스) · 없으면 사진 고르기(원형 크롭 창) */
+    if (personaAvatarUrl()) { openAvatarLightbox('persona', personaDisplayName()); return; }
+    if (pickPersonaAvatarFile()) showToast('내 프로필 사진을 고르면 원형 부위·확대를 조절하는 창이 열려요.', '', 2200);
+    return;
+  }
   if (act === 'add-item') { state.roomPanel = (state.roomPanel === 'add-item') ? '' : 'add-item'; state.roomItemId = null; renderRoom(); return; }
   if (act === 'close-panel') { state.roomPanel = ''; renderRoom(); return; }
   if (act === 'item') {
@@ -10728,6 +10858,13 @@ if (typeof globalThis !== 'undefined') {
     parseStoryTimeParts: parseStoryTimeParts,
     detectRoomWeather: detectRoomWeather,
     computeRoomScene: computeRoomScene,
+    ROOM_THEMES: ROOM_THEMES,
+    ROOM_THEME_ORDER: ROOM_THEME_ORDER,
+    ROOM_DEFAULT_THEME: ROOM_DEFAULT_THEME,
+    roomThemeKey: roomThemeKey,
+    roomThemeOf: roomThemeOf,
+    roomThemeChipsHtml: roomThemeChipsHtml,
+    setRoomTheme: setRoomTheme,
     inferRoomCondition: inferRoomCondition,
     inferRoomOutfit: inferRoomOutfit,
     resolveRoomCondition: resolveRoomCondition,
