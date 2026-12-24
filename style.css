@@ -3640,15 +3640,15 @@ html.room-open, html.room-open body { overflow: hidden; }
 .room-item-bubble {
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   border-radius: 50%;
   background: radial-gradient(circle at 35% 30%, rgba(255, 250, 235, 0.97), rgba(246, 229, 196, 0.93));
   border: 1.5px solid #a87a3e;
   color: #6b3f17;
   box-shadow: 0 3px 8px rgba(0, 0, 0, 0.32), 0 0 0 3px rgba(255, 236, 190, 0.28);
 }
-.room-item-bubble .room-item-svg { width: 16px; height: 16px; }
+.room-item-bubble .room-item-svg { width: 15px; height: 15px; }
 .room-item-spot.active .room-item-bubble {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-soft), 0 3px 8px rgba(0, 0, 0, 0.35);
@@ -3811,8 +3811,8 @@ html.room-open, html.room-open body { overflow: hidden; }
   .room-diary-icon { width: 24px; height: 24px; font-size: 13px; border-radius: 6px; }
   .room-avatar-token .room-avatar { width: 32px; height: 32px; font-size: 12px; }
   .room-avatar-tag { font-size: 7.5px; max-width: 62px; margin-top: 1px; }
-  .room-item-bubble { width: 24px; height: 24px; }
-  .room-item-bubble .room-item-svg { width: 14px; height: 14px; }
+  .room-item-bubble { width: 20px; height: 20px; }
+  .room-item-bubble .room-item-svg { width: 12px; height: 12px; }
   .room-outside-label { font-size: 9px; padding: 2px 7px; bottom: 2.5%; }
   .room-theme-chip { font-size: 11px; padding: 4px 9px; }
 }

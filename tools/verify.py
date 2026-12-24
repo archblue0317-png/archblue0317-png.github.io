@@ -7430,7 +7430,7 @@ def main():
           and ".room-hud { max-width: 43%;" in media420
           and ".room-cal-loc, .room-hud-date-hint { display: none; }" in media420
           and ".room-spot-label { display: none; }" in media420
-          and ".room-item-bubble { width: 24px; height: 24px; }" in media420
+          and ".room-item-bubble { width: 20px; height: 20px; }" in media420
           and ".room-avatar-token .room-avatar { width: 32px; height: 32px; font-size: 12px; }" in media420
           and ".room-diary-icon { width: 24px; height: 24px;" in media420)
     w390 = 390 - 8 * 2 - 8 * 2 - 2
@@ -7602,7 +7602,7 @@ def main():
           and 'data-room-act="frame" style="left:59%;top:17.5%;width:8.5%;height:21%"' in room17_mod
           and 'data-room-act="diary" style="left:73%;top:45.5%"' in room17_mod
           and 'data-room-act="mirror" style="left:59%;top:67%"' in room17_mod
-          and 'data-where="bookcase-1"' in room17_mod and 'data-where="bedside"' in room17_mod and 'data-where="dresser"' in room17_mod)
+          and 'data-where="bookcase-1"' in room17_mod and 'data-where="bedside"' in room17_mod and 'data-where="dresser"' in room17_mod and 'data-where="plant"' in room17_mod)
     check("v1.7.0 roomThemeKey: 알 수 없는 값·빈 값은 기본 'ravenclaw'로 보정 · 대문자 'MODERN'은 'modern'",
           r17.eval("__StoryWeb.roomThemeKey('no-such')") == "ravenclaw"
           and r17.eval("__StoryWeb.roomThemeKey('')") == "ravenclaw"

@@ -7868,10 +7868,10 @@ var ROOM_HOGWARTS_GEOMETRY = {
   diary: { x: 82.6, y: 52.8 },
   avatar: { x: 52, y: 61.5 },
   slots: [
-    { x: 59.5, y: 19.5, where: 'left-shelf-1' }, { x: 59.5, y: 26.5, where: 'left-shelf-2' },
-    { x: 81, y: 36, where: 'right-shelf-1' }, { x: 81, y: 42.5, where: 'right-shelf-2' },
-    { x: 67, y: 44, where: 'bookcase' }, { x: 72.2, y: 51.8, where: 'desk' },
-    { x: 40, y: 65, where: 'rug' }, { x: 34, y: 44.5, where: 'windowsill' }
+    { x: 56.8, y: 19, where: 'left-shelf-1' }, { x: 62.2, y: 26.5, where: 'left-shelf-2' },
+    { x: 78, y: 37.5, where: 'right-shelf-1' }, { x: 84, y: 45, where: 'right-shelf-2' },
+    { x: 66.5, y: 43, where: 'bookcase' }, { x: 72.5, y: 52, where: 'desk' },
+    { x: 40, y: 65, where: 'rug' }, { x: 33, y: 44.5, where: 'windowsill' }
   ]
 };
 function roomHogwartsTheme(key, label, chip, file, alt) {
@@ -7894,8 +7894,9 @@ var ROOM_THEMES = {
     diary: { x: 73, y: 45.5 },
     avatar: { x: 59, y: 67 },
     slots: [
-      { x: 88, y: 27.5, where: 'bookcase-1' }, { x: 88, y: 38.5, where: 'bookcase-2' }, { x: 88, y: 50, where: 'bookcase-3' },
-      { x: 64, y: 40, where: 'desk' }, { x: 30.5, y: 50, where: 'bedside' }, { x: 44.5, y: 39, where: 'dresser' },
+      { x: 88, y: 38.5, where: 'bookcase-1' }, { x: 88, y: 50.5, where: 'bookcase-2' },
+      { x: 64.5, y: 40.5, where: 'desk' }, { x: 30.5, y: 50, where: 'bedside' },
+      { x: 44.5, y: 39, where: 'dresser' }, { x: 51.5, y: 35, where: 'plant' },
       { x: 47, y: 57, where: 'rug' }, { x: 25, y: 36.5, where: 'windowsill' }
     ]
   }
