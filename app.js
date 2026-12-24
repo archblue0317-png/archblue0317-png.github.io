@@ -6706,7 +6706,11 @@ function renderPovCardHtml(log, entity) {
   var body = parsed.body || String(log.content || '');
   var oneLine = log.oneLine || parsed.oneLine || '';
   var paras = body.split(/\n\s*\n/).map(function (p) { return p.trim(); }).filter(Boolean);
-  var bodyHtml = paras.map(function (p, i) { return '<p' + (i === 0 ? ' class="pov-first"' : '') + '>' + esc(p).replace(/\n/g, '<br>') + '</p>'; }).join('');
+  /* 속마음 본문의 *행동·심리* 별표는 소설 본문처럼 은은한 이탤릭(.action)으로, **강조**는 굵게 표시한다 */
+  var bodyHtml = paras.map(function (p, i) {
+    var safe = esc(p).replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>').replace(/\*([^*\n]+)\*/g, '<em class="action">$1</em>').replace(/\n/g, '<br>');
+    return '<p' + (i === 0 ? ' class="pov-first"' : '') + '>' + safe + '</p>';
+  }).join('');
   var tone = relationshipTone(entity);
   var when = formatStoryDate(log.createdAt);
   var cost = povCostText(log.costUsd);

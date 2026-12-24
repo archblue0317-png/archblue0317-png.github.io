@@ -5975,6 +5975,7 @@ def main():
     check("v1.5.0 E2E POV display: 속마음 카드(문단·💭 한 줄 속마음·🎬 장면·모델·비용 $0.000420 · 약 0.6원·🗑 삭제), 버튼은 🔄 지금 시점으로 새로 읽기, 토스트에 비용",
           'class="pov-card tone-warm"' in pov_done_html and "data-pov-id=\"%d\"" % rec0["id"] in pov_done_html
           and "<p class=\"pov-first\">나는 저 녀석이 썩 마음에 들지 않는다." in pov_done_html
+          and '<em class="action">기차 칸의 촛불이 흔들렸다.</em>' in pov_done_html
           and "💭 한 줄 속마음: 저 녀석은 아직 나를 모른다." in pov_done_html
           and "🎬 " in pov_done_html and "플래시 3.8" in pov_done_html
           and "$0.000420 · 약 0.6원" in pov_done_html and "🗑 삭제" in pov_done_html
