@@ -6406,16 +6406,22 @@ def main():
     m420c_i = css.find("@media (max-width: 420px)")
     m420c_end = css.find("\n}\n", m420c_i)
     media420c = css[m420c_i:m420c_end + 3] if m420c_i >= 0 and m420c_end > 0 else ""
+    room_mobile_css = ""
+    for _mr in re.finditer(r"@media \(max-width: 420px\) \{.*?\n\}\n", css, re.S):
+        if ".room-stage { aspect-ratio: 16 / 10" in _mr.group(0):
+            room_mobile_css = _mr.group(0)
+            break
     check("v1.7.0 mobile 390px: @media (max-width: 420px) — 상단 바 아이콘 32px(6개) · #roomModal padding 8 · #roomSheet calc(100dvh - 16px) · .room-stage 16/10(방 아트 16/9 중앙 정렬) · .room-hud max-width 43% · .room-spot-label 숨김 · #speakerPicker 10px",
           "#topbar .icon-btn { width: 32px; }" in media420c
-          and "#roomModal { padding: 8px; }" in media420c
-          and "#roomSheet { max-height: calc(100dvh - 16px); }" in media420c
-          and ".room-stage { aspect-ratio: 16 / 10; border-radius: 14px; }" in media420c
-          and ".room-art { inset: auto; left: 0; right: 0; top: 50%; height: auto; aspect-ratio: 16 / 9; transform: translateY(-50%); }" in media420c
-          and ".room-hud { max-width: 43%;" in media420c
-          and ".room-spot-label { display: none; }" in media420c
-          and "grid-template-columns: 104px" not in media420c
-          and "#speakerPicker { padding: 10px; }" in media420c)
+          and "#roomModal { padding: 8px; }" in room_mobile_css
+          and "#roomSheet { max-height: calc(100dvh - 16px); }" in room_mobile_css
+          and ".room-stage { aspect-ratio: 16 / 10; border-radius: 14px; }" in room_mobile_css
+          and ".room-art { inset: auto; left: 0; right: 0; top: 50%; height: auto; aspect-ratio: 16 / 9; transform: translateY(-50%); }" in room_mobile_css
+          and ".room-hud { max-width: 43%;" in room_mobile_css
+          and ".room-spot-label { display: none; }" in room_mobile_css
+          and "grid-template-columns: 104px" not in room_mobile_css
+          and "#speakerPicker { padding: 10px; }" in media420c
+          and room_mobile_css != "" and css.find(room_mobile_css) > css.find(".room-spot-label {"))
     room_inner_390 = 390 - 8 * 2 - 8 * 2 - 2
     room_hud_390 = int(room_inner_390 * 0.43)
     room_gap_390 = room_inner_390 - room_hud_390 * 2 - int(room_inner_390 * 0.04)
@@ -7390,8 +7396,14 @@ def main():
           and 'id="roomSceneBadge"' in html and 'id="btnOpenRoom"' in html)
 
     # ---------- (3) CSS 정적 ----------
-    m420 = re.search(r"@media \(max-width: 420px\) \{.*?\n\}\n", css, re.S)
-    media420 = m420.group(0) if m420 else ""
+    media420 = ""
+    for _mr in re.finditer(r"@media \(max-width: 420px\) \{.*?\n\}\n", css, re.S):
+        if ".room-stage { aspect-ratio: 16 / 10" in _mr.group(0):
+            media420 = _mr.group(0)
+            break
+    check("v1.7.0 CSS 캐스케이드: 방 모바일 규칙(@media max-width 420px)이 방 기본 CSS보다 뒤에 선언되어 실제로 이김",
+          media420 != "" and css.find(media420) > css.find(".room-stage {\n  --room-sky-top")
+          and css.find(media420) > css.find(".room-hud {"))
     check("v1.7.0 CSS: 방 테마 칩 · 방 아트 스테이지(16/9) · 창밖 오버레이(.room-window) · 플로팅 HUD(.room-hud·.room-hud-date·.room-hud-status) · 핫스팟(.room-spot·.room-spot-label·.room-frame-inner·.room-item-bubble·.room-avatar-spot·.room-item-spot) · 소품 칩 바(.room-shelf-items)",
           all(s in css for s in [
               ".room-theme-bar {", ".room-theme-chip {", ".room-theme-chip.active {",

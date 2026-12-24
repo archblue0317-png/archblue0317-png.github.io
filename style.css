@@ -1232,31 +1232,7 @@ html[data-view="chat"] .msg.user .msg-meta { text-align: right; }
   #povSheet { max-height: calc(100dvh - 20px); }
   .pov-card { padding: 10px 11px 9px; }
   .pov-content { font-size: 14px; }
-  /* v1.7.0: 390px에서도 🏡 내 방 스테이지 · 플로팅 HUD가 겹치거나 넘치지 않게 */
-  #roomModal { padding: 8px; }
-  #roomSheet { max-height: calc(100dvh - 16px); }
-  .room-body { padding: 8px; }
-  .room-stage { aspect-ratio: 16 / 10; border-radius: 14px; }
-  .room-art { inset: auto; left: 0; right: 0; top: 50%; height: auto; aspect-ratio: 16 / 9; transform: translateY(-50%); }
-  .room-hud { max-width: 43%; padding: 3px 6px 3px 4px; gap: 4px; border-radius: 10px; }
-  .room-hud-date-badge { width: 30px; height: 30px; border-width: 1.5px; }
-  .room-cal-top { font-size: 7.5px; }
-  .room-cal-day { font-size: 14px; }
-  .room-cal-when { font-size: 9px; }
-  .room-cal-loc, .room-hud-date-hint { display: none; }
-  .room-hud-status .room-avatar { width: 26px; height: 26px; font-size: 10px; }
-  .room-hud-status .room-mirror-name { font-size: 10px; max-width: 76px; }
-  .room-hud-status .room-condition { font-size: 9px; }
-  .room-hud-status .room-outfit { font-size: 8.5px; }
-  .room-spot-label { display: none; }
-  .room-frame { min-width: 38px; min-height: 36px; }
-  .room-diary-icon { width: 24px; height: 24px; font-size: 13px; border-radius: 6px; }
-  .room-avatar-token .room-avatar { width: 32px; height: 32px; font-size: 12px; }
-  .room-avatar-tag { font-size: 7.5px; max-width: 62px; margin-top: 1px; }
-  .room-item-bubble { width: 24px; height: 24px; }
-  .room-item-bubble .room-item-svg { width: 14px; height: 14px; }
-  .room-outside-label { font-size: 9px; padding: 2px 7px; bottom: 2.5%; }
-  .room-theme-chip { font-size: 11px; padding: 4px 9px; }
+  /* v1.7.0: 방 모바일 규칙은 방 기본 CSS 뒤의 @media (max-width: 420px) 블록에 있음(캐스케이드 우선) */
   #speakerPicker { padding: 10px; }
   #speakerPickerSheet { max-height: calc(100dvh - 20px); }
   .sp-grid { gap: 6px; }
@@ -3810,6 +3786,35 @@ html.room-open, html.room-open body { overflow: hidden; }
   background: var(--accent-soft);
   border: 1px solid var(--line);
   border-radius: 10px;
+}
+
+/* v1.7.0: 방 모바일 규칙 — 방 기본 CSS보다 뒤에 와야 캐스케이드에서 이긴다 */
+@media (max-width: 420px) {
+  /* v1.7.0: 390px에서도 🏡 내 방 스테이지 · 플로팅 HUD가 겹치거나 넘치지 않게 */
+  #roomModal { padding: 8px; }
+  #roomSheet { max-height: calc(100dvh - 16px); }
+  .room-body { padding: 8px; }
+  .room-stage { aspect-ratio: 16 / 10; border-radius: 14px; }
+  .room-art { inset: auto; left: 0; right: 0; top: 50%; height: auto; aspect-ratio: 16 / 9; transform: translateY(-50%); }
+  .room-hud { max-width: 43%; padding: 3px 6px 3px 4px; gap: 4px; border-radius: 10px; }
+  .room-hud-date-badge { width: 30px; height: 30px; border-width: 1.5px; }
+  .room-cal-top { font-size: 7.5px; }
+  .room-cal-day { font-size: 14px; }
+  .room-cal-when { font-size: 9px; }
+  .room-cal-loc, .room-hud-date-hint { display: none; }
+  .room-hud-status .room-avatar { width: 26px; height: 26px; font-size: 10px; }
+  .room-hud-status .room-mirror-name { font-size: 10px; max-width: 76px; }
+  .room-hud-status .room-condition { font-size: 9px; }
+  .room-hud-status .room-outfit { font-size: 8.5px; }
+  .room-spot-label { display: none; }
+  .room-frame { min-width: 38px; min-height: 36px; }
+  .room-diary-icon { width: 24px; height: 24px; font-size: 13px; border-radius: 6px; }
+  .room-avatar-token .room-avatar { width: 32px; height: 32px; font-size: 12px; }
+  .room-avatar-tag { font-size: 7.5px; max-width: 62px; margin-top: 1px; }
+  .room-item-bubble { width: 24px; height: 24px; }
+  .room-item-bubble .room-item-svg { width: 14px; height: 14px; }
+  .room-outside-label { font-size: 9px; padding: 2px 7px; bottom: 2.5%; }
+  .room-theme-chip { font-size: 11px; padding: 4px 9px; }
 }
 
 /* ---------------- v1.6.1: 상징 SVG 기본 아바타 · ✂️ 크롭 조절기 · 👤 사진 크게 보기 ---------------- */
