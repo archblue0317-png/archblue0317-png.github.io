@@ -3010,6 +3010,7 @@ html.ebook-open, html.ebook-open body { overflow: hidden; }
 .pov-card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; }
 .pov-card-head b { font-size: 13px; color: var(--text-strong); }
 .pov-when { margin-left: auto; font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.pov-ref { font-size: 10.5px; color: var(--dim); border: 1px solid var(--line); border-radius: 999px; padding: 1px 6px; white-space: nowrap; }
 .pov-content { font-family: var(--font-story); font-size: 14.5px; line-height: 1.85; color: var(--text); }
 .pov-content p { margin: 0 0 10px; }
 .pov-content p.pov-first { color: var(--text-strong); }

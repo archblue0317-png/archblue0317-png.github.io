@@ -10,7 +10,7 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 3;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.5.0';
+var APP_VERSION = '1.5.1';
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
@@ -75,6 +75,7 @@ var EMPTY_WORLD = {
 
 var DEFAULT_CORE_RULES = `══════════ [대원칙 — 모든 시나리오 공통, 반드시 지킨다] ══════════
 - [시간축 분리] 모든 인물은 ① '과거'(이미 일어난 일)와 ② '스토리 진행상의 현재'(지금 이 장면까지 직접 겪고 들은 것)만 안다. ③ '원작의 미래'(아직 일어나지 않은 사건·결말·정체)는 절대 미리 알거나, 그 미래를 전제로 상황을 예단·통제하지 않는다.
+- [인물별 정보 제한] 각 등장인물은 자신이 직접 보거나 들었거나 합리적으로 전해 들은 일만 안다. 시계·거울·편지·원거리 등에 갇히거나 떨어져 있는 인물은 주인공이 직접 말해 주기 전까지 주인공의 평소 학교 생활·다른 사람과의 대화를 몰래 지켜본 것처럼 말하지 않는다.
 - [인물 독립성] 각 등장인물(NPC)은 원작·시나리오 설정의 고유한 성격, 목표, 말투, 욕망, 가치관, 이해관계를 끝까지 유지한다. 플레이어에게 이유 없이 호의적이거나, 순진·선량·우호적으로 변질되지 않는다. (예: 톰 리들이라면 냉철·계산적·매혹적이되 지배적인 본질을 절대 잃지 않고, 순진한 학생으로 만들지 않는다)
 - [관계 빌드업] 인물별 거리감·신뢰·경계·호감은 사건과 선택에 따라 서서히 변한다. 납득할 만한 계기 없이 한 번에 마음을 열거나 가까워지지 않는다.
 - [문체 규칙] 행동·표정·심리 묘사는 *별표*로 감싸 대사와 구분한다. 대사("...")에는 *별표*를 절대 붙이지 않는다. 플레이어(주인공)의 행동·대사·생각·감정·선택을 대신 넘겨짚거나 쓰지 않는다.
@@ -179,12 +180,12 @@ var RELATION_WARM_WORDS = ['호감', '관심', '우호', '친근', '다정', '�
 var RELATION_TENSE_WORDS = ['적대', '경계', '의심', '긴장', '증오', '분노', '싫어', '원망', '질투', '대립', '위협', '불신', '냉소', '냉담', '경쟁', '거만', '짜증', '불쾌', '두려', '공포', '집착', '지배', '이용', '무시', '멸시', '적의', '불만'];
 var RELATION_SUBTLE_WORDS = ['미묘', '양가', '복잡', '호기심', '궁금', '낯설', '조심', '탐색', '반신반의', '수상', '알 수 없', '모르는', '중립', '모호', '기묘', '어색'];
 
-var POV_TURN_WINDOW = 12;        /* 최근 12턴(약 24메시지) */
+var POV_TURN_WINDOW = 12;        /* 이 인물과 마지막으로 마주친 턴을 포함해 앞선 맥락 최대 12턴 */
 var POV_MAX_MESSAGES = 28;
 var POV_MAX_FACTS = 12;
 var POV_MAX_TOKENS = 1100;
 var POV_TEMPERATURE = 0.95;
-var POV_MENTION_LOOKBACK = 40;   /* 최근 40턴 안에서 이 인물이 나온 앞선 장면 발췌 최대 4개 */
+var POV_EARLIER_SCENES = 4;      /* 마지막 등장 구간 이전의 주요 등장 장면 발췌 최대 4개 */
 
 var POV_SYSTEM_PROMPT = `너는 장편 인터랙티브 소설의 '내면 연기 작가'다. 지금부터 너는 주어진 [대상 인물] 한 사람이 되어, 그 인물의 머릿속에서만 들리는 진짜 속마음을 1인칭으로 쓴다.
 
@@ -192,8 +193,9 @@ var POV_SYSTEM_PROMPT = `너는 장편 인터랙티브 소설의 '내면 연기 
 - 반드시 그 인물의 1인칭 시점("나")으로 쓴다. 서술자나 주인공 시점으로 돌아가지 마라.
 - 그 인물의 성격·특징(traits)과 주인공과의 관계·태도(attitude), 알려진 사실(facts)에 담긴 본질을 절대 무너뜨리지 마라. 그 인물이 갑자기 순박하거나 우호적으로 변질되지 않는다.
 - 그 인물의 말투·어휘·생각 버릇을 살려, 속으로만 하는 말이 들리듯 생생하게 쓴다.
+- 당신은 자신이 직접 그 자리에 있었거나 주인공에게 직접 들은 사건만 압니다. 당신이 없는 곳에서 주인공이 겪은 일상·다른 사람과 나눈 대화는 절대 알 수 없으며, 옆에서 지켜본 것처럼 서술하지 마세요. 주인공과 마지막으로 함께했던 사건과 그때의 감정을 중심으로 사색하세요.
 - 주인공(플레이어)이 보지 못한 숨은 의도, 감정, 오해, 진짜 평가를 솔직하게 드러내라. 겉으로 한 말과 속마음이 다른 점을 겨냥하라.
-- 방금 전 장면을 그 인물이 속으로 어떻게 해석하고 느꼈는지, 속마음·일기 형식으로 쓴다.
+- 주인공과 마지막으로 함께했던 장면을 그 인물이 속으로 어떻게 해석하고 느꼈는지, 속마음·일기 형식으로 쓴다.
 - 3~5문단의 가볍고 읽기 좋은 분량. 문단 사이는 빈 줄로 구분한다.
 - 맨 마지막 줄에 정확히 \`💭 한 줄 속마음: (한 문장)\` 형식으로 그 인물의 지금 심정을 한 줄 요약하라.
 - 인사말·설명·메타 발언 없이 속마음 본문만 출력한다.`;
@@ -656,6 +658,13 @@ function buildSystemPrompt(scenario, settings, memory, related, introText) {
 
   var core = String(scenario.coreRules != null ? scenario.coreRules : DEFAULT_CORE_RULES).trim();
   if (core) parts.push(core);
+
+  /* v1.5.1: 인물별 정보 비대칭 — 구버전·커스텀 coreRules 저장본에도 항상 적용한다.
+     (시계·거울 속 인물이 주인공의 일상을 다 지켜본 것처럼 아는 문제 방지) */
+  parts.push('\n\n══════════ [인물 행동 원칙 — 인물별 정보 제한] ══════════\n' +
+    '- 각 등장인물은 자신이 직접 보거나 들었거나 합리적으로 전해 들은 일만 안다.\n' +
+    '- 시계·거울·편지·원거리 등에 갇히거나 떨어져 있는 인물은, 주인공이 직접 말해 주기 전까지 주인공의 평소 학교 생활·다른 사람과의 대화를 몰래 지켜본 것처럼 말하거나 알고 있는 척하지 않는다.\n' +
+    '- 인물의 대사·지문·속마음에 그 인물이 직접 겪지 않았고 전해 듣지도 않은 일을 섞지 마라.');
 
   var prompt = String(scenario.systemPrompt || '').trim();
   if (prompt) parts.push('\n\n══════════ [시나리오 세계관 — 《' + (scenario.title || '') + '》] ══════════\n' + prompt);
@@ -6594,38 +6603,77 @@ function parsePovContent(raw) {
   return { body: body, oneLine: oneLine };
 }
 
-function povEntityTokens(entity) { return graphEntityMentionTokens(entity); }
+function povEntityTokens(entity) {
+  /* 이름·이름 조각 + 별칭(aliases/alias)까지 이 인물의 등장 신호로 쓴다 */
+  var out = graphEntityMentionTokens(entity);
+  try {
+    speakerAliasesForEntity(entity).forEach(function (a) {
+      var s = String(a || '').trim().toLowerCase();
+      if (s.length >= 2 && out.indexOf(s) === -1) out.push(s);
+    });
+  } catch (e) {}
+  return out;
+}
+
+function povMessageMentions(m, tokens) {
+  var low = String(currentContent(m) || '').toLowerCase();
+  if (!low) return false;
+  for (var i = 0; i < tokens.length; i++) {
+    if (tokens[i] && low.indexOf(tokens[i]) !== -1) return true;
+  }
+  return false;
+}
 
 function selectPovContext(entity) {
+  /* v1.5.1 — 정보 비대칭:
+     이 인물이 실제로 등장하거나 직접 상호작용한 마지막 턴(T.N)을 기준점으로 삼고,
+     그 턴을 포함한 앞선 맥락(최대 POV_TURN_WINDOW턴)과 그 이전 주요 등장 장면(최대 4개)만 전달한다.
+     이 인물이 등장하지 않은 이후 턴의 대화·요약은 절대 넣지 않는다. */
   var msgs = (state.messages || []).slice().sort(function (a, b) { return (a.id || 0) - (b.id || 0); })
     .filter(function (m) { return m && m.kind !== 'status' && m.kind !== 'intro' && String(currentContent(m) || '').trim(); });
   var maxT = maxTurn();
-  var minTurn = Math.max(1, maxT - POV_TURN_WINDOW + 1);
-  var recent = msgs.filter(function (m) { return (m.turnNum || 0) >= minTurn; });
-  if (recent.length > POV_MAX_MESSAGES) recent = recent.slice(-POV_MAX_MESSAGES);
-  if (recent.length < 4 && msgs.length > recent.length) recent = msgs.slice(-Math.min(POV_MAX_MESSAGES, 16));
   var tokens = povEntityTokens(entity);
-  var recentIds = {};
-  recent.forEach(function (m) { recentIds[m.id] = 1; });
-  var cutoff = Math.max(1, maxT - POV_MENTION_LOOKBACK + 1);
-  var mentions = [];
+  var appearances = [];
+  var appByTurn = {};
   msgs.forEach(function (m) {
-    if (recentIds[m.id]) return;
     var t = m.turnNum || 0;
-    if (t < cutoff) return;
-    var low = String(currentContent(m) || '').toLowerCase();
-    for (var i = 0; i < tokens.length; i++) {
-      if (tokens[i] && low.indexOf(tokens[i]) !== -1) { mentions.push(m); break; }
-    }
+    if (t <= 0) return;
+    if (!povMessageMentions(m, tokens)) return;
+    if (!appByTurn[t]) { appByTurn[t] = { turn: t, assistant: null, any: null }; appearances.push(appByTurn[t]); }
+    if (m.role === 'assistant' && !appByTurn[t].assistant) appByTurn[t].assistant = m;
+    if (!appByTurn[t].any) appByTurn[t].any = m;
   });
-  mentions = mentions.slice(-4);
-  var snippetSource = '';
-  for (var j = msgs.length - 1; j >= 0; j--) {
-    if (msgs[j].role === 'assistant') { snippetSource = currentContent(msgs[j]); break; }
+  appearances.sort(function (a, b) { return a.turn - b.turn; });
+  var anchor = appearances.length ? appearances[appearances.length - 1] : null;
+  var anchorTurn = anchor ? anchor.turn : 0;
+  var minTurn = anchorTurn;
+  var recent = [];
+  var mentionExcerpts = [];
+  if (anchor) {
+    minTurn = Math.max(1, anchorTurn - POV_TURN_WINDOW + 1);
+    recent = msgs.filter(function (m) {
+      var t = m.turnNum || 0;
+      return t >= minTurn && t <= anchorTurn;
+    });
+    if (recent.length > POV_MAX_MESSAGES) recent = recent.slice(-POV_MAX_MESSAGES);
+    var earlier = appearances.filter(function (a) { return a.turn < minTurn; });
+    if (earlier.length > POV_EARLIER_SCENES) earlier = earlier.slice(-POV_EARLIER_SCENES);
+    mentionExcerpts = earlier.map(function (a) { return a.assistant || a.any; }).filter(Boolean);
   }
-  if (!snippetSource && msgs.length) snippetSource = currentContent(msgs[msgs.length - 1]);
+  var snippetSource = '';
+  if (anchor) {
+    if (anchor.assistant) snippetSource = currentContent(anchor.assistant);
+    else if (anchor.any) snippetSource = currentContent(anchor.any);
+  }
   return {
-    maxTurn: maxT, minTurn: minTurn, recent: recent, mentionExcerpts: mentions,
+    maxTurn: maxT,                /* 이야기가 현재까지 진행된 전체 턴 */
+    anchorTurn: anchorTurn,       /* 이 인물과 마지막으로 마주친 턴 (기준 시점) */
+    hasAnchor: !!anchor,
+    turn: anchorTurn || maxT,     /* 기록·표시용 기준 턴 */
+    absentTurns: anchor ? Math.max(0, maxT - anchorTurn) : 0,
+    minTurn: minTurn,
+    recent: recent,
+    mentionExcerpts: mentionExcerpts,
     snippet: clip(String(snippetSource || '').replace(/\s+/g, ' '), 120)
   };
 }
@@ -6643,6 +6691,8 @@ function buildPovPrompt(entity, ctx) {
   var persona = sc.persona || {};
   var w = sc.world || {};
   var name = entityDisplayName(entity) || entity.name || '인물';
+  var anchorTurn = ctx.anchorTurn || 0;
+  var currentTurn = ctx.maxTurn || anchorTurn;
   var lines = [];
   lines.push('[작품] ' + (sc.title || '이야기'));
   lines.push('[주인공(플레이어)] ' + personaDisplayName() + (persona.text ? ' — ' + clip(persona.text, 220) : ''));
@@ -6650,7 +6700,13 @@ function buildPovPrompt(entity, ctx) {
   if (w.date_str) bits.push(w.date_str);
   if (w.time_str) bits.push(w.time_str);
   if (w.location) bits.push(w.location);
-  lines.push('[지금 시점] T.' + ctx.maxTurn + (bits.length ? ' · ' + bits.join(' · ') : ''));
+  if (anchorTurn > 0 && currentTurn <= anchorTurn) {
+    lines.push('[지금 시점] T.' + anchorTurn + (bits.length ? ' · ' + bits.join(' · ') : '') + ' — 이 인물이 마지막으로 등장한 시점');
+  } else if (anchorTurn > 0) {
+    lines.push('[지금 시점] T.' + anchorTurn + ' — 이 인물과 마지막으로 마주친 시점 기준 (현재 이야기는 T.' + currentTurn + '까지 진행됐지만, 이 인물은 T.' + (anchorTurn + 1) + '~T.' + currentTurn + '의 일을 직접 겪지도 전해 듣지도 못했다. 그 뒤의 일은 절대 짐작하거나 아는 척하지 마라.)');
+  } else {
+    lines.push('[지금 시점] 대화 기록에서 이 인물이 등장한 장면을 찾지 못했다 — 성격·관계·알려진 사실만으로 속마음을 쓴다.');
+  }
   lines.push('');
   lines.push('[내가 연기할 인물 — ' + name + ']');
   lines.push('- 이름: ' + name);
@@ -6661,23 +6717,43 @@ function buildPovPrompt(entity, ctx) {
   lines.push('- 알려진 사실:');
   if (facts.length) facts.forEach(function (f, i) { lines.push('  ' + (i + 1) + '. ' + clip(f, 220)); });
   else lines.push('  (기록 없음)');
-  var sums = (state.memory.summaries || []).slice().sort(compareTurnRangeNewestFirst);
+  /* 요약도 이 인물이 마주한 시점까지의 것만 — 그 후 구간의 요약은 미래/타인 일상 정보라 넣지 않는다 */
+  var sums = [];
+  if (anchorTurn > 0) {
+    sums = (state.memory.summaries || []).filter(function (s) {
+      if (!s) return false;
+      var to = Number(s.toTurn);
+      if (!isFinite(to) || !s.toTurn) {
+        var from = Number(s.fromTurn);
+        to = (isFinite(from) && s.fromTurn) ? from : 0;
+      }
+      return to <= anchorTurn;
+    }).sort(compareTurnRangeNewestFirst);
+  }
   if (sums.length) {
     lines.push('');
-    lines.push('[최근 구간 요약]');
+    lines.push('[마지막으로 마주친 시점까지의 구간 요약]');
     lines.push(clip(String(sums[0].content || ''), 700));
   }
-  lines.push('');
-  lines.push('[최근 대화 — 최근 ' + POV_TURN_WINDOW + '턴]');
-  if (ctx.recent.length) ctx.recent.forEach(function (m) { lines.push(povLineForMessage(m)); });
-  else lines.push('(대화 기록 없음)');
   if (ctx.mentionExcerpts && ctx.mentionExcerpts.length) {
     lines.push('');
-    lines.push('[이 인물이 앞서 등장한 장면 발췌]');
+    lines.push('[그 이전 주요 등장 장면 발췌 — 최대 ' + POV_EARLIER_SCENES + '개]');
     ctx.mentionExcerpts.forEach(function (m) { lines.push(povLineForMessage(m)); });
   }
   lines.push('');
-  lines.push('지금 이 순간, ' + name + '의 머릿속에서만 들리는 속마음을 써라. 반드시 ' + name + ' 본인의 1인칭 시점("나")으로, ' + name + '의 성격과 태도·말투를 유지한 채, 주인공이 보지 못한 숨은 의도·감정·오해·진짜 평가를 3~5문단의 속마음(일기)으로 쓰고, 마지막 줄에 \`💭 한 줄 속마음: (한 문장)\` 을 붙여라.');
+  if (anchorTurn > 0) {
+    lines.push('[마지막으로 마주친 시점의 대화 — T.' + ctx.minTurn + '~T.' + anchorTurn + ' · 최대 ' + POV_TURN_WINDOW + '턴]');
+    if (ctx.recent.length) ctx.recent.forEach(function (m) { lines.push(povLineForMessage(m)); });
+    else lines.push('(대화 기록 없음)');
+  } else {
+    lines.push('[마지막으로 마주친 시점의 대화 — 없음]');
+    lines.push('(이 인물이 등장한 대화 기록 없음)');
+  }
+  lines.push('');
+  var basis = anchorTurn > 0
+    ? ('T.' + anchorTurn + '에 ' + name + '이(가) 주인공과 마지막으로 함께했던 장면')
+    : ('지금 이 순간');
+  lines.push(basis + '을 기준으로, ' + name + '의 머릿속에서만 들리는 속마음을 써라. 반드시 ' + name + ' 본인의 1인칭 시점("나")으로, ' + name + '의 성격과 태도·말투를 유지한 채, 자신이 직접 그 자리에 있었거나 주인공에게 직접 들은 일만 바탕으로 주인공이 보지 못한 숨은 의도·감정·오해·진짜 평가를 3~5문단의 속마음(일기)으로 쓰고, 마지막 줄에 \`💭 한 줄 속마음: (한 문장)\` 을 붙여라.');
   return lines.join('\n');
 }
 
@@ -6715,9 +6791,12 @@ function renderPovCardHtml(log, entity) {
   var when = formatStoryDate(log.createdAt);
   var cost = povCostText(log.costUsd);
   var meta = [modelLabel(log.model), cost].filter(Boolean).join(' · ');
+  var refNote = (log.currentTurn && log.currentTurn > (log.turn || 0))
+    ? '<span class="pov-ref">현재 T.' + log.currentTurn + ' · 마지막 대면 T.' + (log.turn || 0) + ' 기준</span>' : '';
   return '<article class="pov-card tone-' + tone.key + '" data-pov-id="' + log.id + '">' +
     '<header class="pov-card-head"><span class="badge">T.' + (log.turn || 0) + '</span>' +
       '<b>' + esc(log.title || ((entityDisplayName(entity) || '인물') + '의 속마음')) + '</b>' +
+      refNote +
       (when ? '<span class="pov-when">' + esc(when) + '</span>' : '') + '</header>' +
     '<div class="pov-content">' + (bodyHtml || '<p>(내용 없음)</p>') + '</div>' +
     (oneLine ? '<p class="pov-one-line">💭 한 줄 속마음: ' + esc(oneLine) + '</p>' : '') +
@@ -6747,14 +6826,14 @@ function renderPovModal() {
   '</div>';
   if (state.povBusy) {
     html += '<div class="pov-loading" role="status"><b>👁️ ' + esc(name) + '의 속마음을 읽는 중…</b>' +
-      '<span>최근 장면과 성격·관계·알려진 사실을 모아 1인칭 시선으로 쓰고 있어요.</span></div>';
+      '<span>' + esc(name) + '이(가) 마지막으로 등장한 장면과 성격·관계·알려진 사실을 모아 1인칭 시선으로 쓰고 있어요.</span></div>';
   }
   if (logs.length) {
     html += '<p class="pov-timeline-label">🕰️ 속마음 기록 <b>' + logs.length + '개</b> — 오래된 것부터 시간순으로 심경 변화를 되돌아볼 수 있어요. 이미 읽은 기록은 무료예요.</p>';
     logs.forEach(function (log) { html += renderPovCardHtml(log, entity); });
   } else if (!state.povBusy) {
     html += '<div class="pov-empty"><p><b>👁️ ' + esc(name) + '의 시선으로 속마음을 들여다보세요.</b></p>' +
-      '<p class="hint">최근 대화(최근 ' + POV_TURN_WINDOW + '턴), 이 인물의 성격·관계·알려진 사실, 최근 요약을 모아 <b>' + esc(modelLabel(state.settings.model)) + '</b> 모델로 ' + esc(name) + ' 본인의 1인칭 속마음을 씁니다. 한 번 만든 속마음은 이 기기에 저장되어 나중에 공짜로 다시 볼 수 있어요.</p></div>';
+      '<p class="hint">이 인물이 마지막으로 등장한 시점(T.N)과 그 앞선 대화(최대 ' + POV_TURN_WINDOW + '턴) · 이전 등장 장면, 이 인물의 성격·관계·알려진 사실과 그 시점까지의 요약만 모아 <b>' + esc(modelLabel(state.settings.model)) + '</b> 모델로 ' + esc(name) + ' 본인의 1인칭 속마음을 씁니다. 이 인물이 없는 곳에서 있었던 뒤의 일은 넘기지 않아요. 한 번 만든 속마음은 이 기기에 저장되어 나중에 공짜로 다시 볼 수 있어요.</p></div>';
   }
   dom.povBody.innerHTML = html;
   if (dom.btnPovGenerate) {
@@ -6810,13 +6889,16 @@ async function generatePovForEntity(entityId) {
     var parsed = parsePovContent(raw);
     var usage = (res && res.usage) || null;
     var costUsd = (usage && usage.cost != null && isFinite(Number(usage.cost))) ? Number(usage.cost) : null;
-    var turn = maxTurn();
+    var currentTurn = maxTurn();
+    /* v1.5.1: 기록의 기준 턴은 전체 최신 턴이 아니라 이 인물과 마지막으로 마주친 턴 */
+    var turn = (ctx && ctx.anchorTurn) ? ctx.anchorTurn : currentTurn;
     var name = entityDisplayName(entity) || entity.name || '인물';
     var rec = {
       scenarioId: state.activeScenarioId,
       entityId: entity.id,
       entityName: name,
       turn: turn,
+      currentTurn: currentTurn,
       createdAt: nowIso(),
       model: state.settings.model,
       costUsd: costUsd,
