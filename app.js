@@ -10,7 +10,7 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 3;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.5.1';
+var APP_VERSION = '1.6.0';
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
@@ -138,6 +138,7 @@ var SUMMARIZER_PROMPT = `너는 오픈월드 시뮬레이터의 '기억 관리�
   "entity_updates": [{"name": "인물/존재 이름", "category": "current|mirror|lore", "traits": "성격/특징 1문장", "attitude": "주인공과의 관계성/태도 1문장", "new_facts": ["새로 밝혀진 사실"], "first_turn": 0}],
   "foreshadowing_add": [{"title": "떡밥 제목", "detail": "복선·의문·약속·미해결 1문장", "importance": "높음 또는 보통"}],
   "foreshadowing_resolve": [{"id": 0, "note": "회수 경위"}],
+  "room_items_add": [{"name": "소품 이름", "from": "준 사람(없으면 빈 문자열)", "turn_num": 0, "note": "어떤 상황에서 받았거나 얻었는지 1문장", "icon": "potion|quill|letter|book|charm|cloth|tea|box"}],
   "summary": "이번 구간 핵심 줄거리 3~5줄(300자 이내).",
   "chronicle": {"turn_range": "압축 대상 범위", "content": "연대기 6~10줄"}
 }
@@ -147,6 +148,7 @@ var SUMMARIZER_PROMPT = `너는 오픈월드 시뮬레이터의 '기억 관리�
 - 기존 인물 목록에 이미 있는 인물이라면 반드시 기존 \`name\`을 글자 그대로 재사용하고, 이름 뒤에 \`(1938)\`, \`(Su Li)\`, \`(mirror)\` 같은 괄호 부연을 절대 붙이지 마라.
 - \`entity_updates\`의 \`new_facts\`에는 '간식을 먹어봄', '인사를 나눔', '잠깐 대화를 함' 같은 일회성 자잘한 행동이나 이미 지나간 소소한 장면은 절대 적지 마라. 앞으로의 전개·관계·비밀·소지·목표·배경에 계속 영향을 주는 핵심 사실만 기록하라.
 - new_events 최대 3개, foreshadowing_add 최대 2개.
+- room_items_add에는 이번 구간에서 주인공이 실제로 선물받았거나 손에 넣은 의미 있는 물건·추억거리(예: 잉크와 깃펜, 마법약 병, 부엉이 편지, 목도리)가 새로 생겼을 때만 최대 2개 기록하라. 소모품·평범한 학용품·이미 방에 있는 물건·지어낸 물건은 적지 마라. from은 준 사람 이름(모르면 빈 문자열), icon은 potion|quill|letter|book|charm|cloth|tea|box 중 하나.
 - chronicle은 [연대기로 압축할 오래된 요약]이 주어졌을 때만 작성, 없으면 null.
 - 반드시 닫히는 중괄호 } 까지 완전한 JSON만 출력.`;
 
@@ -1081,6 +1083,16 @@ function subjectHitsIn(seg, alias) {
   return hits;
 }
 
+/* v1.6.0: 앞선 나레이션 문맥(context)에서 화자를 고를 때, 발화 동사가 없는 단순 관찰·표정 반응 문장은
+   화자 후보 우선순위를 낮춘다. (예: "옆에서 지켜보던 수 리는 … 표정을 짓고 있었다." 뒤에 이어지는 말포이의 대사가 수 리로 잘못 잡히지 않게) */
+var SPEECH_VERB_RE = /(?:말하|말했|말을\s|말했|물어|물었|대답|대꾸|덧붙|중얼|속삭|외치|소리치|지적|되묻|되물|답하|답했|불러|불렀|알려|알렸|설명|제안|고백|선언|비웃|조소|웃으며|웃으면서|소곤|내뱉|읊조|읊었|말끝|말투)/;
+var REACTION_OBSERVE_RE = /(?:지켜보|바라보|구경하|응시하|쳐다보|표정을\s*짓|표정을\s*지|표정이었|웃고\s*있었|웃음을\s*터뜨|고개를\s*끄덕|고개를\s*저|고개를\s*갸웃|미소를\s*지|미소\s*짓|실소|한숨을|눈을\s*굴|어깨를\s*으쓱|팔짱을|인상을\s*찌푸리|눈썹을|입꼬리|말없이|가만히\s*있|듣고\s*있|멍하니|바라만)/;
+
+function isReactionOnlySentence(sentence) {
+  var s = String(sentence == null ? '' : sentence);
+  return REACTION_OBSERVE_RE.test(s) && !SPEECH_VERB_RE.test(s);
+}
+
 /* 같은 문단(또는 지문)에 인물 이름이 주어(~은/는/이/가/도/의/에게…)로 나오면 그 인물을 화자로 매핑
    v1.4.3: 문단 맨 앞 주어가 아니라 실제 대사("…") 바로 직전 절의 주어를 1순위, 직후 귀속절을 2순위로 잡는다.
    opts.role === 'assistant' 이면 플레이어(페르소나) 본인은 후보에서 제외한다. opts.context 는 지문 맥락용(마지막 주어). */
@@ -1121,10 +1133,26 @@ function findSubjectSpeaker(text, opts) {
     return best;
   }
 
-  /* 지문 맥락용: 대사 내용을 뺀 서술의 마지막 주어 (예: '그 순진한 반응에 말포이는 …') */
+  /* 지문 맥락용: 대사 내용을 뺀 서술의 주어 (예: '그 순진한 반응에 말포이는 …')
+     v1.6.0: 발화 동사가 있는 문장 > 중립 서술 > 관찰·표정 반응 문장 순으로 우선순위를 두고,
+     직전 말풍선 화자(prevSpeaker)가 있으면 관찰·표정 반응 문장만 있을 때는 null을 돌려 기존 화자(carry)를 유지한다. */
   if (opts.context) {
-    var narBest = pickIn(stripQuotedText(raw), 'last');
-    return narBest ? narBest.entity : null;
+    var stripped = stripQuotedText(raw);
+    var sentences = stripped.split(/[.!?。！？\n]+/);
+    var speechPick = null, neutralPick = null, reactionPick = null;
+    for (var si = 0; si < sentences.length; si++) {
+      var sSent = String(sentences[si] || '').trim();
+      if (!sSent) continue;
+      /* '그는/그녀는'으로 이어지는 지문 — 직전 말풍선 화자가 있으면 기존 화자를 유지한다 */
+      if (opts.prevSpeaker && /^(그는|그녀는|그가|그녀가)/.test(sSent)) continue;
+      var sHit = pickIn(sSent, 'last');
+      if (!sHit) continue;
+      if (isReactionOnlySentence(sSent)) { reactionPick = sHit; continue; }
+      if (SPEECH_VERB_RE.test(sSent)) speechPick = sHit;
+      else neutralPick = sHit;
+    }
+    var ctxPick = speechPick || neutralPick || (opts.prevSpeaker ? null : reactionPick);
+    return ctxPick ? ctxPick.entity : null;
   }
 
   var quoteRe = /"[^"\n]*"|“[^”\n]*”/g;
@@ -1179,7 +1207,7 @@ function resolveSpeaker(text, opts) {
   if (ent) return { name: entityDisplayName(ent), entity: ent, source: 'subject' };
   var narr = opts.narration || [];
   for (var i = narr.length - 1; i >= 0; i--) {
-    var ent2 = findSubjectSpeaker(narr[i], { role: role, context: true });
+    var ent2 = findSubjectSpeaker(narr[i], { role: role, context: true, prevSpeaker: opts.prevSpeaker || '' });
     if (ent2) return { name: entityDisplayName(ent2), entity: ent2, source: 'context' };
   }
   if (opts.prevSpeaker) {
@@ -1333,14 +1361,110 @@ function isImageDataUrl(url) {
   return typeof url === 'string' && url.indexOf('data:image/') === 0;
 }
 
+/* ---------------- v1.6.0: 🖼️ 15명 반실사 로판 화풍 기본 초상화 ----------------
+   사용자가 직접 올린 사진(entity.avatar)도, 숨김 플래그(entity.avatarCleared)도 없으면
+   인물 이름/별칭을 15인 초상화 목록과 대조해 assets/portraits/<key>.webp 를 기본 프로필 사진으로 쓴다.
+   이름이 목록에 없는 오리지널 인물은 기존 고유 색·이니셜 배지 그대로. */
+var PORTRAIT_DIR = './assets/portraits/';
+var PORTRAIT_SIZE = 200;
+var PORTRAITS = [
+  { key: 'draco', label: '드레이코 말포이', names: ['드레이코 말포이', '말포이', '드레이코', 'draco malfoy', 'draco'] },
+  { key: 'tom', label: '톰 리들', names: ['톰 리들', '톰', 'tom riddle', 'tom marvolo riddle', 'tom'] },
+  { key: 'harry', label: '해리 포터', names: ['해리 포터', '해리', 'harry potter', 'harry'] },
+  { key: 'hermione', label: '헤르미온느 그레인저', names: ['헤르미온느 그레인저', '헤르미온느', 'hermione granger', 'hermione'] },
+  { key: 'ron', label: '론 위즐리', names: ['론 위즐리', '론', 'ron weasley', 'ron'] },
+  { key: 'terry', label: '테리 부트', names: ['테리 부트', '테리', 'terry boot', 'terry'] },
+  { key: 'anthony', label: '앤서니 골드스틴', names: ['앤서니 골드스틴', '앤서니', 'anthony goldstein', 'anthony'] },
+  { key: 'padma', label: '파드마 파틸', names: ['파드마 파틸', '파드마', 'padma patil', 'padma'] },
+  { key: 'mandy', label: '맨디 브로클허스트', names: ['맨디 브로클허스트', '맨디', 'mandy brocklehurst', 'mandy'] },
+  { key: 'su-li', label: '수 리', names: ['수 리', '수', 'su li', 'su-li', 'suli'] },
+  { key: 'pansy', label: '팬시 파킨슨', names: ['팬시 파킨슨', '팬시', 'pansy parkinson', 'pansy'] },
+  { key: 'mcgonagall', label: '미네르바 맥고나걸', names: ['미네르바 맥고나걸', '맥고나걸 교수', '맥고나걸', 'minerva mcgonagall', 'mcgonagall'] },
+  { key: 'snape', label: '세베루스 스네이프', names: ['세베루스 스네이프', '스네이프 교수', '스네이프', 'severus snape', 'snape'] },
+  { key: 'dumbledore', label: '알버스 덤블도어', names: ['알버스 덤블도어', '덤블도어 교장', '덤블도어', 'albus dumbledore', 'dumbledore'] },
+  { key: 'flitwick', label: '필리우스 플리트윅', names: ['필리우스 플리트윅', '플리트윅 교수', '플리트윅', 'filius flitwick', 'flitwick'] }
+];
+var PORTRAIT_ALIAS_INDEX = null;
+var PORTRAIT_KEY_SET = null;
+
+function portraitNormName(name) {
+  var s = String(name == null ? '' : name);
+  try { s = stripEntityNameParens(s); } catch (e) {}
+  return s.toLowerCase().replace(/[\s\.·_\-]+/g, ' ').trim();
+}
+
+function buildPortraitAliasIndex() {
+  PORTRAIT_ALIAS_INDEX = {};
+  PORTRAIT_KEY_SET = {};
+  for (var i = 0; i < PORTRAITS.length; i++) {
+    var p = PORTRAITS[i];
+    PORTRAIT_KEY_SET[p.key] = 1;
+    for (var j = 0; j < p.names.length; j++) {
+      var k = portraitNormName(p.names[j]);
+      if (k && PORTRAIT_ALIAS_INDEX[k] === undefined) PORTRAIT_ALIAS_INDEX[k] = p.key;
+    }
+  }
+}
+
+/* 이름 하나를 15인 초상화 key 로 매칭 (정확 일치만 — '톰 리키'가 '톰'으로 잘못 잡히지 않게) */
+function portraitKeyForName(name) {
+  if (!PORTRAIT_ALIAS_INDEX) buildPortraitAliasIndex();
+  var k = portraitNormName(name);
+  if (!k) return '';
+  return PORTRAIT_ALIAS_INDEX[k] || '';
+}
+
+function portraitKeyForEntity(entity) {
+  if (!entity) return '';
+  var key = portraitKeyForName(entity.name);
+  if (key) return key;
+  var aliases = [];
+  if (Array.isArray(entity.aliases)) aliases = aliases.concat(entity.aliases);
+  else if (typeof entity.aliases === 'string' && entity.aliases.trim()) aliases = aliases.concat(entity.aliases.split(/[,/]/));
+  if (typeof entity.alias === 'string' && entity.alias.trim()) aliases.push(entity.alias);
+  for (var i = 0; i < aliases.length; i++) {
+    var k = portraitKeyForName(aliases[i]);
+    if (k) return k;
+  }
+  return '';
+}
+
+function portraitUrlForKey(key) {
+  if (!PORTRAIT_KEY_SET) buildPortraitAliasIndex();
+  return (key && PORTRAIT_KEY_SET[key]) ? (PORTRAIT_DIR + key + '.webp') : '';
+}
+
+function isPortraitUrl(url) {
+  return typeof url === 'string' && url.indexOf(PORTRAIT_DIR) === 0;
+}
+
+function isAvatarImageUrl(url) {
+  return isImageDataUrl(url) || isPortraitUrl(url);
+}
+
+/* 커스텀 사진 우선 → (숨김 플래그가 없으면) 이름·별칭 매칭 기본 초상화 → 없으면 이니셜 배지 */
+function resolveEntityAvatar(entity) {
+  if (!entity) return { url: '', source: 'none', key: '' };
+  if (isImageDataUrl(entity.avatar)) return { url: entity.avatar, source: 'custom', key: '' };
+  if (entity.avatarCleared) return { url: '', source: 'badge', key: '' };
+  var key = portraitKeyForEntity(entity);
+  if (key) return { url: PORTRAIT_DIR + key + '.webp', source: 'portrait', key: key };
+  return { url: '', source: 'badge', key: '' };
+}
+
+function getEntityAvatarUrl(entity) {
+  return resolveEntityAvatar(entity).url;
+}
+
 function avatarBadgeHtml(name, opts) {
   opts = opts || {};
   var s = String(name == null ? '' : name).trim() || '?';
   var extra = opts.extraClass ? (' ' + opts.extraClass) : '';
   var url = opts.avatarUrl;
-  if (url === undefined && opts.entity) url = opts.entity.avatar;
-  if (isImageDataUrl(url)) {
-    return '<span class="chat-avatar chat-avatar-custom' + extra + '" data-avatar-for="' + esc(s) + '"><img src="' + esc(url) + '" alt="' + esc(s + ' 프로필 사진') + '"></span>';
+  if (url === undefined && opts.entity) url = getEntityAvatarUrl(opts.entity);
+  if (isAvatarImageUrl(url)) {
+    var portrait = isPortraitUrl(url);
+    return '<span class="chat-avatar ' + (portrait ? 'chat-avatar-portrait' : 'chat-avatar-custom') + extra + '" data-avatar-for="' + esc(s) + '"><img src="' + esc(url) + '" alt="' + esc(s + ' 프로필 사진') + '"' + (portrait ? ' loading="lazy" decoding="async"' : '') + '></span>';
   }
   var idx = avatarColorIndex(s);
   var col = AVATAR_PALETTE[idx];
@@ -1374,9 +1498,19 @@ function buildChatTurnHtml(seg, opts) {
   /* v1.4.3: 사용자(플레이어) 오른쪽 말풍선에는 프로필 아이콘·이름표를 붙이지 않는다 (깔끔한 말풍선만) */
   var showHead = !!speaker && !isUser;
   var avatar = showHead ? chatAvatarHtml(speaker, { entity: seg.entity }) : '';
-  var head = showHead
-    ? '<div class="chat-turn-head">' + avatar + '<span class="chat-speaker">' + esc(speaker) + '</span></div>'
-    : '';
+  /* v1.6.0: 실제 메시지 렌더(msgId 있음)에서는 이름표·아바타(또는 이름 없는 말풍선의 ＋화자 배지)를 눌러 화자를 바로 바꿀 수 있다 */
+  var editable = (!isUser && opts.msgId != null && opts.segIndex != null);
+  var tapAttrs = editable ? (' type="button" data-speaker-tap="' + opts.segIndex + '" data-speaker-msg="' + opts.msgId + '"') : '';
+  var overridden = !!(seg && seg.overridden);
+  var head = '';
+  if (showHead) {
+    var headInner = avatar + '<span class="chat-speaker">' + esc(speaker) + '</span>';
+    head = '<div class="chat-turn-head">' +
+      (editable ? ('<button class="chat-speaker-btn' + (overridden ? ' is-overridden' : '') + '"' + tapAttrs + ' aria-label="화자 바꾸기 (지금: ' + esc(speaker) + ')" title="눌러서 화자 바꾸기">' + headInner + '</button>') : headInner) +
+      '</div>';
+  } else if (editable) {
+    head = '<div class="chat-turn-add-head"><button class="chat-speaker-add' + (overridden ? ' is-overridden' : '') + '"' + tapAttrs + ' aria-label="이 말풍선의 화자 지정" title="눌러서 화자 지정">＋ 화자</button></div>';
+  }
   var text = String((seg && seg.text) || '');
   var blocks = text.split(/\n\s*\n/);
   var inner = '';
@@ -1384,7 +1518,7 @@ function buildChatTurnHtml(seg, opts) {
     if (!blocks[i].trim()) continue;
     inner += '<p>' + renderBlockHtml(blocks[i]) + '</p>';
   }
-  return '<div class="chat-turn' + (isUser ? ' is-user' : '') + (speaker ? '' : ' chat-turn-nameless') + '"' +
+  return '<div class="chat-turn' + (isUser ? ' is-user' : '') + (speaker ? '' : ' chat-turn-nameless') + (overridden ? ' is-overridden' : '') + '"' +
     (speaker ? ' data-speaker="' + esc(speaker) + '"' : '') + '>' +
     head +
     '<div class="chat-turn-bubble">' + inner + '</div>' +
@@ -1395,6 +1529,7 @@ function renderChatNarrative(raw, opts) {
   opts = opts || {};
   var segments = parseChatSegments(raw, opts);
   if (!segments.length) return '';
+  var overrides = (opts.overrides && typeof opts.overrides === 'object') ? opts.overrides : null;
   var out = [];
   for (var i = 0; i < segments.length; i++) {
     var seg = segments[i];
@@ -1403,7 +1538,20 @@ function renderChatNarrative(raw, opts) {
     } else if (seg.type === 'narration') {
       out.push('<p class="chat-narration">' + renderBlockHtml(seg.text) + '</p>');
     } else {
-      out.push(buildChatTurnHtml(seg, opts));
+      /* v1.6.0: 사용자가 말풍선 이름표를 눌러 고른 화자(message.speakerOverrides[segIndex])가 있으면 그 화자로 바꿔치기 */
+      if (overrides) {
+        var ov = overrides[i] != null ? overrides[i] : overrides[String(i)];
+        if (ov != null && String(ov).trim()) {
+          var oname = String(ov).trim();
+          var oent = findEntityByName(oname);
+          seg.speaker = oent ? entityDisplayName(oent) : oname;
+          seg.entity = oent || null;
+          seg.overridden = true;
+          seg.source = 'override';
+        }
+      }
+      var turnOpts = Object.assign({}, opts, { msgId: opts.msgId, segIndex: opts.segIndexOffset ? (opts.segIndexOffset + i) : i });
+      out.push(buildChatTurnHtml(seg, turnOpts));
     }
   }
   return '<div class="chat-flow">' + out.join('') + '</div>';
@@ -1526,11 +1674,13 @@ async function setEntityAvatar(entityId, dataUrl, opts) {
   var ent = findEntityById(entityId);
   if (!ent || !isImageDataUrl(dataUrl)) return false;
   ent.avatar = dataUrl;
+  delete ent.avatarCleared;
   ent.avatarUpdatedAt = nowIso();
   ent.updatedAt = ent.avatarUpdatedAt;
   await dbPut('entities', ent);
   if (state.memTab === 'entities') renderMemoryTab();
   renderMessages();
+  refreshRoomIfOpen();
   if (!opts.quiet) showToast('프로필 사진을 저장했어요.', 'ok', 1500);
   return true;
 }
@@ -1540,11 +1690,46 @@ async function clearEntityAvatar(entityId, opts) {
   if (!ent) return false;
   delete ent.avatar;
   delete ent.avatarUpdatedAt;
+  delete ent.avatarCleared;
   ent.updatedAt = nowIso();
   await dbPut('entities', ent);
   if (state.memTab === 'entities') renderMemoryTab();
   renderMessages();
-  if (!(opts && opts.quiet)) showToast('기본 아바타로 되돌렸어요.', '', 1500);
+  refreshRoomIfOpen();
+  if (!(opts && opts.quiet)) {
+    var hasPortrait = !!portraitKeyForEntity(ent);
+    showToast(hasPortrait ? '기본 초상화로 되돌렸어요.' : '기본 아바타로 되돌렸어요.', '', 1500);
+  }
+  return true;
+}
+
+/* v1.6.0: 기본 초상화가 있는 인물을 이니셜 배지로만 보이게 숨기거나 다시 켜기 */
+async function hideEntityPortrait(entityId, opts) {
+  var ent = findEntityById(entityId);
+  if (!ent) return false;
+  if (!portraitKeyForEntity(ent)) return false;
+  delete ent.avatar;
+  delete ent.avatarUpdatedAt;
+  ent.avatarCleared = 1;
+  ent.updatedAt = nowIso();
+  await dbPut('entities', ent);
+  if (state.memTab === 'entities') renderMemoryTab();
+  renderMessages();
+  refreshRoomIfOpen();
+  if (!(opts && opts.quiet)) showToast('이니셜 배지로 보여 줄게요.', '', 1500);
+  return true;
+}
+
+async function restoreEntityPortrait(entityId, opts) {
+  var ent = findEntityById(entityId);
+  if (!ent) return false;
+  delete ent.avatarCleared;
+  ent.updatedAt = nowIso();
+  await dbPut('entities', ent);
+  if (state.memTab === 'entities') renderMemoryTab();
+  renderMessages();
+  refreshRoomIfOpen();
+  if (!(opts && opts.quiet)) showToast('기본 초상화로 되돌렸어요.', '', 1500);
   return true;
 }
 
@@ -1773,12 +1958,20 @@ var state = {
   povEntityId: null,
   povBusy: false,
   povLastId: null,
+  povAroundTurn: 0,
+  povContextItem: '',
+  /* v1.6.0: 🎭 말풍선 화자 1탭 변경 · 🛏️ 나만의 방(마이룸) */
+  speakerPick: null,
+  roomPanel: '',
+  roomItemId: null,
+  roomFinding: false,
+  roomOutfitDraft: '',
   modal: null,
   loadingOlderBusy: false
 };
 
 var DOM_IDS = [
-  'btnSettings', 'btnStories', 'btnArchive', 'modelSelect', 'btnTheme', 'btnMemory', 'memDot',
+  'btnSettings', 'btnStories', 'btnArchive', 'btnRoom', 'modelSelect', 'btnTheme', 'btnMemory', 'memDot',
   'story', 'btnLoadOlder', 'messages', 'statusBar', 'statusText',
   'suggestBar', 'btnExpandInput', 'btnAction', 'btnViewMode', 'input', 'btnSuggest', 'btnSend', 'btnStop',
   'expandModal', 'expandComposerSheet', 'expandInput', 'btnExpandAction', 'btnExpandClose', 'btnExpandSend',
@@ -1786,6 +1979,8 @@ var DOM_IDS = [
   'branchModal', 'branchSheet', 'branchTitleInput', 'branchOlderNote', 'btnBranchClose', 'btnBranchSubmit',
   'illustModal', 'illustSheet', 'btnIllustClose', 'illustModel', 'illustModelHint', 'illustStyleChips', 'illustPrompt', 'illustMotion', 'illustStatus', 'btnIllustCancel', 'btnIllustGenerate',
   'povModal', 'povSheet', 'povTargetBadge', 'povBody', 'btnPovClose', 'btnPovGenerate', 'povStatus',
+  'roomModal', 'roomSheet', 'roomBody', 'roomSceneBadge', 'btnRoomClose', 'btnOpenRoom',
+  'speakerPicker', 'speakerPickerSheet', 'speakerPickerNow', 'speakerPickerBody', 'btnSpeakerPickerClose',
   'archiveModal', 'archiveSheet', 'archiveTabs', 'archiveBody', 'btnArchiveClose', 'btnArchiveEbook',
   'ebookModal', 'ebookSheet', 'btnEbookClose', 'ebookChapterSelect', 'ebookFontGroup', 'btnEbookTheme', 'btnEbookEpub', 'btnEbookHtml', 'btnEbookTxt', 'ebookBody',
   'lightbox', 'btnLightboxClose', 'lightboxStage', 'lightboxCaption', 'btnLightboxMotion', 'btnLightboxDownload', 'btnLightboxDelete',
@@ -2328,7 +2523,7 @@ function buildMessageHtml(m, lastRegenId) {
       html += '<div class="bubble">' + renderNarrative(content) + '</div>';
     }
   } else {
-    html += '<div class="msg-content">' + renderNarrativeFor(content, { role: m.role, msgId: m.id });
+    html += '<div class="msg-content">' + renderNarrativeFor(content, { role: m.role, msgId: m.id, overrides: (m.speakerOverrides && typeof m.speakerOverrides === 'object') ? m.speakerOverrides : null });
     if (state.streamTargetId === m.id) html += '<span class="stream-caret"></span>';
     html += '</div>';
     /* v1.4.0: 이 답변에 그린 장면 일러스트가 있으면 카드 안에 바로 보여 준다 */
@@ -3473,6 +3668,11 @@ async function branchFromMessage(msgId, title) {
   scenario.branchedFrom = { scenarioId: srcId, title: src.title || '', turn: branchTurn };
   scenario.persona = Object.assign({}, src.persona || { name: '플레이어', text: '' });
   scenario.world = Object.assign({}, EMPTY_WORLD, src.world || {});
+  /* v1.6.0: 🛏️ 내 방 — 추억의 소품은 분기 시점까지 얻은 것만 유지하고 방 상태(기분·차림새)는 그대로 복사 */
+  if (Array.isArray(src.roomItems)) {
+    scenario.roomItems = src.roomItems.filter(function (it) { return !it || !it.turn || it.turn <= branchTurn; }).map(function (it) { return Object.assign({}, it); });
+  }
+  if (src.roomState && typeof src.roomState === 'object') scenario.roomState = Object.assign({}, src.roomState);
   scenario.turnCount = branchTurn;
   scenario.createdAt = ts;
   scenario.updatedAt = ts;
@@ -3624,6 +3824,14 @@ async function regenerateMessage(id, opts) {
 }
 
 function onMessagesClick(e) {
+  /* v1.6.0: 말풍선 화자 이름표·아바타(또는 ＋화자 배지) 탭 → 1탭 화자 선택기 */
+  var spTap = (e && e.target && e.target.closest) ? e.target.closest('[data-speaker-tap]') : null;
+  if (spTap) {
+    var spMsg = parseInt(spTap.getAttribute('data-speaker-msg'), 10);
+    var spSeg = parseInt(spTap.getAttribute('data-speaker-tap'), 10);
+    if (!isNaN(spMsg) && !isNaN(spSeg)) openSpeakerPicker(spMsg, spSeg);
+    return;
+  }
   var btn = e.target.closest ? e.target.closest('[data-act]') : null;
   if (!btn) return;
   var act = btn.getAttribute('data-act');
@@ -3660,6 +3868,108 @@ function onMessagesClick(e) {
   } else if (act === 'illust-open') {
     openLightbox(id);
   }
+}
+
+/* ---------------- v1.6.0: 🎭 말풍선 화자 1탭 변경 (message.speakerOverrides) ---------------- */
+
+function speakerOverrideFor(overrides, segIndex) {
+  if (!overrides || typeof overrides !== 'object') return '';
+  var v = overrides[segIndex] != null ? overrides[segIndex] : overrides[String(segIndex)];
+  return (v == null) ? '' : String(v).trim();
+}
+
+function openSpeakerPicker(msgId, segIndex) {
+  var m = findMessage(msgId);
+  if (!m) return false;
+  var segs = parseChatSegments(currentContent(m), { role: m.role });
+  var seg = segs[segIndex];
+  if (!seg || seg.type !== 'bubble') { showToast('화자를 바꿀 말풍선을 찾지 못했어요.', '', 2000); return false; }
+  var ov = speakerOverrideFor(m.speakerOverrides, segIndex);
+  state.speakerPick = { msgId: msgId, segIndex: segIndex, current: ov || seg.speaker || '' };
+  renderSpeakerPicker();
+  if (dom.speakerPicker) dom.speakerPicker.hidden = false;
+  if (document.documentElement && document.documentElement.classList) document.documentElement.classList.add('speaker-open');
+  return true;
+}
+
+function closeSpeakerPicker() {
+  if (dom.speakerPicker) dom.speakerPicker.hidden = true;
+  if (document.documentElement && document.documentElement.classList) document.documentElement.classList.remove('speaker-open');
+  state.speakerPick = null;
+}
+
+function speakerPickerList() {
+  var all = (state.memory && state.memory.entities) || [];
+  return sortEntitiesForSheet(all.filter(function (e) { return e && e.active !== 0; }));
+}
+
+function renderSpeakerPicker() {
+  var pick = state.speakerPick;
+  if (!pick || !dom.speakerPickerBody) return;
+  var cur = String(pick.current || '');
+  var curNorm = normalizeEntityName(cur);
+  var html = '<p class="hint sp-hint">이 말풍선의 화자를 골라 주세요. 고른 화자는 이 메시지에 저장되어 아바타·이름표가 바로 바뀌고, JSON 백업·분기에도 그대로 따라가요.</p>';
+  html += '<div class="sp-grid">';
+  html += '<button type="button" class="sp-item sp-none' + (!cur ? ' active' : '') + '" data-sp-pick=""><span class="sp-none-icon">🚫</span><span class="sp-name">이름 없음</span></button>';
+  var list = speakerPickerList();
+  for (var i = 0; i < list.length; i++) {
+    var e = list[i];
+    var nm = entityDisplayName(e) || e.name || '';
+    var on = curNorm && normalizeEntityName(e.name || '') === curNorm;
+    html += '<button type="button" class="sp-item' + (on ? ' active' : '') + '" data-sp-pick="' + esc(e.name || '') + '">' +
+      avatarBadgeHtml(e.name || '', { entity: e, extraClass: 'sp-avatar' }) +
+      '<span class="sp-name">' + esc(nm) + '</span>' +
+      (e.category && e.category !== 'current' ? '<span class="badge cat-' + esc(e.category) + '">' + esc(catLabel(e.category)) + '</span>' : '') +
+    '</button>';
+  }
+  if (!list.length) html += '<p class="empty sp-empty">인물 카드가 아직 없어요. 아래에 이름을 직접 입력할 수도 있어요.</p>';
+  html += '</div>';
+  html += '<div class="sp-custom"><input id="speakerPickerCustom" type="text" placeholder="목록에 없는 이름 직접 입력" autocomplete="off" autocapitalize="off" spellcheck="false" value="' + (!curNorm && cur ? esc(cur) : '') + '">' +
+    '<button type="button" class="btn tiny primary" data-sp-pick-custom="1">적용</button></div>';
+  dom.speakerPickerBody.innerHTML = html;
+  if (dom.speakerPickerNow) dom.speakerPickerNow.textContent = '지금: ' + (cur || '이름 없음');
+}
+
+async function applySpeakerOverride(msgId, segIndex, name) {
+  var m = findMessage(msgId);
+  if (!m) return false;
+  var seg = parseInt(segIndex, 10);
+  if (!isFinite(seg) || seg < 0) return false;
+  var nm = String(name == null ? '' : name).trim().slice(0, 80);
+  if (!m.speakerOverrides || typeof m.speakerOverrides !== 'object') m.speakerOverrides = {};
+  if (nm) m.speakerOverrides[String(seg)] = nm;
+  else delete m.speakerOverrides[String(seg)];
+  if (!Object.keys(m.speakerOverrides).length) delete m.speakerOverrides;
+  try {
+    await dbPut('messages', m);
+  } catch (e) {
+    showToast('화자 변경을 저장하지 못했어요: ' + (e.message || e), 'error', 3200);
+    return false;
+  }
+  closeSpeakerPicker();
+  if (dom.messages) renderMessages();
+  if (nm) {
+    var ent = findEntityByName(nm);
+    showToast('🎭 화자를 ' + ((ent && entityDisplayName(ent)) || nm) + '(으)로 바꿨어요.', 'ok', 1800);
+  } else {
+    showToast('🎭 화자 이름표를 지웠어요.', 'ok', 1800);
+  }
+  return true;
+}
+
+async function onSpeakerPickerClick(e) {
+  var customBtn = (e && e.target && e.target.closest) ? e.target.closest('[data-sp-pick-custom]') : null;
+  if (customBtn) {
+    if (!state.speakerPick) return;
+    var inp = (typeof document !== 'undefined' && document.getElementById) ? document.getElementById('speakerPickerCustom') : null;
+    var val = inp ? String(inp.value || '').trim() : '';
+    if (!val) { showToast('바꿀 화자 이름을 입력해 주세요.', '', 1800); return; }
+    await applySpeakerOverride(state.speakerPick.msgId, state.speakerPick.segIndex, val);
+    return;
+  }
+  var item = (e && e.target && e.target.closest) ? e.target.closest('[data-sp-pick]') : null;
+  if (!item || !state.speakerPick) return;
+  await applySpeakerOverride(state.speakerPick.msgId, state.speakerPick.segIndex, item.getAttribute('data-sp-pick'));
 }
 
 /* ============================================================
@@ -5917,6 +6227,18 @@ async function applySummaryResult(parsed, ctx) {
     }
   }
 
+  // 5b) v1.6.0: room_items_add — 주인공이 선물받거나 얻은 의미 있는 소품을 🛏️ 내 방에 자동으로 놓는다
+  if (Array.isArray(parsed.room_items_add)) {
+    for (var ri = 0; ri < parsed.room_items_add.length && ri < 3; ri++) {
+      var rit = parsed.room_items_add[ri];
+      if (!rit || typeof rit !== 'object') continue;
+      var rnorm = normalizeRoomItem(rit);
+      if (!rnorm) continue;
+      if (!rnorm.turn) rnorm.turn = ctx.maxTurn || 0;
+      try { await addRoomItem(rnorm, { silent: true }); } catch (eRoom) { console.error('room item 저장 실패', eRoom); }
+    }
+  }
+
   // 6) summary
   var summaryText = String(parsed.summary || '').trim().slice(0, 6000);
   if (summaryText) {
@@ -6468,7 +6790,7 @@ function relEdgeCoords(node) {
 }
 
 function renderRelNodeInner(name, avatarUrl, x, y, r, clipId) {
-  if (isImageDataUrl(avatarUrl)) {
+  if (isAvatarImageUrl(avatarUrl)) {
     return '<image class="rel-avatar-img" href="' + esc(avatarUrl) + '" x="' + round1(x - r) + '" y="' + round1(y - r) + '" width="' + round1(r * 2) + '" height="' + round1(r * 2) +
       '" preserveAspectRatio="xMidYMid slice" clip-path="url(#' + clipId + ')"/>';
   }
@@ -6500,7 +6822,7 @@ function memEntityToggleHtml() {
 
 function relDetailHtml(e) {
   var tone = relationshipTone(e);
-  var avatarUrl = isImageDataUrl(e.avatar) ? e.avatar : '';
+  var avatarUrl = getEntityAvatarUrl(e);
   var facts = (e.facts || []).map(function (f) { return String(f == null ? '' : f).trim(); }).filter(Boolean).slice(0, 2);
   return '<div class="rel-detail tone-' + tone.key + '" data-rel-detail="' + e.id + '" data-entity-id="' + e.id + '">' +
     '<div class="rel-detail-head">' +
@@ -6537,7 +6859,7 @@ function memEntityGraphHtml() {
   var defs = '';
   if (isImageDataUrl(pav)) defs += '<clipPath id="relClipCenter"><circle cx="' + GRAPH_CX + '" cy="' + GRAPH_CY + '" r="' + (GRAPH_CENTER_R - 4) + '"/></clipPath>';
   layout.nodes.forEach(function (node) {
-    if (node.item && isImageDataUrl(node.item.avatar)) {
+    if (node.item && isAvatarImageUrl(getEntityAvatarUrl(node.item))) {
       defs += '<clipPath id="relClip' + node.id + '"><circle cx="' + node.x + '" cy="' + node.y + '" r="' + round1(node.r - 1.5) + '"/></clipPath>';
     }
   });
@@ -6563,7 +6885,7 @@ function memEntityGraphHtml() {
     svg += '<g class="rel-node tone-' + tone.key + (node.ring === 2 ? ' ring-outer' : ' ring-inner') + (state.relSelectedId === node.id ? ' selected' : '') + (isEntityPinned(e) ? ' important' : '') + '" data-graph-node="' + node.id + '" tabindex="0" role="button" aria-label="' + esc(nm + ' — ' + tone.label) + '">' +
       '<circle class="rel-node-hit" cx="' + node.x + '" cy="' + node.y + '" r="' + Math.max(node.r + 7, 20) + '"/>' +
       '<circle class="rel-node-ring" cx="' + node.x + '" cy="' + node.y + '" r="' + node.r + '"/>' +
-      renderRelNodeInner(nm, isImageDataUrl(e.avatar) ? e.avatar : '', node.x, node.y, node.r, 'relClip' + node.id) +
+      renderRelNodeInner(nm, getEntityAvatarUrl(e), node.x, node.y, node.r, 'relClip' + node.id) +
       '<text class="rel-node-label" x="' + node.x + '" y="' + round1(node.y + node.r + (node.ring === 2 ? 10 : 12)) + '" text-anchor="middle">' + esc(shortGraphName(nm, maxLen)) + '</text>' +
     '</g>';
   });
@@ -6624,11 +6946,15 @@ function povMessageMentions(m, tokens) {
   return false;
 }
 
-function selectPovContext(entity) {
+function selectPovContext(entity, opts) {
   /* v1.5.1 — 정보 비대칭:
      이 인물이 실제로 등장하거나 직접 상호작용한 마지막 턴(T.N)을 기준점으로 삼고,
      그 턴을 포함한 앞선 맥락(최대 POV_TURN_WINDOW턴)과 그 이전 주요 등장 장면(최대 4개)만 전달한다.
-     이 인물이 등장하지 않은 이후 턴의 대화·요약은 절대 넣지 않는다. */
+     이 인물이 등장하지 않은 이후 턴의 대화·요약은 절대 넣지 않는다.
+     v1.6.0: opts.aroundTurn 이 주어지면(방 소품 「그때의 속마음」) 그 턴 이하에서 가장 늦은 등장을 기준점으로 잡는다. */
+  opts = opts || {};
+  var around = parseInt(opts.aroundTurn, 10);
+  if (!isFinite(around) || around <= 0) around = 0;
   var msgs = (state.messages || []).slice().sort(function (a, b) { return (a.id || 0) - (b.id || 0); })
     .filter(function (m) { return m && m.kind !== 'status' && m.kind !== 'intro' && String(currentContent(m) || '').trim(); });
   var maxT = maxTurn();
@@ -6644,7 +6970,14 @@ function selectPovContext(entity) {
     if (!appByTurn[t].any) appByTurn[t].any = m;
   });
   appearances.sort(function (a, b) { return a.turn - b.turn; });
-  var anchor = appearances.length ? appearances[appearances.length - 1] : null;
+  var anchor = null;
+  if (around > 0) {
+    var atOrBefore = appearances.filter(function (a) { return a.turn <= around; });
+    if (atOrBefore.length) anchor = atOrBefore[atOrBefore.length - 1];
+    else if (appearances.length) anchor = appearances[0];
+  } else {
+    anchor = appearances.length ? appearances[appearances.length - 1] : null;
+  }
   var anchorTurn = anchor ? anchor.turn : 0;
   var minTurn = anchorTurn;
   var recent = [];
@@ -6668,6 +7001,7 @@ function selectPovContext(entity) {
   return {
     maxTurn: maxT,                /* 이야기가 현재까지 진행된 전체 턴 */
     anchorTurn: anchorTurn,       /* 이 인물과 마지막으로 마주친 턴 (기준 시점) */
+    aroundTurn: around,           /* v1.6.0: 소품 시점 기준으로 읽을 때의 참조 턴(없으면 0) */
     hasAnchor: !!anchor,
     turn: anchorTurn || maxT,     /* 기록·표시용 기준 턴 */
     absentTurns: anchor ? Math.max(0, maxT - anchorTurn) : 0,
@@ -6700,7 +7034,10 @@ function buildPovPrompt(entity, ctx) {
   if (w.date_str) bits.push(w.date_str);
   if (w.time_str) bits.push(w.time_str);
   if (w.location) bits.push(w.location);
-  if (anchorTurn > 0 && currentTurn <= anchorTurn) {
+  if (anchorTurn > 0 && ctx.aroundTurn > 0) {
+    lines.push('[지금 시점] T.' + anchorTurn + (bits.length ? ' · ' + bits.join(' · ') : '') + ' — T.' + ctx.aroundTurn + ' 무렵의 소품·추억 장면을 기준으로 읽는 속마음' +
+      (currentTurn > anchorTurn ? ' (이 인물은 T.' + (anchorTurn + 1) + '~T.' + currentTurn + '의 일을 직접 겪지도 전해 듣지도 못했다. 그 뒤의 일은 절대 짐작하거나 아는 척하지 마라.)' : ''));
+  } else if (anchorTurn > 0 && currentTurn <= anchorTurn) {
     lines.push('[지금 시점] T.' + anchorTurn + (bits.length ? ' · ' + bits.join(' · ') : '') + ' — 이 인물이 마지막으로 등장한 시점');
   } else if (anchorTurn > 0) {
     lines.push('[지금 시점] T.' + anchorTurn + ' — 이 인물과 마지막으로 마주친 시점 기준 (현재 이야기는 T.' + currentTurn + '까지 진행됐지만, 이 인물은 T.' + (anchorTurn + 1) + '~T.' + currentTurn + '의 일을 직접 겪지도 전해 듣지도 못했다. 그 뒤의 일은 절대 짐작하거나 아는 척하지 마라.)');
@@ -6817,13 +7154,17 @@ function renderPovModal() {
   var tone = relationshipTone(entity);
   if (dom.povTargetBadge) dom.povTargetBadge.textContent = name + ' · ' + tone.label;
   var logs = povLogsForEntity(entity.id);
-  var avatarUrl = isImageDataUrl(entity.avatar) ? entity.avatar : '';
+  var avatarUrl = getEntityAvatarUrl(entity);
+  var around = state.povAroundTurn || 0;
   var html = '<div class="pov-target tone-' + tone.key + '">' +
     avatarBadgeHtml(entity.name || '', { avatarUrl: avatarUrl, extraClass: 'pov-avatar' }) +
     '<div class="pov-target-text"><b>' + esc(name) + '</b>' +
       '<p>' + esc(clip(String(entity.attitude || '').trim() || '아직 기록된 관계·태도가 없어요.', 140)) + '</p></div>' +
     '<span class="rel-tone-badge tone-' + tone.key + '">' + esc(tone.label) + '</span>' +
   '</div>';
+  if (around > 0) {
+    html += '<p class="pov-item-context">🎁 T.' + around + ' 무렵' + (state.povContextItem ? ('의 소품 「' + esc(state.povContextItem) + '」') : '의 장면') + '에서 이어진 기억으로 속마음을 읽어요 — 그 시점과 앞선 맥락만 넘겨요.</p>';
+  }
   if (state.povBusy) {
     html += '<div class="pov-loading" role="status"><b>👁️ ' + esc(name) + '의 속마음을 읽는 중…</b>' +
       '<span>' + esc(name) + '이(가) 마지막으로 등장한 장면과 성격·관계·알려진 사실을 모아 1인칭 시선으로 쓰고 있어요.</span></div>';
@@ -6840,7 +7181,8 @@ function renderPovModal() {
     if (state.povBusy) { dom.btnPovGenerate.disabled = true; dom.btnPovGenerate.textContent = '👁️ 읽는 중…'; }
     else {
       dom.btnPovGenerate.disabled = false;
-      dom.btnPovGenerate.textContent = logs.length ? '🔄 지금 시점으로 새로 읽기' : '👁️ 이 인물 시선 속마음 보기';
+      if (around > 0) dom.btnPovGenerate.textContent = logs.length ? '🔄 이 시점으로 새로 읽기' : ('👁️ 그때 ' + name + '의 속마음 보기');
+      else dom.btnPovGenerate.textContent = logs.length ? '🔄 지금 시점으로 새로 읽기' : '👁️ 이 인물 시선 속마음 보기';
     }
   }
   if (dom.povStatus) {
@@ -6848,11 +7190,15 @@ function renderPovModal() {
   }
 }
 
-function openPovModal(entityId) {
+function openPovModal(entityId, opts) {
+  opts = opts || {};
   var eid = parseInt(entityId, 10);
   var entity = findEntityById(eid);
   if (!entity) { showToast('인물 카드를 찾을 수 없어요.', 'error', 2200); return false; }
   state.povEntityId = eid;
+  var around = parseInt(opts.aroundTurn, 10);
+  state.povAroundTurn = (isFinite(around) && around > 0) ? around : 0;
+  state.povContextItem = opts.itemName ? String(opts.itemName).trim().slice(0, 80) : '';
   if (dom.povModal) dom.povModal.hidden = false;
   if (document.documentElement && document.documentElement.classList) document.documentElement.classList.add('pov-open');
   renderPovModal();
@@ -6863,9 +7209,12 @@ function closePovModal() {
   if (dom.povModal) dom.povModal.hidden = true;
   if (document.documentElement && document.documentElement.classList) document.documentElement.classList.remove('pov-open');
   state.povEntityId = null;
+  state.povAroundTurn = 0;
+  state.povContextItem = '';
 }
 
-async function generatePovForEntity(entityId) {
+async function generatePovForEntity(entityId, opts) {
+  opts = opts || {};
   var eid = parseInt(entityId != null ? entityId : state.povEntityId, 10);
   var entity = findEntityById(eid);
   if (!entity) { showToast('인물 카드를 찾을 수 없어요.', 'error', 2200); return null; }
@@ -6875,10 +7224,16 @@ async function generatePovForEntity(entityId) {
   if (state.compacting) { showToast('사실 압축을 마친 뒤에 속마음을 읽어 주세요.', '', 2400); return null; }
   if (!ensureApiKey()) return null;
   state.povEntityId = eid;
+  if (opts.aroundTurn !== undefined) {
+    var aroundOpt = parseInt(opts.aroundTurn, 10);
+    state.povAroundTurn = (isFinite(aroundOpt) && aroundOpt > 0) ? aroundOpt : 0;
+    if (opts.itemName !== undefined) state.povContextItem = opts.itemName ? String(opts.itemName).trim().slice(0, 80) : '';
+  }
   state.povBusy = true;
   if (dom.povModal && !dom.povModal.hidden) renderPovModal();
   try {
-    var ctx = selectPovContext(entity);
+    var around = state.povAroundTurn || 0;
+    var ctx = selectPovContext(entity, { aroundTurn: around });
     var messages = buildPovMessages(entity, ctx);
     var res = await callOnce(messages, {
       temperature: POV_TEMPERATURE, maxTokens: POV_MAX_TOKENS,
@@ -6904,7 +7259,9 @@ async function generatePovForEntity(entityId) {
       costUsd: costUsd,
       promptTokens: (usage && usage.prompt_tokens != null && isFinite(Number(usage.prompt_tokens))) ? Number(usage.prompt_tokens) : null,
       completionTokens: (usage && usage.completion_tokens != null && isFinite(Number(usage.completion_tokens))) ? Number(usage.completion_tokens) : null,
-      title: name + '의 속마음 · T.' + turn,
+      title: name + '의 속마음 · T.' + turn + (around ? (' (T.' + around + ' 소품 추억)') : ''),
+      aroundTurn: around,
+      itemName: around ? (state.povContextItem || '') : '',
       sceneSnippet: ctx.snippet || '',
       content: parsed.body || raw,
       oneLine: parsed.oneLine || ''
@@ -6947,6 +7304,765 @@ async function onPovClick(e) {
   if (act === 'del') await deletePovLogFlow(btn.getAttribute('data-pov-id'));
 }
 
+/* ============================================================
+   v1.6.0 — 🛏️ 나만의 방 (마이룸 허브) · 🎁 추억의 소품 컬렉션
+   ============================================================ */
+
+var ROOM_ITEM_ICONS = ['potion', 'quill', 'letter', 'book', 'charm', 'cloth', 'tea', 'box'];
+var ROOM_ITEM_ICON_LABELS = {
+  potion: '마법약 병', quill: '잉크·깃펜', letter: '편지', book: '책',
+  charm: '지팡이·보석', cloth: '목도리·의류', tea: '간식·차', box: '기타 소품'
+};
+var ROOM_ICON_SVG = {
+  potion: '<path d="M9 3.5h6"/><path d="M10 3.5v4.2L5.8 15a3.2 3.2 0 0 0 2.9 4.6h6.6a3.2 3.2 0 0 0 2.9-4.6L14 7.7V3.5"/><path d="M7.4 14.5h9.2"/><circle cx="10.4" cy="17" r=".8"/><circle cx="13.8" cy="16.2" r=".5"/>',
+  quill: '<path d="M19.5 4.5c-5 0-9.5 3-11.8 8.2L6 16.5"/><path d="M19.5 4.5c-.6 4.2-3.1 8-7 9.8-1.6.8-3.4 1.2-5.2 1.2"/><path d="M5 20l2.2-2.2"/><path d="M8.2 13.5c2 0 4.5-.8 6.3-2.5"/>',
+  letter: '<rect x="3.5" y="5.5" width="17" height="13" rx="2.2"/><path d="M4.5 7.5l7.5 5.6 7.5-5.6"/>',
+  book: '<path d="M12 6.5C10.4 5.4 8.4 4.9 6 4.9 5.1 4.9 4.2 5 3.4 5.2V17.8C4.2 17.6 5.1 17.5 6 17.5 8.4 17.5 10.4 18 12 19.1"/><path d="M12 6.5C13.6 5.4 15.6 4.9 18 4.9 18.9 4.9 19.8 5 20.6 5.2V17.8C19.8 17.6 18.9 17.5 18 17.5 15.6 17.5 13.6 18 12 19.1"/><path d="M12 6.5V19.1"/>',
+  charm: '<path d="M12 3.5l2.1 4.6 5 .6-3.7 3.4 1 4.9L12 14.6 7.6 16.9l1-4.9L4.9 8.7l5-.6L12 3.5z"/><path d="M18.5 15.6l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6.6-1.4z"/>',
+  cloth: '<path d="M5 5.5c2.2 1.2 4.6 1.2 7 0 2.4 1.2 4.8 1.2 7 0"/><path d="M5 5.5L3.8 18c2.3 1.3 4.8 1.3 7.1.1 2.4 1.2 4.9 1.2 7.2-.1L17 5.5"/><path d="M8.3 17.3v3.2"/><path d="M15.7 17.3v3.2"/><path d="M7.5 10.5h9"/>',
+  tea: '<path d="M5 9.5h10.5v4.7a4.6 4.6 0 0 1-4.6 4.6h-1.3A4.6 4.6 0 0 1 5 14.2V9.5z"/><path d="M15.5 11h1.6a2.4 2.4 0 0 1 0 4.8h-1.6"/><path d="M7.5 5.2c.7.7.7 1.5 0 2.2"/><path d="M11 5.2c.7.7.7 1.5 0 2.2"/><path d="M4 20.5h13"/>',
+  box: '<path d="M4 9.5h16v9.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19V9.5z"/><path d="M3 6.5h18v3H3z"/><path d="M12 6.5v14"/><path d="M12 6.5c-1.5-3-5-3.3-5-1.2 0 1.4 2.2 1.4 5 1.2z"/><path d="M12 6.5c1.5-3 5-3.3 5-1.2 0 1.4-2.2 1.4-5 1.2z"/>'
+};
+
+var ROOM_CONDITIONS = [
+  { key: 'lively', label: '활기참', icon: '✨', keywords: ['활기', '기운 넘', '신나', '들뜬', '씩씩', '상쾌'] },
+  { key: 'tired', label: '피곤함', icon: '😪', keywords: ['피곤', '지쳤', '졸려', '졸음', '나른', '기진', '몸이 무거'] },
+  { key: 'injured', label: '부상', icon: '🩹', keywords: ['다쳤', '부상', '상처', '피가 나', '멍이', '삐긋', '골절'] },
+  { key: 'sick', label: '감기', icon: '🤒', keywords: ['감기', '기침', '콧물', '열이 나', '오한', '몸살'] },
+  { key: 'flustered', label: '설렘', icon: '💗', keywords: ['설레', '두근', '심장이', '얼굴이 붉', '홍조', '떨리'] },
+  { key: 'calm', label: '차분함', icon: '🍃', keywords: ['차분', '평온', '고요', '침착'] },
+  { key: 'tense', label: '긴장', icon: '😤', keywords: ['긴장', '불안', '초조', '겁이', '조마'] },
+  { key: 'sad', label: '울적함', icon: '🌧️', keywords: ['울적', '슬퍼', '눈물', '우울', '서운'] }
+];
+var ROOM_DEFAULT_CONDITION = { key: 'lively', label: '활기참', icon: '✨' };
+var ROOM_TOD_LABELS = { dawn: '새벽', morning: '아침', day: '낮', sunset: '노을', evening: '저녁', night: '밤' };
+var ROOM_WEATHER_PATTERNS = [
+  { key: 'snow', label: '눈', icon: '❄️', words: ['눈이 내', '눈송이', '함박눈', '눈보라', '눈이 쌓', '눈이 흩날', '눈발', '소낙눈'] },
+  { key: 'rain', label: '비', icon: '🌧️', words: ['비가 내', '빗방울', '소나기', '장대비', '이슬비', '비가 쏟', '폭우', '빗줄기', '비가 오'] },
+  { key: 'fog', label: '안개', icon: '🌫️', words: ['안개가', '안개 낀', '자욱한 안개'] },
+  { key: 'cloudy', label: '흐림', icon: '☁️', words: ['흐린 하늘', '구름이 낀', '잔뜩 흐린', '하늘이 흐'] },
+  { key: 'wind', label: '바람', icon: '🍃', words: ['바람이 세', '강풍', '돌풍'] }
+];
+
+function normalizeRoomItemIcon(k) {
+  var s = String(k == null ? '' : k).toLowerCase().trim();
+  var map = {
+    potion: 'potion', '물약': 'potion', '마법약': 'potion', '마법약 병': 'potion', '병': 'potion',
+    quill: 'quill', pen: 'quill', ink: 'quill', '잉크': 'quill', '깃펜': 'quill', '펜': 'quill',
+    letter: 'letter', mail: 'letter', '편지': 'letter', '쪽지': 'letter',
+    book: 'book', diary: 'book', '책': 'book', '다이어리': 'book', '노트': 'book',
+    charm: 'charm', wand: 'charm', jewel: 'charm', '지팡이': 'charm', '보석': 'charm', '마법도구': 'charm',
+    cloth: 'cloth', scarf: 'cloth', '목도리': 'cloth', '의류': 'cloth', '옷': 'cloth', '망토': 'cloth',
+    tea: 'tea', snack: 'tea', food: 'tea', '간식': 'tea', '차': 'tea', '음식': 'tea',
+    box: 'box', gift: 'box', '기타': 'box', '선물': 'box'
+  };
+  return map[s] || 'box';
+}
+
+function roomIconSvg(iconKey, cls) {
+  var k = normalizeRoomItemIcon(iconKey);
+  return '<svg class="room-item-svg' + (cls ? (' ' + cls) : '') + '" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + ROOM_ICON_SVG[k] + '</svg>';
+}
+
+function roomItemNameKey(name) {
+  return String(name == null ? '' : name).trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+function normalizeRoomItem(it) {
+  if (!it || typeof it !== 'object') return null;
+  var name = String(it.name || '').trim().slice(0, 80);
+  if (!name) return null;
+  var from = String(it.from != null ? it.from : (it.fromName || '')).trim().slice(0, 80);
+  var note = String(it.note || '').trim().slice(0, 300);
+  var turn = parseInt(it.turn != null ? it.turn : it.turn_num, 10);
+  if (!isFinite(turn) || turn < 0) turn = 0;
+  return {
+    name: name, from: from, turn: turn, note: note,
+    iconKey: normalizeRoomItemIcon(it.iconKey != null ? it.iconKey : it.icon)
+  };
+}
+
+function roomItemsList(scenario) {
+  var sc = scenario || state.scenario;
+  return (sc && Array.isArray(sc.roomItems)) ? sc.roomItems : [];
+}
+
+function findRoomItem(id) {
+  var list = roomItemsList();
+  for (var i = 0; i < list.length; i++) if (list[i] && list[i].id === id) return list[i];
+  return null;
+}
+
+function roomStateOf(scenario) {
+  var sc = scenario || state.scenario || {};
+  var rs = (sc.roomState && typeof sc.roomState === 'object') ? sc.roomState : {};
+  return {
+    condition: String(rs.condition || '').trim(), conditionManual: !!rs.conditionManual,
+    outfit: String(rs.outfit || '').trim(), outfitManual: !!rs.outfitManual,
+    updatedAt: rs.updatedAt || ''
+  };
+}
+
+function ensureRoomStateShape() {
+  if (!state.scenario) return null;
+  if (!Array.isArray(state.scenario.roomItems)) state.scenario.roomItems = [];
+  if (!state.scenario.roomState || typeof state.scenario.roomState !== 'object') {
+    state.scenario.roomState = { condition: '', conditionManual: false, outfit: '', outfitManual: false, updatedAt: '' };
+  }
+  return state.scenario;
+}
+
+async function persistScenarioRoom() {
+  if (!state.scenario) return;
+  state.scenario.updatedAt = nowIso();
+  try { await dbPut('scenarios', state.scenario); } catch (e) { console.error('방 상태 저장 실패', e); }
+  for (var i = 0; i < state.scenarios.length; i++) {
+    if (state.scenarios[i].id === state.scenario.id) { state.scenarios[i] = Object.assign({}, state.scenario); break; }
+  }
+}
+
+async function addRoomItem(item, opts) {
+  opts = opts || {};
+  if (!state.scenario) return null;
+  ensureRoomStateShape();
+  var norm = normalizeRoomItem(item);
+  if (!norm) return null;
+  var key = roomItemNameKey(norm.name);
+  var list = state.scenario.roomItems;
+  for (var i = 0; i < list.length; i++) {
+    if (list[i] && roomItemNameKey(list[i].name) === key) return list[i];
+  }
+  var maxId = 0;
+  for (var j = 0; j < list.length; j++) {
+    var n = parseInt(list[j] && list[j].id, 10);
+    if (isFinite(n) && n > maxId) maxId = n;
+  }
+  var rec = {
+    id: maxId + 1, name: norm.name, from: norm.from, turn: norm.turn, note: norm.note,
+    iconKey: norm.iconKey, createdAt: nowIso()
+  };
+  list.push(rec);
+  await persistScenarioRoom();
+  refreshRoomIfOpen();
+  if (!opts.silent) showToast('🎁 소품을 방에 놓았어요: ' + rec.name, 'ok', 1600);
+  return rec;
+}
+
+async function deleteRoomItem(id) {
+  if (!state.scenario) return false;
+  var list = roomItemsList();
+  var before = list.length;
+  state.scenario.roomItems = list.filter(function (it) { return !it || it.id !== id; });
+  if (state.scenario.roomItems.length === before) return false;
+  if (state.roomItemId === id) state.roomItemId = null;
+  await persistScenarioRoom();
+  refreshRoomIfOpen();
+  return true;
+}
+
+/* ---------------- 창밖 계절·시간대·날씨 읽기 ---------------- */
+
+function parseStoryDateParts(dateStr) {
+  var s = String(dateStr || '');
+  var m = s.match(/(\d{4})\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일/);
+  if (m) return { year: parseInt(m[1], 10), month: parseInt(m[2], 10), day: parseInt(m[3], 10) };
+  m = s.match(/(\d{1,2})\s*월\s*(\d{1,2})\s*일/);
+  if (m) return { year: null, month: parseInt(m[1], 10), day: parseInt(m[2], 10) };
+  m = s.match(/(\d{4})[.\-\/](\d{1,2})[.\-\/](\d{1,2})/);
+  if (m) return { year: parseInt(m[1], 10), month: parseInt(m[2], 10), day: parseInt(m[3], 10) };
+  m = s.match(/(\d{1,2})[.\-\/](\d{1,2})/);
+  if (m) return { year: null, month: parseInt(m[1], 10), day: parseInt(m[2], 10) };
+  return null;
+}
+
+function seasonForMonth(month) {
+  var m = parseInt(month, 10);
+  if (!isFinite(m) || m < 1 || m > 12) return { key: 'autumn', label: '가을' };
+  if (m >= 3 && m <= 5) return { key: 'spring', label: '봄' };
+  if (m >= 6 && m <= 8) return { key: 'summer', label: '여름' };
+  if (m >= 9 && m <= 11) return { key: 'autumn', label: '가을' };
+  return { key: 'winter', label: '겨울' };
+}
+
+function parseStoryTimeParts(timeStr) {
+  var s = String(timeStr || '').trim();
+  var low = s.toLowerCase();
+  var hour = null, minute = 0;
+  var m = s.match(/(\d{1,2})\s*[:시]\s*(\d{1,2})?/);
+  if (m) { hour = parseInt(m[1], 10); minute = m[2] ? parseInt(m[2], 10) : 0; }
+  if (hour != null) {
+    if (/(?:오후|저녁|밤|pm)/.test(low) && hour < 12) hour += 12;
+    if (/(?:오전|새벽|am)/.test(low) && hour === 12) hour = 0;
+  }
+  var tod = '';
+  if (/새벽/.test(low)) tod = 'dawn';
+  else if (/아침|오전/.test(low)) tod = 'morning';
+  else if (/점심|정오|낮/.test(low)) tod = 'day';
+  else if (/노을|해질|석양/.test(low)) tod = 'sunset';
+  else if (/저녁/.test(low)) tod = 'evening';
+  else if (/자정|한밤|깊은\s*밤|밤/.test(low)) tod = 'night';
+  if (!tod && hour != null) {
+    if (hour >= 5 && hour < 8) tod = 'dawn';
+    else if (hour >= 8 && hour < 12) tod = 'morning';
+    else if (hour >= 12 && hour < 17) tod = 'day';
+    else if (hour >= 17 && hour < 19) tod = 'sunset';
+    else if (hour >= 19 && hour < 22) tod = 'evening';
+    else tod = 'night';
+  }
+  if (!tod) tod = 'day';
+  return { tod: tod, hour: hour, minute: minute };
+}
+
+function detectRoomWeather(messages) {
+  var recent = (messages || []).filter(function (m) { return m && m.kind !== 'status' && m.kind !== 'intro' && String(currentContent(m) || '').trim(); });
+  if (recent.length > 12) recent = recent.slice(-12);
+  var bestKey = '', bestIdx = -1, bestPos = -1;
+  for (var i = 0; i < recent.length; i++) {
+    var text = String(currentContent(recent[i]) || '');
+    for (var w = 0; w < ROOM_WEATHER_PATTERNS.length; w++) {
+      var pat = ROOM_WEATHER_PATTERNS[w];
+      for (var k = 0; k < pat.words.length; k++) {
+        var pos = text.lastIndexOf(pat.words[k]);
+        if (pos >= 0 && (i > bestIdx || (i === bestIdx && pos > bestPos))) { bestIdx = i; bestPos = pos; bestKey = pat.key; }
+      }
+    }
+  }
+  for (var q = 0; q < ROOM_WEATHER_PATTERNS.length; q++) {
+    if (ROOM_WEATHER_PATTERNS[q].key === bestKey) return { key: bestKey, label: ROOM_WEATHER_PATTERNS[q].label, icon: ROOM_WEATHER_PATTERNS[q].icon };
+  }
+  return { key: 'clear', label: '맑음', icon: '☀️' };
+}
+
+function computeRoomScene(scenario, messages) {
+  var sc = scenario || state.scenario || {};
+  var w = sc.world || {};
+  var msgs = messages || (state && state.messages) || [];
+  var dp = parseStoryDateParts(w.date_str);
+  var today = new Date();
+  var month = dp ? dp.month : (today.getMonth() + 1);
+  var day = dp ? dp.day : today.getDate();
+  var season = seasonForMonth(month);
+  var tp = parseStoryTimeParts(w.time_str);
+  var weather = detectRoomWeather(msgs);
+  var timeLabel = ROOM_TOD_LABELS[tp.tod] || '낮';
+  return {
+    season: season.key, seasonLabel: season.label, month: month, day: day, year: dp ? dp.year : null,
+    timeOfDay: tp.tod, timeLabel: timeLabel, hour: tp.hour, minute: tp.minute,
+    weather: weather.key, weatherLabel: weather.label, weatherIcon: weather.icon,
+    dateText: String(w.date_str || '').trim(), timeText: String(w.time_str || '').trim(),
+    locationText: String(w.location || '').trim(), dormitory: String(w.dormitory || '').trim(),
+    isNight: tp.tod === 'night' || tp.tod === 'dawn',
+    skyLabel: season.label + ' · ' + timeLabel + ' · ' + weather.label
+  };
+}
+
+/* ---------------- 컨디션·차림새 자동 읽기/수정 ---------------- */
+
+function roomConditionByLabel(label) {
+  var want = String(label || '').trim();
+  if (!want) return null;
+  for (var i = 0; i < ROOM_CONDITIONS.length; i++) {
+    if (ROOM_CONDITIONS[i].label === want || ROOM_CONDITIONS[i].key === want) return ROOM_CONDITIONS[i];
+  }
+  return null;
+}
+
+function inferRoomCondition() {
+  var msgs = (state.messages || []).filter(function (m) { return m && m.kind !== 'status' && m.kind !== 'intro' && String(currentContent(m) || '').trim(); });
+  if (msgs.length > 8) msgs = msgs.slice(-8);
+  for (var i = msgs.length - 1; i >= 0; i--) {
+    var text = String(currentContent(msgs[i]) || '');
+    var found = null, bestPos = -1;
+    for (var c = 0; c < ROOM_CONDITIONS.length; c++) {
+      var cond = ROOM_CONDITIONS[c];
+      for (var k = 0; k < cond.keywords.length; k++) {
+        var pos = text.lastIndexOf(cond.keywords[k]);
+        if (pos >= 0 && pos > bestPos) { bestPos = pos; found = cond; }
+      }
+    }
+    if (found) return { key: found.key, label: found.label, icon: found.icon };
+  }
+  return { key: ROOM_DEFAULT_CONDITION.key, label: ROOM_DEFAULT_CONDITION.label, icon: ROOM_DEFAULT_CONDITION.icon };
+}
+
+function detectRoomHouse(scenario) {
+  var d = String((scenario && scenario.world && scenario.world.dormitory) || '');
+  var houses = ['그리핀도르', '슬리데린', '래번클로', '후플푸프'];
+  for (var i = 0; i < houses.length; i++) if (d.indexOf(houses[i]) !== -1) return houses[i];
+  return '';
+}
+
+function inferRoomOutfit(scenario, scene) {
+  var sc = scenario || state.scenario || {};
+  var s = scene || computeRoomScene(sc, state.messages || []);
+  var house = detectRoomHouse(sc);
+  if (s.timeOfDay === 'night' || s.timeOfDay === 'dawn' || (s.hour != null && (s.hour >= 22 || s.hour < 6))) return '파자마';
+  if (house) return house + ' 동복 교복';
+  return '외출복';
+}
+
+function resolveRoomCondition(scenario) {
+  var rs = roomStateOf(scenario);
+  if (rs.conditionManual && rs.condition) {
+    var c = roomConditionByLabel(rs.condition);
+    return { key: c ? c.key : 'custom', label: rs.condition, icon: c ? c.icon : '💫', auto: false };
+  }
+  var auto = inferRoomCondition();
+  return { key: auto.key, label: auto.label, icon: auto.icon, auto: true };
+}
+
+function resolveRoomOutfit(scenario, scene) {
+  var rs = roomStateOf(scenario);
+  if (rs.outfitManual && rs.outfit) return { label: rs.outfit, auto: false };
+  return { label: inferRoomOutfit(scenario, scene), auto: true };
+}
+
+/* ---------------- 방 렌더 ---------------- */
+
+function roomLatestIllustration() {
+  var list = (state.illustrations || []).filter(function (il) { return il && il.dataUrl; }).slice();
+  if (!list.length) return null;
+  list.sort(compareIllustTurn);
+  return list[list.length - 1];
+}
+
+function roomItemDetailHtml(it) {
+  if (!it) return '';
+  var ent = it.from ? findEntityByName(it.from) : null;
+  var when = it.turn ? ('T.' + it.turn) : '턴 기록 없음';
+  var fromLabel = it.from ? (esc(it.from) + '에게서 받음') : '어디선가 얻음';
+  return '<div class="room-panel room-item-detail" id="roomItemDetail" data-room-item-card="' + it.id + '">' +
+    '<div class="room-item-detail-head"><span class="room-item-detail-icon">' + roomIconSvg(it.iconKey) + '</span>' +
+      '<div class="room-item-detail-title"><b>' + esc(it.name) + '</b><span class="room-item-meta">' + when + ' · ' + fromLabel + '</span></div>' +
+      '<button type="button" class="icon-btn" data-room-act="close-item" aria-label="닫기">✕</button></div>' +
+    (it.note ? '<p class="room-item-note">' + esc(it.note) + '</p>' : '<p class="room-item-note room-item-note-empty">어떤 상황에서 받았는지 메모가 아직 없어요.</p>') +
+    '<div class="room-item-actions">' +
+      (ent ? ('<button type="button" class="btn tiny primary room-pov-btn" data-room-act="pov-item" data-pov-entity="' + ent.id + '">👁️ 그때 ' + esc(entityDisplayName(ent) || ent.name) + '의 속마음 보기</button>') : '') +
+      '<button type="button" class="btn tiny danger-ghost" data-room-act="del-item" data-item-id="' + it.id + '">🗑 소품 치우기</button>' +
+    '</div></div>';
+}
+
+function roomEventsHtml() {
+  var w = (state.scenario && state.scenario.world) || {};
+  var scene = computeRoomScene(state.scenario, state.messages || []);
+  var events = sortEventsForSheet((state.memory.events || []).filter(function (e) { return e && e.active !== 0; }));
+  var fs = [];
+  try { fs = sortUnresolved((state.memory.foreshadowing || []).filter(function (f) { return f && !f.resolved; })); }
+  catch (e) { fs = (state.memory.foreshadowing || []).filter(function (f) { return f && !f.resolved; }); }
+  var worldBits = [w.date_str || '날짜 미상', w.time_str || scene.timeLabel, w.location || '장소 미상'];
+  if (w.dormitory && w.dormitory !== '미배정') worldBits.push(w.dormitory);
+  var html = '<div class="room-panel" id="roomEventsPanel">' +
+    '<div class="room-panel-head"><b>📅 작중 날짜 · 주요 사건·일정</b><button type="button" class="icon-btn" data-room-act="close-panel" aria-label="닫기">✕</button></div>' +
+    '<p class="room-panel-world">🗓️ ' + esc(worldBits.join(' · ')) + '</p>';
+  html += '<h4 class="room-panel-sub">주요 사건</h4>';
+  if (!events.length) html += '<p class="empty room-panel-empty">아직 기록된 사건이 없어요.</p>';
+  else {
+    html += '<ul class="room-event-list">';
+    events.slice(0, 6).forEach(function (ev) {
+      html += '<li class="room-event' + (ev.importance === '높음' ? ' high' : '') + '">' +
+        '<div class="room-event-head"><span class="badge">T.' + (ev.turnNum || 0) + '</span>' +
+        (ev.importance === '높음' ? '<span class="badge high">중요</span>' : '') +
+        '<b>' + esc(ev.title || '') + '</b></div>' +
+        '<p>' + esc(clip(ev.detail || '', 200)) + (ev.location ? (' — ' + esc(ev.location)) : '') + '</p></li>';
+    });
+    html += '</ul>';
+  }
+  html += '<h4 class="room-panel-sub">아직 풀리지 않은 약속·일정</h4>';
+  if (!fs.length) html += '<p class="empty room-panel-empty">남은 떡밥·약속이 없어요.</p>';
+  else {
+    html += '<ul class="room-event-list">';
+    fs.slice(0, 5).forEach(function (f) {
+      html += '<li class="room-event room-foreshadow"><div class="room-event-head"><span class="badge">' + esc(f.importance === '높음' ? '중요' : '보통') + '</span><b>' + esc(f.title || '') + '</b></div>' +
+        (f.detail ? ('<p>' + esc(clip(f.detail, 180)) + '</p>') : '') + '</li>';
+    });
+    html += '</ul>';
+  }
+  html += '</div>';
+  return html;
+}
+
+function roomOutfitOptions(scene) {
+  var opts = [];
+  var house = detectRoomHouse(state.scenario);
+  if (house) opts.push(house + ' 동복 교복');
+  else opts.push('동복 교복');
+  opts.push('외출복'); opts.push('파자마');
+  return opts;
+}
+
+function roomStatusPanelHtml(cond, outfit, scene) {
+  var html = '<div class="room-panel" id="roomStatusPanel">' +
+    '<div class="room-panel-head"><b>🪞 내 상태 카드 — ' + esc(personaDisplayName()) + '</b><button type="button" class="icon-btn" data-room-act="close-panel" aria-label="닫기">✕</button></div>' +
+    '<p class="room-status-now">지금 기분: <b>' + esc(cond.icon + ' ' + cond.label) + '</b>' + (cond.auto ? ' <span class="hint">(최근 대화·세계 상태에서 자동으로 읽음)</span>' : ' <span class="hint">(직접 고름)</span>') +
+      ' · 차림새: <b>' + esc(outfit.label) + '</b>' + (outfit.auto ? ' <span class="hint">(자동)</span>' : ' <span class="hint">(직접 고름)</span>') + '</p>';
+  html += '<h4 class="room-panel-sub">컨디션·기분</h4><div class="room-chip-row">';
+  ROOM_CONDITIONS.forEach(function (c) {
+    var on = !cond.auto && cond.label === c.label;
+    html += '<button type="button" class="room-chip' + (on ? ' active' : '') + '" data-room-act="set-condition" data-condition="' + esc(c.label) + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + esc(c.icon + ' ' + c.label) + '</button>';
+  });
+  html += '<button type="button" class="room-chip room-chip-auto" data-room-act="auto-condition">✨ 자동으로 다시 읽기</button></div>';
+  html += '<h4 class="room-panel-sub">차림새</h4><div class="room-chip-row">';
+  roomOutfitOptions(scene).forEach(function (o) {
+    var on = !outfit.auto && outfit.label === o;
+    html += '<button type="button" class="room-chip' + (on ? ' active' : '') + '" data-room-act="set-outfit" data-outfit="' + esc(o) + '" aria-pressed="' + (on ? 'true' : 'false') + '">👗 ' + esc(o) + '</button>';
+  });
+  html += '<button type="button" class="room-chip room-chip-auto" data-room-act="auto-outfit">✨ 자동으로 다시 맞추기</button></div>';
+  html += '<div class="room-outfit-custom"><input id="roomOutfitInput" type="text" placeholder="직접 입력 (예: 래번클로 동복 교복)" autocomplete="off" autocapitalize="off" value="' + esc(state.roomOutfitDraft || '') + '"><button type="button" class="btn tiny" data-room-act="save-outfit">적용</button></div>';
+  html += '</div>';
+  return html;
+}
+
+function roomItemEditorHtml() {
+  var maxT = maxTurn();
+  var iconOpts = ROOM_ITEM_ICONS.map(function (k) { return '<option value="' + k + '">' + esc(ROOM_ITEM_ICON_LABELS[k]) + '</option>'; }).join('');
+  return '<div class="room-panel" id="roomItemEditor">' +
+    '<div class="room-panel-head"><b>➕ 소품 직접 놓기</b><button type="button" class="icon-btn" data-room-act="close-panel" aria-label="닫기">✕</button></div>' +
+    '<div class="room-form">' +
+      '<label class="field"><span>소품 이름</span><input id="roomItemName" type="text" placeholder="예: 톰 리들의 잉크와 깃펜" autocomplete="off"></label>' +
+      '<label class="field"><span>누가 주었나 (선택)</span><input id="roomItemFrom" type="text" placeholder="예: 톰 리들" autocomplete="off"></label>' +
+      '<label class="field"><span>언제 (T.번호, 선택)</span><input id="roomItemTurn" type="number" inputmode="numeric" value="' + maxT + '"></label>' +
+      '<label class="field"><span>어떤 상황에서 (한 줄 메모)</span><input id="roomItemNote" type="text" placeholder="예: 도서관에서 몰래 건네준 잉크" autocomplete="off"></label>' +
+      '<label class="field"><span>종류</span><select id="roomItemIcon">' + iconOpts + '</select></label>' +
+      '<div class="room-form-actions"><button type="button" class="btn primary tiny" data-room-act="save-item">방에 놓기</button></div>' +
+    '</div></div>';
+}
+
+function renderRoom() {
+  if (!dom.roomBody) return;
+  ensureRoomStateShape();
+  var sc = state.scenario || {};
+  var scene = computeRoomScene(sc, state.messages || []);
+  var cond = resolveRoomCondition(sc);
+  var outfit = resolveRoomOutfit(sc, scene);
+  var items = roomItemsList(sc).slice().sort(function (a, b) { return ((a.turn || 0) - (b.turn || 0)) || ((a.id || 0) - (b.id || 0)); });
+  var latest = roomLatestIllustration();
+  var pname = personaDisplayName();
+  var pav = personaAvatarUrl();
+
+  var html = '<div class="room-stage" id="roomStage" data-time="' + esc(scene.timeOfDay) + '" data-season="' + esc(scene.season) + '" data-weather="' + esc(scene.weather) + '">';
+  html += '<div class="room-window" aria-hidden="true"><div class="room-sky"><span class="room-celestial"></span><span class="room-cloud"></span><span class="room-stars"></span><span class="room-precip"></span></div><span class="room-window-sill"></span></div>';
+  html += '<p class="room-outside-label" id="roomSkyLabel">🪟 창밖 · ' + esc(scene.skyLabel) + '</p>';
+
+  html += '<button class="room-obj room-frame' + (latest ? ' has-art' : '') + '" type="button" data-room-act="frame" aria-label="벽 액자 — 장면 앨범 열기">' +
+    '<span class="room-frame-inner">' + (latest ? ('<img src="' + esc(latest.dataUrl) + '" alt="T.' + (latest.turnNum || 0) + ' 최근 장면 그림" loading="lazy">') : '<span class="room-frame-empty">🖼️</span>') + '</span>' +
+    '<span class="room-obj-label">🖼️ ' + (latest ? ('최근 장면 · T.' + (latest.turnNum || 0)) : '장면 액자') + ' → 앨범</span></button>';
+
+  html += '<button class="room-obj room-calendar" type="button" data-room-act="calendar" aria-label="벽 달력 — 작중 날짜와 주요 사건·일정">' +
+    '<span class="room-cal-top">' + scene.month + '월</span>' +
+    '<span class="room-cal-day">' + scene.day + '</span>' +
+    '<span class="room-cal-time">' + esc((scene.timeText || scene.timeLabel) + (scene.locationText ? (' · ' + scene.locationText) : '')) + '</span>' +
+    '<span class="room-obj-label">📅 주요 사건·일정</span></button>';
+
+  html += '<button class="room-obj room-mirror" type="button" data-room-act="mirror" aria-label="내 아바타와 상태 — 컨디션·차림새 바꾸기">' +
+    '<span class="room-mirror-avatar">' + avatarBadgeHtml(pname, { avatarUrl: pav, extraClass: 'room-avatar' }) + '</span>' +
+    '<span class="room-mirror-info"><b class="room-mirror-name">' + esc(pname) + '</b>' +
+      '<span class="room-condition" id="roomConditionText">' + esc(cond.icon + ' ' + cond.label) + (cond.auto ? ' <i>자동</i>' : '') + '</span>' +
+      '<span class="room-outfit" id="roomOutfitText">👗 ' + esc(outfit.label) + (outfit.auto ? ' <i>자동</i>' : '') + '</span>' +
+    '</span>' +
+    '<span class="room-obj-label">🪞 내 상태 카드</span></button>';
+
+  html += '<button class="room-obj room-diary" type="button" data-room-act="diary" aria-label="책상 위 다이어리 — 스토리 회고·연대기 열기">' +
+    '<span class="room-diary-icon" aria-hidden="true">📖</span>' +
+    '<span class="room-diary-text"><b>다이어리</b><span>스토리 회고 · 연대기</span></span>' +
+    '<span class="room-obj-label">📖 회고 보기 →</span></button>';
+
+  html += '<div class="room-shelf" id="roomShelf"><div class="room-shelf-title">🎁 추억의 소품 <span class="room-shelf-count">' + items.length + '개</span></div>';
+  if (!items.length) {
+    html += '<p class="room-shelf-empty">아직 방에 놓인 소품이 없어요. 대화에서 선물받거나 얻은 소품은 기억 정리 때 자동으로 놓이고, 아래 <b>✨ 지나간 대화에서 소품 찾기</b>로 기존 이야기에서도 찾아올 수 있어요.</p>';
+  } else {
+    html += '<div class="room-shelf-items">';
+    items.forEach(function (it) {
+      var active = state.roomItemId === it.id;
+      html += '<button type="button" class="room-item' + (active ? ' active' : '') + '" data-room-act="item" data-item-id="' + it.id + '" aria-label="' + esc(it.name) + ' — 자세히 보기" title="' + esc(it.name) + '">' +
+        '<span class="room-item-icon">' + roomIconSvg(it.iconKey) + '</span>' +
+        '<span class="room-item-name">' + esc(it.name) + '</span>' +
+        (it.from ? ('<span class="room-item-from">' + esc(it.from) + '</span>') : '') +
+      '</button>';
+    });
+    html += '</div>';
+  }
+  html += '</div></div>';
+
+  html += '<div class="room-tools">' +
+    '<button type="button" class="btn tiny" data-room-act="add-item">➕ 소품 직접 놓기</button>' +
+    '<button type="button" class="btn tiny" data-room-act="find-items"' + (state.roomFinding ? ' disabled' : '') + '>' + (state.roomFinding ? '✨ 기억 뒤지는 중…' : '✨ 지나간 대화에서 소품 찾기') + '</button>' +
+    '<button type="button" class="btn tiny" data-room-act="ebook">📖 전자책으로 읽기</button>' +
+  '</div>';
+
+  var detailItem = (state.roomItemId != null) ? findRoomItem(state.roomItemId) : null;
+  if (state.roomItemId != null && !detailItem) state.roomItemId = null;
+  if (detailItem) html += roomItemDetailHtml(detailItem);
+  if (state.roomPanel === 'events') html += roomEventsHtml();
+  else if (state.roomPanel === 'status') html += roomStatusPanelHtml(cond, outfit, scene);
+  else if (state.roomPanel === 'add-item') html += roomItemEditorHtml();
+
+  dom.roomBody.innerHTML = html;
+  if (dom.roomSceneBadge) dom.roomSceneBadge.textContent = scene.skyLabel;
+}
+
+function refreshRoomIfOpen() {
+  if (dom.roomModal && !dom.roomModal.hidden) renderRoom();
+}
+
+function openRoomModal() {
+  if (!state.scenario) { showToast('먼저 이야기를 열어 주세요.', '', 2000); return false; }
+  ensureRoomStateShape();
+  state.roomPanel = '';
+  state.roomItemId = null;
+  renderRoom();
+  if (dom.roomModal) dom.roomModal.hidden = false;
+  if (document.documentElement && document.documentElement.classList) document.documentElement.classList.add('room-open');
+  return true;
+}
+
+function closeRoomModal() {
+  if (dom.roomModal) dom.roomModal.hidden = true;
+  if (document.documentElement && document.documentElement.classList) document.documentElement.classList.remove('room-open');
+  state.roomPanel = '';
+  state.roomItemId = null;
+  state.roomOutfitDraft = '';
+}
+
+function roomInputValue(id) {
+  if (typeof document === 'undefined' || !document.getElementById) return '';
+  var el = document.getElementById(id);
+  return el ? String(el.value == null ? '' : el.value).trim() : '';
+}
+
+async function setRoomCondition(label) {
+  if (!state.scenario) return false;
+  ensureRoomStateShape();
+  var rs = state.scenario.roomState;
+  var c = roomConditionByLabel(label);
+  if (!c) return false;
+  rs.condition = c.label;
+  rs.conditionManual = true;
+  rs.updatedAt = nowIso();
+  await persistScenarioRoom();
+  refreshRoomIfOpen();
+  showToast('기분을 「' + c.label + '」(으)로 바꿨어요.', 'ok', 1400);
+  return true;
+}
+
+async function autoRoomCondition() {
+  if (!state.scenario) return false;
+  ensureRoomStateShape();
+  var rs = state.scenario.roomState;
+  rs.condition = '';
+  rs.conditionManual = false;
+  rs.updatedAt = nowIso();
+  await persistScenarioRoom();
+  refreshRoomIfOpen();
+  var c = inferRoomCondition();
+  showToast('최근 대화에서 기분을 다시 읽었어요: ' + c.icon + ' ' + c.label, 'ok', 1600);
+  return true;
+}
+
+async function setRoomOutfit(label) {
+  if (!state.scenario) return false;
+  ensureRoomStateShape();
+  var v = String(label == null ? '' : label).trim().slice(0, 60);
+  if (!v) return false;
+  var rs = state.scenario.roomState;
+  rs.outfit = v;
+  rs.outfitManual = true;
+  rs.updatedAt = nowIso();
+  await persistScenarioRoom();
+  refreshRoomIfOpen();
+  showToast('차림새를 「' + v + '」(으)로 바꿨어요.', 'ok', 1400);
+  return true;
+}
+
+async function autoRoomOutfit() {
+  if (!state.scenario) return false;
+  ensureRoomStateShape();
+  var rs = state.scenario.roomState;
+  rs.outfit = '';
+  rs.outfitManual = false;
+  rs.updatedAt = nowIso();
+  await persistScenarioRoom();
+  refreshRoomIfOpen();
+  showToast('세계 상태에 맞게 차림새를 자동으로 맞췄어요.', 'ok', 1600);
+  return true;
+}
+
+/* ---------------- ✨ 지나간 대화에서 소품 찾기 ---------------- */
+
+var ROOM_FIND_PROMPT = `너는 장편 인터랙티브 소설의 '방 수집 도우미'다. 아래 작품 정보·기억·대화에서 주인공이 실제로 선물받았거나 손에 넣은 의미 있는 소품·추억거리를 찾아 JSON 객체 하나로만 출력하라. 설명 문장이나 코드 펜스 없이 JSON 객체만 출력한다.
+
+출력 형식:
+{"room_items": [{"name": "소품 이름", "from": "준 사람(없으면 빈 문자열)", "turn_num": 0, "note": "어떤 상황에서 받았거나 얻었는지 1문장", "icon": "potion|quill|letter|book|charm|cloth|tea|box"}]}
+
+규칙:
+- 기록에 실제로 나온 물건만. 없는 물건을 지어내지 마라.
+- 이미 방에 있는 소품과 겹치지 않는 것만 1~5개.
+- from은 기록에 나온 인물 이름을 그대로 적고, 모르면 빈 문자열.
+- turn_num은 그 소품이 등장한 턴 번호(모르면 0).
+- icon은 potion(마법약 병)|quill(잉크·깃펜)|letter(편지)|book(책)|charm(지팡이·보석)|cloth(목도리·의류)|tea(간식·차)|box(기타) 중 하나.
+- 반드시 닫히는 중괄호 } 까지 완전한 JSON만 출력.`;
+
+function buildRoomItemsFindPrompt() {
+  var sc = state.scenario || {};
+  var w = sc.world || {};
+  var lines = [];
+  lines.push('[작품] ' + (sc.title || '이야기'));
+  lines.push('[주인공] ' + personaDisplayName());
+  var wb = [];
+  ['date_str', 'time_str', 'location', 'dormitory', 'inventory'].forEach(function (k) { if (w[k]) wb.push(WORLD_LABELS[k] + ': ' + w[k]); });
+  if (wb.length) lines.push('[세계 상태] ' + wb.join(' / '));
+  var names = ((state.memory && state.memory.entities) || []).filter(function (e) { return e && e.active !== 0; }).map(function (e) { return entityDisplayName(e) || e.name; });
+  if (names.length) lines.push('[등장 인물] ' + names.slice(0, 30).join(', '));
+  var sums = ((state.memory && state.memory.summaries) || []).slice(-12);
+  if (sums.length) {
+    lines.push('');
+    lines.push('[지금까지의 요약]');
+    sums.forEach(function (s) { lines.push('- [' + (s.turnRange || '') + '] ' + clip(String(s.content || ''), 380)); });
+  }
+  var chs = ((state.memory && state.memory.chronicles) || []).slice(-3);
+  if (chs.length) {
+    lines.push('');
+    lines.push('[연대기]');
+    chs.forEach(function (c) { lines.push('- [' + (c.turnRange || '') + '] ' + clip(String(c.content || ''), 320)); });
+  }
+  var evs = sortEventsForSheet(((state.memory && state.memory.events) || []).filter(function (e) { return e && e.active !== 0; })).slice(0, 10);
+  if (evs.length) {
+    lines.push('');
+    lines.push('[주요 사건]');
+    evs.forEach(function (e) { lines.push('- T.' + (e.turnNum || 0) + ' ' + (e.title || '') + ': ' + clip(String(e.detail || ''), 120)); });
+  }
+  var msgs = (state.messages || []).filter(function (m) { return m && m.kind !== 'status' && m.kind !== 'intro' && String(currentContent(m) || '').trim(); });
+  if (msgs.length > 20) msgs = msgs.slice(-20);
+  if (msgs.length) {
+    lines.push('');
+    lines.push('[최근 대화]');
+    msgs.forEach(function (m) { lines.push(clip(povLineForMessage(m), 280)); });
+  }
+  var have = roomItemsList(sc).map(function (it) { return it && it.name; }).filter(Boolean);
+  lines.push('');
+  lines.push('[이미 방에 있는 소품] ' + (have.length ? have.join(', ') : '없음'));
+  lines.push('');
+  lines.push('위 기록에서 주인공이 실제로 선물받았거나 얻은 의미 있는 소품·추억거리 1~5개를 골라 JSON으로만 출력하라.');
+  return lines.join('\n');
+}
+
+async function findRoomItemsFromMemory() {
+  if (!state.scenario) return 0;
+  if (state.roomFinding) return 0;
+  if (state.busy || state.streaming || state.summarizing || state.compacting) {
+    showToast('지금 생성 중이거나 기억 정리 중이에요. 끝난 뒤에 소품을 찾아 주세요.', '', 2600);
+    return 0;
+  }
+  if (!ensureApiKey()) return 0;
+  state.roomFinding = true;
+  refreshRoomIfOpen();
+  try {
+    var res = await callOnce([
+      { role: 'system', content: FICTION_CREATIVE_FRAMING + '\n\n' + ROOM_FIND_PROMPT },
+      { role: 'user', content: buildRoomItemsFindPrompt() }
+    ], { temperature: 0.6, maxTokens: 1200, reasoningMode: 'minimal', reasoningExclude: true });
+    var raw = (res && res.content) ? String(res.content).trim() : '';
+    if (!raw) throw new Error('응답이 비어 있어요. 다시 시도해 주세요.');
+    var parsed = null;
+    try { parsed = extractJson(raw); } catch (e0) { parsed = null; }
+    var arr = (parsed && Array.isArray(parsed.room_items)) ? parsed.room_items : [];
+    ensureRoomStateShape();
+    var seen = {};
+    roomItemsList(state.scenario).forEach(function (it) { if (it) seen[roomItemNameKey(it.name)] = 1; });
+    var added = 0;
+    for (var i = 0; i < arr.length && i < 5; i++) {
+      var norm = normalizeRoomItem(arr[i]);
+      if (!norm) continue;
+      var key = roomItemNameKey(norm.name);
+      if (seen[key]) continue;
+      await addRoomItem(norm, { silent: true });
+      seen[key] = 1;
+      added++;
+    }
+    var usage = (res && res.usage) || null;
+    var cost = (usage && usage.cost != null && isFinite(Number(usage.cost))) ? (' · ' + povCostText(Number(usage.cost))) : '';
+    showToast(added ? ('✨ 지난 기억에서 소품 ' + added + '개를 방에 놓았어요' + cost) : '✨ 새로 찾은 소품이 없어요', added ? 'ok' : '', 2800);
+    return added;
+  } catch (err) {
+    showToast('소품 찾기 실패: ' + (err && err.message ? err.message : String(err)), 'error', 5200);
+    return 0;
+  } finally {
+    state.roomFinding = false;
+    refreshRoomIfOpen();
+  }
+}
+
+/* ---------------- 방 클릭 처리 ---------------- */
+
+async function onRoomClick(e) {
+  var btn = (e && e.target && e.target.closest) ? e.target.closest('[data-room-act]') : null;
+  if (!btn) return;
+  var act = btn.getAttribute('data-room-act');
+  if (act === 'frame') { closeRoomModal(); openArchive('album'); return; }
+  if (act === 'diary') { closeRoomModal(); openArchive('retro'); return; }
+  if (act === 'ebook') { closeRoomModal(); openEbook(); return; }
+  if (act === 'calendar') { state.roomPanel = (state.roomPanel === 'events') ? '' : 'events'; state.roomItemId = null; renderRoom(); return; }
+  if (act === 'mirror') { state.roomPanel = (state.roomPanel === 'status') ? '' : 'status'; state.roomItemId = null; renderRoom(); return; }
+  if (act === 'add-item') { state.roomPanel = (state.roomPanel === 'add-item') ? '' : 'add-item'; state.roomItemId = null; renderRoom(); return; }
+  if (act === 'close-panel') { state.roomPanel = ''; renderRoom(); return; }
+  if (act === 'item') {
+    var iid = parseInt(btn.getAttribute('data-item-id'), 10);
+    if (isNaN(iid)) return;
+    state.roomItemId = (state.roomItemId === iid) ? null : iid;
+    state.roomPanel = '';
+    renderRoom();
+    return;
+  }
+  if (act === 'close-item') { state.roomItemId = null; renderRoom(); return; }
+  if (act === 'del-item') {
+    var did = parseInt(btn.getAttribute('data-item-id'), 10);
+    if (isNaN(did)) return;
+    var dit = findRoomItem(did);
+    if (!dit) return;
+    var okDel = await confirmModal('소품 치우기', '「' + dit.name + '」을(를) 방에서 치울까요?', '치우기', true);
+    if (!okDel) return;
+    await deleteRoomItem(did);
+    showToast('소품을 치웠어요.', '', 1400);
+    return;
+  }
+  if (act === 'pov-item') {
+    var pEid = parseInt(btn.getAttribute('data-pov-entity'), 10);
+    var pItem = (state.roomItemId != null) ? findRoomItem(state.roomItemId) : null;
+    if (isNaN(pEid)) {
+      if (pItem && pItem.from) { var pe = findEntityByName(pItem.from); if (pe) pEid = pe.id; }
+    }
+    if (isNaN(pEid)) { showToast('보낸 인물의 카드를 찾지 못했어요.', '', 2000); return; }
+    openPovModal(pEid, { aroundTurn: pItem ? pItem.turn : 0, itemName: pItem ? pItem.name : '' });
+    return;
+  }
+  if (act === 'find-items') { await findRoomItemsFromMemory(); return; }
+  if (act === 'set-condition') { await setRoomCondition(btn.getAttribute('data-condition')); return; }
+  if (act === 'auto-condition') { await autoRoomCondition(); return; }
+  if (act === 'set-outfit') { await setRoomOutfit(btn.getAttribute('data-outfit')); return; }
+  if (act === 'auto-outfit') { await autoRoomOutfit(); return; }
+  if (act === 'save-outfit') {
+    var ov = roomInputValue('roomOutfitInput');
+    if (!ov) { showToast('차림새를 입력해 주세요.', '', 1800); return; }
+    state.roomOutfitDraft = '';
+    await setRoomOutfit(ov);
+    return;
+  }
+  if (act === 'save-item') {
+    var nm = roomInputValue('roomItemName');
+    if (!nm) { showToast('소품 이름을 입력해 주세요.', '', 1800); return; }
+    var rec = await addRoomItem({
+      name: nm,
+      from: roomInputValue('roomItemFrom'),
+      turn: parseInt(roomInputValue('roomItemTurn'), 10) || 0,
+      note: roomInputValue('roomItemNote'),
+      iconKey: roomInputValue('roomItemIcon') || 'box'
+    });
+    state.roomPanel = '';
+    if (rec) state.roomItemId = rec.id;
+    renderRoom();
+    return;
+  }
+}
+
 function scrollToEntityCard(eid) {
   try {
     var el = dom.memBody && dom.memBody.querySelector ? dom.memBody.querySelector('[data-entity-id="' + eid + '"]') : null;
@@ -6971,7 +8087,7 @@ function memEntitiesHtml() {
   list.forEach(function (e) {
     var cat = e.category || 'current';
     var pinned = isEntityPinned(e);
-    var avatarUrl = isImageDataUrl(e.avatar) ? e.avatar : '';
+    var avatarUrl = getEntityAvatarUrl(e);
     var avatarBusy = isAvatarGenerating('entity', e.id);
     html += '<div class="mem-card' + (pinned ? ' pinned' : '') + (state.relHighlightId === e.id ? ' rel-target' : '') + '" data-entity-id="' + e.id + '">';
     html += '<div class="mem-card-head">' +
@@ -6985,11 +8101,17 @@ function memEntitiesHtml() {
       (pinned ? '중요 인물 고정 해제' : '중요 인물로 맨 위에 고정') + '" aria-pressed="' + (pinned ? 'true' : 'false') + '" title="' +
       (pinned ? '고정 해제' : '맨 위에 고정') + '">' + (pinned ? '⭐' : '☆') + '</button></div>';
     if (state.avatarEditId === e.id) {
+      var customAv = isImageDataUrl(e.avatar);
+      var portKey = portraitKeyForEntity(e);
       html += '<div class="avatar-editor-panel" data-avatar-panel="' + e.id + '">' +
         '<label class="btn tiny file-btn avatar-file-btn">📷 폰에서 사진 선택<input type="file" accept="image/*" data-avatar-file="entity:' + e.id + '" hidden></label>' +
         '<button class="btn tiny" type="button" data-mem-act="ai-avatar"' + (avatarBusy ? ' disabled' : '') + '>' + (avatarBusy ? '✨ 초상화 생성 중…' : '✨ AI 초상화 생성') + '</button>' +
-        (avatarUrl ? '<button class="btn tiny danger-ghost" type="button" data-mem-act="clear-avatar">기본 아바타로 되돌리기</button>' : '') +
-        '<span class="hint avatar-editor-hint">정사각형 중앙 크롭 · 160×160으로 저장돼요. AI 초상화는 지금 고른 이미지 모델(' + esc(illustModelLabel(defaultIllustModel())) + ')로 만들어요.</span>' +
+        (customAv ? '<button class="btn tiny danger-ghost" type="button" data-mem-act="clear-avatar">기본 아바타로 되돌리기</button>' : '') +
+        (portKey && !customAv ? (e.avatarCleared
+          ? '<button class="btn tiny" type="button" data-mem-act="show-portrait">🖼️ 기본 초상화 다시 쓰기</button>'
+          : '<button class="btn tiny danger-ghost" type="button" data-mem-act="hide-portrait">이니셜 배지로 보기</button>') : '') +
+        '<span class="hint avatar-editor-hint">' + (portKey ? '이 인물은 기본 초상화(' + esc(portKey) + '.webp)가 있어요. 따로 올리지 않으면 기본 초상화가 보여요. ' : '') +
+          '정사각형 중앙 크롭 · 160×160으로 저장돼요. AI 초상화는 지금 고른 이미지 모델(' + esc(illustModelLabel(defaultIllustModel())) + ')로 만들어요.</span>' +
       '</div>';
     }
     html += '<label class="field"><span>이름</span><input type="text" data-ent="name" value="' + esc(e.name || '') + '"></label>';
@@ -7356,6 +8478,15 @@ async function onMemoryClick(e) {
       var cleid = parseInt(clcard ? clcard.getAttribute('data-entity-id') : '', 10);
       if (isNaN(cleid)) return;
       await clearEntityAvatar(cleid);
+      return;
+    }
+
+    if (act === 'hide-portrait' || act === 'show-portrait') {
+      var pcard2 = btn.closest('[data-entity-id]');
+      var peid2 = parseInt(pcard2 ? pcard2.getAttribute('data-entity-id') : '', 10);
+      if (isNaN(peid2)) return;
+      if (act === 'hide-portrait') await hideEntityPortrait(peid2);
+      else await restoreEntityPortrait(peid2);
       return;
     }
 
@@ -8106,6 +9237,10 @@ async function applyBackup(data) {
       variants: (Array.isArray(pm.variants) && pm.variants.length) ? pm.variants : [{ content: pm.content || '', model: pm.model || null, createdAt: pm.createdAt || ts }],
       activeVariant: pm.activeVariant || 0
     };
+    /* v1.6.0: 말풍선 화자 수동 변경(speakerOverrides)도 메시지와 함께 복원 */
+    if (pm.speakerOverrides && typeof pm.speakerOverrides === 'object' && Object.keys(pm.speakerOverrides).length) {
+      rec2.speakerOverrides = Object.assign({}, pm.speakerOverrides);
+    }
     var newMsgId = await dbAdd('messages', rec2);
     if (pm.id != null) msgIdMap[pm.id] = newMsgId;
   }
@@ -8345,6 +9480,15 @@ function bindGlobalEvents() {
   dom.btnSettings.addEventListener('click', openSettings);
   dom.btnStories.addEventListener('click', openStories);
   dom.btnArchive.addEventListener('click', function () { openArchive('album'); });
+  /* v1.6.0: 🛏️ 내 방 (마이룸 허브) · 🎭 말풍선 화자 선택기 */
+  if (dom.btnRoom) dom.btnRoom.addEventListener('click', openRoomModal);
+  if (dom.btnRoomClose) dom.btnRoomClose.addEventListener('click', closeRoomModal);
+  if (dom.roomModal) dom.roomModal.addEventListener('click', function (ev) { if (ev.target === dom.roomModal) closeRoomModal(); });
+  if (dom.roomBody) dom.roomBody.addEventListener('click', onRoomClick);
+  if (dom.btnOpenRoom) dom.btnOpenRoom.addEventListener('click', function () { closeSheet('settingsSheet'); openRoomModal(); });
+  if (dom.btnSpeakerPickerClose) dom.btnSpeakerPickerClose.addEventListener('click', closeSpeakerPicker);
+  if (dom.speakerPicker) dom.speakerPicker.addEventListener('click', function (ev) { if (ev.target === dom.speakerPicker) closeSpeakerPicker(); });
+  if (dom.speakerPickerBody) dom.speakerPickerBody.addEventListener('click', onSpeakerPickerClick);
   dom.btnMemory.addEventListener('click', openMemory);
   dom.btnTheme.addEventListener('click', toggleTheme);
   dom.modelSelect.addEventListener('change', onModelSelectChange);
@@ -8557,6 +9701,8 @@ function bindGlobalEvents() {
     }
     if (dom.lightbox && !dom.lightbox.hidden) { closeLightbox(); return; }
     if (dom.povModal && !dom.povModal.hidden) { closePovModal(); return; }
+    if (dom.speakerPicker && !dom.speakerPicker.hidden) { closeSpeakerPicker(); return; }
+    if (dom.roomModal && !dom.roomModal.hidden) { closeRoomModal(); return; }
     if (dom.illustModal && !dom.illustModal.hidden) { closeIllustModal(); return; }
     if (dom.ebookModal && !dom.ebookModal.hidden) { closeEbook(); return; }
     if (dom.archiveModal && !dom.archiveModal.hidden) { closeArchive(); return; }
@@ -8971,7 +10117,69 @@ if (typeof globalThis !== 'undefined') {
     generatePovForEntity: generatePovForEntity,
     deletePovLogFlow: deletePovLogFlow,
     onPovClick: onPovClick,
-    scrollToEntityCard: scrollToEntityCard
+    scrollToEntityCard: scrollToEntityCard,
+    /* v1.6.0: 🖼️ 15인 기본 초상화 · 🛏️ 나만의 방(마이룸) · 🎭 말풍선 화자 변경 */
+    PORTRAIT_DIR: PORTRAIT_DIR,
+    PORTRAIT_SIZE: PORTRAIT_SIZE,
+    PORTRAITS: PORTRAITS,
+    portraitKeyForName: portraitKeyForName,
+    portraitKeyForEntity: portraitKeyForEntity,
+    portraitUrlForKey: portraitUrlForKey,
+    isPortraitUrl: isPortraitUrl,
+    isAvatarImageUrl: isAvatarImageUrl,
+    resolveEntityAvatar: resolveEntityAvatar,
+    getEntityAvatarUrl: getEntityAvatarUrl,
+    hideEntityPortrait: hideEntityPortrait,
+    restoreEntityPortrait: restoreEntityPortrait,
+    ROOM_ITEM_ICONS: ROOM_ITEM_ICONS,
+    ROOM_ITEM_ICON_LABELS: ROOM_ITEM_ICON_LABELS,
+    ROOM_ICON_SVG: ROOM_ICON_SVG,
+    ROOM_CONDITIONS: ROOM_CONDITIONS,
+    ROOM_FIND_PROMPT: ROOM_FIND_PROMPT,
+    normalizeRoomItemIcon: normalizeRoomItemIcon,
+    normalizeRoomItem: normalizeRoomItem,
+    roomIconSvg: roomIconSvg,
+    roomItemNameKey: roomItemNameKey,
+    roomItemsList: roomItemsList,
+    findRoomItem: findRoomItem,
+    roomStateOf: roomStateOf,
+    ensureRoomStateShape: ensureRoomStateShape,
+    addRoomItem: addRoomItem,
+    deleteRoomItem: deleteRoomItem,
+    parseStoryDateParts: parseStoryDateParts,
+    seasonForMonth: seasonForMonth,
+    parseStoryTimeParts: parseStoryTimeParts,
+    detectRoomWeather: detectRoomWeather,
+    computeRoomScene: computeRoomScene,
+    inferRoomCondition: inferRoomCondition,
+    inferRoomOutfit: inferRoomOutfit,
+    resolveRoomCondition: resolveRoomCondition,
+    resolveRoomOutfit: resolveRoomOutfit,
+    roomLatestIllustration: roomLatestIllustration,
+    roomItemDetailHtml: roomItemDetailHtml,
+    roomEventsHtml: roomEventsHtml,
+    roomStatusPanelHtml: roomStatusPanelHtml,
+    roomItemEditorHtml: roomItemEditorHtml,
+    renderRoom: renderRoom,
+    refreshRoomIfOpen: refreshRoomIfOpen,
+    openRoomModal: openRoomModal,
+    closeRoomModal: closeRoomModal,
+    onRoomClick: onRoomClick,
+    setRoomCondition: setRoomCondition,
+    autoRoomCondition: autoRoomCondition,
+    setRoomOutfit: setRoomOutfit,
+    autoRoomOutfit: autoRoomOutfit,
+    buildRoomItemsFindPrompt: buildRoomItemsFindPrompt,
+    findRoomItemsFromMemory: findRoomItemsFromMemory,
+    SPEECH_VERB_RE: SPEECH_VERB_RE,
+    REACTION_OBSERVE_RE: REACTION_OBSERVE_RE,
+    isReactionOnlySentence: isReactionOnlySentence,
+    speakerOverrideFor: speakerOverrideFor,
+    openSpeakerPicker: openSpeakerPicker,
+    closeSpeakerPicker: closeSpeakerPicker,
+    renderSpeakerPicker: renderSpeakerPicker,
+    applySpeakerOverride: applySpeakerOverride,
+    onSpeakerPickerClick: onSpeakerPickerClick
   };
 }
 

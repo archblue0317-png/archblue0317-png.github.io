@@ -639,11 +639,11 @@ def main():
     check("no other SCENARIO_ID identifier references",
           "SCENARIO_ID" not in app_src.replace("LEGACY_SCENARIO_ID", "S").replace("ACTIVE_SCENARIO_KEY", "A"),
           str(re.findall(r"[A-Za-z_]*SCENARIO_ID", app_src)))
-    check("cache buster style.css?v=26", bool(re.search(r'href="style\.css\?v=26"', html)))
+    check("cache buster style.css?v=27", bool(re.search(r'href="style\.css\?v=27"', html)))
     check("topbar is opaque with no backdrop blur",
           "backdrop-filter" not in css
           and "--header-bg: #141518;" in css and "--header-bg: #f7f4ee;" in css)
-    check("cache buster app.js?v=33", bool(re.search(r'src="app\.js\?v=33"', html)))
+    check("cache buster app.js?v=34", bool(re.search(r'src="app\.js\?v=34"', html)))
     # --- iOS 26 홈 화면 PWA 상단 흐림 근본 수정: 문서 스크롤 + 불투명 sticky 헤더/푸터 ---
     m_htmlbody = re.search(r"html,\s*body\s*\{([^}]*)\}", css, re.S)
     check("html, body rule has no overflow lock / fixed height",
@@ -931,9 +931,9 @@ def main():
     section("10. 최신 버전 새로고침 버튼 (v1.2.0)")
     check("html has btnForceReload with label 🔄 최신 버전 새로고침",
           'id="btnForceReload"' in html and "🔄 최신 버전 새로고침" in html)
-    check("html has version caption 버전 v1.5.1 (#appVersion)",
-          'id="appVersion"' in html and "버전 v1.5.1" in html)
-    check("app.js APP_VERSION bumped to 1.4.1", "var APP_VERSION = '1.5.1';" in app_src)
+    check("html has version caption 버전 v1.6.0 (#appVersion)",
+          'id="appVersion"' in html and "버전 v1.6.0" in html)
+    check("app.js APP_VERSION bumped to 1.4.1", "var APP_VERSION = '1.6.0';" in app_src)
     check("app.js binds btnForceReload click → forceReload",
           "dom.btnForceReload.addEventListener('click', function () { forceReload(); })" in app_src)
     check("forceReload clears CacheStorage and updates service workers",
@@ -2611,13 +2611,13 @@ def main():
     # ------------------------------------------------------------------
     section("22. v1.3.8 — 일회성 인물 사실 방지 · 알려진 사실 AI 압축")
 
-    check("v1.3.8: README has facts-compact bullet + current version line (style.css?v=26 · app.js?v=33)",
+    check("v1.3.8: README has facts-compact bullet + current version line (style.css?v=27 · app.js?v=34)",
           "v1.3.8" in readme and "인물 사실 압축" in readme
-          and "style.css?v=26" in readme and "app.js?v=33" in readme)
-    check("v1.3.8: index.html cache busters style.css?v=26 · app.js?v=33 + caption 버전 v1.5.1",
-          'href="style.css?v=26"' in html and 'src="app.js?v=33"' in html
-          and 'id="appVersion"' in html and "버전 v1.5.1" in html)
-    check("v1.3.8: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.5.1';" in app_src)
+          and "style.css?v=27" in readme and "app.js?v=34" in readme)
+    check("v1.3.8: index.html cache busters style.css?v=27 · app.js?v=34 + caption 버전 v1.6.0",
+          'href="style.css?v=27"' in html and 'src="app.js?v=34"' in html
+          and 'id="appVersion"' in html and "버전 v1.6.0" in html)
+    check("v1.3.8: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.6.0';" in app_src)
 
     prompt_rule_138 = ("`entity_updates`의 `new_facts`에는 '간식을 먹어봄', '인사를 나눔', '잠깐 대화를 함' 같은 "
                        "일회성 자잘한 행동이나 이미 지나간 소소한 장면은 절대 적지 마라. "
@@ -2815,13 +2815,13 @@ def main():
     section("23. v1.3.9 — 입력 툴바 상단 배치 (iOS 키보드 보조 바 대응)")
 
     readme_v139 = open(os.path.join(WEB, "README.md"), encoding="utf-8").read()
-    check("v1.3.9: README has toolbar-top bullet + current version line (style.css?v=26 · app.js?v=33)",
+    check("v1.3.9: README has toolbar-top bullet + current version line (style.css?v=27 · app.js?v=34)",
           "v1.3.9" in readme_v139 and "입력 툴바 상단 배치" in readme_v139
-          and "style.css?v=26" in readme_v139 and "app.js?v=33" in readme_v139)
-    check("v1.3.9: index.html cache busters style.css?v=26 · app.js?v=33 + caption 버전 v1.5.1",
-          'href="style.css?v=26"' in html and 'src="app.js?v=33"' in html
-          and 'id="appVersion"' in html and "버전 v1.5.1" in html)
-    check("v1.3.9: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.5.1';" in app_src)
+          and "style.css?v=27" in readme_v139 and "app.js?v=34" in readme_v139)
+    check("v1.3.9: index.html cache busters style.css?v=27 · app.js?v=34 + caption 버전 v1.6.0",
+          'href="style.css?v=27"' in html and 'src="app.js?v=34"' in html
+          and 'id="appVersion"' in html and "버전 v1.6.0" in html)
+    check("v1.3.9: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.6.0';" in app_src)
 
     m_composer_v139 = re.search(r'<footer id="composer">(.*?)</footer>', html, re.S)
     composer_v139 = m_composer_v139.group(1) if m_composer_v139 else ""
@@ -2867,13 +2867,13 @@ def main():
     # ------------------------------------------------------------------
     section("24. v1.3.10 — 입력창 높이·위치 개선 (하단 여백 24px · 기본 2줄 52px)")
 
-    check("v1.3.10: README has input height/position bullet + current version line (style.css?v=26 · app.js?v=33)",
+    check("v1.3.10: README has input height/position bullet + current version line (style.css?v=27 · app.js?v=34)",
           "v1.3.10" in readme and "입력창 높이·위치 개선" in readme
-          and "style.css?v=26" in readme and "app.js?v=33" in readme)
-    check("v1.3.10: index.html cache busters style.css?v=26 · app.js?v=33 + caption 버전 v1.5.1",
-          'href="style.css?v=26"' in html and 'src="app.js?v=33"' in html
-          and 'id="appVersion"' in html and "버전 v1.5.1" in html)
-    check("v1.3.10: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.5.1';" in app_src)
+          and "style.css?v=27" in readme and "app.js?v=34" in readme)
+    check("v1.3.10: index.html cache busters style.css?v=27 · app.js?v=34 + caption 버전 v1.6.0",
+          'href="style.css?v=27"' in html and 'src="app.js?v=34"' in html
+          and 'id="appVersion"' in html and "버전 v1.6.0" in html)
+    check("v1.3.10: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.6.0';" in app_src)
 
     # (1) #composer 하단 여백 24px
     m_composer_css_v1310 = re.search(r"\n#composer\s*\{([^}]*)\}", css, re.S)
@@ -2916,13 +2916,13 @@ def main():
     # ------------------------------------------------------------------
     section("25. v1.3.11 — 제미나이 안전 필터 완화 (safety_settings BLOCK_NONE) · 필터 중단 안내")
 
-    check("v1.3.11: README has 제미나이 안전 필터 완화 bullet + current version line (style.css?v=26 · app.js?v=33)",
+    check("v1.3.11: README has 제미나이 안전 필터 완화 bullet + current version line (style.css?v=27 · app.js?v=34)",
           "v1.3.11" in readme and "제미나이 안전 필터 완화" in readme
-          and "style.css?v=26" in readme and "app.js?v=33" in readme)
-    check("v1.3.11: index.html cache busters style.css?v=26 · app.js?v=33 + caption 버전 v1.5.1",
-          'href="style.css?v=26"' in html and 'src="app.js?v=33"' in html
-          and 'id="appVersion"' in html and "버전 v1.5.1" in html)
-    check("v1.3.11: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.5.1';" in app_src)
+          and "style.css?v=27" in readme and "app.js?v=34" in readme)
+    check("v1.3.11: index.html cache busters style.css?v=27 · app.js?v=34 + caption 버전 v1.6.0",
+          'href="style.css?v=27"' in html and 'src="app.js?v=34"' in html
+          and 'id="appVersion"' in html and "버전 v1.6.0" in html)
+    check("v1.3.11: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.6.0';" in app_src)
 
     # (1) 헬퍼: isGoogleModel / safetySettingsFor
     g_models = ["google/gemini-3.8-flash", "google/gemini-3-flash-preview", "google/gemini-4-hydrogen",
@@ -2981,8 +2981,8 @@ def main():
     check("v1.3.11: runStream (main streaming) builds its payload with buildPayload(startModel, llmMessages, ...)",
           "var payload = buildPayload(startModel, llmMessages, {" in rs_blk
           and "stream: true" in rs_blk)
-    check("v1.3.11: exactly 4 callOnce call sites — 💡 추천 대답 · 기억 요약 · 인물 사실 압축 · v1.5.0 속마음(POV)",
-          app_src.count("await callOnce(") == 4, str(app_src.count("await callOnce(")))
+    check("v1.3.11: exactly 5 callOnce call sites — 💡 추천 대답 · 기억 요약 · 인물 사실 압축 · v1.5.0 속마음(POV) · v1.6.0 방 소품 찾기",
+          app_src.count("await callOnce(") == 5, str(app_src.count("await callOnce(")))
     for fn_name, end_mark, label in [
             ("async function onSuggestClick()", "/* ---------------- 장편 기억 엔진", "onSuggestClick (💡 추천 대답)"),
             ("async function summarizeChunk(chunkMsgs, chunkTurns)", "async function applySummaryResult", "summarizeChunk (기억 요약)"),
@@ -3136,13 +3136,13 @@ def main():
     # ------------------------------------------------------------------
     section("26. v1.3.12 — 허구 문학 창작 지침 추가 (모든 시나리오 공통 [창작 맥락] · 메타 거절 방지)")
 
-    check("v1.3.12: README has 허구 문학 창작 지침 bullet + current version line (style.css?v=26 · app.js?v=33)",
+    check("v1.3.12: README has 허구 문학 창작 지침 bullet + current version line (style.css?v=27 · app.js?v=34)",
           "v1.3.12" in readme and "허구 문학 창작 지침 추가" in readme
-          and "style.css?v=26" in readme and "app.js?v=33" in readme)
-    check("v1.3.12: index.html cache busters style.css?v=26 · app.js?v=33 + caption 버전 v1.5.1",
-          'href="style.css?v=26"' in html and 'src="app.js?v=33"' in html
-          and 'id="appVersion"' in html and "버전 v1.5.1" in html)
-    check("v1.3.12: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.5.1';" in app_src)
+          and "style.css?v=27" in readme and "app.js?v=34" in readme)
+    check("v1.3.12: index.html cache busters style.css?v=27 · app.js?v=34 + caption 버전 v1.6.0",
+          'href="style.css?v=27"' in html and 'src="app.js?v=34"' in html
+          and 'id="appVersion"' in html and "버전 v1.6.0" in html)
+    check("v1.3.12: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.6.0';" in app_src)
 
     # (1) 공통 창작 맥락 상수 내용
     framing = js("__StoryWeb.FICTION_CREATIVE_FRAMING")
@@ -3252,13 +3252,13 @@ def main():
         ("google/gemini-2.5-flash-lite", "플래시 2.5 라이트"),
     ]
 
-    check("v1.3.13: README has 프로 2.5 모델 ID 수정 bullet + current version line (style.css?v=26 · app.js?v=33)",
+    check("v1.3.13: README has 프로 2.5 모델 ID 수정 bullet + current version line (style.css?v=27 · app.js?v=34)",
           "v1.3.13" in readme and "프로 2.5 모델 ID 수정" in readme
-          and "style.css?v=26" in readme and "app.js?v=33" in readme)
-    check("v1.3.13: index.html cache busters style.css?v=26 · app.js?v=33 + caption 버전 v1.5.1",
-          'href="style.css?v=26"' in html and 'src="app.js?v=33"' in html
-          and 'id="appVersion"' in html and "버전 v1.5.1" in html)
-    check("v1.3.13: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.5.1';" in app_src)
+          and "style.css?v=27" in readme and "app.js?v=34" in readme)
+    check("v1.3.13: index.html cache busters style.css?v=27 · app.js?v=34 + caption 버전 v1.6.0",
+          'href="style.css?v=27"' in html and 'src="app.js?v=34"' in html
+          and 'id="appVersion"' in html and "버전 v1.6.0" in html)
+    check("v1.3.13: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.6.0';" in app_src)
 
     # (1) MODELS 배열: 8개 모델, 프로 2.5 제거 · 딥시크 V4 프로 추가 (v1.3.15)
     models_v1313 = jsjson("__StoryWeb.MODELS")
@@ -3447,15 +3447,15 @@ def main():
     # ------------------------------------------------------------------
     section("28. v1.3.14 — 장면 건너뛰기 방지 문구 다듬기 (프로 2.5 필수 추론 분기는 v1.3.15에서 정리)")
 
-    check("v1.3.14: README has 프로 2.5 필수 추론 처리 · 장면 건너뛰기 방지 bullet + current version line (style.css?v=26 · app.js?v=33)",
+    check("v1.3.14: README has 프로 2.5 필수 추론 처리 · 장면 건너뛰기 방지 bullet + current version line (style.css?v=27 · app.js?v=34)",
           "v1.3.14" in readme and "프로 2.5 필수 추론 처리" in readme
           and "장면 건너뛰기 방지 문구 다듬기" in readme
-          and "`APP_VERSION = 1.5.1`" in readme
-          and "style.css?v=26" in readme and "app.js?v=33" in readme)
-    check("v1.3.14: index.html cache busters style.css?v=26 · app.js?v=33 + caption 버전 v1.5.1",
-          'href="style.css?v=26"' in html and 'src="app.js?v=33"' in html
-          and 'id="appVersion"' in html and "버전 v1.5.1" in html)
-    check("v1.3.14: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.5.1';" in app_src)
+          and "`APP_VERSION = 1.6.0`" in readme
+          and "style.css?v=27" in readme and "app.js?v=34" in readme)
+    check("v1.3.14: index.html cache busters style.css?v=27 · app.js?v=34 + caption 버전 v1.6.0",
+          'href="style.css?v=27"' in html and 'src="app.js?v=34"' in html
+          and 'id="appVersion"' in html and "버전 v1.6.0" in html)
+    check("v1.3.14: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.6.0';" in app_src)
 
     # (1) 설정 시트 Reasoning(추론) 자동 안내 문구: v1.3.15에서 원래 문구로 원복
     check("v1.3.14/1.3.15: index.html auto option is back to '자동 (Gemini 3/3.8/4 → minimal · 그 외 → none)'",
@@ -3665,16 +3665,16 @@ def main():
           "v1.3.15" in readme
           and "딥시크 V4 프로 추가" in readme and "프로 2.5 제거" in readme
           and "구 프로 2.5 설정 자동 보정" in readme)
-    check("v1.3.15: README version line is `APP_VERSION = 1.5.1` with style.css?v=26 · app.js?v=33",
-          "`APP_VERSION = 1.5.1`" in readme
-          and "style.css?v=26" in readme and "app.js?v=33" in readme)
+    check("v1.3.15: README version line is `APP_VERSION = 1.6.0` with style.css?v=27 · app.js?v=34",
+          "`APP_VERSION = 1.6.0`" in readme
+          and "style.css?v=27" in readme and "app.js?v=34" in readme)
     check("v1.3.15: README feature list names 딥시크 V4 프로 and no longer lists 프로 2.5 in the model switcher",
           "딥시크 V4 프로 · 딥시크 V4 플래시" in readme
           and "프로 2.5/3.1" not in readme)
-    check("v1.3.15: index.html cache busters style.css?v=26 · app.js?v=33 + caption 버전 v1.5.1",
-          'href="style.css?v=26"' in html and 'src="app.js?v=33"' in html
-          and 'id="appVersion"' in html and "버전 v1.5.1" in html)
-    check("v1.3.15: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.5.1';" in app_src)
+    check("v1.3.15: index.html cache busters style.css?v=27 · app.js?v=34 + caption 버전 v1.6.0",
+          'href="style.css?v=27"' in html and 'src="app.js?v=34"' in html
+          and 'id="appVersion"' in html and "버전 v1.6.0" in html)
+    check("v1.3.15: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.6.0';" in app_src)
 
     # (2) MODELS 목록: 딥시크 V4 프로 포함 · gemini-2.5-pro* 미포함 · 총 8개
     models_v1315 = jsjson("__StoryWeb.MODELS")
@@ -3830,15 +3830,15 @@ def main():
     # (1) README · 버전 · 캐시 버스터
     check("v1.3.16: README has 모델 목록 활용순 정렬 bullet",
           "v1.3.16" in readme and "모델 목록 활용순 정렬" in readme)
-    check("v1.3.16: README version line is `APP_VERSION = 1.5.1` with style.css?v=26 · app.js?v=33",
-          "`APP_VERSION = 1.5.1`" in readme
-          and "style.css?v=26" in readme and "app.js?v=33" in readme)
+    check("v1.3.16: README version line is `APP_VERSION = 1.6.0` with style.css?v=27 · app.js?v=34",
+          "`APP_VERSION = 1.6.0`" in readme
+          and "style.css?v=27" in readme and "app.js?v=34" in readme)
     check("v1.3.16: README model switcher feature line follows the new order",
           "플래시 3.8 · 딥시크 V4 프로 · 딥시크 V4 플래시 · 하이드로젠 4 · 프로 3.1 · 클로드 소넷 5 · 플래시 3 · 플래시 2.5 라이트 + 직접 입력" in readme)
-    check("v1.3.16: index.html cache busters style.css?v=26 · app.js?v=33 + caption 버전 v1.5.1",
-          'href="style.css?v=26"' in html and 'src="app.js?v=33"' in html
-          and 'id="appVersion"' in html and "버전 v1.5.1" in html)
-    check("v1.3.16: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.5.1';" in app_src)
+    check("v1.3.16: index.html cache busters style.css?v=27 · app.js?v=34 + caption 버전 v1.6.0",
+          'href="style.css?v=27"' in html and 'src="app.js?v=34"' in html
+          and 'id="appVersion"' in html and "버전 v1.6.0" in html)
+    check("v1.3.16: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.6.0';" in app_src)
 
     # (2) MODELS 배열: 정확한 순서(id·label·tag) · 개수·유일성
     models_v1316 = jsjson("__StoryWeb.MODELS")
@@ -3872,13 +3872,13 @@ def main():
           "v1.4.0" in readme and "🎨 장면 그리기 (v1.4.0)" in readme
           and "🖼️ 앨범 · 스토리 회고 아카이브 (v1.4.0)" in readme
           and "📖 전자책(eBook) 보기 · 저장 (v1.4.0)" in readme)
-    check("v1.4.0: README version line is `APP_VERSION = 1.5.1` with style.css?v=26 · app.js?v=33 · DB_VERSION 3 (v1.5.0)",
-          "`APP_VERSION = 1.5.1`" in readme and "style.css?v=26" in readme and "app.js?v=33" in readme
+    check("v1.4.0: README version line is `APP_VERSION = 1.6.0` with style.css?v=27 · app.js?v=34 · DB_VERSION 3 (v1.5.0)",
+          "`APP_VERSION = 1.6.0`" in readme and "style.css?v=27" in readme and "app.js?v=34" in readme
           and "DB_VERSION = 3" in readme and "var DB_VERSION = 3;" in app_src)
-    check("v1.4.0: index.html cache busters style.css?v=26 · app.js?v=33 + caption 버전 v1.5.1",
-          'href="style.css?v=26"' in html and 'src="app.js?v=33"' in html
-          and 'id="appVersion"' in html and "버전 v1.5.1" in html)
-    check("v1.4.0: app.js APP_VERSION = 1.5.1", "var APP_VERSION = '1.5.1';" in app_src)
+    check("v1.4.0: index.html cache busters style.css?v=27 · app.js?v=34 + caption 버전 v1.6.0",
+          'href="style.css?v=27"' in html and 'src="app.js?v=34"' in html
+          and 'id="appVersion"' in html and "버전 v1.6.0" in html)
+    check("v1.4.0: app.js APP_VERSION = 1.6.0", "var APP_VERSION = '1.6.0';" in app_src)
     check("v1.4.0: openDB opens DB_VERSION and adds illustrations·povLogs to the scenario-scoped stores",
           "indexedDB.open(DB_NAME, DB_VERSION)" in app_src
           and "'chronicles', 'illustrations', 'povLogs']" in app_src)
@@ -4609,8 +4609,8 @@ def main():
         model_w = 390 - (icon_n * icon_w + icon_n * gap_420 + pad_420 * 2)
     except Exception:
         icon_n = icon_w = gap_420 = pad_420 = model_w = -1
-    check("v1.4.0 mobile 390px: 5 topbar icons (☰·책·아카이브·테마·기억) + 5 gaps + padding still leave ≥150px for the model select",
-          icon_n == 5 and model_w >= 150 and "font-size: 13px" in media420,
+    check("v1.6.0 mobile 390px: 6 topbar icons (☰·책·아카이브·🛏️방·테마·기억) at 32px + 6 gaps + padding still leave ≥150px for the model select",
+          icon_n == 6 and icon_w == 32 and model_w >= 150 and "font-size: 13px" in media420,
           str((icon_n, icon_w, gap_420, pad_420, model_w)))
     check("v1.4.0 css: mobile topbar rules live in the same narrow-screen block as .msg-actions compaction",
           ".msg-actions .act-branch" in media420 and "#topbar .icon-btn" in media420)
@@ -4644,16 +4644,16 @@ def main():
     check("v1.4.1: README has background generation / model default / prompt bullets and version line",
           "백그라운드 그림 생성" in readme and "v1.4.1" in readme
           and "제미나이 3.1 Flash Lite Image" in readme and "약 630원대" in readme
-          and "distinct faces" in readme and "`APP_VERSION = 1.5.1`" in readme
-          and "style.css?v=26" in readme and "app.js?v=33" in readme)
-    check("v1.4.1: index.html cache busters style.css?v=26 · app.js?v=33 + caption 버전 v1.5.1 + 모델 옵션 속도·가격 표기",
-          'href="style.css?v=26"' in html and 'src="app.js?v=33"' in html
-          and 'id="appVersion"' in html and "버전 v1.5.1" in html
+          and "distinct faces" in readme and "`APP_VERSION = 1.6.0`" in readme
+          and "style.css?v=27" in readme and "app.js?v=34" in readme)
+    check("v1.4.1: index.html cache busters style.css?v=27 · app.js?v=34 + caption 버전 v1.6.0 + 모델 옵션 속도·가격 표기",
+          'href="style.css?v=27"' in html and 'src="app.js?v=34"' in html
+          and 'id="appVersion"' in html and "버전 v1.6.0" in html
           and 'value="google/gemini-3.1-flash-lite-image" selected' in html
           and "빠름 · 약 50원대" in html and "고화질 · 약 100원대" in html
           and "느림(약 4분) · 약 630원대" in html
           and 'id="illustModelHint"' in html and "백그라운드에서 그려져요" in html)
-    check("v1.4.1: app.js APP_VERSION = 1.4.1", "var APP_VERSION = '1.5.1';" in app_src)
+    check("v1.4.1: app.js APP_VERSION = 1.4.1", "var APP_VERSION = '1.6.0';" in app_src)
 
     # ---------- (2) 모델 기본값 · 가격/속도 안내 · 설정 이전 ----------
     v141mods = jsjson("__StoryWeb.ILLUST_MODELS")
@@ -5038,17 +5038,17 @@ def main():
     # ---------- (1) 버전 · README · 캐시 버스터 ----------
     check("v1.4.2: README has chat view / avatar bullets and version line",
           "채팅·나레이션 보기" in readme and "v1.4.2" in readme
-          and "`APP_VERSION = 1.5.1`" in readme and "style.css?v=26" in readme and "app.js?v=33" in readme
+          and "`APP_VERSION = 1.6.0`" in readme and "style.css?v=27" in readme and "app.js?v=34" in readme
           and "inferSpeaker" in readme and "chat-turn-bubble" in readme and "cropSquareImageDataUrl" in readme
           and "제미나이 3.1 Flash Lite Image" in readme and "entity.avatar" in readme)
-    check("v1.4.2: index.html cache busters style.css?v=26 · app.js?v=33 + caption 버전 v1.5.1",
-          'href="style.css?v=26"' in html and 'src="app.js?v=33"' in html
-          and 'id="appVersion"' in html and "버전 v1.5.1" in html
-          and "스토리 스튜디오 v1.5.1" in html)
-    check("v1.4.2: app.js APP_VERSION = 1.5.1 and DEFAULT_SETTINGS.viewMode = 'novel'",
-          "var APP_VERSION = '1.5.1';" in app_src
+    check("v1.4.2: index.html cache busters style.css?v=27 · app.js?v=34 + caption 버전 v1.6.0",
+          'href="style.css?v=27"' in html and 'src="app.js?v=34"' in html
+          and 'id="appVersion"' in html and "버전 v1.6.0" in html
+          and "스토리 스튜디오 v1.6.0" in html)
+    check("v1.4.2: app.js APP_VERSION = 1.6.0 and DEFAULT_SETTINGS.viewMode = 'novel'",
+          "var APP_VERSION = '1.6.0';" in app_src
           and jsjson("__StoryWeb.DEFAULT_SETTINGS").get("viewMode") == "novel"
-          and js("__StoryWeb.APP_VERSION") == "1.5.1")
+          and js("__StoryWeb.APP_VERSION") == "1.6.0")
 
     # ---------- (2) HTML · CSS 정적 ----------
     check("v1.4.2 HTML: view mode control in settings (📖 소설형 / 💬 채팅·나레이션형 seg group #viewModeGroup) + quick toggle #btnViewMode",
@@ -5086,9 +5086,9 @@ def main():
           bubble_w <= chat_inner and head_w <= chat_inner,
           "bubble=%.1f head=%.1f inner=%d" % (bubble_w, head_w, chat_inner))
     header_html = re.search(r'<header id="topbar".*?</header>', html, re.S).group(0)
-    check("v1.4.2 mobile 390px: topbar still has only 5 icons (no extra header button; toggle lives in composer toolbar) — model select keeps ≥150px",
-          "btnViewMode" not in header_html and "btnViewMode" in html
-          and 390 - (5 * 34 + 5 * 4 + 16) >= 150)
+    check("v1.6.0 mobile 390px: extra topbar button is only 🛏️ 내 방 (toggle stays in composer toolbar) — 6 icons at 32px keep ≥150px for model select",
+          "btnViewMode" not in header_html and "btnViewMode" in html and 'id="btnRoom"' in header_html
+          and 390 - (6 * 32 + 6 * 4 + 16) >= 150)
 
     # ---------- (3) 순수 함수 — 보기 모드 · 화자 추론 · 세그먼트 · 아바타 ----------
     vctx = make_story_ctx(app_src)
@@ -5167,11 +5167,12 @@ def main():
           and "기차가 덜컹거리며 달렸다." not in bub1
           and "흥, 네가 뭘 안다고." in bub1 and '<em class="action">' in bub1
           and '<span class="dialogue">' in bub1, chat_html[:300])
-    check("v1.4.2 renderChatNarrative DOM: speaker name + small round avatar badge above bubble, initials deterministic (드말 · 론위)",
+    check("v1.6.0 renderChatNarrative DOM: speaker name + 자동 기본 초상화(드레이코→draco.webp · 론→ron.webp) above bubble",
           '<div class="chat-turn-head">' in chat_html
           and '<span class="chat-speaker">드레이코 말포이</span>' in chat_html
-          and "chat-avatar chat-avatar-default" in chat_html and "data-avatar-color=" in chat_html
-          and ">드말</span>" in chat_html and ">론위</span>" in chat_html)
+          and "chat-avatar chat-avatar-portrait" in chat_html
+          and './assets/portraits/draco.webp' in chat_html and './assets/portraits/ron.webp' in chat_html,
+          chat_html[:300])
     nameless = vctx.eval("__StoryWeb.renderChatNarrative(" + json.dumps('여관 주인은 컵을 닦았다.\n\n"일찍 일어났네."', ensure_ascii=False) + ")")
     check("v1.4.2 renderChatNarrative: unclear speaker → clean nameless bubble (chat-turn-nameless, no head) while narration stays outside",
           'class="chat-turn chat-turn-nameless"' in nameless and "chat-turn-head" not in nameless
@@ -5316,14 +5317,15 @@ def main():
           and "채팅·나레이션형으로 보는 중" in ej("__toasts")[-1])
     m_bub_tom = re.search(r'<div class="chat-turn" data-speaker="톰 리들">.*?</div></div>', chat_html2, re.S)
     bub_tom = m_bub_tom.group(0) if m_bub_tom else ""
-    check("v1.4.2 E2E view: chat DOM — narration flows without bubble, 톰 리들 bubble has name + initial avatar + dialogue, narration outside bubble",
+    check("v1.6.0 E2E view: chat DOM — narration flows without bubble, 톰 리들 bubble has name + 자동 기본 초상화(tom.webp) + dialogue, narration outside bubble",
           '<p class="chat-narration">기차가 덜컹거렸다.</p>' in chat_html2
           and '<p class="chat-narration">1991년 9월 1일' not in chat_html2
           and 'class="scene-head chat-scene-head"' in chat_html2
-          and '<span class="chat-speaker">톰 리들</span>' in chat_html2 and ">톰리</span>" in chat_html2
+          and '<span class="chat-speaker">톰 리들</span>' in chat_html2
+          and './assets/portraits/tom.webp' in chat_html2
           and "이제야 받네." in bub_tom and "기차가 덜컹거렸다." not in bub_tom
           and chat_html2.count('data-speaker="톰 리들"') == 2
-          and ">론위</span>" in chat_html2 and '<span class="chat-speaker">론 위즐리</span>' in chat_html2, chat_html2[:300])
+          and './assets/portraits/ron.webp' in chat_html2 and '<span class="chat-speaker">론 위즐리</span>' in chat_html2, chat_html2[:300])
     m_user_bub = re.search(r'<div class="chat-turn is-user".*?</div></div>', chat_html2, re.S)
     user_bub = m_user_bub.group(0) if m_user_bub else ""
     check("v1.4.3 E2E view: user message is right-aligned player bubble (.chat-turn.is-user) WITHOUT avatar/speaker head (clean bubble only)",
@@ -5425,11 +5427,22 @@ def main():
     js_async(e2ctx, "__memClick('clear-avatar', %d)" % eid)
     ent_cleared = js_async(e2ctx, "__StoryWeb.dbGet('entities', %d).then(function(e){return e.avatar;})" % eid)
     chat_default = e2ctx.eval("__StoryWeb.dom.messages.innerHTML")
-    check("v1.4.2 E2E clear: 기본 아바타로 되돌리기 removes entity.avatar from IndexedDB and restores the default initial badge",
+    check("v1.6.0 E2E clear: 기본 아바타로 되돌리기 removes entity.avatar from IndexedDB and restores the 15인 기본 초상화 (tom.webp)",
           ent_cleared is None
-          and 'data-avatar-for="톰 리들"><img' not in chat_default
-          and ">톰리</span>" in chat_default
-          and "기본 아바타로 되돌렸어요" in ej("__toasts")[-1])
+          and 'data-avatar-for="톰 리들"><img src="./assets/portraits/tom.webp"' in chat_default
+          and "기본 초상화로 되돌렸어요" in ej("__toasts")[-1])
+    js_async(e2ctx, "__memClick('hide-portrait', %d)" % eid)
+    ent_hidden = js_async(e2ctx, "__StoryWeb.dbGet('entities', %d).then(function(e){return {cleared:e.avatarCleared, avatar:e.avatar};})" % eid)
+    chat_badge = e2ctx.eval("__StoryWeb.dom.messages.innerHTML")
+    check("v1.6.0 E2E hide-portrait: avatarCleared=1 → 이니셜 배지(톰리)로 보이고, show-portrait로 다시 기본 초상화",
+          ent_hidden.get("cleared") == 1 and ent_hidden.get("avatar") is None
+          and 'data-avatar-for="톰 리들"><img' not in chat_badge and ">톰리</span>" in chat_badge
+          and "이니셜 배지로 보여 줄게요" in ej("__toasts")[-1])
+    js_async(e2ctx, "__memClick('show-portrait', %d)" % eid)
+    ent_shown = js_async(e2ctx, "__StoryWeb.dbGet('entities', %d).then(function(e){return e.avatarCleared;})" % eid)
+    chat_restored = e2ctx.eval("__StoryWeb.dom.messages.innerHTML")
+    check("v1.6.0 E2E show-portrait: avatarCleared 삭제 → tom.webp 기본 초상화 복귀",
+          ent_shown is None and './assets/portraits/tom.webp' in chat_restored)
 
     # 플레이어(페르소나) 아바타
     e2ctx.eval("globalThis.__cropOut = 'UEVSU09OQQ==';")
@@ -5523,14 +5536,14 @@ def main():
 
     # ---------- (1) 버전 · README · 캐시 버스터 ----------
     check("v1.4.3: README has v1.4.3 fix bullet (isPlayerSpeakerCandidate · isNarrationDominantParagraph · 사용자 말풍선 아이콘 제거) and version line",
-          "v1.4.3" in readme and "`APP_VERSION = 1.5.1`" in readme
-          and "style.css?v=26" in readme and "app.js?v=33" in readme
+          "v1.4.3" in readme and "`APP_VERSION = 1.6.0`" in readme
+          and "style.css?v=27" in readme and "app.js?v=34" in readme
           and "isPlayerSpeakerCandidate" in readme and "isNarrationDominantParagraph" in readme
           and "직전 절의 주어" in readme and "프로필 아이콘" in readme)
-    check("v1.4.3: index.html style.css?v=26 · app.js?v=33 + caption 버전 v1.5.1 / 스토리 스튜디오 v1.5.1",
-          'href="style.css?v=26"' in html and 'src="app.js?v=33"' in html
-          and "버전 v1.5.1" in html and "스토리 스튜디오 v1.5.1" in html)
-    check("v1.4.3: APP_VERSION = '1.5.0'", "var APP_VERSION = '1.5.1';" in app_src)
+    check("v1.4.3: index.html style.css?v=27 · app.js?v=34 + caption 버전 v1.6.0 / 스토리 스튜디오 v1.6.0",
+          'href="style.css?v=27"' in html and 'src="app.js?v=34"' in html
+          and "버전 v1.6.0" in html and "스토리 스튜디오 v1.6.0" in html)
+    check("v1.4.3: APP_VERSION = '1.5.0'", "var APP_VERSION = '1.6.0';" in app_src)
 
     # ---------- (2) 플레이어(페르소나) 판별 · AI 답변 화자 추론 ----------
     rctx = make_story_ctx(app_src)
@@ -5629,15 +5642,15 @@ def main():
     # ---------- (1) 버전 · README · 캐시 버스터 · DB 스키마 ----------
     check("v1.5.0: README has relation graph + POV bullets and version line (DB_VERSION 3 · povLogs)",
           "나 중심 인물 관계도 망" in readme and "상대방 시선(POV) 속마음" in readme
-          and "`APP_VERSION = 1.5.1`" in readme and "style.css?v=26" in readme and "app.js?v=33" in readme
+          and "`APP_VERSION = 1.6.0`" in readme and "style.css?v=27" in readme and "app.js?v=34" in readme
           and "DB_VERSION = 3" in readme and "povLogs" in readme
           and "buildRelationGraphLayout" in readme and "POV_SYSTEM_PROMPT" in readme
           and "selectPovContext" in readme and "💭 한 줄 속마음" in readme and "relationshipTone" in readme)
-    check("v1.5.0: index.html cache busters style.css?v=26 · app.js?v=33 + caption 버전 v1.5.1 / 스토리 스튜디오 v1.5.1",
-          'href="style.css?v=26"' in html and 'src="app.js?v=33"' in html
-          and "버전 v1.5.1" in html and "스토리 스튜디오 v1.5.1" in html)
-    check("v1.5.0: app.js APP_VERSION = 1.5.1 · DB_VERSION = 3 · povLogs store in openDB & wipeScenarioData",
-          "var APP_VERSION = '1.5.1';" in app_src and "var DB_VERSION = 3;" in app_src
+    check("v1.5.0: index.html cache busters style.css?v=27 · app.js?v=34 + caption 버전 v1.6.0 / 스토리 스튜디오 v1.6.0",
+          'href="style.css?v=27"' in html and 'src="app.js?v=34"' in html
+          and "버전 v1.6.0" in html and "스토리 스튜디오 v1.6.0" in html)
+    check("v1.5.0: app.js APP_VERSION = 1.6.0 · DB_VERSION = 3 · povLogs store in openDB & wipeScenarioData",
+          "var APP_VERSION = '1.6.0';" in app_src and "var DB_VERSION = 3;" in app_src
           and "'chronicles', 'illustrations', 'povLogs']" in app_src
           and "'summaries', 'chronicles', 'illustrations', 'povLogs'];" in app_src)
 
@@ -5882,18 +5895,20 @@ def main():
           and "⭐ 중요 인물만 (10)" in graph_html and "전체 (12)" in graph_html
           and 'data-rel-detail' not in graph_html,
           "nodes=%d" % graph_html.count("data-graph-node="))
-    check("v1.5.0 E2E graph: each node shows avatar initials or photo + name label; relation colors follow tone (톰=warm, 말포이=tense)",
+    check("v1.6.0 E2E graph: each node shows 자동 기본 초상화(tom.webp 등) or initials for 오리지널 인물 + name label; relation colors follow tone (톰=warm, 말포이=tense)",
           'class="rel-node tone-warm ring-inner important" data-graph-node="%d"' % tom_id in graph_html
-          and 'class="rel-initials"' in graph_html and 'class="rel-node-label"' in graph_html
-          and ">톰리</text>" in graph_html and ">톰 리들</text>" in graph_html and ">드레이코…</text>" in graph_html
+          and 'class="rel-avatar-img"' in graph_html and 'href="./assets/portraits/tom.webp"' in graph_html
+          and 'href="./assets/portraits/draco.webp"' in graph_html
+          and 'class="rel-node-label"' in graph_html
+          and ">톰 리들</text>" in graph_html and ">드레이코…</text>" in graph_html
           and 'aria-label="톰 리들 — 호감·우호"' in graph_html
           and 'aria-label="드레이코 말포이 — 긴장·적대"' in graph_html)
-
     js_async(e3ctx, "__memAct('set-graph-filter', {filter:'all'})")
     all_html = e3ctx.eval("__StoryWeb.dom.memBody.innerHTML")
-    check("v1.5.0 E2E graph filter: 전체 shows all 12 entities (nodes + edges), inside 10 + outer 2",
+    check("v1.5.0 E2E graph filter: 전체 shows all 12 entities (nodes + edges), inside 10 + outer 2; 오리지널 인물은 이니셜 배지",
           all_html.count("data-graph-node=") == 12 and all_html.count("data-graph-edge=") == 12
-          and all_html.count("ring-outer") >= 2 and "⭐ 중요 인물만 (10)" in all_html and "전체 (12)" in all_html)
+          and all_html.count("ring-outer") >= 2 and "⭐ 중요 인물만 (10)" in all_html and "전체 (12)" in all_html
+          and 'class="rel-initials"' in all_html)
 
     js_async(e3ctx, "__graphTap(%d)" % tom_id)
     detail_html = e3ctx.eval("__StoryWeb.dom.memBody.innerHTML")
@@ -6100,11 +6115,11 @@ def main():
     section("36. v1.5.1 — 👁️ 인물별 시점·정보 비대칭 (마지막 등장 턴 기준)")
 
     # ---------- (1) 버전 · 문서 ----------
-    check("v1.5.1: APP_VERSION = 1.5.1 · index.html style.css?v=26 · app.js?v=33 + caption 버전 v1.5.1 / 스토리 스튜디오 v1.5.1 · README version line",
-          "var APP_VERSION = '1.5.1';" in app_src
-          and 'href="style.css?v=26"' in html and 'src="app.js?v=33"' in html
-          and "버전 v1.5.1" in html and "스토리 스튜디오 v1.5.1" in html
-          and "`APP_VERSION = 1.5.1`" in readme and "style.css?v=26" in readme and "app.js?v=33" in readme
+    check("v1.5.1: APP_VERSION = 1.6.0 · index.html style.css?v=27 · app.js?v=34 + caption 버전 v1.6.0 / 스토리 스튜디오 v1.6.0 · README version line",
+          "var APP_VERSION = '1.6.0';" in app_src
+          and 'href="style.css?v=27"' in html and 'src="app.js?v=34"' in html
+          and "버전 v1.6.0" in html and "스토리 스튜디오 v1.6.0" in html
+          and "`APP_VERSION = 1.6.0`" in readme and "style.css?v=27" in readme and "app.js?v=34" in readme
           and "인물별 시점·정보 비대칭" in readme and "anchorTurn" in readme and "인물별 정보 제한" in readme)
     check("v1.5.1: POV_SYSTEM_PROMPT has information-asymmetry rules (only what was directly witnessed/heard · never narrate unseen daily life · last shared event)",
           "자신이 직접 그 자리에 있었거나 주인공에게 직접 들은 사건만 압니다" in app_src
@@ -6286,6 +6301,580 @@ def main():
           and "[인물 행동 원칙 — 인물별 정보 제한]" in default_prompt151
           and "[인물별 정보 제한]" in default_prompt151,
           legacy_prompt151[:400])
+
+    # ------------------------------------------------------------------
+    section("37. v1.6.0 — 🖼️ 15인 기본 초상화 · 🛏️ 나만의 방(마이룸) · 🎭 화자 변경/반응 묘사 제외")
+
+    # ---------- (1) 버전 · 문서 ----------
+    check("v1.6.0: APP_VERSION = 1.6.0 · index.html style.css?v=27 · app.js?v=34 + caption 버전 v1.6.0 / 스토리 스튜디오 v1.6.0 · README version line",
+          "var APP_VERSION = '1.6.0';" in app_src
+          and 'href="style.css?v=27"' in html and 'src="app.js?v=34"' in html
+          and "버전 v1.6.0" in html and "스토리 스튜디오 v1.6.0" in html
+          and "`APP_VERSION = 1.6.0`" in readme and "style.css?v=27" in readme and "app.js?v=34" in readme
+          and "15인 반실사" in readme and "나만의 방" in readme and "speakerOverrides" in readme
+          and "isReactionOnlySentence" in readme and "room_items_add" in readme)
+
+    # ---------- (2) HTML · CSS 정적 ----------
+    topbar16 = re.search(r'<header id="topbar".*?</header>', html, re.S).group(0)
+    check("v1.6.0 HTML: 상단 바 #btnRoom(🛏️ 내 방 아이콘 SVG) · ☰ 설정 #btnOpenRoom · #roomModal/#roomSheet/#roomBody/#roomSceneBadge · #speakerPicker/#speakerPickerBody",
+          'id="btnRoom"' in topbar16 and 'class="icon-btn room-btn"' in topbar16
+          and 'id="btnOpenRoom"' in html and '🛏️ 내 방 열기' in html
+          and 'id="roomModal" hidden' in html and 'id="roomSheet"' in html and 'id="roomBody"' in html
+          and 'id="roomSceneBadge"' in html and 'id="btnRoomClose"' in html
+          and 'id="speakerPicker" hidden' in html and 'id="speakerPickerBody"' in html
+          and 'id="btnSpeakerPickerClose"' in html)
+    check("v1.6.0 CSS: 🛏️ 내 방 모달·방 스테이지·창밖 하늘(시간대/계절/날씨)·오브젝트·선반·소품 아이콘·패널·속마음 연결 + 🎭 화자 선택기/이름표 버튼 스타일",
+          all(s in css for s in [
+              "#roomModal {", "#roomModal[hidden] { display: none; }", "#roomSheet {", ".room-stage {", ".room-stage[data-time=\"night\"]",
+              ".room-stage[data-season=\"winter\"]", ".room-window {", ".room-stars {", ".room-precip {",
+              ".room-frame {", ".room-calendar {", ".room-mirror {", ".room-diary {", ".room-shelf {",
+              ".room-item {", ".room-item-icon {", ".room-panel {", ".room-panel-world {",
+              ".room-chip {", ".room-item-actions {",
+              "html.room-open, html.room-open body { overflow: hidden; }", ".pov-item-context {",
+              "#speakerPicker {", "#speakerPicker[hidden] { display: none; }", "#speakerPickerSheet {",
+              ".sp-grid {", ".sp-item {", ".chat-speaker-btn {", ".chat-speaker-add {",
+              "html.speaker-open, html.speaker-open body { overflow: hidden; }",
+              "@keyframes roomRain", "@keyframes roomSnow"]))
+    m420c_i = css.find("@media (max-width: 420px)")
+    m420c_end = css.find("\n}\n", m420c_i)
+    media420c = css[m420c_i:m420c_end + 3] if m420c_i >= 0 and m420c_end > 0 else ""
+    check("v1.6.0 mobile 390px: @media (max-width: 420px) — 상단 바 아이콘 32px(6개) · #roomModal padding 8 · #roomSheet calc(100dvh - 16px) · .room-stage 2열(104px + 1fr) · .room-item 76px · #speakerPicker 10px",
+          "#topbar .icon-btn { width: 32px; }" in media420c
+          and "#roomModal { padding: 8px; }" in media420c
+          and "#roomSheet { max-height: calc(100dvh - 16px); }" in media420c
+          and "grid-template-columns: 104px minmax(0, 1fr);" in media420c
+          and ".room-item { width: 76px; }" in media420c
+          and "#speakerPicker { padding: 10px; }" in media420c)
+    room_inner_390 = 390 - 8 * 2 - 8 * 2 - 10 * 2 - 2
+    room_cal_390 = room_inner_390 - 104 - 8
+    check("v1.6.0 mobile 390px arithmetic: 방 스테이지 내용폭 334px → 벽 액자 104px + 간격 8px + 달력 %dpx(≥120) / 모델 선택칸 %dpx(≥150)" % (room_cal_390, 390 - (6 * 32 + 6 * 4 + 16)),
+          room_cal_390 >= 120 and 390 - (6 * 32 + 6 * 4 + 16) >= 150)
+
+    # ---------- (3) 15개 초상화 파일 실재·형식 ----------
+    PORTRAIT_KEYS16 = ['draco', 'tom', 'harry', 'hermione', 'ron', 'terry', 'anthony', 'padma', 'mandy',
+                       'su-li', 'pansy', 'mcgonagall', 'snape', 'dumbledore', 'flitwick']
+    portrait_dir16 = os.path.join(WEB, "assets", "portraits")
+    p_bad = []
+    for pk in PORTRAIT_KEYS16:
+        fp = os.path.join(portrait_dir16, pk + ".webp")
+        if not os.path.isfile(fp):
+            p_bad.append(pk + ":missing")
+            continue
+        raw = open(fp, "rb").read()
+        if not (raw[:4] == b"RIFF" and raw[8:12] == b"WEBP"):
+            p_bad.append(pk + ":not-webp")
+        if not (8000 <= len(raw) <= 16000):
+            p_bad.append(pk + ":size=%d" % len(raw))
+    check("v1.6.0: 15개 기본 초상화 assets/portraits/<key>.webp 실재 · WebP · 장당 8~16KB(약 10~15KB)",
+          len(PORTRAIT_KEYS16) == 15 and not p_bad, str(p_bad))
+    try:
+        from PIL import Image as _PILImage16
+        p_dims = [_PILImage16.open(os.path.join(portrait_dir16, pk + ".webp")).size for pk in PORTRAIT_KEYS16]
+        dims_ok16 = all(sz == (200, 200) for sz in p_dims)
+    except Exception:
+        dims_ok16 = True
+    check("v1.6.0: 모든 기본 초상화 200×200px (정사각 중앙 크롭)", dims_ok16)
+
+    # ---------- (4) resolveEntityAvatar · getEntityAvatarUrl 자동 매핑 ----------
+    p16 = make_story_ctx(app_src)
+
+    def p16j(expr):
+        return json.loads(p16.eval("JSON.stringify(" + expr + ")"))
+
+    alias_pairs16 = [
+        ('드레이코 말포이', 'draco'), ('말포이', 'draco'),
+        ('톰 리들', 'tom'), ('톰', 'tom'), ('톰 리들 (과거의 편린)', 'tom'),
+        ('해리 포터', 'harry'), ('해리', 'harry'),
+        ('헤르미온느 그레인저', 'hermione'), ('헤르미온느', 'hermione'),
+        ('론 위즐리', 'ron'), ('론', 'ron'),
+        ('테리 부트', 'terry'), ('테리', 'terry'),
+        ('앤서니 골드스틴', 'anthony'), ('앤서니', 'anthony'),
+        ('파드마 파틸', 'padma'), ('파드마', 'padma'),
+        ('맨디 브로클허스트', 'mandy'), ('맨디', 'mandy'),
+        ('수 리', 'su-li'), ('수 리 (Su Li)', 'su-li'),
+        ('팬시 파킨슨', 'pansy'), ('팬시', 'pansy'),
+        ('미네르바 맥고나걸', 'mcgonagall'), ('맥고나걸 교수', 'mcgonagall'),
+        ('세베루스 스네이프', 'snape'), ('스네이프 교수', 'snape'),
+        ('알버스 덤블도어', 'dumbledore'), ('덤블도어 교장', 'dumbledore'),
+        ('필리우스 플리트윅', 'flitwick'), ('플리트윅 교수', 'flitwick'),
+    ]
+    alias_bad16 = []
+    for aname, akey in alias_pairs16:
+        got = p16.eval("__StoryWeb.portraitKeyForName(" + json.dumps(aname, ensure_ascii=False) + ")")
+        if got != akey:
+            alias_bad16.append((aname, akey, got))
+    check("v1.6.0 portraitKeyForName: 15인 이름·별칭(괄호 부연 포함) → 해당 초상화 key (31개 별칭 전부 매칭)",
+          not alias_bad16, str(alias_bad16))
+    tom_res = p16j("__StoryWeb.resolveEntityAvatar({name:'톰 리들 (과거의 편린)'})")
+    tom_custom = p16j("__StoryWeb.resolveEntityAvatar({name:'톰 리들', avatar:'data:image/webp;base64,AAAA'})")
+    tom_hidden = p16j("__StoryWeb.resolveEntityAvatar({name:'톰 리들', avatarCleared:1})")
+    riki_res = p16j("__StoryWeb.resolveEntityAvatar({name:'톰 리키'})")
+    heily_res = p16j("__StoryWeb.resolveEntityAvatar({name:'헤일리 송'})")
+    alias_ent = p16j("__StoryWeb.resolveEntityAvatar({name:'오리지널 아이', aliases:['말포이']})")
+    check("v1.6.0 resolveEntityAvatar: 이름 매칭 → ./assets/portraits/tom.webp (source portrait) · 커스텀 avatar 우선(custom) · avatarCleared=1 → 이니셜 배지(badge) · '톰 리키'/'헤일리 송' 같은 오리지널은 배지 · aliases로도 매칭",
+          tom_res == {"url": "./assets/portraits/tom.webp", "source": "portrait", "key": "tom"}
+          and tom_custom == {"url": "data:image/webp;base64,AAAA", "source": "custom", "key": ""}
+          and tom_hidden == {"url": "", "source": "badge", "key": ""}
+          and riki_res == {"url": "", "source": "badge", "key": ""}
+          and heily_res == {"url": "", "source": "badge", "key": ""}
+          and alias_ent == {"url": "./assets/portraits/draco.webp", "source": "portrait", "key": "draco"},
+          json.dumps([tom_res, tom_custom, tom_hidden, riki_res, alias_ent], ensure_ascii=False))
+    badge_portrait = p16.eval("__StoryWeb.avatarBadgeHtml('톰 리들', {entity:{name:'톰 리들'}})")
+    badge_orig = p16.eval("__StoryWeb.avatarBadgeHtml('톰 리키', {entity:{name:'톰 리키'}})")
+    badge_cleared = p16.eval("__StoryWeb.avatarBadgeHtml('톰 리들', {entity:{name:'톰 리들', avatarCleared:1}})")
+    check("v1.6.0 avatarBadgeHtml(entity): 기본 초상화는 chat-avatar-portrait <img src=./assets/portraits/tom.webp> · 오리지널/숨김은 chat-avatar-default 이니셜 배지",
+          "chat-avatar chat-avatar-portrait" in badge_portrait and '<img src="./assets/portraits/tom.webp"' in badge_portrait
+          and "chat-avatar-default" in badge_orig and ">톰리</span>" in badge_orig
+          and "chat-avatar-default" in badge_cleared and ">톰리</span>" in badge_cleared and "<img" not in badge_cleared)
+    check("v1.6.0 getEntityAvatarUrl: 수 리 → ./assets/portraits/su-li.webp · 오리지널은 빈 문자열",
+          p16.eval("__StoryWeb.getEntityAvatarUrl({name:'수 리'})") == "./assets/portraits/su-li.webp"
+          and p16.eval("__StoryWeb.getEntityAvatarUrl({name:'리키'})") == "")
+
+    # ---------- (5) E2E — 🛏️ 나만의 방 ----------
+    r16 = make_story_ctx(app_src)
+
+    def r16j(expr):
+        return json.loads(r16.eval("JSON.stringify(" + expr + ")"))
+
+    js_async(r16, "__StoryWeb.openDB()")
+    js_async(r16, "__StoryWeb.loadSettings()")
+    js_async(r16, "__StoryWeb.dbPut('settings', {key:'apiKey', value:'sk-or-test'})")
+    js_async(r16, "__StoryWeb.loadSettings()")
+    sid16 = js_async(r16, "__StoryWeb.createScenario({title:'나만의 방 테스트', subtitle:'아지트', systemPrompt:'세계관', personaName:'헤일리 송', personaText:'11살 여자아이, 래번클로', opening:''})")
+    r16_entities = [
+        {"scenarioId": sid16, "name": "톰 리들", "category": "current", "traits": "냉철하고 계산적이다", "attitude": "주인공에게 호기심과 경계심", "facts": ["슬리데린 1학년"], "firstTurn": 2, "active": 1},
+        {"scenarioId": sid16, "name": "드레이코 말포이", "category": "current", "traits": "거만하고 급하다", "attitude": "주인공을 신경 쓰고 있다", "facts": ["말포이 가문"], "firstTurn": 1, "active": 1, "pinned": 1},
+        {"scenarioId": sid16, "name": "헤일리 송", "category": "current", "traits": "호기심 많다", "attitude": "", "facts": [], "firstTurn": 1, "active": 1},
+    ]
+    for ent16 in r16_entities:
+        js_async(r16, "__StoryWeb.dbAdd('entities', " + json.dumps(ent16, ensure_ascii=False) + ")")
+    js_async(r16, "__StoryWeb.dbAdd('events', " + json.dumps({"scenarioId": sid16, "turnNum": 3, "location": "도서관", "importance": "높음", "title": "도서관의 선물", "detail": "톰 리들이 낡은 잉크와 깃펜을 건넸다.", "active": 1, "createdAt": "2026-12-24T12:00:00Z"}, ensure_ascii=False) + ")")
+    js_async(r16, "__StoryWeb.dbAdd('foreshadowing', " + json.dumps({"scenarioId": sid16, "turnNum": 4, "title": "주말 약속", "detail": "말포이와 주말에 만나기로 했다.", "importance": "높음", "resolved": 0, "createdAt": "2026-12-24T12:00:00Z"}, ensure_ascii=False) + ")")
+
+    r16_msgs = [
+        (1, "user", "*행동* 헤일리가 래번클로 휴게실에서 기지개를 켰다."),
+        (1, "assistant", "1991년 12월 24일 · 밤 · 래번클로 기숙사 방\n\n*창밖으로 바람이 세게 불었다.* 오늘은 유난히 피곤한 하루였다. 말포이가 문가에 기대어 서 있었다."),
+        (2, "user", "*행동* 헤일리가 도서관으로 걸어갔다."),
+        (2, "assistant", "1991년 12월 24일 · 밤 · 도서관\n\n*톰 리들이 낡은 잉크병과 깃펜을 내밀었다.* \"이걸로 써라.\""),
+        (3, "assistant", "1991년 12월 24일 · 밤 · 도서관\n\n*톰 리들은 책장 너머로 사라졌다.*"),
+        (4, "assistant", "1991년 12월 24일 · 밤 · 복도\n\n*드레이코 말포이가 복도에서 기다리고 있었다.* \"주말 약속은 지킬 거지?\""),
+        (5, "assistant", "1991년 12월 24일 · 밤 · 래번클로 기숙사 방\n\n*드레이코 말포이는 웃고 있었다.*"),
+    ]
+    for mt16, mrole16, mtext16 in r16_msgs:
+        rec16 = {"scenarioId": sid16, "turnNum": mt16, "role": mrole16, "content": mtext16, "kind": "chat",
+                 "createdAt": "2026-12-24T12:0%d:00Z" % mt16, "variants": [{"content": mtext16}]}
+        js_async(r16, "__StoryWeb.dbAdd('messages', " + json.dumps(rec16, ensure_ascii=False) + ")")
+    ill_msg_id = js_async(r16, "__StoryWeb.getAllMessages(%d).then(function(a){var m=a.filter(function(x){return x.turnNum===4 && x.role==='assistant';})[0]; return m?m.id:0;})" % sid16)
+    js_async(r16, "__StoryWeb.dbAdd('illustrations', " + json.dumps({"scenarioId": sid16, "messageId": ill_msg_id, "turnNum": 4, "prompt": "도서관 장면", "dataUrl": "data:image/webp;base64,SUxMVVNU", "model": "google/gemini-3.1-flash-lite-image", "costUsd": 0.01, "motion": True, "createdAt": "2026-12-24T12:04:00Z"}, ensure_ascii=False) + ")")
+    js_async(r16, "__StoryWeb.activateScenario(%d)" % sid16)
+    r16.eval("""
+    (function () {
+      var sc = __StoryWeb.state.scenario;
+      sc.world = Object.assign({}, sc.world, { date_str: '1991년 12월 24일', time_str: '밤', location: '래번클로 기숙사 방', dormitory: '래번클로' });
+      sc.roomItems = [{ id: 1, name: '톰 리들의 잉크와 깃펜', from: '톰 리들', turn: 2, note: '도서관에서 몰래 건네주었다.', iconKey: 'quill', createdAt: '2026-12-24T12:02:00Z' }];
+    })();
+    """)
+    js_async(r16, "__StoryWeb.dbPut('scenarios', __StoryWeb.state.scenario)")
+    js_async(r16, "__StoryWeb.loadScenario()")
+    r16.eval("""
+    globalThis.__toasts = [];
+    __StoryWeb.dom.toastWrap = { appendChild: function (el) { __toasts.push(String(el.textContent || '')); } };
+    __StoryWeb.dom.messages = { innerHTML: '', querySelector: function () { return null; } };
+    __StoryWeb.dom.roomModal = { hidden: true };
+    __StoryWeb.dom.roomBody = { innerHTML: '' };
+    __StoryWeb.dom.roomSceneBadge = { textContent: '' };
+    __StoryWeb.dom.archiveModal = { hidden: true };
+    __StoryWeb.dom.archiveBody = { innerHTML: '' };
+    __StoryWeb.dom.archiveTabs = null;
+    __StoryWeb.dom.ebookModal = { hidden: true };
+    __StoryWeb.dom.ebookBody = { innerHTML: '' };
+    __StoryWeb.dom.ebookChapterSelect = { innerHTML: '', value: '' };
+    __StoryWeb.dom.povModal = { hidden: true };
+    __StoryWeb.dom.povBody = { innerHTML: '' };
+    __StoryWeb.dom.povTargetBadge = { textContent: '' };
+    __StoryWeb.dom.povStatus = { textContent: '' };
+    __StoryWeb.dom.btnPovGenerate = { disabled: false, textContent: '' };
+    __StoryWeb.dom.lightbox = { hidden: true };
+    globalThis.__roomAct = function (act, opts) {
+      opts = opts || {};
+      var attrs = { 'data-room-act': act };
+      if (opts.condition) attrs['data-condition'] = opts.condition;
+      if (opts.outfit) attrs['data-outfit'] = opts.outfit;
+      if (opts.itemId != null) attrs['data-item-id'] = String(opts.itemId);
+      if (opts.eid != null) attrs['data-pov-entity'] = String(opts.eid);
+      var btn = { getAttribute: function (k) { return attrs[k] != null ? attrs[k] : null; } };
+      return __StoryWeb.onRoomClick({ target: { closest: function (sel) { return sel === '[data-room-act]' ? btn : null; } } });
+    };
+    """)
+
+    opened16 = r16.eval("__StoryWeb.openRoomModal()")
+    room_html = r16.eval("__StoryWeb.dom.roomBody.innerHTML")
+    badge16 = r16.eval("__StoryWeb.dom.roomSceneBadge.textContent")
+    check("v1.6.0 E2E room open: #roomModal 열림 · 창밖 세계 상태 반영 — data-time=\"night\" data-season=\"winter\" data-weather=\"wind\" · 배지 '겨울 · 밤 · 바람'",
+          opened16 is True and r16.eval("__StoryWeb.dom.roomModal.hidden") is False
+          and 'class="room-stage" id="roomStage" data-time="night" data-season="winter" data-weather="wind"' in room_html
+          and badge16 == "겨울 · 밤 · 바람"
+          and 'id="roomSkyLabel"' in room_html and '🪟 창밖 · 겨울 · 밤 · 바람' in room_html,
+          badge16)
+    check("v1.6.0 E2E room objects: 벽 액자(최근 장면 T.4 img) · 달력(12월 24일 · 밤 · 래번클로 기숙사 방) · 내 상태 카드(헤일리 송 · 😪 피곤함 자동 · 파자마 자동) · 다이어리 · 도구 3버튼",
+          'data-room-act="frame"' in room_html and 'data:image/webp;base64,SUxMVVNU' in room_html and '최근 장면 · T.4' in room_html
+          and 'data-room-act="calendar"' in room_html and '>12월</span>' in room_html and '>24</span>' in room_html
+          and '밤 · 래번클로 기숙사 방' in room_html and '📅 주요 사건·일정' in room_html
+          and 'data-room-act="mirror"' in room_html and '헤일리 송' in room_html
+          and '😪 피곤함' in room_html and '파자마' in room_html and '🪞 내 상태 카드' in room_html
+          and 'data-room-act="diary"' in room_html and '스토리 회고 · 연대기' in room_html
+          and 'data-room-act="add-item"' in room_html and 'data-room-act="find-items"' in room_html and 'data-room-act="ebook"' in room_html)
+    check("v1.6.0 E2E room shelf: 추억의 소품 1개 — 톰 리들의 잉크와 깃펜(quill SVG 아이콘) · 보낸 사람 톰 리들",
+          'id="roomShelf"' in room_html and '추억의 소품' in room_html and '1개' in room_html
+          and 'class="room-item' in room_html and 'data-item-id="1"' in room_html
+          and 'class="room-item-svg"' in room_html and '톰 리들의 잉크와 깃펜' in room_html
+          and 'room-item-from">톰 리들<' in room_html)
+
+    # 창밖 계절·시간대·날씨 변화
+    r16.eval("__StoryWeb.state.scenario.world = Object.assign({}, __StoryWeb.state.scenario.world, { date_str: '1991년 4월 5일', time_str: '아침 7:30', location: '호그와트 정원' });")
+    r16.eval("__StoryWeb.state.messages.push({ id: 9001, turnNum: 6, role: 'assistant', kind: 'chat', content: '*봄비가 내렸다. 창밖으로 빗방울이 흘렀다.*', variants: [{ content: '*봄비가 내렸다. 창밖으로 빗방울이 흘렀다.*' }] });")
+    r16.eval("__StoryWeb.renderRoom();")
+    room_spring = r16.eval("__StoryWeb.dom.roomBody.innerHTML")
+    scene_spring = r16j("__StoryWeb.computeRoomScene(__StoryWeb.state.scenario, __StoryWeb.state.messages)")
+    check("v1.6.0 computeRoomScene: 4월 5일 아침 7:30 + 비 → season spring · timeOfDay morning · weather rain · 설정 자동 차림새 '래번클로 동복 교복'",
+          scene_spring["season"] == "spring" and scene_spring["seasonLabel"] == "봄"
+          and scene_spring["timeOfDay"] == "morning" and scene_spring["weather"] == "rain"
+          and scene_spring["skyLabel"] == "봄 · 아침 · 비"
+          and 'data-time="morning" data-season="spring" data-weather="rain"' in room_spring
+          and '🪟 창밖 · 봄 · 아침 · 비' in room_spring
+          and '래번클로 동복 교복' in room_spring,
+          json.dumps(scene_spring, ensure_ascii=False))
+    r16.eval("__StoryWeb.state.messages.pop(); __StoryWeb.state.scenario.world = Object.assign({}, __StoryWeb.state.scenario.world, { date_str: '1991년 12월 24일', time_str: '밤', location: '래번클로 기숙사 방' }); __StoryWeb.renderRoom();")
+
+    # 벽 액자 → 장면 앨범
+    js_async(r16, "__roomAct('frame')")
+    arch16 = r16.eval("__StoryWeb.dom.archiveBody.innerHTML")
+    check("v1.6.0 E2E 벽 액자 → 장면 앨범: room 닫힘 · #archiveModal 열림 · archiveTab album · data:image 장면 카드",
+          r16.eval("__StoryWeb.dom.roomModal.hidden") is True
+          and r16.eval("__StoryWeb.dom.archiveModal.hidden") is False
+          and r16.eval("__StoryWeb.state.archiveTab") == "album"
+          and 'data-album-card' in arch16 and 'data:image/webp;base64,SUxMVVNU' in arch16)
+    r16.eval("__StoryWeb.closeArchive();")
+
+    # 다이어리 → 스토리 회고
+    r16.eval("__StoryWeb.openRoomModal();")
+    js_async(r16, "__roomAct('diary')")
+    retro16 = r16.eval("__StoryWeb.dom.archiveBody.innerHTML")
+    check("v1.6.0 E2E 다이어리 → 스토리 회고·연대기: archiveTab retro · retro-timeline · T.3 사건 '도서관의 선물'",
+          r16.eval("__StoryWeb.dom.roomModal.hidden") is True
+          and r16.eval("__StoryWeb.dom.archiveModal.hidden") is False
+          and r16.eval("__StoryWeb.state.archiveTab") == "retro"
+          and "retro-timeline" in retro16 and "도서관의 선물" in retro16)
+    r16.eval("__StoryWeb.closeArchive();")
+
+    # 전자책
+    r16.eval("__StoryWeb.openRoomModal();")
+    js_async(r16, "__roomAct('ebook')")
+    ebook16 = r16.eval("__StoryWeb.dom.ebookBody.innerHTML")
+    check("v1.6.0 E2E 📖 전자책 버튼 → #ebookModal 열림 · 소설책 레이아웃(.ebook-page)에 '나만의 방 테스트'",
+          r16.eval("__StoryWeb.dom.roomModal.hidden") is True
+          and r16.eval("__StoryWeb.dom.ebookModal.hidden") is False
+          and "ebook-page" in ebook16 and "나만의 방 테스트" in ebook16)
+    r16.eval("__StoryWeb.closeEbook();")
+
+    # 달력 → 주요 사건·일정 패널
+    r16.eval("__StoryWeb.openRoomModal();")
+    js_async(r16, "__roomAct('calendar')")
+    ev16 = r16.eval("__StoryWeb.dom.roomBody.innerHTML")
+    check("v1.6.0 E2E 📅 달력 → 주요 사건·일정: #roomEventsPanel · 작중 날짜·시간·장소 · T.3 '도서관의 선물'(중요) · 미회수 떡밥 '주말 약속'",
+          r16.eval("__StoryWeb.state.roomPanel") == "events"
+          and 'id="roomEventsPanel"' in ev16
+          and '1991년 12월 24일 · 밤 · 래번클로 기숙사 방 · 래번클로' in ev16
+          and '도서관의 선물' in ev16 and 'T.3' in ev16 and '중요' in ev16
+          and '주말 약속' in ev16)
+
+    # 🪞 내 상태/차림새 직접 수정
+    js_async(r16, "__roomAct('mirror')")
+    st16 = r16.eval("__StoryWeb.dom.roomBody.innerHTML")
+    check("v1.6.0 E2E 🪞 내 상태 카드 → #roomStatusPanel: 컨디션 칩 8종(활기참·피곤함·부상·감기·설렘·차분함·긴장·울적함) · 차림새 칩(래번클로 동복 교복·외출복·파자마·직접 입력) · 자동 버튼",
+          r16.eval("__StoryWeb.state.roomPanel") == "status"
+          and 'id="roomStatusPanel"' in st16
+          and all(('data-condition="%s"' % lbl) in st16 for lbl in ["활기참", "피곤함", "부상", "감기", "설렘", "차분함", "긴장", "울적함"])
+          and 'data-room-act="auto-condition"' in st16
+          and 'data-outfit="래번클로 동복 교복"' in st16 and 'data-outfit="외출복"' in st16 and 'data-outfit="파자마"' in st16
+          and 'data-room-act="auto-outfit"' in st16 and 'id="roomOutfitInput"' in st16
+          and '지금 기분: <b>😪 피곤함</b>' in st16)
+    js_async(r16, "__roomAct('set-condition', {condition:'설렘'})")
+    cond_db16 = js_async(r16, "__StoryWeb.dbGet('scenarios', %d).then(function(s){return s.roomState;})" % sid16)
+    st16b = r16.eval("__StoryWeb.dom.roomBody.innerHTML")
+    check("v1.6.0 E2E 컨디션 직접 수정: '설렘' 칩 → roomState.conditionManual=true · condition='설렘' IndexedDB 저장 · 상태 카드에 💗 설렘",
+          cond_db16.get("condition") == "설렘" and cond_db16.get("conditionManual") is True
+          and '💗 설렘' in st16b and 'aria-pressed="true"' in st16b)
+    js_async(r16, "__roomAct('set-outfit', {outfit:'래번클로 동복 교복'})")
+    outf_db16 = js_async(r16, "__StoryWeb.dbGet('scenarios', %d).then(function(s){return s.roomState;})" % sid16)
+    mirror_html16 = r16.eval("__StoryWeb.dom.roomBody.innerHTML")
+    check("v1.6.0 E2E 차림새 직접 수정: '래번클로 동복 교복' 칩 → roomState.outfitManual=true · outfit 저장 · 상태 카드 문구 반영",
+          outf_db16.get("outfit") == "래번클로 동복 교복" and outf_db16.get("outfitManual") is True
+          and '👗 래번클로 동복 교복' in mirror_html16)
+    js_async(r16, "__roomAct('auto-condition')")
+    js_async(r16, "__roomAct('auto-outfit')")
+    auto_db16 = js_async(r16, "__StoryWeb.dbGet('scenarios', %d).then(function(s){return s.roomState;})" % sid16)
+    check("v1.6.0 E2E 자동으로 다시 읽기/맞추기: conditionManual·outfitManual false → 최근 대화에서 😪 피곤함 · 밤이므로 파자마 자동 복귀",
+          auto_db16.get("conditionManual") is False and auto_db16.get("outfitManual") is False
+          and "😪 피곤함" in r16.eval("__StoryWeb.dom.roomBody.innerHTML")
+          and "파자마" in r16.eval("__StoryWeb.dom.roomBody.innerHTML"))
+
+    # 소품 탭 상세 + 👁️ 그때 속마음
+    js_async(r16, "__roomAct('item', {itemId: 1})")
+    det16 = r16.eval("__StoryWeb.dom.roomBody.innerHTML")
+    check("v1.6.0 E2E 소품 탭 → 상세 카드: T.2 · 톰 리들에게서 받음 · 상황 메모 · 👁️ 그때 톰 리들의 속마음 보기 · 🗑 치우기",
+          'id="roomItemDetail"' in det16 and 'data-room-item-card="1"' in det16
+          and '톰 리들의 잉크와 깃펜' in det16 and 'T.2' in det16
+          and '톰 리들에게서 받음' in det16 and '도서관에서 몰래 건네주었다.' in det16
+          and 'data-room-act="pov-item"' in det16 and '👁️ 그때 톰 리들의 속마음 보기' in det16
+          and 'data-room-act="del-item"' in det16)
+    tom_id16 = r16j("__StoryWeb.state.memory.entities.filter(function(e){return e.name==='톰 리들';})[0].id")
+    js_async(r16, "__roomAct('pov-item')")
+    pov16_html = r16.eval("__StoryWeb.dom.povBody.innerHTML")
+    check("v1.6.0 E2E 보낸 인물 👁️ 속마음 연결: #povModal 열림 · state.povEntityId=톰 리들 · povAroundTurn=2(소품 턴) · 소품 맥락 안내 · 버튼 '👁️ 그때 톰 리들의 속마음 보기'",
+          r16.eval("__StoryWeb.dom.povModal.hidden") is False
+          and r16.eval("__StoryWeb.state.povEntityId") == tom_id16
+          and r16.eval("__StoryWeb.state.povAroundTurn") == 2
+          and 'class="pov-item-context"' in pov16_html and '톰 리들의 잉크와 깃펜' in pov16_html
+          and r16.eval("__StoryWeb.dom.btnPovGenerate.textContent") == "👁️ 그때 톰 리들의 속마음 보기")
+    tom_ent16 = "__StoryWeb.state.memory.entities.filter(function(e){return e.name==='톰 리들';})[0]"
+    ar16 = r16j("(function(){var e=" + tom_ent16 + "; var a=__StoryWeb.selectPovContext(e, {aroundTurn:2}); var b=__StoryWeb.selectPovContext(e); return {a:a.anchorTurn, last:a.recent.length?a.recent[a.recent.length-1].turnNum:0, min:a.minTurn, around:a.aroundTurn, def:b.anchorTurn};})()")
+    ar16_prompt = r16.eval("__StoryWeb.buildPovPrompt(" + tom_ent16 + ", __StoryWeb.selectPovContext(" + tom_ent16 + ", {aroundTurn:2}))")
+    check("v1.6.0 selectPovContext(aroundTurn=2): 소품 턴 이하 최신 등장 T.2 기준(기본 기준 T.3) · 창 T.1~T.2만 · 프롬프트 'T.2 무렵의 소품·추억 장면을 기준으로' · T.3 장면 제외",
+          ar16["a"] == 2 and ar16["def"] == 3 and ar16["last"] == 2 and ar16["min"] == 1 and ar16["around"] == 2
+          and "T.2 무렵의 소품·추억 장면을 기준으로 읽는 속마음" in ar16_prompt
+          and "T.1 장면:" in ar16_prompt and "T.2 장면:" in ar16_prompt
+          and "T.3 장면:" not in ar16_prompt and "T.5 장면:" not in ar16_prompt,
+          json.dumps(ar16, ensure_ascii=False))
+    js_async(r16, "__StoryWeb.closePovModal()")
+    js_async(r16, "__StoryWeb.closeRoomModal()")
+
+    # ➕ 소품 직접 놓기
+    r16.eval("__StoryWeb.openRoomModal();")
+    js_async(r16, "__roomAct('add-item')")
+    ed16 = r16.eval("__StoryWeb.dom.roomBody.innerHTML")
+    check("v1.6.0 E2E ➕ 소품 직접 놓기 폼: #roomItemEditor · 이름/준 사람/턴/메모/종류 select 8종 SVG 아이콘(potion·quill·letter·book·charm·cloth·tea·box)",
+          'id="roomItemEditor"' in ed16 and 'id="roomItemName"' in ed16 and 'id="roomItemFrom"' in ed16
+          and 'id="roomItemTurn"' in ed16 and 'id="roomItemNote"' in ed16 and 'id="roomItemIcon"' in ed16
+          and all(('value="%s"' % k) in ed16 for k in ['potion', 'quill', 'letter', 'book', 'charm', 'cloth', 'tea', 'box'])
+          and all(lbl in ed16 for lbl in ['마법약 병', '잉크·깃펜', '편지', '책', '지팡이·보석', '목도리·의류', '간식·차', '기타 소품']))
+    r16.eval("""
+    globalThis.__roomVals = { roomItemName: '부엉이 편지', roomItemFrom: '론 위즐리', roomItemTurn: '4', roomItemNote: '아침에 창문을 두드렸다.', roomItemIcon: 'letter' };
+    document.getElementById = function (id) { return { value: __roomVals[id] !== undefined ? __roomVals[id] : '' }; };
+    """)
+    js_async(r16, "__roomAct('save-item')")
+    added16 = r16j("__StoryWeb.state.scenario.roomItems")
+    added16_db = js_async(r16, "__StoryWeb.dbGet('scenarios', %d).then(function(s){return s.roomItems;})" % sid16)
+    check("v1.6.0 E2E 소품 추가: '부엉이 편지'(from 론 위즐리 · T.4 · letter) id=2로 방에 놓이고 IndexedDB 시나리오에 저장 · 상세 카드 자동 열림",
+          len(added16) == 2 and added16[1].get("id") == 2 and added16[1].get("name") == "부엉이 편지"
+          and added16[1].get("from") == "론 위즐리" and added16[1].get("turn") == 4 and added16[1].get("iconKey") == "letter"
+          and len(added16_db) == 2 and r16.eval("__StoryWeb.state.roomItemId") == 2
+          and 'data-room-item-card="2"' in r16.eval("__StoryWeb.dom.roomBody.innerHTML")
+          and 'class="room-item-svg"' in r16.eval("__StoryWeb.dom.roomBody.innerHTML"))
+    del16_ok = js_async(r16, "__StoryWeb.deleteRoomItem(2)")
+    after_del16 = r16j("__StoryWeb.state.scenario.roomItems")
+    after_del16_db = js_async(r16, "__StoryWeb.dbGet('scenarios', %d).then(function(s){return s.roomItems;})" % sid16)
+    check("v1.6.0 E2E 소품 삭제: deleteRoomItem(2) → state·IndexedDB 모두 1개로 복귀",
+          del16_ok is True and len(after_del16) == 1 and len(after_del16_db) == 1
+          and after_del16[0].get("name") == "톰 리들의 잉크와 깃펜")
+
+    # room_items_add — 기억 정리 요약 결과 반영
+    check("v1.6.0 SUMMARIZER_PROMPT: room_items_add 필드(name·from·turn_num·note·icon) + 선물·획득 소품만 최대 2개 규칙",
+          '"room_items_add"' in app_src and "주인공이 실제로 선물받았거나 손에 넣은 의미 있는 물건" in app_src
+          and "potion|quill|letter|book|charm|cloth|tea|box" in app_src)
+    js_async(r16, "__StoryWeb.applySummaryResult({room_items_add:[{name:'마법약 병', from:'드레이코 말포이', turn_num:4, note:'약초학 수업 뒤에 건네받았다.', icon:'potion'}, {name:'톰 리들의 잉크와 깃펜', from:'톰 리들', turn_num:2, note:'중복', icon:'quill'}]}, {maxTurn:5, minTurn:1, turnRange:'1–5턴'})")
+    sum_items16 = r16j("__StoryWeb.state.scenario.roomItems")
+    sum_items16_db = js_async(r16, "__StoryWeb.dbGet('scenarios', %d).then(function(s){return s.roomItems;})" % sid16)
+    check("v1.6.0 applySummaryResult(room_items_add): '마법약 병'(potion · 드레이코 말포이 · T.4) 자동으로 방에 놓임 · 같은 이름 중복은 무시 · IndexedDB 저장",
+          len(sum_items16) == 2 and sum_items16[1].get("name") == "마법약 병"
+          and sum_items16[1].get("iconKey") == "potion" and sum_items16[1].get("from") == "드레이코 말포이"
+          and sum_items16[1].get("turn") == 4 and sum_items16[1].get("note") == "약초학 수업 뒤에 건네받았다."
+          and len(sum_items16_db) == 2, json.dumps(sum_items16, ensure_ascii=False))
+
+    # ✨ 지나간 대화에서 소품 찾기 (fetch 스텁)
+    r16.eval("""
+    globalThis.__lastFindBody = null;
+    globalThis.fetch = function (url, opts) {
+      __lastFindBody = JSON.parse(opts.body);
+      return Promise.resolve({ ok: true, status: 200, json: function () { return Promise.resolve({ choices: [{ message: { content: JSON.stringify({ room_items: [ { name: '부엉이 편지', from: '론 위즐리', turn_num: 5, note: '아침에 창문을 두드렸다.', icon: 'letter' }, { name: '마법약 병', from: '드레이코 말포이', turn_num: 4, note: '중복', icon: 'potion' } ] }) } }], usage: { cost: 0.0012 } }); } });
+    };
+    """)
+    r16.eval("__StoryWeb.openRoomModal();")
+    found16 = js_async(r16, "__StoryWeb.findRoomItemsFromMemory()")
+    find_items16 = r16j("__StoryWeb.state.scenario.roomItems")
+    find_body16 = r16j("__lastFindBody")
+    check("v1.6.0 E2E ✨ 지나간 대화에서 소품 찾기: 방 수집 도우미 프롬프트(등장 인물·최근 대화·이미 방에 있는 소품)로 현재 모델 호출 → 새 소품 '부엉이 편지'(letter)만 추가, 중복 '마법약 병' 무시, 비용 토스트",
+          found16 == 1 and len(find_items16) == 3
+          and find_items16[2].get("name") == "부엉이 편지" and find_items16[2].get("iconKey") == "letter"
+          and find_items16[2].get("from") == "론 위즐리" and find_items16[2].get("turn") == 5
+          and "방 수집 도우미" in find_body16["messages"][0]["content"]
+          and "[등장 인물]" in find_body16["messages"][1]["content"]
+          and "[최근 대화]" in find_body16["messages"][1]["content"]
+          and "[이미 방에 있는 소품] 톰 리들의 잉크와 깃펜, 마법약 병" in find_body16["messages"][1]["content"]
+          and "지난 기억에서 소품 1개를 방에 놓았어요" in r16j("__toasts")[-1]
+          and "$0.001200" in r16j("__toasts")[-1],
+          json.dumps(find_items16, ensure_ascii=False))
+
+    # JSON 백업 · 분기 보존 (speakerOverrides 포함)
+    t4_msg_id16 = r16j("__StoryWeb.state.messages.filter(function(m){return m.role==='assistant' && m.turnNum===4;})[0].id")
+    r16.eval("""
+    (function () {
+      var m = __StoryWeb.state.messages.filter(function (x) { return x.role === 'assistant' && x.turnNum === 4; })[0];
+      m.speakerOverrides = { '1': '드레이코 말포이' };
+    })();
+    """)
+    js_async(r16, "__StoryWeb.dbPut('messages', __StoryWeb.state.messages.filter(function(m){return m.role==='assistant' && m.turnNum===4;})[0])")
+    backup16 = js_async(r16, "__StoryWeb.collectBackupData()")
+    check("v1.6.0 backup export: collectBackupData scenario에 roomItems(3개)·roomState 포함 · 메시지 speakerOverrides 포함",
+          isinstance(backup16.get("scenario", {}).get("roomItems"), list) and len(backup16["scenario"]["roomItems"]) == 3
+          and isinstance(backup16.get("scenario", {}).get("roomState"), dict)
+          and any(it.get("name") == "부엉이 편지" for it in backup16["scenario"]["roomItems"])
+          and any((m.get("speakerOverrides") or {}).get("1") == "드레이코 말포이" for m in backup16.get("messages", [])))
+    imp16_sid = js_async(r16, "__StoryWeb.applyBackup(" + json.dumps(backup16, ensure_ascii=False) + ")")
+    imp16_sc = js_async(r16, "__StoryWeb.dbGet('scenarios', %d)" % imp16_sid)
+    imp16_msgs = js_async(r16, "__StoryWeb.getAllMessages(%d)" % imp16_sid)
+    check("v1.6.0 backup import: 새 슬롯에 roomItems 3개·roomState 복원 · speakerOverrides도 메시지에 그대로 복원",
+          imp16_sid and imp16_sid != sid16
+          and len(imp16_sc.get("roomItems", [])) == 3
+          and any(it.get("name") == "부엉이 편지" and it.get("iconKey") == "letter" for it in imp16_sc.get("roomItems", []))
+          and isinstance(imp16_sc.get("roomState"), dict)
+          and any((m.get("speakerOverrides") or {}).get("1") == "드레이코 말포이" for m in imp16_msgs))
+    js_async(r16, "__StoryWeb.switchScenario(%d, {silent:true})" % sid16)
+    bid16 = js_async(r16, "__StoryWeb.branchFromMessage(%d, '방 분기')" % t4_msg_id16)
+    br16_sc = js_async(r16, "__StoryWeb.dbGet('scenarios', %d)" % bid16) if bid16 else {}
+    br16_msgs = js_async(r16, "__StoryWeb.getAllMessages(%d)" % bid16) if bid16 else []
+    check("v1.6.0 branch (🌿) 보존: T.4 분기 — roomState 복사 · 소품은 분기 시점까지(T.2·T.4 2개, T.5 '부엉이 편지' 제외) · 메시지 speakerOverrides도 복제",
+          bool(bid16) and bid16 > 0
+          and isinstance(br16_sc.get("roomState"), dict)
+          and len(br16_sc.get("roomItems", [])) == 2
+          and sorted(it.get("turn") for it in br16_sc.get("roomItems", [])) == [2, 4]
+          and any((m.get("speakerOverrides") or {}).get("1") == "드레이코 말포이" for m in br16_msgs))
+
+    # ---------- (6) 🎭 반응/관찰 묘사 주어 제외 · 말풍선 화자 수동 변경 ----------
+    s16 = make_story_ctx(app_src)
+    s16.eval("""
+    __StoryWeb.state.memory.entities = [
+      {id:1, name:'드레이코 말포이', category:'current', traits:'거만하다', attitude:'', facts:[], firstTurn:1, active:1},
+      {id:2, name:'수 리', category:'current', traits:'조용하다', attitude:'', facts:[], firstTurn:1, active:1}
+    ];
+    __StoryWeb.state.scenario = { title:'화자 테스트', persona:{name:'헤일리 송', text:''}, world:{} };
+    """)
+    reaction_narr = ('말포이는 헤일리의 기분을 풀어주려는 듯, 테이블 위에 놓인 초콜릿 코팅이 된 비스킷 접시를 슬쩍 그녀 쪽으로 밀어주었다. '
+                     '오만한 말포이 가문의 후계자가 타인의 눈치를 보며 간식을 상냥하는 광경에, 옆에서 지켜보던 수 리는 이제 거의 실소에 가까운 표정을 짓고 있었다.')
+    quote16 = '"……알았어. 주말에 꼭 나오는 거다?"'
+    inf_prev = s16.eval("__StoryWeb.inferSpeaker(" + json.dumps(quote16, ensure_ascii=False) + ", {narration:[" + json.dumps(reaction_narr, ensure_ascii=False) + "], prevSpeaker:'드레이코 말포이'})")
+    check("v1.6.0 회귀: '지켜보던 수 리는 … 실소에 가까운 표정을 짓고 있었다' 뒤 대사 → 직전 화자 드레이코 말포이 유지 (수 리로 잘못 잡지 않음)",
+          inf_prev == "드레이코 말포이", str(inf_prev))
+    inf_noprev = s16.eval("__StoryWeb.inferSpeaker(" + json.dumps(quote16, ensure_ascii=False) + ", {narration:[" + json.dumps(reaction_narr, ensure_ascii=False) + "]})")
+    check("v1.6.0 반응 묘사 주어 제외: prevSpeaker가 없어도 중립 서술 문장(말포이는 …밀어주었다)이 관찰·표정 반응 문장(수 리는 …표정)보다 우선 → 드레이코 말포이",
+          inf_noprev == "드레이코 말포이", str(inf_noprev))
+    carry16 = s16.eval("__StoryWeb.inferSpeaker('\"응.\"', {narration:['수 리는 이제 거의 실소에 가까운 표정을 짓고 있었다.'], prevSpeaker:'드레이코 말포이'})")
+    check("v1.6.0 반응 묘사뿐인 지문 + prevSpeaker가 있으면 기존 화자 유지(carry)", carry16 == "드레이코 말포이", str(carry16))
+    reac_noprev16 = s16.eval("__StoryWeb.inferSpeaker('\"응.\"', {narration:['수 리는 웃고 있었다.']})")
+    check("v1.6.0 반응 묘사뿐이고 prevSpeaker도 없으면 그 인물로 폴백(기존 동작 유지)", reac_noprev16 == "수 리", str(reac_noprev16))
+    check("v1.6.0 isReactionOnlySentence: 표정·관찰 문장만 true · 발화 동사가 있으면 false · '그는/그녀는' 지문은 prevSpeaker 유지",
+          s16.eval("__StoryWeb.isReactionOnlySentence('옆에서 지켜보던 수 리는 이제 거의 실소에 가까운 표정을 짓고 있었다.')") is True
+          and s16.eval("__StoryWeb.isReactionOnlySentence('수 리는 고개를 끄덕이며 말했다.')") is False
+          and s16.eval("__StoryWeb.isReactionOnlySentence('말포이는 접시를 그녀 쪽으로 밀어주었다.')") is False
+          and s16.eval("__StoryWeb.inferSpeaker('\"주말에 나와.\"', {narration:['그는 초조한 듯 주스 잔만 만지작거렸다.'], prevSpeaker:'드레이코 말포이'})") == "드레이코 말포이")
+
+    shot_raw16 = ('*말포이는 잠시 말을 고르더니 조심스럽게 입을 열었다.* "너는 그냥…… 같이 있으면 재밌기도 하고, 비행도 곧잘 하니까 말이 통할 것 같아서 그런 거야."\n\n'
+                  '*말포이는 헤일리의 기분을 풀어주려는 듯, 테이블 위에 놓인 초콜릿 코팅이 된 비스킷 접시를 슬쩍 그녀 쪽으로 밀어주었다. 오만한 말포이 가문의 후계자가 타인의 눈치를 보며 간식을 상냥하는 광경에, 옆에서 지켜보던 수 리는 이제 거의 실소에 가까운 표정을 짓고 있었다.*\n\n'
+                  '"……알았어. 주말에 꼭 나오는 거다? 약속한 거야."\n\n'
+                  '*그는 헤일리가 다시 웃어주기를 기다리며, 초조한 듯 주스 잔만 만지작거렸다.*')
+    shot_segs16 = json.loads(s16.eval("JSON.stringify(__StoryWeb.parseChatSegments(" + json.dumps(shot_raw16, ensure_ascii=False) + ", {role:'assistant'}))"))
+    shot_bubbles16 = [s for s in shot_segs16 if s.get("type") == "bubble"]
+    check("v1.6.0 스크린샷 회귀: 말포이 대사 → 관찰·표정 나레이션 → 다음 대사 → '그는 …' 나레이션에서 두 말풍선 모두 드레이코 말포이 (수 리 아님)",
+          len(shot_bubbles16) == 2
+          and shot_bubbles16[0].get("speaker") == "드레이코 말포이"
+          and shot_bubbles16[1].get("speaker") == "드레이코 말포이"
+          and shot_bubbles16[1].get("source") == "context",
+          json.dumps([(s.get("type"), s.get("speaker"), s.get("source")) for s in shot_segs16], ensure_ascii=False))
+
+    # 말풍선 화자 1탭 변경 (speakerOverrides) E2E
+    p16 = make_story_ctx(app_src)
+
+    def p16jj(expr):
+        return json.loads(p16.eval("JSON.stringify(" + expr + ")"))
+
+    js_async(p16, "__StoryWeb.openDB()")
+    p16.eval("""
+    __StoryWeb.state.memory.entities = [
+      {id:1, name:'드레이코 말포이', category:'current', traits:'거만하다', attitude:'', facts:[], firstTurn:1, active:1},
+      {id:2, name:'수 리', category:'current', traits:'조용하다', attitude:'', facts:[], firstTurn:1, active:1},
+      {id:3, name:'론 위즐리', category:'current', traits:'수다스럽다', attitude:'', facts:[], firstTurn:1, active:1}
+    ];
+    __StoryWeb.state.scenario = { title:'화자 오버라이드 테스트', persona:{name:'헤일리 송', text:''}, world:{}, roomItems: [], roomState: {} };
+    __StoryWeb.state.settings.apiKey = 'sk-or-test';
+    __StoryWeb.state.settings.viewMode = 'chat';
+    """)
+    ov_raw16 = '*옆에서 지켜보던 수 리는 이제 거의 실소에 가까운 표정을 짓고 있었다.*\n\n"……알았어. 주말에 꼭 나오는 거다?"'
+    ov_mid16 = js_async(p16, "__StoryWeb.dbAdd('messages', " + json.dumps({"turnNum": 2, "role": "assistant", "scenarioId": 501, "kind": "chat", "content": ov_raw16, "variants": [{"content": ov_raw16}], "createdAt": "2026-12-24T12:00:00Z"}, ensure_ascii=False) + ")")
+    p16.eval("""
+    (function () {
+      var raw = %s;
+      __StoryWeb.state.messages = [{ id: %d, scenarioId: 501, turnNum: 2, role: 'assistant', kind: 'chat', content: raw, variants: [{ content: raw }], activeVariant: 0, createdAt: '2026-12-24T12:00:00Z' }];
+      globalThis.__toasts = [];
+      __StoryWeb.dom.toastWrap = { appendChild: function (el) { __toasts.push(String(el.textContent || '')); } };
+      __StoryWeb.dom.messages = { innerHTML: '', querySelector: function () { return null; } };
+      __StoryWeb.dom.speakerPicker = { hidden: true };
+      __StoryWeb.dom.speakerPickerBody = { innerHTML: '' };
+      __StoryWeb.dom.speakerPickerNow = { textContent: '' };
+      __StoryWeb.applyViewMode('chat');
+    })();
+    """ % (json.dumps(ov_raw16, ensure_ascii=False), ov_mid16))
+    p16.eval("__StoryWeb.renderMessages();")
+    ov_html_before = p16.eval("__StoryWeb.dom.messages.innerHTML")
+    check("v1.6.0 E2E 화자 탭 UI: 채팅 모드 말풍선 위 이름표가 버튼(.chat-speaker-btn, data-speaker-tap=1 · data-speaker-msg)으로 렌더 · 반응 묘사뿐이라 처음엔 수 리로 추정",
+          'class="chat-speaker-btn"' in ov_html_before and 'data-speaker-tap="1"' in ov_html_before
+          and ('data-speaker-msg="%d"' % ov_mid16) in ov_html_before
+          and '<span class="chat-speaker">수 리</span>' in ov_html_before
+          and './assets/portraits/su-li.webp' in ov_html_before)
+    nameless16 = p16.eval("__StoryWeb.renderChatNarrative(" + json.dumps('복도는 조용했다.\n\n"누구야?"', ensure_ascii=False) + ", {role:'assistant', msgId: 777})")
+    check("v1.6.0 이름 없는 말풍선: msgId가 있으면 ＋화자 배지(.chat-speaker-add, data-speaker-tap=1) · msgId 없는 원문 렌더는 기존처럼 깔끔한 말풍선",
+          'class="chat-turn-add-head"' in nameless16 and 'class="chat-speaker-add"' in nameless16
+          and 'data-speaker-tap="1"' in nameless16 and 'data-speaker-msg="777"' in nameless16
+          and 'class="chat-turn chat-turn-nameless"' in nameless16
+          and "chat-speaker" not in p16.eval("__StoryWeb.renderChatNarrative(" + json.dumps('복도는 조용했다.\n\n"누구야?"', ensure_ascii=False) + ")"))
+    picker_opened16 = p16.eval("__StoryWeb.openSpeakerPicker(%d, 1)" % ov_mid16)
+    picker_html16 = p16.eval("__StoryWeb.dom.speakerPickerBody.innerHTML")
+    check("v1.6.0 openSpeakerPicker: #speakerPicker 열림 · entities 목록(드레이코 말포이·수 리·론 위즐리 + 초상화) · 이름 없음 + 직접 입력 · 지금: 수 리",
+          picker_opened16 is True and p16.eval("__StoryWeb.dom.speakerPicker.hidden") is False
+          and p16.eval("__StoryWeb.dom.speakerPickerNow.textContent") == "지금: 수 리"
+          and 'data-sp-pick="드레이코 말포이"' in picker_html16 and 'data-sp-pick="수 리"' in picker_html16
+          and 'data-sp-pick="론 위즐리"' in picker_html16 and 'data-sp-pick=""' in picker_html16
+          and './assets/portraits/draco.webp' in picker_html16 and 'chat-avatar-portrait' in picker_html16
+          and 'id="speakerPickerCustom"' in picker_html16)
+    # 1탭 선택 (목록 버튼 클릭)
+    js_async(p16, "(function(){var item={getAttribute:function(k){return k==='data-sp-pick'?'드레이코 말포이':null;}}; return __StoryWeb.onSpeakerPickerClick({target:{closest:function(sel){return sel==='[data-sp-pick]'?item:null;}}});})()")
+    ov_html_after = p16.eval("__StoryWeb.dom.messages.innerHTML")
+    ov_db16 = js_async(p16, "__StoryWeb.dbGet('messages', %d)" % ov_mid16)
+    ov_note16 = p16jj("__StoryWeb.speakerOverrideFor(__StoryWeb.state.messages[0].speakerOverrides, 1)")
+    check("v1.6.0 E2E 화자 1탭 변경: '드레이코 말포이' 선택 → message.speakerOverrides['1'] 저장(IndexedDB) · 말풍선이 드레이코 말포이+초상화(draco.webp)로 즉시 바뀌치기 · 선택기 닫힘 · 토스트",
+          (ov_db16.get("speakerOverrides") or {}).get("1") == "드레이코 말포이"
+          and ov_note16 == "드레이코 말포이"
+          and p16.eval("__StoryWeb.dom.speakerPicker.hidden") is True
+          and 'data-speaker="드레이코 말포이"' in ov_html_after
+          and '<span class="chat-speaker">드레이코 말포이</span>' in ov_html_after
+          and './assets/portraits/draco.webp' in ov_html_after
+          and 'is-overridden' in ov_html_after
+          and '<span class="chat-speaker">수 리</span>' not in ov_html_after
+          and "화자를 드레이코 말포이(으)로 바꿨어요" in p16jj("__toasts")[-1],
+          str(ov_db16.get("speakerOverrides")) + " / " + p16jj("__toasts")[-1])
+    # 백업/분기에도 speakerOverrides가 따라가는지 (collectBackupData)
+    p16.eval("__StoryWeb.state.scenario = Object.assign({}, __StoryWeb.state.scenario, { id: 501 }); __StoryWeb.state.activeScenarioId = 501;")
+    p16bk = js_async(p16, "__StoryWeb.collectBackupData()")
+    check("v1.6.0 speakerOverrides backup: collectBackupData messages에 speakerOverrides {'1':'드레이코 말포이'} 포함 (메시지 객체 안에 그대로)",
+          any((m.get("speakerOverrides") or {}).get("1") == "드레이코 말포이" for m in p16bk.get("messages", [])))
+    # 이름 없음/초기화 → 원래 추론으로 복귀
+    js_async(p16, "__StoryWeb.applySpeakerOverride(%d, 1, '')" % ov_mid16)
+    ov_db_clear16 = js_async(p16, "__StoryWeb.dbGet('messages', %d)" % ov_mid16)
+    ov_html_clear16 = p16.eval("__StoryWeb.dom.messages.innerHTML")
+    check("v1.6.0 화자 변경 해제: '' → speakerOverrides 삭제 · 원래 추론(수 리)으로 복귀",
+          ov_db_clear16.get("speakerOverrides") is None
+          and '<span class="chat-speaker">수 리</span>' in ov_html_clear16
+          and 'data-speaker="수 리"' in ov_html_clear16
+          and "화자 이름표를 지웠어요" in p16jj("__toasts")[-1])
 
     # ------------------------------------------------------------------
     print("\n============================================")
