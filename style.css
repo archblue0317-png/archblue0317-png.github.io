@@ -3222,6 +3222,7 @@ html.pov-open, html.pov-open body { overflow: hidden; }
   border: 1px solid var(--line);
   border-radius: 10px;
 }
+.sp-custom .btn, .room-outfit-custom .btn { flex: 0 0 auto; white-space: nowrap; }
 html.speaker-open, html.speaker-open body { overflow: hidden; }
 
 /* ---------------- 🛏️ 나만의 방 (마이룸 허브) ---------------- */
