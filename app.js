@@ -10,7 +10,7 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 2;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.4.2';
+var APP_VERSION = '1.4.3';
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
@@ -972,53 +972,174 @@ function findSubjectIndex(text, alias) {
   return found;
 }
 
-/* 같은 문단(또는 지문)에 인물 이름이 주어(~은/는/이/가/도/의/에게…)로 나오면 그 인물을 화자로 매핑 */
-function findSubjectSpeaker(text) {
-  var src = stripQuotedText(text);
-  if (!src.trim()) return null;
+/* v1.4.3: 플레이어(페르소나) 본인 판별 — AI 답변의 화자 추론에서 플레이어 이름표가 붙지 않게 한다 */
+function playerSpeakerNames() {
+  var p = (state.scenario && state.scenario.persona) || {};
+  var raw = String(p.name || '').trim();
+  var out = [];
+  function add(s) {
+    s = String(s == null ? '' : s).trim();
+    if (s && out.indexOf(s) === -1) out.push(s);
+  }
+  if (!raw) return out;
+  var base = stripEntityNameParens(raw).trim();
+  add(raw);
+  add(base);
+  var tokens = base.split(/\s+/).filter(Boolean);
+  if (tokens.length > 1) {
+    for (var i = 0; i < tokens.length; i++) {
+      if (/^[가-힣]{2,}$/.test(tokens[i]) || /^[A-Za-z]{3,}$/.test(tokens[i])) add(tokens[i]);
+    }
+  }
+  return out;
+}
+
+function isPlayerSpeakerName(name) {
+  var n = normalizeEntityName(String(name == null ? '' : name).trim());
+  if (!n) return false;
+  var names = playerSpeakerNames();
+  for (var i = 0; i < names.length; i++) {
+    var pn = normalizeEntityName(names[i]);
+    if (!pn) continue;
+    if (n === pn) return true;
+    if (pn.length >= 2 && n.length >= 2 && (n.indexOf(pn) !== -1 || pn.indexOf(n) !== -1)) return true;
+  }
+  return false;
+}
+
+function isPlayerSpeakerCandidate(entityOrName) {
+  if (entityOrName && typeof entityOrName === 'object') {
+    var aliases = speakerAliasesForEntity(entityOrName);
+    for (var i = 0; i < aliases.length; i++) {
+      if (isPlayerSpeakerName(aliases[i])) return true;
+    }
+    return isPlayerSpeakerName(entityDisplayName(entityOrName));
+  }
+  return isPlayerSpeakerName(entityOrName);
+}
+
+function subjectHitsIn(seg, alias) {
+  var hits = [];
+  var s = String(seg || '');
+  var from = 0;
+  while (true) {
+    var idx = s.indexOf(alias, from);
+    if (idx === -1) break;
+    var before = idx > 0 ? s.charAt(idx - 1) : '';
+    var after = s.slice(idx + alias.length, idx + alias.length + 4);
+    if (!/[가-힣A-Za-z0-9]/.test(before) && /^(?:은|는|이|가|께서|도|만|의|에게|한테|와|과|랑|이랑|,|\s*[—–-])/.test(after)) hits.push(idx);
+    from = idx + alias.length;
+  }
+  return hits;
+}
+
+/* 같은 문단(또는 지문)에 인물 이름이 주어(~은/는/이/가/도/의/에게…)로 나오면 그 인물을 화자로 매핑
+   v1.4.3: 문단 맨 앞 주어가 아니라 실제 대사("…") 바로 직전 절의 주어를 1순위, 직후 귀속절을 2순위로 잡는다.
+   opts.role === 'assistant' 이면 플레이어(페르소나) 본인은 후보에서 제외한다. opts.context 는 지문 맥락용(마지막 주어). */
+function findSubjectSpeaker(text, opts) {
+  opts = opts || {};
+  var raw = String(text == null ? '' : text);
+  if (!raw.trim()) return null;
+  var excludePlayer = opts.excludePlayer !== undefined ? !!opts.excludePlayer : (opts.role === 'assistant');
   var list = (state.memory && state.memory.entities) || [];
   var cands = [];
   for (var i = 0; i < list.length; i++) {
     var e = list[i];
     if (!e || e.active === 0) continue;
+    if (excludePlayer && isPlayerSpeakerCandidate(e)) continue;
     var aliases = speakerAliasesForEntity(e);
     for (var j = 0; j < aliases.length; j++) {
       var a = aliases[j];
       if (a) cands.push({ alias: a, entity: e, full: j === 0, len: a.length });
     }
   }
+  if (!cands.length) return null;
   cands.sort(function (x, y) { return y.len - x.len; });
-  var best = null;
-  for (var c = 0; c < cands.length; c++) {
-    var cand = cands[c];
-    var idx = findSubjectIndex(src, cand.alias);
-    if (idx !== -1) {
-      if (!best || idx > best.idx || (idx === best.idx && cand.full && !best.full)) {
-        best = { idx: idx, entity: cand.entity, full: cand.full };
+
+  function pickIn(seg, mode) {
+    if (!seg || !seg.trim()) return null;
+    var best = null;
+    for (var c = 0; c < cands.length; c++) {
+      var cand = cands[c];
+      var hits = subjectHitsIn(seg, cand.alias);
+      if (!hits.length) continue;
+      var idx = mode === 'first' ? hits[0] : hits[hits.length - 1];
+      if (!best) { best = { idx: idx, entity: cand.entity, full: cand.full }; continue; }
+      var better = mode === 'first'
+        ? (idx < best.idx || (idx === best.idx && cand.full && !best.full))
+        : (idx > best.idx || (idx === best.idx && cand.full && !best.full));
+      if (better) best = { idx: idx, entity: cand.entity, full: cand.full };
+    }
+    return best;
+  }
+
+  /* 지문 맥락용: 대사 내용을 뺀 서술의 마지막 주어 (예: '그 순진한 반응에 말포이는 …') */
+  if (opts.context) {
+    var narBest = pickIn(stripQuotedText(raw), 'last');
+    return narBest ? narBest.entity : null;
+  }
+
+  var quoteRe = /"[^"\n]*"|“[^”\n]*”/g;
+  var quotes = [];
+  var m;
+  while ((m = quoteRe.exec(raw))) quotes.push({ start: m.index, end: quoteRe.lastIndex });
+  if (!quotes.length) {
+    var whole = pickIn(raw, 'last');
+    return whole ? whole.entity : null;
+  }
+
+  var bestHit = null;
+  for (var qi = 0; qi < quotes.length; qi++) {
+    var q = quotes[qi];
+    var prevEnd = qi > 0 ? quotes[qi - 1].end : 0;
+    var nextStart = qi + 1 < quotes.length ? quotes[qi + 1].start : raw.length;
+    var beforeRegion = raw.slice(prevEnd, q.start);
+    var afterRegion = raw.slice(q.end, nextStart);
+    var bm = /[.!?。！？\n](?=[^.!?。！？\n]*$)/.exec(beforeRegion);
+    var beforeClause = bm ? beforeRegion.slice(bm.index + 1) : beforeRegion;
+    var am = /[.!?。！？\n]/.exec(afterRegion);
+    var afterClause = am ? afterRegion.slice(0, am.index) : afterRegion;
+    var levels = [
+      { seg: beforeClause, mode: 'last' },
+      { seg: afterClause, mode: 'first' },
+      { seg: beforeRegion, mode: 'last' },
+      { seg: afterRegion, mode: 'first' }
+    ];
+    for (var lv = 0; lv < levels.length; lv++) {
+      var hit = pickIn(levels[lv].seg, levels[lv].mode);
+      if (hit) {
+        if (!bestHit || lv < bestHit.level || (lv === bestHit.level && qi > bestHit.qi)) {
+          bestHit = { level: lv, qi: qi, entity: hit.entity };
+        }
+        break;
       }
     }
   }
-  return best ? best.entity : null;
+  return bestHit ? bestHit.entity : null;
 }
 
 /* 화자 추론 결과(이름·엔티티·근거) — ①명시적 표기 ②주어 패턴(같은 문단 → 직전 지문) ③직전 화자 유지 ④기본 말풍선 */
 function resolveSpeaker(text, opts) {
   opts = opts || {};
+  var role = opts.role || '';
   var explicit = extractExplicitSpeaker(text);
   if (explicit) {
     var expEnt = findEntityByName(explicit);
     return { name: expEnt ? entityDisplayName(expEnt) : explicit, entity: expEnt || null, source: 'explicit' };
   }
-  var ent = findSubjectSpeaker(text);
+  var ent = findSubjectSpeaker(text, { role: role });
   if (ent) return { name: entityDisplayName(ent), entity: ent, source: 'subject' };
   var narr = opts.narration || [];
   for (var i = narr.length - 1; i >= 0; i--) {
-    var ent2 = findSubjectSpeaker(narr[i]);
+    var ent2 = findSubjectSpeaker(narr[i], { role: role, context: true });
     if (ent2) return { name: entityDisplayName(ent2), entity: ent2, source: 'context' };
   }
   if (opts.prevSpeaker) {
-    var prevEnt = findEntityByName(opts.prevSpeaker);
-    return { name: opts.prevSpeaker, entity: prevEnt || null, source: 'carry' };
+    /* v1.4.3: AI 답변에서는 직전 화자 유지(carry)도 플레이어 본인을 건너뛴다 */
+    if (!(role === 'assistant' && isPlayerSpeakerCandidate(opts.prevSpeaker))) {
+      var prevEnt = findEntityByName(opts.prevSpeaker);
+      return { name: opts.prevSpeaker, entity: prevEnt || null, source: 'carry' };
+    }
   }
   return { name: null, entity: null, source: 'none' };
 }
@@ -1029,6 +1150,29 @@ function inferSpeaker(text, opts) {
 
 function isDialogueBlockText(text) {
   return /"[^"\n]+"|“[^”\n]+”/.test(String(text == null ? '' : text));
+}
+
+/* v1.4.3: 한 문단 안에 긴 3인칭 서술과 짧은 인용 대사가 섞여 있으면 문단 통째로 말풍선에 넣지 않는다.
+   서술 비율이 압도적인 나레이션 문단(회상·전언 인용 포함)은 바탕(.chat-narration)으로 흘려보낸다. */
+function quoteLengthIn(text) {
+  var re = /"[^"\n]*"|“[^”\n]*”/g;
+  var s = String(text == null ? '' : text);
+  var total = 0, m;
+  while ((m = re.exec(s))) total += m[0].length;
+  return total;
+}
+
+function narrationLengthIn(text) {
+  return stripQuotedText(text).replace(/\*/g, '').replace(/\s+/g, '').length;
+}
+
+function isNarrationDominantParagraph(text) {
+  var t = String(text == null ? '' : text);
+  if (!isDialogueBlockText(t)) return false;
+  var nl = narrationLengthIn(t);
+  var ql = quoteLengthIn(t);
+  if (nl < 60) return false;
+  return nl >= ql * 2;
 }
 
 /* 여러 줄 블록에서 대사 줄마다 별도 말풍선 단위로 나눈다 (바로 앞의 지문 줄은 그 대사에 붙임) */
@@ -1094,8 +1238,12 @@ function parseChatSegments(raw, opts) {
       var unit = String(units[u] || '').trim();
       if (!unit) continue;
       if (!isDialogueBlockText(unit)) { pushNarration(unit); continue; }
-      var info = resolveSpeaker(unit, { prevSpeaker: prevSpeaker, narration: recentNarration });
+      /* v1.4.3: 긴 서술 문단 속 짧은 인용은 말풍선이 아니라 나레이션으로 */
+      if (isNarrationDominantParagraph(unit)) { pushNarration(unit); continue; }
+      var info = resolveSpeaker(unit, { prevSpeaker: prevSpeaker, narration: recentNarration, role: opts.role });
       if (info.name) prevSpeaker = info.name;
+      /* 대사 자체의 주어·명시 표기로 화자가 정해졌으면 앞서 흐른 지문보다 이 화자를 우선한다 */
+      if (info.source === 'subject' || info.source === 'explicit') recentNarration = [];
       segments.push({ type: 'bubble', text: unit, speaker: info.name, entity: info.entity, source: info.source });
     }
   }
@@ -1175,8 +1323,10 @@ function buildChatTurnHtml(seg, opts) {
   opts = opts || {};
   var isUser = !!opts.user;
   var speaker = seg && seg.speaker ? seg.speaker : '';
-  var avatar = speaker ? chatAvatarHtml(speaker, isUser ? { avatarUrl: opts.playerAvatar || '' } : { entity: seg.entity }) : '';
-  var head = speaker
+  /* v1.4.3: 사용자(플레이어) 오른쪽 말풍선에는 프로필 아이콘·이름표를 붙이지 않는다 (깔끔한 말풍선만) */
+  var showHead = !!speaker && !isUser;
+  var avatar = showHead ? chatAvatarHtml(speaker, { entity: seg.entity }) : '';
+  var head = showHead
     ? '<div class="chat-turn-head">' + avatar + '<span class="chat-speaker">' + esc(speaker) + '</span></div>'
     : '';
   var text = String((seg && seg.text) || '');
@@ -7792,6 +7942,13 @@ if (typeof globalThis !== 'undefined') {
     isDialogueBlockText: isDialogueBlockText,
     splitDialogueBlockUnits: splitDialogueBlockUnits,
     parseChatSegments: parseChatSegments,
+    /* v1.4.3: 플레이어 화자 제외 · 나레이션 우선 문단 판별 */
+    playerSpeakerNames: playerSpeakerNames,
+    isPlayerSpeakerName: isPlayerSpeakerName,
+    isPlayerSpeakerCandidate: isPlayerSpeakerCandidate,
+    quoteLengthIn: quoteLengthIn,
+    narrationLengthIn: narrationLengthIn,
+    isNarrationDominantParagraph: isNarrationDominantParagraph,
     chatAvatarHtml: chatAvatarHtml,
     avatarBadgeHtml: avatarBadgeHtml,
     avatarHash: avatarHash,

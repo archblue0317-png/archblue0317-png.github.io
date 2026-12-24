@@ -639,11 +639,11 @@ def main():
     check("no other SCENARIO_ID identifier references",
           "SCENARIO_ID" not in app_src.replace("LEGACY_SCENARIO_ID", "S").replace("ACTIVE_SCENARIO_KEY", "A"),
           str(re.findall(r"[A-Za-z_]*SCENARIO_ID", app_src)))
-    check("cache buster style.css?v=23", bool(re.search(r'href="style\.css\?v=23"', html)))
+    check("cache buster style.css?v=24", bool(re.search(r'href="style\.css\?v=24"', html)))
     check("topbar is opaque with no backdrop blur",
           "backdrop-filter" not in css
           and "--header-bg: #141518;" in css and "--header-bg: #f7f4ee;" in css)
-    check("cache buster app.js?v=30", bool(re.search(r'src="app\.js\?v=30"', html)))
+    check("cache buster app.js?v=31", bool(re.search(r'src="app\.js\?v=31"', html)))
     # --- iOS 26 홈 화면 PWA 상단 흐림 근본 수정: 문서 스크롤 + 불투명 sticky 헤더/푸터 ---
     m_htmlbody = re.search(r"html,\s*body\s*\{([^}]*)\}", css, re.S)
     check("html, body rule has no overflow lock / fixed height",
@@ -931,9 +931,9 @@ def main():
     section("10. 최신 버전 새로고침 버튼 (v1.2.0)")
     check("html has btnForceReload with label 🔄 최신 버전 새로고침",
           'id="btnForceReload"' in html and "🔄 최신 버전 새로고침" in html)
-    check("html has version caption 버전 v1.4.2 (#appVersion)",
-          'id="appVersion"' in html and "버전 v1.4.2" in html)
-    check("app.js APP_VERSION bumped to 1.4.1", "var APP_VERSION = '1.4.2';" in app_src)
+    check("html has version caption 버전 v1.4.3 (#appVersion)",
+          'id="appVersion"' in html and "버전 v1.4.3" in html)
+    check("app.js APP_VERSION bumped to 1.4.1", "var APP_VERSION = '1.4.3';" in app_src)
     check("app.js binds btnForceReload click → forceReload",
           "dom.btnForceReload.addEventListener('click', function () { forceReload(); })" in app_src)
     check("forceReload clears CacheStorage and updates service workers",
@@ -2611,13 +2611,13 @@ def main():
     # ------------------------------------------------------------------
     section("22. v1.3.8 — 일회성 인물 사실 방지 · 알려진 사실 AI 압축")
 
-    check("v1.3.8: README has facts-compact bullet + current version line (style.css?v=23 · app.js?v=30)",
+    check("v1.3.8: README has facts-compact bullet + current version line (style.css?v=24 · app.js?v=31)",
           "v1.3.8" in readme and "인물 사실 압축" in readme
-          and "style.css?v=23" in readme and "app.js?v=30" in readme)
-    check("v1.3.8: index.html cache busters style.css?v=23 · app.js?v=30 + caption 버전 v1.4.2",
-          'href="style.css?v=23"' in html and 'src="app.js?v=30"' in html
-          and 'id="appVersion"' in html and "버전 v1.4.2" in html)
-    check("v1.3.8: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.4.2';" in app_src)
+          and "style.css?v=24" in readme and "app.js?v=31" in readme)
+    check("v1.3.8: index.html cache busters style.css?v=24 · app.js?v=31 + caption 버전 v1.4.3",
+          'href="style.css?v=24"' in html and 'src="app.js?v=31"' in html
+          and 'id="appVersion"' in html and "버전 v1.4.3" in html)
+    check("v1.3.8: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.4.3';" in app_src)
 
     prompt_rule_138 = ("`entity_updates`의 `new_facts`에는 '간식을 먹어봄', '인사를 나눔', '잠깐 대화를 함' 같은 "
                        "일회성 자잘한 행동이나 이미 지나간 소소한 장면은 절대 적지 마라. "
@@ -2815,13 +2815,13 @@ def main():
     section("23. v1.3.9 — 입력 툴바 상단 배치 (iOS 키보드 보조 바 대응)")
 
     readme_v139 = open(os.path.join(WEB, "README.md"), encoding="utf-8").read()
-    check("v1.3.9: README has toolbar-top bullet + current version line (style.css?v=23 · app.js?v=30)",
+    check("v1.3.9: README has toolbar-top bullet + current version line (style.css?v=24 · app.js?v=31)",
           "v1.3.9" in readme_v139 and "입력 툴바 상단 배치" in readme_v139
-          and "style.css?v=23" in readme_v139 and "app.js?v=30" in readme_v139)
-    check("v1.3.9: index.html cache busters style.css?v=23 · app.js?v=30 + caption 버전 v1.4.2",
-          'href="style.css?v=23"' in html and 'src="app.js?v=30"' in html
-          and 'id="appVersion"' in html and "버전 v1.4.2" in html)
-    check("v1.3.9: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.4.2';" in app_src)
+          and "style.css?v=24" in readme_v139 and "app.js?v=31" in readme_v139)
+    check("v1.3.9: index.html cache busters style.css?v=24 · app.js?v=31 + caption 버전 v1.4.3",
+          'href="style.css?v=24"' in html and 'src="app.js?v=31"' in html
+          and 'id="appVersion"' in html and "버전 v1.4.3" in html)
+    check("v1.3.9: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.4.3';" in app_src)
 
     m_composer_v139 = re.search(r'<footer id="composer">(.*?)</footer>', html, re.S)
     composer_v139 = m_composer_v139.group(1) if m_composer_v139 else ""
@@ -2867,13 +2867,13 @@ def main():
     # ------------------------------------------------------------------
     section("24. v1.3.10 — 입력창 높이·위치 개선 (하단 여백 24px · 기본 2줄 52px)")
 
-    check("v1.3.10: README has input height/position bullet + current version line (style.css?v=23 · app.js?v=30)",
+    check("v1.3.10: README has input height/position bullet + current version line (style.css?v=24 · app.js?v=31)",
           "v1.3.10" in readme and "입력창 높이·위치 개선" in readme
-          and "style.css?v=23" in readme and "app.js?v=30" in readme)
-    check("v1.3.10: index.html cache busters style.css?v=23 · app.js?v=30 + caption 버전 v1.4.2",
-          'href="style.css?v=23"' in html and 'src="app.js?v=30"' in html
-          and 'id="appVersion"' in html and "버전 v1.4.2" in html)
-    check("v1.3.10: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.4.2';" in app_src)
+          and "style.css?v=24" in readme and "app.js?v=31" in readme)
+    check("v1.3.10: index.html cache busters style.css?v=24 · app.js?v=31 + caption 버전 v1.4.3",
+          'href="style.css?v=24"' in html and 'src="app.js?v=31"' in html
+          and 'id="appVersion"' in html and "버전 v1.4.3" in html)
+    check("v1.3.10: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.4.3';" in app_src)
 
     # (1) #composer 하단 여백 24px
     m_composer_css_v1310 = re.search(r"\n#composer\s*\{([^}]*)\}", css, re.S)
@@ -2916,13 +2916,13 @@ def main():
     # ------------------------------------------------------------------
     section("25. v1.3.11 — 제미나이 안전 필터 완화 (safety_settings BLOCK_NONE) · 필터 중단 안내")
 
-    check("v1.3.11: README has 제미나이 안전 필터 완화 bullet + current version line (style.css?v=23 · app.js?v=30)",
+    check("v1.3.11: README has 제미나이 안전 필터 완화 bullet + current version line (style.css?v=24 · app.js?v=31)",
           "v1.3.11" in readme and "제미나이 안전 필터 완화" in readme
-          and "style.css?v=23" in readme and "app.js?v=30" in readme)
-    check("v1.3.11: index.html cache busters style.css?v=23 · app.js?v=30 + caption 버전 v1.4.2",
-          'href="style.css?v=23"' in html and 'src="app.js?v=30"' in html
-          and 'id="appVersion"' in html and "버전 v1.4.2" in html)
-    check("v1.3.11: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.4.2';" in app_src)
+          and "style.css?v=24" in readme and "app.js?v=31" in readme)
+    check("v1.3.11: index.html cache busters style.css?v=24 · app.js?v=31 + caption 버전 v1.4.3",
+          'href="style.css?v=24"' in html and 'src="app.js?v=31"' in html
+          and 'id="appVersion"' in html and "버전 v1.4.3" in html)
+    check("v1.3.11: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.4.3';" in app_src)
 
     # (1) 헬퍼: isGoogleModel / safetySettingsFor
     g_models = ["google/gemini-3.8-flash", "google/gemini-3-flash-preview", "google/gemini-4-hydrogen",
@@ -3136,13 +3136,13 @@ def main():
     # ------------------------------------------------------------------
     section("26. v1.3.12 — 허구 문학 창작 지침 추가 (모든 시나리오 공통 [창작 맥락] · 메타 거절 방지)")
 
-    check("v1.3.12: README has 허구 문학 창작 지침 bullet + current version line (style.css?v=23 · app.js?v=30)",
+    check("v1.3.12: README has 허구 문학 창작 지침 bullet + current version line (style.css?v=24 · app.js?v=31)",
           "v1.3.12" in readme and "허구 문학 창작 지침 추가" in readme
-          and "style.css?v=23" in readme and "app.js?v=30" in readme)
-    check("v1.3.12: index.html cache busters style.css?v=23 · app.js?v=30 + caption 버전 v1.4.2",
-          'href="style.css?v=23"' in html and 'src="app.js?v=30"' in html
-          and 'id="appVersion"' in html and "버전 v1.4.2" in html)
-    check("v1.3.12: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.4.2';" in app_src)
+          and "style.css?v=24" in readme and "app.js?v=31" in readme)
+    check("v1.3.12: index.html cache busters style.css?v=24 · app.js?v=31 + caption 버전 v1.4.3",
+          'href="style.css?v=24"' in html and 'src="app.js?v=31"' in html
+          and 'id="appVersion"' in html and "버전 v1.4.3" in html)
+    check("v1.3.12: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.4.3';" in app_src)
 
     # (1) 공통 창작 맥락 상수 내용
     framing = js("__StoryWeb.FICTION_CREATIVE_FRAMING")
@@ -3252,13 +3252,13 @@ def main():
         ("google/gemini-2.5-flash-lite", "플래시 2.5 라이트"),
     ]
 
-    check("v1.3.13: README has 프로 2.5 모델 ID 수정 bullet + current version line (style.css?v=23 · app.js?v=30)",
+    check("v1.3.13: README has 프로 2.5 모델 ID 수정 bullet + current version line (style.css?v=24 · app.js?v=31)",
           "v1.3.13" in readme and "프로 2.5 모델 ID 수정" in readme
-          and "style.css?v=23" in readme and "app.js?v=30" in readme)
-    check("v1.3.13: index.html cache busters style.css?v=23 · app.js?v=30 + caption 버전 v1.4.2",
-          'href="style.css?v=23"' in html and 'src="app.js?v=30"' in html
-          and 'id="appVersion"' in html and "버전 v1.4.2" in html)
-    check("v1.3.13: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.4.2';" in app_src)
+          and "style.css?v=24" in readme and "app.js?v=31" in readme)
+    check("v1.3.13: index.html cache busters style.css?v=24 · app.js?v=31 + caption 버전 v1.4.3",
+          'href="style.css?v=24"' in html and 'src="app.js?v=31"' in html
+          and 'id="appVersion"' in html and "버전 v1.4.3" in html)
+    check("v1.3.13: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.4.3';" in app_src)
 
     # (1) MODELS 배열: 8개 모델, 프로 2.5 제거 · 딥시크 V4 프로 추가 (v1.3.15)
     models_v1313 = jsjson("__StoryWeb.MODELS")
@@ -3447,15 +3447,15 @@ def main():
     # ------------------------------------------------------------------
     section("28. v1.3.14 — 장면 건너뛰기 방지 문구 다듬기 (프로 2.5 필수 추론 분기는 v1.3.15에서 정리)")
 
-    check("v1.3.14: README has 프로 2.5 필수 추론 처리 · 장면 건너뛰기 방지 bullet + current version line (style.css?v=23 · app.js?v=30)",
+    check("v1.3.14: README has 프로 2.5 필수 추론 처리 · 장면 건너뛰기 방지 bullet + current version line (style.css?v=24 · app.js?v=31)",
           "v1.3.14" in readme and "프로 2.5 필수 추론 처리" in readme
           and "장면 건너뛰기 방지 문구 다듬기" in readme
-          and "`APP_VERSION = 1.4.2`" in readme
-          and "style.css?v=23" in readme and "app.js?v=30" in readme)
-    check("v1.3.14: index.html cache busters style.css?v=23 · app.js?v=30 + caption 버전 v1.4.2",
-          'href="style.css?v=23"' in html and 'src="app.js?v=30"' in html
-          and 'id="appVersion"' in html and "버전 v1.4.2" in html)
-    check("v1.3.14: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.4.2';" in app_src)
+          and "`APP_VERSION = 1.4.3`" in readme
+          and "style.css?v=24" in readme and "app.js?v=31" in readme)
+    check("v1.3.14: index.html cache busters style.css?v=24 · app.js?v=31 + caption 버전 v1.4.3",
+          'href="style.css?v=24"' in html and 'src="app.js?v=31"' in html
+          and 'id="appVersion"' in html and "버전 v1.4.3" in html)
+    check("v1.3.14: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.4.3';" in app_src)
 
     # (1) 설정 시트 Reasoning(추론) 자동 안내 문구: v1.3.15에서 원래 문구로 원복
     check("v1.3.14/1.3.15: index.html auto option is back to '자동 (Gemini 3/3.8/4 → minimal · 그 외 → none)'",
@@ -3665,16 +3665,16 @@ def main():
           "v1.3.15" in readme
           and "딥시크 V4 프로 추가" in readme and "프로 2.5 제거" in readme
           and "구 프로 2.5 설정 자동 보정" in readme)
-    check("v1.3.15: README version line is `APP_VERSION = 1.4.2` with style.css?v=23 · app.js?v=30",
-          "`APP_VERSION = 1.4.2`" in readme
-          and "style.css?v=23" in readme and "app.js?v=30" in readme)
+    check("v1.3.15: README version line is `APP_VERSION = 1.4.3` with style.css?v=24 · app.js?v=31",
+          "`APP_VERSION = 1.4.3`" in readme
+          and "style.css?v=24" in readme and "app.js?v=31" in readme)
     check("v1.3.15: README feature list names 딥시크 V4 프로 and no longer lists 프로 2.5 in the model switcher",
           "딥시크 V4 프로 · 딥시크 V4 플래시" in readme
           and "프로 2.5/3.1" not in readme)
-    check("v1.3.15: index.html cache busters style.css?v=23 · app.js?v=30 + caption 버전 v1.4.2",
-          'href="style.css?v=23"' in html and 'src="app.js?v=30"' in html
-          and 'id="appVersion"' in html and "버전 v1.4.2" in html)
-    check("v1.3.15: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.4.2';" in app_src)
+    check("v1.3.15: index.html cache busters style.css?v=24 · app.js?v=31 + caption 버전 v1.4.3",
+          'href="style.css?v=24"' in html and 'src="app.js?v=31"' in html
+          and 'id="appVersion"' in html and "버전 v1.4.3" in html)
+    check("v1.3.15: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.4.3';" in app_src)
 
     # (2) MODELS 목록: 딥시크 V4 프로 포함 · gemini-2.5-pro* 미포함 · 총 8개
     models_v1315 = jsjson("__StoryWeb.MODELS")
@@ -3830,15 +3830,15 @@ def main():
     # (1) README · 버전 · 캐시 버스터
     check("v1.3.16: README has 모델 목록 활용순 정렬 bullet",
           "v1.3.16" in readme and "모델 목록 활용순 정렬" in readme)
-    check("v1.3.16: README version line is `APP_VERSION = 1.4.2` with style.css?v=23 · app.js?v=30",
-          "`APP_VERSION = 1.4.2`" in readme
-          and "style.css?v=23" in readme and "app.js?v=30" in readme)
+    check("v1.3.16: README version line is `APP_VERSION = 1.4.3` with style.css?v=24 · app.js?v=31",
+          "`APP_VERSION = 1.4.3`" in readme
+          and "style.css?v=24" in readme and "app.js?v=31" in readme)
     check("v1.3.16: README model switcher feature line follows the new order",
           "플래시 3.8 · 딥시크 V4 프로 · 딥시크 V4 플래시 · 하이드로젠 4 · 프로 3.1 · 클로드 소넷 5 · 플래시 3 · 플래시 2.5 라이트 + 직접 입력" in readme)
-    check("v1.3.16: index.html cache busters style.css?v=23 · app.js?v=30 + caption 버전 v1.4.2",
-          'href="style.css?v=23"' in html and 'src="app.js?v=30"' in html
-          and 'id="appVersion"' in html and "버전 v1.4.2" in html)
-    check("v1.3.16: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.4.2';" in app_src)
+    check("v1.3.16: index.html cache busters style.css?v=24 · app.js?v=31 + caption 버전 v1.4.3",
+          'href="style.css?v=24"' in html and 'src="app.js?v=31"' in html
+          and 'id="appVersion"' in html and "버전 v1.4.3" in html)
+    check("v1.3.16: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.4.3';" in app_src)
 
     # (2) MODELS 배열: 정확한 순서(id·label·tag) · 개수·유일성
     models_v1316 = jsjson("__StoryWeb.MODELS")
@@ -3872,13 +3872,13 @@ def main():
           "v1.4.0" in readme and "🎨 장면 그리기 (v1.4.0)" in readme
           and "🖼️ 앨범 · 스토리 회고 아카이브 (v1.4.0)" in readme
           and "📖 전자책(eBook) 보기 · 저장 (v1.4.0)" in readme)
-    check("v1.4.0: README version line is `APP_VERSION = 1.4.2` with style.css?v=23 · app.js?v=30 · DB_VERSION 2",
-          "`APP_VERSION = 1.4.2`" in readme and "style.css?v=23" in readme and "app.js?v=30" in readme
+    check("v1.4.0: README version line is `APP_VERSION = 1.4.3` with style.css?v=24 · app.js?v=31 · DB_VERSION 2",
+          "`APP_VERSION = 1.4.3`" in readme and "style.css?v=24" in readme and "app.js?v=31" in readme
           and "DB_VERSION = 2" in readme and "var DB_VERSION = 2;" in app_src)
-    check("v1.4.0: index.html cache busters style.css?v=23 · app.js?v=30 + caption 버전 v1.4.2",
-          'href="style.css?v=23"' in html and 'src="app.js?v=30"' in html
-          and 'id="appVersion"' in html and "버전 v1.4.2" in html)
-    check("v1.4.0: app.js APP_VERSION = 1.4.2", "var APP_VERSION = '1.4.2';" in app_src)
+    check("v1.4.0: index.html cache busters style.css?v=24 · app.js?v=31 + caption 버전 v1.4.3",
+          'href="style.css?v=24"' in html and 'src="app.js?v=31"' in html
+          and 'id="appVersion"' in html and "버전 v1.4.3" in html)
+    check("v1.4.0: app.js APP_VERSION = 1.4.3", "var APP_VERSION = '1.4.3';" in app_src)
     check("v1.4.0: openDB opens DB_VERSION 2 and adds illustrations to the scenario-scoped stores",
           "indexedDB.open(DB_NAME, DB_VERSION)" in app_src
           and "'chronicles', 'illustrations']" in app_src)
@@ -4644,16 +4644,16 @@ def main():
     check("v1.4.1: README has background generation / model default / prompt bullets and version line",
           "백그라운드 그림 생성" in readme and "v1.4.1" in readme
           and "제미나이 3.1 Flash Lite Image" in readme and "약 630원대" in readme
-          and "distinct faces" in readme and "`APP_VERSION = 1.4.2`" in readme
-          and "style.css?v=23" in readme and "app.js?v=30" in readme)
-    check("v1.4.1: index.html cache busters style.css?v=23 · app.js?v=30 + caption 버전 v1.4.2 + 모델 옵션 속도·가격 표기",
-          'href="style.css?v=23"' in html and 'src="app.js?v=30"' in html
-          and 'id="appVersion"' in html and "버전 v1.4.2" in html
+          and "distinct faces" in readme and "`APP_VERSION = 1.4.3`" in readme
+          and "style.css?v=24" in readme and "app.js?v=31" in readme)
+    check("v1.4.1: index.html cache busters style.css?v=24 · app.js?v=31 + caption 버전 v1.4.3 + 모델 옵션 속도·가격 표기",
+          'href="style.css?v=24"' in html and 'src="app.js?v=31"' in html
+          and 'id="appVersion"' in html and "버전 v1.4.3" in html
           and 'value="google/gemini-3.1-flash-lite-image" selected' in html
           and "빠름 · 약 50원대" in html and "고화질 · 약 100원대" in html
           and "느림(약 4분) · 약 630원대" in html
           and 'id="illustModelHint"' in html and "백그라운드에서 그려져요" in html)
-    check("v1.4.1: app.js APP_VERSION = 1.4.1", "var APP_VERSION = '1.4.2';" in app_src)
+    check("v1.4.1: app.js APP_VERSION = 1.4.1", "var APP_VERSION = '1.4.3';" in app_src)
 
     # ---------- (2) 모델 기본값 · 가격/속도 안내 · 설정 이전 ----------
     v141mods = jsjson("__StoryWeb.ILLUST_MODELS")
@@ -5038,17 +5038,17 @@ def main():
     # ---------- (1) 버전 · README · 캐시 버스터 ----------
     check("v1.4.2: README has chat view / avatar bullets and version line",
           "채팅·나레이션 보기" in readme and "v1.4.2" in readme
-          and "`APP_VERSION = 1.4.2`" in readme and "style.css?v=23" in readme and "app.js?v=30" in readme
+          and "`APP_VERSION = 1.4.3`" in readme and "style.css?v=24" in readme and "app.js?v=31" in readme
           and "inferSpeaker" in readme and "chat-turn-bubble" in readme and "cropSquareImageDataUrl" in readme
           and "제미나이 3.1 Flash Lite Image" in readme and "entity.avatar" in readme)
-    check("v1.4.2: index.html cache busters style.css?v=23 · app.js?v=30 + caption 버전 v1.4.2",
-          'href="style.css?v=23"' in html and 'src="app.js?v=30"' in html
-          and 'id="appVersion"' in html and "버전 v1.4.2" in html
-          and "스토리 스튜디오 v1.4.2" in html)
-    check("v1.4.2: app.js APP_VERSION = 1.4.2 and DEFAULT_SETTINGS.viewMode = 'novel'",
-          "var APP_VERSION = '1.4.2';" in app_src
+    check("v1.4.2: index.html cache busters style.css?v=24 · app.js?v=31 + caption 버전 v1.4.3",
+          'href="style.css?v=24"' in html and 'src="app.js?v=31"' in html
+          and 'id="appVersion"' in html and "버전 v1.4.3" in html
+          and "스토리 스튜디오 v1.4.3" in html)
+    check("v1.4.2: app.js APP_VERSION = 1.4.3 and DEFAULT_SETTINGS.viewMode = 'novel'",
+          "var APP_VERSION = '1.4.3';" in app_src
           and jsjson("__StoryWeb.DEFAULT_SETTINGS").get("viewMode") == "novel"
-          and js("__StoryWeb.APP_VERSION") == "1.4.2")
+          and js("__StoryWeb.APP_VERSION") == "1.4.3")
 
     # ---------- (2) HTML · CSS 정적 ----------
     check("v1.4.2 HTML: view mode control in settings (📖 소설형 / 💬 채팅·나레이션형 seg group #viewModeGroup) + quick toggle #btnViewMode",
@@ -5324,10 +5324,13 @@ def main():
           and "이제야 받네." in bub_tom and "기차가 덜컹거렸다." not in bub_tom
           and chat_html2.count('data-speaker="톰 리들"') == 2
           and ">론위</span>" in chat_html2 and '<span class="chat-speaker">론 위즐리</span>' in chat_html2, chat_html2[:300])
-    check("v1.4.2 E2E view: user message is right-aligned player bubble (.chat-turn.is-user) with player name + avatar",
+    m_user_bub = re.search(r'<div class="chat-turn is-user".*?</div></div>', chat_html2, re.S)
+    user_bub = m_user_bub.group(0) if m_user_bub else ""
+    check("v1.4.3 E2E view: user message is right-aligned player bubble (.chat-turn.is-user) WITHOUT avatar/speaker head (clean bubble only)",
           'class="chat-turn is-user" data-speaker="헤일리 송"' in chat_html2
-          and '<span class="chat-speaker">헤일리 송</span>' in chat_html2 and ">헤송</span>" in chat_html2
-          and 'class="chat-turn-bubble"><p><em class="action">고개를 끄덕였다.</em> <span class="dialogue">&quot;안녕, 톰.&quot;</span></p>' in chat_html2)
+          and 'class="chat-turn-bubble"><p><em class="action">고개를 끄덕였다.</em> <span class="dialogue">&quot;안녕, 톰.&quot;</span></p>' in chat_html2
+          and bool(user_bub) and "chat-turn-head" not in user_bub and "chat-avatar" not in user_bub
+          and "<span class=\"chat-speaker\">" not in user_bub, user_bub[:200])
     back_novel = js_async(e2ctx, "__StoryWeb.setViewMode('novel', {silent:true})")
     back_html = e2ctx.eval("__StoryWeb.dom.messages.innerHTML")
     check("v1.4.2 E2E view: switching back to novel restores the original rendering anytime",
@@ -5433,11 +5436,11 @@ def main():
     p_upl = js_async(e2ctx, "__StoryWeb.handleAvatarFile('persona', null, {type:'image/jpeg', dataUrl:'data:image/png;base64,QUJD'})")
     sc_row = js_async(e2ctx, "__StoryWeb.dbGet('scenarios', %d)" % esid)
     chat_user = e2ctx.eval("__StoryWeb.dom.messages.innerHTML")
-    check("v1.4.2 E2E persona upload: saved as scenario.persona.avatar (160x160) and shown in the right-aligned player bubble",
+    check("v1.4.3 E2E persona upload: saved as scenario.persona.avatar (160x160); player bubble stays clean without avatar",
           p_upl == "data:image/webp;base64,UEVSU09OQQ=="
           and sc_row.get("persona", {}).get("avatar") == "data:image/webp;base64,UEVSU09OQQ=="
           and 'class="chat-turn is-user" data-speaker="헤일리 송"' in chat_user
-          and 'data-avatar-for="헤일리 송"><img src="data:image/webp;base64,UEVSU09OQQ=="' in chat_user)
+          and 'data-avatar-for="헤일리 송"><img' not in chat_user)
     e2ctx.eval("""
     __StoryWeb.dom.scnPersonaName = { value: '헤일리 송' };
     __StoryWeb.dom.scnPersonaText = { value: '11살 여자아이, 흰 피부, 검은 머리, 래번클로' };
@@ -5514,6 +5517,111 @@ def main():
     check("v1.4.2 merge duplicates keeps an avatar from either card",
           merged_n >= 1 and len(ron_ents) == 1 and ron_ents[0].get("avatar") == "data:image/webp;base64,Uk9OQVZB",
           json.dumps(ron_ents, ensure_ascii=False)[:200])
+
+    # ------------------------------------------------------------------
+    section("34. v1.4.3 — 채팅 모드 화자 추론(플레이어 제외·대사 직전 주어) · 긴 나레이션 문단 분리 · 사용자 말풍선 아이콘 제거")
+
+    # ---------- (1) 버전 · README · 캐시 버스터 ----------
+    check("v1.4.3: README has v1.4.3 fix bullet (isPlayerSpeakerCandidate · isNarrationDominantParagraph · 사용자 말풍선 아이콘 제거) and version line",
+          "v1.4.3" in readme and "`APP_VERSION = 1.4.3`" in readme
+          and "style.css?v=24" in readme and "app.js?v=31" in readme
+          and "isPlayerSpeakerCandidate" in readme and "isNarrationDominantParagraph" in readme
+          and "직전 절의 주어" in readme and "프로필 아이콘" in readme)
+    check("v1.4.3: index.html style.css?v=24 · app.js?v=31 + caption 버전 v1.4.3 / 스토리 스튜디오 v1.4.3",
+          'href="style.css?v=24"' in html and 'src="app.js?v=31"' in html
+          and "버전 v1.4.3" in html and "스토리 스튜디오 v1.4.3" in html)
+    check("v1.4.3: APP_VERSION = '1.4.3'", "var APP_VERSION = '1.4.3';" in app_src)
+
+    # ---------- (2) 플레이어(페르소나) 판별 · AI 답변 화자 추론 ----------
+    rctx = make_story_ctx(app_src)
+
+    def rj(expr):
+        return json.loads(rctx.eval("JSON.stringify(" + expr + ")"))
+
+    rctx.eval("""
+    __StoryWeb.state.memory.entities = [
+      {id:1, name:'톰 리들', category:'current', active:1},
+      {id:2, name:'드레이코 말포이', category:'current', active:1},
+      {id:3, name:'론 위즐리', category:'current', active:1},
+      {id:4, name:'헤일리 송', category:'current', active:1},
+      {id:5, name:'수 리', category:'current', active:1}
+    ];
+    __StoryWeb.state.scenario = {persona:{name:'헤일리 송', text:'11살 여자아이, 흰 피부, 검은 머리', avatar:''}, world:{dormitory:'래번클로'}};
+    __StoryWeb.state.settings.viewMode = 'chat';
+    """)
+    check("v1.4.3 isPlayerSpeakerCandidate: 헤일리 송 entity/name/first-name are the player; NPCs are not",
+          rctx.eval("__StoryWeb.isPlayerSpeakerCandidate('헤일리 송')") is True
+          and rctx.eval("__StoryWeb.isPlayerSpeakerCandidate('헤일리')") is True
+          and rctx.eval("__StoryWeb.isPlayerSpeakerCandidate(__StoryWeb.state.memory.entities[3])") is True
+          and rctx.eval("__StoryWeb.isPlayerSpeakerCandidate('드레이코 말포이')") is False
+          and rctx.eval("__StoryWeb.isPlayerSpeakerCandidate(__StoryWeb.state.memory.entities[1])") is False
+          and rj("__StoryWeb.playerSpeakerNames()").count("헤일리 송") == 1
+          and "헤일리" in rj("__StoryWeb.playerSpeakerNames()"))
+    check("v1.4.3 inferSpeaker(role assistant): 지문에 '헤일리는' + 대사가 있어도 플레이어를 화자로 잡지 않는다 (novel/기본 호출은 종전 유지)",
+          rctx.eval("__StoryWeb.inferSpeaker('헤일리는 눈을 굴렸다. \\\"정말?\\\"', {role:'assistant'})") is None
+          and rctx.eval("__StoryWeb.inferSpeaker('헤일리는 눈을 굴렸다. \\\"정말?\\\"')") == "헤일리 송"
+          and rctx.eval("__StoryWeb.findSubjectSpeaker('헤일리는 눈을 굴렸다. \\\"정말?\\\"', {role:'assistant'})") is None)
+    check("v1.4.3 inferSpeaker(role assistant): carry(직전 화자 유지)도 플레이어를 건너뛰어 이름 없는 깔끔한 말풍선으로; 명시적 [헤일리] 표기만 예외 허용",
+          rctx.eval("__StoryWeb.inferSpeaker('\\\"응.\\\"', {prevSpeaker:'헤일리 송', role:'assistant'})") is None
+          and rctx.eval("__StoryWeb.inferSpeaker('[헤일리] \\\"응.\\\"', {role:'assistant'})") == "헤일리 송"
+          and rctx.eval("__StoryWeb.inferSpeaker('헤일리: \\\"응.\\\"', {role:'assistant'})") == "헤일리 송"
+          and rctx.eval("__StoryWeb.inferSpeaker('\\\"응.\\\"', {prevSpeaker:'드레이코 말포이', role:'assistant'})") == "드레이코 말포이")
+    check("v1.4.3 findSubjectSpeaker: 대사 바로 직전 절의 주어가 문단 끝 주어보다 우선 (말포이는… 위즐리는 \\\"정말?\\\" … 말포이는 → 론 위즐리)",
+          rctx.eval("__StoryWeb.inferSpeaker('말포이는 한숨을 쉬었다. 위즐리는 \\\"정말?\\\" 하고 물었고, 말포이는 고개를 끄덕였다.', {role:'assistant'})") == "론 위즐리"
+          and rctx.eval("__StoryWeb.inferSpeaker('\\\"정말?\\\" 하고 위즐리는 고개를 끄덕였다.')") == "론 위즐리")
+
+    # 실제 스크린샷 문단/대사
+    shot_para = ('*말포이는 소스라치게 놀라며 의자를 뒤로 덜컹 물렀다. 창백한 피부 위로 새빨간 열기가 치솟다 못해 '
+                 '목덜미까지 타들어 가는 듯했다. 영문을 모르는 수는 영문도 모른 채 "디키? 귀여운데 왜 그래?" 하며 갸웃거렸고, '
+                 '그 순진한 반응에 말포이는 머리를 쥐어뜯을 지경이 되었다.*')
+    shot_msg = ('헤일리는 어이가 없어서 말문이 막혔다.\n\n'
+                '"너, 너 그거…… 대체 어디서 들었어?! 우리 엄마가…… 아니, 네가 그걸 어떻게 알아?!"\n\n'
+                + shot_para + '\n\n'
+                '"귀엽긴 뭐가 귀여워! 절대로, 절대로 그렇게 부르지 마! 학교에서 누가 듣기라도 하면……! 아니, 집 밖에서 그딴 소릴 입에 담았다간 가문의 체통이……!"')
+    check("v1.4.3 isNarrationDominantParagraph: 스크린샷 긴 서술 문단(인용 포함)은 True, 짧은 지문+대사 말풍선은 False",
+          rctx.eval("__StoryWeb.isNarrationDominantParagraph(" + json.dumps(shot_para, ensure_ascii=False) + ")") is True
+          and rctx.eval("__StoryWeb.isNarrationDominantParagraph(" + json.dumps('*말포이는 눈을 가늘게 뜨며 낮추어 물었다.* "흥, 네가 뭘 안다고."', ensure_ascii=False) + ")") is False
+          and rctx.eval("__StoryWeb.isNarrationDominantParagraph(" + json.dumps('"그래."', ensure_ascii=False) + ")") is False)
+    shot_segs = rj("__StoryWeb.parseChatSegments(" + json.dumps(shot_msg, ensure_ascii=False) + ", {role:'assistant'})")
+    shot_summary = [(s["type"], s.get("speaker"), s.get("source")) for s in shot_segs]
+    check("v1.4.3 parseChatSegments(assistant): 스크린샷 메시지 — 나레이션 → 대사 → (긴 서술 문단은 말풍선이 아닌 narration) → '귀엽긴 뭐가 귀여워!' 화자 드레이코 말포이",
+          [s["type"] for s in shot_segs] == ["narration", "bubble", "narration", "bubble"]
+          and shot_segs[1].get("speaker") is None
+          and shot_segs[2]["text"].startswith("*말포이는 소스라치게") and "디키? 귀여운데 왜 그래?" in shot_segs[2]["text"]
+          and shot_segs[3].get("speaker") == "드레이코 말포이" and shot_segs[3].get("source") == "context"
+          and all(s.get("speaker") != "헤일리 송" for s in shot_segs), shot_summary)
+    shot_html = rctx.eval("__StoryWeb.renderChatNarrative(" + json.dumps(shot_msg, ensure_ascii=False) + ", {role:'assistant'})")
+    check("v1.4.3 renderChatNarrative(assistant): 플레이어 이름표 없음 · 긴 나레이션 문단은 p.chat-narration 바탕으로 · '디키?'는 말풍선 밖 · '귀엽긴…'은 드레이코 말포이 말풍선",
+          'data-speaker="헤일리 송"' not in shot_html and "chat-speaker\">헤일리 송" not in shot_html
+          and '<p class="chat-narration"><em class="action">말포이는 소스라치게' in shot_html
+          and '<p class="chat-narration">헤일리는 어이가 없어서 말문이 막혔다.</p>' in shot_html
+          and '<div class="chat-turn chat-turn-nameless"><div class="chat-turn-bubble"><p><span class="dialogue">&quot;너, 너 그거' in shot_html
+          and '<div class="chat-turn" data-speaker="드레이코 말포이">' in shot_html
+          and '&quot;귀엽긴 뭐가 귀여워!' in shot_html
+          and shot_html.count("chat-turn-bubble") == 2, shot_html[:400])
+    bare_msg = '"너, 너 그거…… 대체 어디서 들었어?!"\n\n' + shot_para + '\n\n"귀엽긴 뭐가 귀여워! 절대로 그렇게 부르지 마!"'
+    bare_segs = rj("__StoryWeb.parseChatSegments(" + json.dumps(bare_msg, ensure_ascii=False) + ", {role:'assistant', prevSpeaker:'헤일리 송'})")
+    check("v1.4.3 parseChatSegments(assistant): 지문이 없어도 prevSpeaker='헤일리 송'을 물려받지 않고, 스크린샷 긴 문단 뒤 대사는 말포이로 잡힌다",
+          bare_segs[0]["type"] == "bubble" and bare_segs[0].get("speaker") is None
+          and bare_segs[1]["type"] == "narration"
+          and bare_segs[2]["type"] == "bubble" and bare_segs[2].get("speaker") == "드레이코 말포이",
+          [(s["type"], s.get("speaker")) for s in bare_segs])
+
+    # ---------- (3) 사용자 말풍선에는 프로필 아이콘·이름표 없음 ----------
+    user_chat_html = rctx.eval("__StoryWeb.renderNarrativeFor(" + json.dumps('*고개를 끄덕였다.* "안녕, 톰."', ensure_ascii=False) + ", {user:true})")
+    asst_chat_html = rctx.eval("__StoryWeb.renderNarrativeFor(" + json.dumps('*말포이는 고개를 끄덕였다.* "흥."', ensure_ascii=False) + ", {role:'assistant'})")
+    check("v1.4.3 renderNarrativeFor(user:true): 오른쪽 사용자 말풍선(.chat-turn.is-user)에 .chat-avatar·.chat-turn-head·이름표가 없다 (말풍선만)",
+          'class="chat-turn is-user" data-speaker="헤일리 송"' in user_chat_html
+          and "chat-avatar" not in user_chat_html and "chat-turn-head" not in user_chat_html
+          and "chat-speaker" not in user_chat_html
+          and 'class="chat-turn-bubble"><p><em class="action">고개를 끄덕였다.</em> <span class="dialogue">&quot;안녕, 톰.&quot;</span></p>' in user_chat_html
+          and 'class="chat-turn is-user"' in user_chat_html)
+    check("v1.4.3 renderNarrativeFor(assistant): 상대 말풍선에는 종전처럼 이름 + 원형 아바타가 붙는다",
+          "chat-turn-head" in asst_chat_html and "chat-avatar" in asst_chat_html
+          and '<span class="chat-speaker">드레이코 말포이</span>' in asst_chat_html)
+    check("v1.4.3 buildChatTurnHtml: user 턴은 아바타를 만들지 않고, 상대 턴은 아바타 배지를 유지",
+          "chat-avatar" not in rctx.eval("__StoryWeb.buildChatTurnHtml({text:'hi', speaker:'헤일리 송', entity:null}, {user:true, playerAvatar:'data:image/webp;base64,QQ=='})")
+          and "chat-avatar" in rctx.eval("__StoryWeb.buildChatTurnHtml({text:'hi', speaker:'드레이코 말포이', entity:__StoryWeb.state.memory.entities[1]}, {})"))
 
     # ------------------------------------------------------------------
     print("\n============================================")
