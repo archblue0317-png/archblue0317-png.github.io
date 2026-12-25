@@ -4716,3 +4716,142 @@ html.avatar-lightbox-open, html.avatar-lightbox-open body { overflow: hidden; }
   .cp-comment-text { font-size: 12.5px; }
   .cp-reply { font-size: 11.8px; }
 }
+
+/* ============================================================
+   v1.9.3 — ✨ 나만의 상황 단축키 (/ 바 맞춤 칩 · ➕ 내 상황 추가 · #customShortcutModal)
+   ============================================================ */
+.slash-add-btn {
+  flex: 0 0 auto;
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent);
+  background: transparent;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  padding: 3px 9px;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+.slash-add-btn:active { background: var(--surface-2); }
+.slash-custom-head { margin-top: 8px; }
+.slash-custom-chips { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.slash-custom-chip {
+  border-radius: 12px;
+  padding: 8px 10px;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  white-space: normal;
+}
+.slash-custom-top { font-size: 13px; font-weight: 700; color: var(--text-strong); }
+.slash-custom-chip small { font-size: 10.5px; font-weight: 400; line-height: 1.4; color: var(--muted); white-space: normal; }
+
+#customShortcutModal {
+  position: fixed;
+  inset: 0;
+  z-index: 86;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+  background: rgba(0, 0, 0, 0.55);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+#customShortcutModal[hidden] { display: none; }
+#customShortcutSheet {
+  width: 100%;
+  max-width: 480px;
+  max-height: calc(100dvh - 28px);
+  margin: auto;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.custom-shortcut-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 10px 10px 16px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.custom-shortcut-head h2 { margin: 0; font-size: 16px; font-weight: 700; color: var(--text-strong); white-space: nowrap; }
+.custom-shortcut-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 12px 14px calc(env(safe-area-inset-bottom, 0px) + 16px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.custom-shortcut-hint { margin: 0; }
+.custom-shortcut-form-title { margin: 4px 0 0; font-size: 13px; font-weight: 700; color: var(--text-strong); }
+.custom-shortcut-form { display: flex; gap: 8px; }
+.custom-shortcut-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1 1 auto; }
+.custom-shortcut-field > span { font-size: 11px; font-weight: 600; color: var(--muted); }
+.custom-shortcut-field-emoji { flex: 0 0 92px; }
+#customShortcutEmoji, #customShortcutName, #customShortcutPrompt {
+  width: 100%;
+  box-sizing: border-box;
+  background: var(--input-bg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 9px 11px;
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 16px;
+  line-height: 1.5;
+  outline: none;
+  -webkit-appearance: none;
+  appearance: none;
+}
+#customShortcutEmoji { text-align: center; }
+#customShortcutPrompt { font-family: var(--font-story); resize: vertical; min-height: 74px; }
+#customShortcutEmoji:focus, #customShortcutName:focus, #customShortcutPrompt:focus { border-color: var(--accent); }
+#customShortcutPrompt::placeholder, #customShortcutName::placeholder, #customShortcutEmoji::placeholder { color: var(--dim); }
+.custom-shortcut-tip { margin: 0; }
+.custom-shortcut-form-actions { display: flex; justify-content: flex-end; gap: 6px; }
+.custom-shortcut-form-actions .btn { min-width: 84px; }
+#btnCustomShortcutCancelEdit[hidden] { display: none; }
+.custom-shortcut-list { margin-top: 8px; border-top: 1px solid var(--line-soft); padding-top: 10px; }
+.custom-shortcut-list-head { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: var(--text-strong); margin-bottom: 6px; }
+.custom-shortcut-list-head span { font-weight: 400; font-size: 11px; color: var(--dim); }
+.custom-shortcut-empty { font-size: 12px; color: var(--muted); padding: 6px 2px 2px; }
+.custom-shortcut-items { display: flex; flex-direction: column; gap: 6px; }
+.custom-shortcut-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 9px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+.custom-shortcut-item.is-editing { border-color: var(--accent); }
+.custom-shortcut-item-emoji { flex: 0 0 auto; font-size: 18px; line-height: 1; }
+.custom-shortcut-item-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.custom-shortcut-item-text b { font-size: 13px; color: var(--text-strong); }
+.custom-shortcut-item-text small { font-size: 10.5px; line-height: 1.4; color: var(--muted); overflow-wrap: anywhere; }
+.custom-shortcut-item .btn.tiny { flex: 0 0 auto; padding: 5px 7px; font-size: 11px; white-space: nowrap; }
+html.custom-shortcut-open, html.custom-shortcut-open body { overflow: hidden; }
+
+@media (max-width: 420px) {
+  #customShortcutModal { padding: 10px; }
+  #customShortcutSheet { max-height: calc(100dvh - 20px); }
+  .custom-shortcut-head { padding-left: 12px; }
+  .custom-shortcut-head h2 { font-size: 15px; }
+  .custom-shortcut-body { padding: 10px 10px calc(env(safe-area-inset-bottom, 0px) + 14px); }
+  .slash-custom-chips { grid-template-columns: 1fr; }
+  .custom-shortcut-item { flex-wrap: wrap; }
+}

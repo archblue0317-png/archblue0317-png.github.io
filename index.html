@@ -16,7 +16,7 @@
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
   <title>스토리 스튜디오</title>
-  <link rel="stylesheet" href="style.css?v=37">
+  <link rel="stylesheet" href="style.css?v=38">
 </head>
 <body>
 <div id="app">
@@ -63,7 +63,7 @@
           <div class="toolbar-left">
             <button id="btnExpandInput" class="mini-btn expand-btn" type="button" title="넓게 쓰기" aria-label="넓게 쓰기">⤢</button>
             <button id="btnAction" class="mini-btn" type="button" title="행동·심리를 *별표*로 감싸기">*행동*</button>
-            <button id="btnSlashTool" class="mini-btn slash-tool-btn" type="button" title="단축어 / 입력 (/속마음일기 · /이벤트 · /커뮤니티)" aria-label="단축어 / 입력">/</button>
+            <button id="btnSlashTool" class="mini-btn slash-tool-btn" type="button" title="단축어 / 입력 (/속마음일기 · /이벤트 · /커뮤니티 · 내 상황)" aria-label="단축어 / 입력">/</button>
             <button id="btnViewMode" class="mini-btn view-mode-btn" type="button" title="지금: 소설형 — 눌러서 채팅·나레이션형으로" aria-label="보기 스타일 전환" aria-pressed="false">📖</button>
           </div>
           <div class="toolbar-right">
@@ -111,6 +111,38 @@
       <button id="btnRegenAction" class="mini-btn regen-star" type="button" title="행동·심리를 *별표*로 감싸기" aria-label="*별표*로 감싸기">*</button>
       <button id="btnRegenSubmit" class="btn primary regen-submit" type="button">재생성</button>
     </footer>
+  </section>
+</div>
+
+<!-- ✨ 내 상황 단축키 모달 (v1.9.3): 이모지·이름·상황 설명으로 / 나만의 상황 단축키 추가·수정·삭제 -->
+<div id="customShortcutModal" hidden>
+  <section id="customShortcutSheet" role="dialog" aria-modal="true" aria-label="내 상황 단축키">
+    <header class="custom-shortcut-head">
+      <h2>✨ 내 상황 단축키</h2>
+      <span class="sheet-spacer"></span>
+      <button id="btnCustomShortcutClose" class="icon-btn sheet-close" type="button" aria-label="닫기">✕</button>
+    </header>
+    <div class="custom-shortcut-body">
+      <p class="hint custom-shortcut-hint"><b>/</b> 바에서 <b>➕ 내 상황 추가</b>로 만든 나만의 상황 단축키예요. 이름으로 <b>/단독면담</b>처럼 직접 입력하거나 칩을 탭하면 <b>⚡ 돌발 이벤트</b>처럼 한 번만 발동하고, 본편 기록은 더럽히지 않아요.</p>
+      <h3 id="customShortcutFormTitle" class="custom-shortcut-form-title">새 상황 단축키 만들기</h3>
+      <div class="custom-shortcut-form">
+        <label class="custom-shortcut-field custom-shortcut-field-emoji"><span>이모지 (선택)</span>
+          <input id="customShortcutEmoji" type="text" value="✨" maxlength="12" placeholder="✨" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="이모지">
+        </label>
+        <label class="custom-shortcut-field custom-shortcut-field-name"><span>단축키 이름</span>
+          <input id="customShortcutName" type="text" maxlength="16" placeholder="단독면담" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="단축키 이름">
+        </label>
+      </div>
+      <label class="custom-shortcut-field"><span>어떤 상황인지 설명</span>
+        <textarea id="customShortcutPrompt" rows="3" maxlength="400" placeholder="주변에 아무도 없는 곳에서 단둘이 남아 긴장감 있는 대화" aria-label="상황 설명" spellcheck="false"></textarea>
+      </label>
+      <p class="hint custom-shortcut-tip">이름 앞에는 자동으로 <b>/</b>가 붙어요. 예: <b>✨ /단독면담</b></p>
+      <div class="custom-shortcut-form-actions">
+        <button id="btnCustomShortcutCancelEdit" class="btn" type="button" hidden>수정 취소</button>
+        <button id="btnCustomShortcutSave" class="btn primary" type="button">💾 저장</button>
+      </div>
+      <div id="customShortcutList" class="custom-shortcut-list"></div>
+    </div>
   </section>
 </div>
 
@@ -485,10 +517,10 @@
     <div class="reload-section">
       <button id="btnForceReload" class="btn" type="button">🔄 최신 버전 새로고침</button>
       <p class="hint reload-hint">업데이트가 있을 때 눌러 주세요. 홈 화면 아이콘을 지우지 않아도 서버의 최신 버전을 다시 불러오고, 대화·기억·API 키는 그대로 남아 있어요.</p>
-      <p id="appVersion" class="hint version-caption">버전 v1.9.2</p>
+      <p id="appVersion" class="hint version-caption">버전 v1.9.3</p>
     </div>
 
-    <p class="hint app-info">스토리 스튜디오 v1.9.2 · 정적 GitHub Pages · 외부 CDN 없음<br>API 키·대화·기억은 이 브라우저의 IndexedDB에만 저장됩니다.</p>
+    <p class="hint app-info">스토리 스튜디오 v1.9.3 · 정적 GitHub Pages · 외부 CDN 없음<br>API 키·대화·기억은 이 브라우저의 IndexedDB에만 저장됩니다.</p>
   </div>
 </section>
 
@@ -576,6 +608,6 @@
 
 <div id="toastWrap" aria-live="polite"></div>
 
-<script src="app.js?v=44"></script>
+<script src="app.js?v=45"></script>
 </body>
 </html>
