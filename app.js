@@ -10,7 +10,7 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 4;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.9.5';
+var APP_VERSION = '1.9.6';
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
@@ -97,6 +97,7 @@ var DEFAULT_GENERATION_HINTS = `[진행 지침]
 - 이동, 획득, 관계 변화, 과거 변경, 금고 개방 같은 상태 변화는 서술 안에 자연스럽게 담아라. 확인되지 않은 사실을 이미 일어난 일처럼 쓰지 마라.
 - 플레이어의 행동·대사·생각·감정·선택을 대신 쓰지 마라. 장면은 플레이어가 이어 갈 수 있는 지점에서 멈추라.
 - 인물의 행동·표정·내면 심리 묘사는 *별표*로 감싸 대사와 구분되도록 쓰고, 플레이어가 *...*로 적은 행동·심리도 자연스럽게 이어받는다.
+- 여러 인물이 한 장면에 함께 있을 때는 대사를 '그'·'그녀'·'상대' 같은 대명사로만 넘기거나 화자를 생략하지 말고, 대사 바로 앞이나 바로 뒤에 화자 이름을 분명히 적어라. (예: *말포이가 말했다.* "...", "..."라고 헤르미온느가 대답했다)
 - 등장인물은 각자의 성격과 이해관계대로 움직이며, 플레이어에게 이유 없이 호의적이거나 쉽게 마음을 열지 않는다. 무뚝뚝함, 의심, 거절, 무관심도 자연스럽게 표현한다.
 - 원작 지식과 이 세계에서 실제로 확인한 사실을 구분하라. 확실하지 않은 것은 소문이나 추측으로 다루라.
 - 소설처럼 생생한 묘사로 쓰되, 매번 선택지를 나열하지 말고 필요할 때만 제시하라.`;
@@ -949,9 +950,12 @@ function buildSystemPrompt(scenario, settings, memory, related, introText) {
   var hints = String(scenario.generationHints || '').trim() || DEFAULT_GENERATION_HINTS;
   parts.push('\n' + hints);
 
-  /* v1.4.2: 채팅·나레이션 보기에서 화자 추론이 잘 되도록, 자연스러운 지문+대사 구분을 해치지 않는 선에서 화자 표기를 살짝 보강 */
+  /* v1.4.2: 채팅·나레이션 보기에서 화자 추론이 잘 되도록, 자연스러운 지문+대사 구분을 해치지 않는 선에서 화자 표기를 살짝 보강
+     v1.9.6: 다인물 장면에서 대명사·화자 생략을 막고, 후치 화자 표기("..."라고 A가 말했다)를 허용하도록 보강 */
   parts.push('\n══════════ [화자·대사 구분 — 읽기 쉽게] ══════════\n' +
     '- 대사를 쓸 때는 누가 말하는지 대사 바로 앞이나 뒤의 지문으로 분명히 밝혀라. (예: *말포이는 눈을 가늘게 뜨며 낮추어 물었다.* "…")\n' +
+    '- 여러 인물이 한 장면에 함께 있을 때는 대명사(그·그녀·상대)만 쓰거나 화자를 생략하지 말고, 대사 바로 앞이나 바로 뒤에 화자 이름을 분명히 적어라. (예: *말포이가 말했다.* "…", "…"라고 헤르미온느가 대답했다)\n' +
+    '- 후치 화자 표기도 좋다: `"…"라고 드레이코가 비웃었다` · `"…" 헤르미온느가 중얼거렸다`처럼 대사 바로 뒤 1문장에 화자 이름과 발화 동사를 붙이면 화자를 놓치지 않는다.\n' +
     '- 여러 인물이 대화할 때는 화자가 바뀔 때마다 이름이나 호칭을 드러내어, 독자가 누구의 대사인지 놓치지 않게 하라.\n' +
     '- `이름: "대사"` 같은 형식을 억지로 강요하지 말고, 소설형 문장 흐름과 *행동·심리* 지문을 자연스럽게 유지하라.');
 
@@ -1319,6 +1323,32 @@ function isReactionOnlySentence(sentence) {
   return REACTION_OBSERVE_RE.test(s) && !SPEECH_VERB_RE.test(s);
 }
 
+/* v1.9.6: 문장 경계(., !, ?, 。, ！, ？, 줄바꿈)로 나뉜 조각. 마지막 조각은 구두점이 없어도 포함한다.
+   화자 추론을 대사 직전/직후 인접 문장으로 좁힐 때 쓴다. */
+function splitSentencePieces(text) {
+  var s = String(text == null ? '' : text);
+  var out = [], start = 0;
+  for (var i = 0; i < s.length; i++) {
+    var ch = s.charAt(i);
+    if (ch === '.' || ch === '!' || ch === '?' || ch === '。' || ch === '！' || ch === '？' || ch === '\n') {
+      out.push(s.slice(start, i));
+      start = i + 1;
+    }
+  }
+  out.push(s.slice(start));
+  return out;
+}
+
+/* v1.9.6: 대명사(그·그녀·상대)만 주어로 쓴 발화 귀속절 — 예: '그가 말했다', '그녀는 중얼거렸다'.
+   이러면 다른 인물을 억지로 끌어오지 않고 인접 문장의 선행 주어나 직전 화자(prevSpeaker)를 유지한다. */
+var PRONOUN_ATTRIBUTION_RE = /(?:^|[\s,.!?*“”"'()\-—])(?:그녀|그|상대)(?:가|는|이|은|도|만)(?=\s|$|[.,!?*“”"'()\-—])/;
+function isPronounAttributionClause(seg) {
+  var s = String(seg == null ? '' : seg);
+  if (!s.trim()) return false;
+  if (!SPEECH_VERB_RE.test(s)) return false;
+  return PRONOUN_ATTRIBUTION_RE.test(s);
+}
+
 /* v1.8.0: 한 별칭이 여러 인물 카드에 동시에 걸릴 때(예: '톰' → '톰 리들'·'톰 리키')의 우선순위.
    ① 전체 이름(2어절 이상) 직접 일치 → ② ⭐ 고정(pinned/important) → ③ 커스텀 프로필 사진(avatar)
    → ④ 알려진 사실(facts) 수 → ⑤ 최근 등장 빈도(스토리 밀착도 점수) → ⑥ 먼저 등장(firstTurn) → ⑦ id */
@@ -1432,6 +1462,9 @@ function findSubjectSpeaker(text, opts) {
     return ctxPick ? ctxPick.entity : null;
   }
 
+  /* v1.9.6: 대사 앞쪽 텍스트뿐 아니라 대사 바로 뒤 1문장("..."라고 드레이코가 비웃었다 · "..." A가 중얼거렸다)의
+     주어+발화 동사도 후치 화자 표기로 강하게 인식한다. 탐색 범위는 대사 직전/직후 인접 문장까지만 좁혀
+     문단 앞쪽의 무관한 관찰 대상이나 먼 과거 화자를 끌어오지 않는다. */
   var quoteRe = /"[^"\n]*"|“[^”\n]*”/g;
   var quotes = [];
   var m;
@@ -1442,32 +1475,48 @@ function findSubjectSpeaker(text, opts) {
   }
 
   var bestHit = null;
+  var pronounAttr = false;
   for (var qi = 0; qi < quotes.length; qi++) {
     var q = quotes[qi];
     var prevEnd = qi > 0 ? quotes[qi - 1].end : 0;
     var nextStart = qi + 1 < quotes.length ? quotes[qi + 1].start : raw.length;
     var beforeRegion = raw.slice(prevEnd, q.start);
     var afterRegion = raw.slice(q.end, nextStart);
-    var bm = /[.!?。！？\n](?=[^.!?。！？\n]*$)/.exec(beforeRegion);
-    var beforeClause = bm ? beforeRegion.slice(bm.index + 1) : beforeRegion;
-    var am = /[.!?。！？\n]/.exec(afterRegion);
-    var afterClause = am ? afterRegion.slice(0, am.index) : afterRegion;
+    var bPieces = splitSentencePieces(beforeRegion);
+    var aPieces = splitSentencePieces(afterRegion);
+    var beforeClause = bPieces.length ? bPieces[bPieces.length - 1] : '';
+    var beforeSentence = bPieces.length >= 2 ? bPieces[bPieces.length - 2] : '';
+    var afterClause = aPieces.length ? aPieces[0] : '';
+    var afterSentence = aPieces.length >= 2 ? aPieces[1] : '';
     var levels = [
       { seg: beforeClause, mode: 'last' },
       { seg: afterClause, mode: 'first' },
-      { seg: beforeRegion, mode: 'last' },
-      { seg: afterRegion, mode: 'first' }
+      { seg: beforeSentence, mode: 'last' },
+      { seg: afterSentence, mode: 'first' }
     ];
+    var quoteBest = null;
     for (var lv = 0; lv < levels.length; lv++) {
-      var hit = pickIn(levels[lv].seg, levels[lv].mode);
+      var segLv = String(levels[lv].seg == null ? '' : levels[lv].seg);
+      if (!segLv.trim()) continue;
+      var hit = pickIn(segLv, levels[lv].mode);
+      if (!hit && lv <= 1 && isPronounAttributionClause(segLv)) {
+        /* v1.9.6: 대명사만으로 화자를 밝힌 귀속절(그가 말했다) — 인접 문장의 선행 주어만 보고, 없으면 직전 화자 유지 */
+        var antSeg = lv === 1 ? beforeSentence : afterSentence;
+        var antHit = String(antSeg || '').trim() ? pickIn(antSeg, lv === 1 ? 'last' : 'first') : null;
+        if (antHit) quoteBest = { level: lv, qi: qi, entity: antHit.entity };
+        else pronounAttr = true;
+        break;
+      }
       if (hit) {
-        if (!bestHit || lv < bestHit.level || (lv === bestHit.level && qi > bestHit.qi)) {
-          bestHit = { level: lv, qi: qi, entity: hit.entity };
-        }
+        quoteBest = { level: lv, qi: qi, entity: hit.entity };
         break;
       }
     }
+    if (quoteBest) {
+      if (!bestHit || quoteBest.level < bestHit.level || (quoteBest.level === bestHit.level && qi > bestHit.qi)) bestHit = quoteBest;
+    }
   }
+  if (opts.meta) opts.meta.pronounAttribution = !bestHit && pronounAttr;
   return bestHit ? bestHit.entity : null;
 }
 
@@ -1480,11 +1529,14 @@ function resolveSpeaker(text, opts) {
     var expEnt = findEntityByName(explicit);
     return { name: expEnt ? entityDisplayName(expEnt) : explicit, entity: expEnt || null, source: 'explicit' };
   }
-  var ent = findSubjectSpeaker(text, { role: role });
+  var meta = {};
+  var ent = findSubjectSpeaker(text, { role: role, prevSpeaker: opts.prevSpeaker || '', meta: meta });
   if (ent) return { name: entityDisplayName(ent), entity: ent, source: 'subject' };
   var narr = opts.narration || [];
-  for (var i = narr.length - 1; i >= 0; i--) {
-    var ent2 = findSubjectSpeaker(narr[i], { role: role, context: true, prevSpeaker: opts.prevSpeaker || '' });
+  /* v1.9.6: 지문 문맥은 바로 앞 1문단만 본다 — 2문단 이상 떨어진 과거 화자를 억지로 끌어오지 않는다.
+     대명사만으로 화자를 밝힌 대사(그가 말했다)에 직전 화자가 있으면 지문보다 직전 화자 유지를 우선한다. */
+  if (narr.length && !(meta.pronounAttribution && opts.prevSpeaker)) {
+    var ent2 = findSubjectSpeaker(narr[narr.length - 1], { role: role, context: true, prevSpeaker: opts.prevSpeaker || '' });
     if (ent2) return { name: entityDisplayName(ent2), entity: ent2, source: 'context' };
   }
   if (opts.prevSpeaker) {
@@ -2631,7 +2683,7 @@ var state = {
 var DOM_IDS = [
   'topbar', 'btnSettings', 'btnStories', 'btnArchive', 'btnRoom', 'modelSelect', 'btnTheme', 'btnMemory', 'memDot',
   'story', 'btnLoadOlder', 'btnScrollBottom', 'messages', 'statusBar', 'statusText',
-  'suggestBar', 'slashSuggestBar', 'btnExpandInput', 'btnAction', 'btnSlashTool', 'btnViewMode', 'input', 'btnSuggest', 'btnSend', 'btnStop',
+  'suggestBar', 'slashSuggestBar', 'btnExpandInput', 'btnAction', 'btnSlashTool', 'btnViewMode', 'btnCommunityTool', 'input', 'btnSuggest', 'btnSend', 'btnStop',
   'expandModal', 'expandComposerSheet', 'expandInput', 'btnExpandAction', 'btnExpandClose', 'btnExpandSend',
   'regenModal', 'regenSheet', 'regenUserInput', 'regenDirectionInput', 'btnRegenClose', 'btnRegenSubmit', 'btnRegenAction',
   'customShortcutModal', 'customShortcutSheet', 'btnCustomShortcutClose', 'customShortcutFormTitle', 'customShortcutEmoji', 'customShortcutName', 'customShortcutPrompt', 'customShortcutModeGroup', 'btnCustomShortcutCancelEdit', 'btnCustomShortcutSave', 'customShortcutList',
@@ -4306,9 +4358,10 @@ async function sendMessage(text) {
   var rawText = String(text == null ? '' : text);
   /* v1.9.0: /속마음일기 [인물] — 본편 AI 턴을 소모하지 않고 심층 일기만 생성한다 */
   var slash = parseSlashCommand(rawText);
-  /* v1.9.1: /커뮤니티 [주제] — 본편 턴과 무관한 익명 게시판 글 생성 */
+  /* v1.9.1: /커뮤니티 [주제] — 본편 턴과 무관한 익명 게시판 글 생성
+     v1.9.6: 주제 없이 '/커뮤니티'만 보내면 새 글을 강제 생성하지 않고 기존 게시판/빈 상태 모달만 연다 */
   if (slash && slash.type === 'community') {
-    return runCommunityCommand(slash.topic);
+    return openCommunityOrCreate(slash.topic);
   }
   if (slash && slash.type === 'diary') {
     if (!slash.target) {
@@ -4397,13 +4450,18 @@ async function onSendClick() {
       return;
     }
   }
-  /* v1.9.1: /커뮤니티 [주제] — 입력칸을 비우고 익명 게시판 글 생성 모달을 연다 */
+  /* v1.9.1: /커뮤니티 [주제] — 입력칸을 비우고 익명 게시판 글 생성 모달을 연다
+     v1.9.6: 주제를 입력했을 때만 새 글을 생성하고, 주제 없이 '/커뮤니티'만 보내면 기존 글 모달만 연다 */
   if (slash && slash.type === 'community') {
     dom.input.value = '';
     autoGrowInput();
     hideSlashSuggest();
-    if (!ensureApiKey()) return;
-    runCommunityCommand(slash.topic);
+    if (slash.topic) {
+      if (!ensureApiKey()) return;
+      runCommunityCommand(slash.topic);
+    } else {
+      openCommunityModal();
+    }
     return;
   }
   if (!ensureApiKey()) return;
@@ -9356,7 +9414,7 @@ function renderSlashSuggestHtml(info) {
       items.push('<button class="slash-item" type="button" data-slash-cmd="event"><span class="slash-item-icon">⚡</span><span class="slash-item-text"><b>/이벤트</b><small>돌발 국면 전환 — 8종 이벤트로 분위기를 단번에 뒤집기</small></span></button>');
     }
     if (SLASH_COMMUNITY_COMMAND.indexOf(q) === 0) {
-      items.push('<button class="slash-item" type="button" data-slash-cmd="community"><span class="slash-item-icon">🗣️</span><span class="slash-item-text"><b>/커뮤니티</b><small>교내·주변 익명 게시판 — 최근 사건이 제3자 눈에 어떻게 도는지 엿보기</small></span></button>');
+      items.push('<button class="slash-item" type="button" data-slash-cmd="community"><span class="slash-item-icon">🗣️</span><span class="slash-item-text"><b>/커뮤니티</b><small>교내·주변 익명 게시판 — 지난 글 열기 · 새 글은 🗣️ 새 글 또는 주제를 적어 생성</small></span></button>');
     }
     if ('상태'.indexOf(q) === 0) {
       items.push('<button class="slash-item" type="button" data-slash-cmd="status"><span class="slash-item-icon">📋</span><span class="slash-item-text"><b>/상태</b><small>현재 세계 상태·인물 관계 요약 보기</small></span></button>');
@@ -9413,7 +9471,7 @@ function renderSlashSuggestHtml(info) {
   }
   if (info.mode === 'community') {
     var topics = slashCommunityTopics(info.query);
-    var ch = '<div class="slash-head">🗣️ /커뮤니티 — 어떤 이야기를 퍼뜨릴까요?<span>탭하면 바로 생성 · 뒤에 주제를 직접 적어도 돼요</span></div>';
+    var ch = '<div class="slash-head">🗣️ /커뮤니티 — 어떤 이야기를 퍼뜨릴까요?<span>주제 칩을 탭하면 새 글 생성 · 주제 없이 열면 지난 글 보기</span></div>';
     ch += '<div class="slash-chips slash-community-chips">';
     ch += '<button class="slash-chip slash-topic-chip" type="button" data-slash-topic="" title="최근 사건 중 가장 화제가 될 만한 것을 AI가 고르기">✨ 최근 사건 그대로</button>';
     topics.forEach(function (t) {
@@ -9484,12 +9542,12 @@ function onSlashSuggestClick(e) {
     var cmd = cmdBtn.getAttribute('data-slash-cmd');
     if (cmd === 'diary') { setComposerValue('/' + SLASH_DIARY_COMMAND + ' '); updateSlashSuggest(true); return true; }
     if (cmd === 'event') { setComposerValue('/' + SLASH_EVENT_COMMAND + ' '); updateSlashSuggest(true); return true; }
-    /* v1.9.1: /커뮤니티 — 탭하면 즉시 새 익명 게시판 글을 생성하고 모달을 연다 */
+    /* v1.9.1: /커뮤니티 — 탭하면 익명 게시판 모달을 연다
+       v1.9.6: 이미 저장된 글이 있으면 새 글을 강제 생성하지 않고 기존 글·댓글만 연다 (글 0개면 빈 상태 안내) */
     if (cmd === 'community') {
       setComposerValue('');
       hideSlashSuggest();
-      if (!ensureApiKey()) return true;
-      runCommunityCommand('');
+      openCommunityModal();
       return true;
     }
     if (cmd === 'status') { setComposerValue('/상태'); hideSlashSuggest(); if (typeof onSendClick === 'function') onSendClick(); return true; }
@@ -10493,8 +10551,10 @@ function renderCommunityModal() {
   if (state.communityLoading) { dom.communityBody.innerHTML = communityLoadingHtml(state.communityLastTopic); return; }
   if (state.communityError && !rec) { dom.communityBody.innerHTML = communityErrorHtml(state.communityError); return; }
   if (!rec) {
+    /* v1.9.6: 글 0개일 때는 자동 강제 생성 없이 빈 상태 안내 + 🗣️ 첫 글 불러오기 버튼만 보여 준다 */
     dom.communityBody.innerHTML = '<div class="cp-empty"><div class="cp-empty-icon" aria-hidden="true">🗣️</div>' +
-      '<p>아직 이 이야기의 익명 게시판에 올라온 글이 없어요.<br>입력창에 <b>/커뮤니티</b>를 보내거나 위의 <b>🗣️ 새 글</b>을 누르면, 최근 사건이 제3자 눈에 어떻게 도는지 엿볼 수 있어요.</p>' +
+      '<p>아직 올라온 글이 없어요.<br>아래 <b>🗣️ 첫 글 불러오기</b>를 눌러 보세요!</p>' +
+      '<button type="button" class="btn primary tiny cp-first-btn" data-community-first="1" title="첫 익명 게시판 글 생성">🗣️ 첫 글 불러오기</button>' +
       (state.communityError ? communityErrorHtml(state.communityError) : '') + '</div>';
     return;
   }
@@ -10528,6 +10588,19 @@ function closeCommunityModal() {
   state.communityReplyTarget = null;
   state.communityFreshBadge = {};
   return true;
+}
+
+/* v1.9.6: 🦉 툴바 대나무숲 전용 버튼 — 새 글을 만들지 않고 기존 게시글·댓글 모달만 바로 연다.
+   글이 0개면 모달 안 빈 상태 안내의 🗣️ 첫 글 불러오기 버튼으로 사용자가 원할 때만 생성한다. */
+function openCommunityTool() {
+  return openCommunityModal();
+}
+
+/* v1.9.6: /커뮤니티 — 주제가 있으면 새 글 생성, 주제 없이 열면 기존 글/빈 상태 모달만 연다 */
+function openCommunityOrCreate(topic) {
+  var t = String(topic == null ? '' : topic).trim();
+  if (t) return runCommunityCommand(t);
+  return openCommunityModal();
 }
 
 /* ---------------- 이벤트 ---------------- */
@@ -10596,6 +10669,14 @@ function onCommunityClick(e) {
     if (state.communityBusy) return true;
     if (!ensureApiKey()) return true;
     runCommunityCommand(state.communityLastTopic || '');
+    return true;
+  }
+  /* v1.9.6: 빈 상태의 🗣️ 첫 글 불러오기 버튼 — 사용자가 눌렀을 때만 첫 글을 생성한다 */
+  var firstBtn = t.closest('[data-community-first]');
+  if (firstBtn) {
+    if (state.communityBusy) return true;
+    if (!ensureApiKey()) return true;
+    runCommunityCommand('');
     return true;
   }
   var openBtn = t.closest('[data-community-open]');
@@ -14072,6 +14153,8 @@ function bindGlobalEvents() {
   dom.btnStop.addEventListener('click', stopStreaming);
   dom.btnAction.addEventListener('click', insertActionMark);
   if (dom.btnSlashTool) dom.btnSlashTool.addEventListener('click', insertSlashTool);
+  /* v1.9.6: 🦉 툴바 대나무숲 전용 열람 버튼 — 새 글 생성 없이 기존 익명 게시판 모달만 연다 */
+  if (dom.btnCommunityTool) dom.btnCommunityTool.addEventListener('click', openCommunityTool);
   dom.btnExpandInput.addEventListener('click', openExpandEditor);
   dom.btnExpandAction.addEventListener('click', insertExpandActionMark);
   dom.btnExpandClose.addEventListener('click', function () { closeExpandEditor(true); });
@@ -14933,6 +15016,8 @@ if (typeof globalThis !== 'undefined') {
     renderCommunityRecordHtml: renderCommunityRecordHtml,
     renderCommunityModal: renderCommunityModal,
     openCommunityModal: openCommunityModal,
+    openCommunityTool: openCommunityTool,
+    openCommunityOrCreate: openCommunityOrCreate,
     closeCommunityModal: closeCommunityModal,
     onCommunityClick: onCommunityClick,
     onCommunityInput: onCommunityInput,

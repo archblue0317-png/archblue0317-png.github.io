@@ -16,7 +16,7 @@
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
   <title>스토리 스튜디오</title>
-  <link rel="stylesheet" href="style.css?v=40">
+  <link rel="stylesheet" href="style.css?v=41">
 </head>
 <body>
 <div id="app">
@@ -65,6 +65,7 @@
             <button id="btnAction" class="mini-btn" type="button" title="행동·심리를 *별표*로 감싸기">*행동*</button>
             <button id="btnSlashTool" class="mini-btn slash-tool-btn" type="button" title="단축어 / 입력 (/속마음일기 · /이벤트 · /커뮤니티 · 내 상황)" aria-label="단축어 / 입력">/</button>
             <button id="btnViewMode" class="mini-btn view-mode-btn" type="button" title="지금: 소설형 — 눌러서 채팅·나레이션형으로" aria-label="보기 스타일 전환" aria-pressed="false">📖</button>
+            <button id="btnCommunityTool" class="mini-btn community-tool-btn" type="button" title="대나무숲 · 익명 커뮤니티 열기" aria-label="대나무숲 · 익명 커뮤니티 열기" aria-haspopup="dialog">🦉</button>
           </div>
           <div class="toolbar-right">
             <button id="btnSuggest" class="mini-btn" type="button" title="추천 대답 3개" aria-label="추천 대답">💡</button>
@@ -556,10 +557,10 @@
     <div class="reload-section">
       <button id="btnForceReload" class="btn" type="button">🔄 최신 버전 새로고침</button>
       <p class="hint reload-hint">업데이트가 있을 때 눌러 주세요. 홈 화면 아이콘을 지우지 않아도 서버의 최신 버전을 다시 불러오고, 대화·기억·API 키는 그대로 남아 있어요.</p>
-      <p id="appVersion" class="hint version-caption">버전 v1.9.5</p>
+      <p id="appVersion" class="hint version-caption">버전 v1.9.6</p>
     </div>
 
-    <p class="hint app-info">스토리 스튜디오 v1.9.5 · 정적 GitHub Pages · 외부 CDN 없음<br>API 키·대화·기억은 이 브라우저의 IndexedDB에만 저장됩니다.</p>
+    <p class="hint app-info">스토리 스튜디오 v1.9.6 · 정적 GitHub Pages · 외부 CDN 없음<br>API 키·대화·기억은 이 브라우저의 IndexedDB에만 저장됩니다.</p>
   </div>
 </section>
 
@@ -647,6 +648,6 @@
 
 <div id="toastWrap" aria-live="polite"></div>
 
-<script src="app.js?v=47"></script>
+<script src="app.js?v=48"></script>
 </body>
 </html>

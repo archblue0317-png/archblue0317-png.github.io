@@ -739,6 +739,18 @@ em.action {
 }
 .slash-tool-btn:active { background: var(--surface-2); }
 
+/* v1.9.6: 툴바 🦉 대나무숲 전용 열람 버튼 — 새 글 생성 없이 기존 익명 게시판을 바로 연다 */
+.community-tool-btn {
+  width: 30px;
+  padding: 0;
+  font-size: 16px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  color: var(--text-strong, var(--text));
+}
+.community-tool-btn:active { background: var(--surface-2); }
+
 .send-btn {
   flex: 0 0 auto;
   width: 36px;
@@ -4808,6 +4820,7 @@ html.avatar-lightbox-open, html.avatar-lightbox-open body { overflow: hidden; }
 }
 .cp-empty-icon { font-size: 34px; line-height: 1; }
 .cp-empty b { color: var(--text-strong); }
+.cp-empty .cp-first-btn { margin-top: 4px; }
 
 /* 🗣️ 아카이브 — 커뮤니티 탭 */
 .community-archive-list { display: flex; flex-direction: column; gap: 8px; }
