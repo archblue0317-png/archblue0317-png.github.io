@@ -5136,3 +5136,149 @@ html.custom-shortcut-open, html.custom-shortcut-open body { overflow: hidden; }
 @media (max-width: 420px) {
   .custom-shortcut-mode { grid-template-columns: 1fr; }
 }
+
+/* ============================================================
+   v1.10.0 — 🗂️ 속마음 서랍(여닫는 아코디언) · 👁️ 아카이브 캐릭터별 속마음 · 🎁 내 방 소품 그리드
+   ============================================================ */
+
+/* 🗂️ 속마음 기록 여닫는 서랍: 닫힘 = 턴 배지·제목·배지·날짜·첫 줄 미리보기 / 열림 = 속마음 카드 본문 */
+.pov-drawer {
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--rel-neutral);
+  border-radius: 14px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.pov-drawer.tone-warm { border-left-color: var(--rel-warm); }
+.pov-drawer.tone-tense { border-left-color: var(--rel-tense); }
+.pov-drawer.tone-subtle { border-left-color: var(--rel-subtle); }
+.pov-drawer.pov-drawer-deep { border-left-color: var(--accent); }
+.pov-drawer-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  margin: 0;
+  padding: 10px 11px 9px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-family: var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.pov-drawer-head:active { background: var(--accent-soft); }
+.pov-drawer.open > .pov-drawer-head { border-bottom: 1px solid var(--line-soft); }
+.pov-drawer-row { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.pov-drawer-title { flex: 1 1 auto; min-width: 0; font-size: 12.5px; font-weight: 700; color: var(--text-strong); line-height: 1.4; }
+.pov-turn-badge { flex: 0 0 auto; font-variant-numeric: tabular-nums; }
+.pov-gift-badge { color: var(--accent); border-color: var(--accent); }
+.pov-mind-badge { color: var(--muted); }
+.pov-drawer-chev { flex: 0 0 auto; margin-left: auto; font-size: 12px; color: var(--muted); }
+.pov-drawer-preview {
+  display: block;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pov-drawer.open .pov-drawer-preview { display: none; }
+.pov-drawer-body { padding: 10px 11px 4px; }
+.pov-drawer-body[hidden] { display: none; }
+.pov-drawer .pov-card { margin: 0; padding: 0 0 8px; border: none; border-left: none; border-radius: 0; background: transparent; }
+.pov-drawer .pov-card-head { display: none; }
+.pov-drawer .pov-card-foot { padding-top: 7px; }
+
+/* 👁️ 아카이브 — 캐릭터별 속마음 모아보기 */
+.archive-pov-summary { margin: 0 0 8px; font-size: 12px; color: var(--muted); }
+.archive-pov-summary b { color: var(--text-strong); }
+.archive-pov-list { display: flex; flex-direction: column; gap: 10px; }
+.archive-pov-char { border: 1px solid var(--line); border-radius: 16px; background: var(--surface); overflow: hidden; }
+.archive-pov-char-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 11px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--line-soft);
+}
+.archive-pov-avatar { width: 38px; height: 38px; font-size: 13px; flex: 0 0 auto; }
+.archive-pov-avatar-empty { display: grid; place-items: center; border-radius: 50%; background: var(--surface); border: 1px solid var(--line); color: var(--muted); }
+.archive-pov-char-title { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.archive-pov-char-title b { font-size: 13.5px; color: var(--text-strong); }
+.archive-pov-char-meta { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.archive-pov-count { flex: 0 0 auto; }
+.archive-pov-open { flex: 0 0 auto; }
+.archive-pov-drawers { display: flex; flex-direction: column; gap: 8px; padding: 9px 10px 11px; }
+.archive-pov-drawers .pov-drawer { background: var(--surface-2); }
+
+/* 아카이브 탭 4개(장면 앨범 · 스토리 회고 · 커뮤니티 · 속마음)가 390px에서도 한 줄에 들어오게 */
+#archiveSheet .tabs { gap: 4px; }
+@media (max-width: 420px) {
+  #archiveSheet .tab { padding: 7px 8px; font-size: 11.5px; letter-spacing: -0.02em; }
+}
+
+/* 🎁 내 방 — 스테이지 +N 더보기 배지 · 소품 보관함 2열 그리드(가로 스크롤 잘림 제거) */
+.room-item-more {
+  position: absolute;
+  right: 2%;
+  bottom: 3.5%;
+  z-index: 6;
+  padding: 4px 9px;
+  border: 1px solid rgba(240, 217, 164, 0.85);
+  border-radius: 999px;
+  background: rgba(24, 20, 26, 0.72);
+  color: #f6f1e6;
+  font-family: var(--font-ui);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.3;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.room-item-more:active { filter: brightness(1.15); }
+.room-shelf-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.room-shelf-head .room-shelf-title { margin-bottom: 0; }
+.room-shelf-toggle {
+  flex: 0 0 auto;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-family: var(--font-ui);
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.room-shelf-items {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  overflow: visible;
+  padding-bottom: 0;
+}
+.room-item {
+  flex: initial;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  width: 100%;
+  max-width: none;
+  padding: 8px 9px;
+  border-radius: 12px;
+  white-space: normal;
+  text-align: left;
+}
+.room-item-top { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.room-item-name { font-size: 11.5px; line-height: 1.35; white-space: normal; word-break: keep-all; overflow-wrap: anywhere; max-width: none; }
+.room-item-from { font-size: 10px; max-width: none; }
+.room-item-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 1px; }
+.room-item-turn { font-size: 9.5px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.room-item-pov { font-size: 9.5px; font-weight: 700; color: var(--accent); background: var(--accent-soft); border-radius: 999px; padding: 1px 6px; }
+.room-shelf-fold-note { margin: 6px 0 0; font-size: 10.5px; color: var(--muted); text-align: center; }
