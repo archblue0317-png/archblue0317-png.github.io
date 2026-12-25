@@ -10,7 +10,7 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 3;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.8.1';
+var APP_VERSION = '1.8.2';
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
@@ -134,7 +134,7 @@ var SUMMARIZER_PROMPT = `너는 오픈월드 시뮬레이터의 '기억 관리�
     "changed_past": "바뀐 과거(없으면 없음)",
     "mystery_clues": "핵심 단서 / 로 구분"
   },
-  "new_events": [{"title": "짧은 제목", "detail": "무슨 일이 있었고 결과가 어땠는지 1문장", "location": "장소", "importance": "높음 또는 보통", "turn_num": 0, "date_str": "이 사건이 일어난 작중 날짜 (예: 1991년 9월 4일, 모르면 빈 문자열)"}],
+  "new_events": [{"title": "짧은 제목", "detail": "무슨 일이 있었고 결과가 어땠는지 1문장", "location": "장소", "importance": "높음 또는 보통", "turn_num": 0, "date_str": "이 사건이 일어난 작중 날짜 (예: 1991년 9월 4일, 모르면 빈 문자열)", "time_str": "이 사건이 일어난 작중 시각 (예: 오후 8:40, 밤 10시, 모르면 빈 문자열)"}],
   "entity_updates": [{"name": "인물/존재 이름", "category": "current|mirror|lore", "traits": "성격/특징 1문장", "attitude": "주인공과의 관계성/태도 1문장", "new_facts": ["새로 밝혀진 사실"], "first_turn": 0}],
   "foreshadowing_add": [{"title": "떡밥 제목", "detail": "복선·의문·약속·미해결 1문장", "importance": "높음 또는 보통", "date_str": "약속·일정이면 그 날짜 (예: 1991년 9월 7일, 없으면 빈 문자열)"}],
   "foreshadowing_resolve": [{"id": 0, "note": "회수 경위"}],
@@ -149,6 +149,7 @@ var SUMMARIZER_PROMPT = `너는 오픈월드 시뮬레이터의 '기억 관리�
 - \`entity_updates\`의 \`new_facts\`에는 '간식을 먹어봄', '인사를 나눔', '잠깐 대화를 함' 같은 일회성 자잘한 행동이나 이미 지나간 소소한 장면은 절대 적지 마라. 앞으로의 전개·관계·비밀·소지·목표·배경에 계속 영향을 주는 핵심 사실만 기록하라.
 - new_events 최대 3개, foreshadowing_add 최대 2개.
 - \`new_events\`의 \`date_str\`에는 그 사건이 실제로 일어난 작중 날짜를 '1991년 9월 4일' 형식으로 적어라. 대화의 장면 머리글(날짜)과 현재 세계 상태의 날짜를 기준으로 삼고, 알 수 없으면 빈 문자열로 둬라. (달력에 날짜별로 꽂히는 값이다)
+- \`new_events\`의 \`time_str\`에는 그 사건이 일어난 작중 시각을 '오후 8:40', '밤 10시'처럼 적어라. 대화의 장면 머리글(시각)과 현재 세계 상태의 시간을 기준으로 삼고, 알 수 없으면 빈 문자열로 둬라. (달력 카드에 🕒 로 표시되는 값이다)
 - \`foreshadowing_add\`가 약속·일정(만나기로 함, 과외, 스터디 등)이면 \`date_str\`에 약속 날짜를 적고, 매주 반복되는 약속이면 detail에 요일과 시각을 분명히 적어라(예: '월요일과 수요일 오후 8시 거울로 룬 문자 과외').
 - room_items_add에는 이번 구간에서 주인공이 실제로 선물받았거나 손에 넣은 의미 있는 물건·추억거리(예: 잉크와 깃펜, 마법약 병, 부엉이 편지, 목도리)가 새로 생겼을 때만 최대 2개 기록하라. 소모품·평범한 학용품·이미 방에 있는 물건·지어낸 물건은 적지 마라. from은 준 사람 이름(모르면 빈 문자열), icon은 potion|quill|letter|book|charm|cloth|tea|box 중 하나.
 - chronicle은 [연대기로 압축할 오래된 요약]이 주어졌을 때만 작성, 없으면 null.
@@ -2149,6 +2150,7 @@ async function setEntityAvatar(entityId, dataUrl, opts) {
   ent.avatarUpdatedAt = nowIso();
   ent.updatedAt = ent.avatarUpdatedAt;
   await dbPut('entities', ent);
+  bumpRenderCacheEpoch();   /* v1.8.2: 프로필 사진 변경 → 메시지 HTML 캐시 즉시 무효화 */
   if (state.memTab === 'entities') renderMemoryTab();
   renderMessages();
   refreshRoomIfOpen();
@@ -2165,6 +2167,7 @@ async function clearEntityAvatar(entityId, opts) {
   delete ent.avatarCleared;
   ent.updatedAt = nowIso();
   await dbPut('entities', ent);
+  bumpRenderCacheEpoch();   /* v1.8.2: 프로필 사진 삭제 → 메시지 HTML 캐시 즉시 무효화 */
   if (state.memTab === 'entities') renderMemoryTab();
   renderMessages();
   refreshRoomIfOpen();
@@ -2180,6 +2183,7 @@ async function setPersonaAvatar(dataUrl, opts) {
   if (opts.original && isImageDataUrl(opts.original)) p.avatarOriginal = opts.original;
   else delete p.avatarOriginal;
   state.scenario.persona = p;
+  bumpRenderCacheEpoch();   /* v1.8.2: 페르소나 사진 변경 → 메시지 HTML 캐시 즉시 무효화 */
   state.scenario.updatedAt = nowIso();
   await dbPut('scenarios', state.scenario);
   for (var i = 0; i < state.scenarios.length; i++) {
@@ -2198,6 +2202,7 @@ async function clearPersonaAvatar(opts) {
   delete p.avatar;
   delete p.avatarOriginal;
   state.scenario.persona = p;
+  bumpRenderCacheEpoch();   /* v1.8.2: 페르소나 사진 삭제 → 메시지 HTML 캐시 즉시 무효화 */
   state.scenario.updatedAt = nowIso();
   await dbPut('scenarios', state.scenario);
   for (var i = 0; i < state.scenarios.length; i++) {
@@ -2434,7 +2439,7 @@ var state = {
 
 var DOM_IDS = [
   'btnSettings', 'btnStories', 'btnArchive', 'btnRoom', 'modelSelect', 'btnTheme', 'btnMemory', 'memDot',
-  'story', 'btnLoadOlder', 'messages', 'statusBar', 'statusText',
+  'story', 'btnLoadOlder', 'btnScrollBottom', 'messages', 'statusBar', 'statusText',
   'suggestBar', 'btnExpandInput', 'btnAction', 'btnViewMode', 'input', 'btnSuggest', 'btnSend', 'btnStop',
   'expandModal', 'expandComposerSheet', 'expandInput', 'btnExpandAction', 'btnExpandClose', 'btnExpandSend',
   'regenModal', 'regenSheet', 'regenUserInput', 'regenDirectionInput', 'btnRegenClose', 'btnRegenSubmit', 'btnRegenAction',
@@ -2960,13 +2965,117 @@ function buildActionsHtml(m, lastRegenId) {
   return parts.join('');
 }
 
+/* ---------------- v1.8.2: 메시지 HTML 인메모리 캐시 · 렌더 캐시 epoch ----------------
+   채팅·나레이션 보기에서 renderMessages()가 과거 100여 턴을 매번 다시 화자 추론(inferSpeaker/findSubjectSpeaker)으로
+   조립하지 않도록, 메시지별 완성 HTML을 _msgHtmlCache 에 저장한다. 엔티티·사진·페르소나·speakerOverrides·시나리오가
+   바뀌면 bumpRenderCacheEpoch()로 epoch를 올려(캐시 비움) 즉시 새 이름/사진이 반영되게 한다. */
+var renderCacheEpoch = 1;
+var _msgHtmlCache = {};
+var _msgHtmlCacheStats = { hits: 0, misses: 0 };
+
+function bumpRenderCacheEpoch() {
+  renderCacheEpoch++;
+  _msgHtmlCache = {};
+  return renderCacheEpoch;
+}
+
+function getRenderCacheEpoch() {
+  return renderCacheEpoch;
+}
+
+function clearMsgHtmlCache() {
+  _msgHtmlCache = {};
+}
+
+function msgHtmlCacheStats() {
+  return {
+    hits: _msgHtmlCacheStats.hits,
+    misses: _msgHtmlCacheStats.misses,
+    epoch: renderCacheEpoch,
+    size: Object.keys(_msgHtmlCache).length
+  };
+}
+
+function resetMsgHtmlCacheStats() {
+  _msgHtmlCacheStats.hits = 0;
+  _msgHtmlCacheStats.misses = 0;
+}
+
+/* 내용 문자열을 매 렌더마다 통째로 키에 넣지 않도록 길이 + 32비트 해시만 쓴다 */
+function cacheContentHash(str) {
+  var s = String(str == null ? '' : str);
+  var h = 5381;
+  for (var i = 0; i < s.length; i++) h = ((((h << 5) + h) ^ s.charCodeAt(i)) | 0);
+  return h;
+}
+
+function speakerOverridesSignature(overrides) {
+  if (!overrides || typeof overrides !== 'object') return '';
+  var keys = Object.keys(overrides).sort();
+  var out = '';
+  for (var i = 0; i < keys.length; i++) out += keys[i] + '=' + String(overrides[keys[i]]) + ';';
+  return out;
+}
+
+function msgHtmlCacheKey(m, lastRegenId) {
+  var isStream = state.streamTargetId === m.id;
+  var isEdit = state.editingId === m.id;
+  var content = isStream ? state.streamText : currentContent(m);
+  var av = activeVariant(m);
+  var il = (m.role === 'assistant' && m.kind !== 'status') ? illustrationForMessage(m.id) : null;
+  var job = isIllustGenerating(m.id) ? (illustJobs[m.id] || {}) : null;
+  var meta = [
+    m.turnNum != null ? m.turnNum : '',
+    m.model || '',
+    av && av.promptTokens != null ? av.promptTokens : '',
+    av && av.completionTokens != null ? av.completionTokens : '',
+    av && av.costUsd != null ? av.costUsd : '',
+    av && av.editedAt ? av.editedAt : '',
+    av && av.createdAt ? av.createdAt : ''
+  ].join(',');
+  var ilSig = il ? [il.id, il.dataUrl ? il.dataUrl.length : 0, il.motion !== false ? 1 : 0, il.costUsd != null ? il.costUsd : '', il.turnNum || 0, il.model || ''].join(',') : '';
+  if (job) ilSig += '|gen:' + (job.model || '');
+  return [
+    'id=' + m.id,
+    'content=' + content.length + ':' + cacheContentHash(content),
+    'view=' + ((state.settings && state.settings.viewMode) || 'novel'),
+    'regen=' + (lastRegenId === m.id ? 1 : 0),
+    'edit=' + (isEdit ? 1 : 0),
+    'stream=' + (isStream ? 1 : 0),
+    'epoch=' + renderCacheEpoch,
+    'open=' + (state.openActionsId === m.id ? 1 : 0),
+    'kind=' + (m.kind || ''),
+    'role=' + (m.role || ''),
+    'trunc=' + (m.truncated ? 1 : 0),
+    'var=' + (m.activeVariant || 0) + '/' + (Array.isArray(m.variants) ? m.variants.length : 0),
+    'meta=' + meta,
+    'il=' + ilSig,
+    'ov=' + speakerOverridesSignature(m.speakerOverrides)
+  ].join('|');
+}
+
 function buildMessageHtml(m, lastRegenId) {
   var isUser = m.role === 'user';
   var isStatus = m.kind === 'status';
-  var content = (state.streamTargetId === m.id) ? state.streamText : currentContent(m);
+  var isStreaming = state.streamTargetId === m.id;
   var editing = state.editingId === m.id;
+  /* v1.8.2: 스트리밍 중·편집 중인 메시지는 캐시하지 않고 매번 새로 그린다(내용이 매 틱 바뀜/포커스 유지).
+     나머지 메시지는 캐시 키가 같으면 화자 추론 없이 저장된 HTML을 그대로 돌려준다. */
+  var canCache = !isStreaming && !editing && m.id != null;
+  var cacheKey = canCache ? msgHtmlCacheKey(m, lastRegenId) : '';
+  if (canCache) {
+    var cached = _msgHtmlCache[m.id];
+    if (cached && cached.key === cacheKey) {
+      _msgHtmlCacheStats.hits++;
+      return cached.html;
+    }
+    _msgHtmlCacheStats.misses++;
+  }
+  var content = isStreaming ? state.streamText : currentContent(m);
   var cls = 'msg ' + (isUser ? 'user' : 'assistant');
   if (m.kind === 'intro') cls += ' intro';
+  if (isStreaming) cls += ' is-streaming';
+  if (editing) cls += ' is-editing';
   var html = '<article class="' + cls + '" data-msg-id="' + m.id + '">';
 
   if (editing) {
@@ -3021,12 +3130,22 @@ function buildMessageHtml(m, lastRegenId) {
   }
 
   html += '</article>';
+  if (canCache) _msgHtmlCache[m.id] = { key: cacheKey, html: html };
   return html;
 }
 
 function renderMessages() {
   if (!dom.messages) return;
   var lastRegenId = lastRegenerableId();
+
+  /* v1.8.2: 목록에서 사라진 메시지(삭제·이야기 전환)의 캐시 항목은 정리 */
+  var liveIds = {};
+  for (var li = 0; li < state.messages.length; li++) {
+    if (state.messages[li] && state.messages[li].id != null) liveIds[state.messages[li].id] = 1;
+  }
+  for (var ck in _msgHtmlCache) {
+    if (!Object.prototype.hasOwnProperty.call(liveIds, ck)) delete _msgHtmlCache[ck];
+  }
 
   var html = '';
   var shown = 0;
@@ -3052,6 +3171,8 @@ function renderMessages() {
   if (dom.btnLoadOlder) {
     dom.btnLoadOlder.hidden = !state.hasOlder;
   }
+  /* v1.8.2: 렌더로 대화 길이가 바뀜에 따라 ⬇️ 퀵 스크롤 버튼 표시 상태도 갱신 */
+  updateScrollBottomBtn();
 
   if (state.editingId != null) {
     requestAnimationFrame(function () {
@@ -3089,14 +3210,34 @@ function scheduleStreamRender() {
   });
 }
 
+/* v1.8.2: 스트리밍 중에는 전체 renderMessages()로 모든 말풍선 innerHTML을 다시 그리지 않고,
+   지금 생성 중인 타깃 말풍선의 본문(.msg-content)만 부분 갱신한다. */
+function updateStreamingMessageDom(targetMsg) {
+  if (!targetMsg || targetMsg.id == null || !dom.messages || !dom.messages.querySelector) return false;
+  var sel = '[data-msg-id="' + targetMsg.id + '"] .msg-content';
+  var body = dom.messages.querySelector(sel);
+  if (!body) body = dom.messages.querySelector('[data-msg-id="' + targetMsg.id + '"] .bubble');
+  if (!body) return false;
+  var stick = isNearBottom();
+  var content = (state.streamTargetId === targetMsg.id) ? state.streamText : currentContent(targetMsg);
+  if (targetMsg.role === 'user') {
+    body.innerHTML = renderNarrativeFor(content, { user: true });
+  } else {
+    body.innerHTML = renderNarrativeFor(content, {
+      role: targetMsg.role || 'assistant',
+      msgId: targetMsg.id,
+      overrides: (targetMsg.speakerOverrides && typeof targetMsg.speakerOverrides === 'object') ? targetMsg.speakerOverrides : null
+    }) + '<span class="stream-caret"></span>';
+  }
+  if (stick) scrollToBottom();
+  return true;
+}
+
 function updateStreamDom() {
   var id = state.streamTargetId;
   if (id == null) return;
-  var el = dom.messages.querySelector('[data-msg-id="' + id + '"] .msg-content');
-  if (!el) return;
-  var stick = isNearBottom();
-  el.innerHTML = renderNarrativeFor(state.streamText, { role: 'assistant', msgId: id }) + '<span class="stream-caret"></span>';
-  if (stick) scrollToBottom();
+  var target = findMessage(id);
+  updateStreamingMessageDom(target || { id: id, role: 'assistant' });
 }
 
 /* ---------------- 문서 스크롤 헬퍼 (iOS 26 PWA 상단 흐림 근본 수정) ----------------
@@ -3133,13 +3274,65 @@ function isNearBottom() {
   return (el.scrollHeight - getWindowScrollY() - vh) < 160;
 }
 
-function scrollToBottom(force) {
+function scrollToBottom(force, opts) {
   if (!dom.story) return;
   if (force || isNearBottom()) {
     var el = docScroller();
     if (!el) return;
-    setWindowScrollY(el.scrollHeight);
+    if (opts && opts.smooth) {
+      /* v1.8.2: ⬇️ 퀵 스크롤 버튼 — 부드럽게 최신 대화로 */
+      try {
+        if (typeof window.scrollTo === 'function') {
+          window.scrollTo({ top: el.scrollHeight || 0, behavior: 'smooth' });
+        } else {
+          setWindowScrollY(el.scrollHeight);
+        }
+      } catch (e) { setWindowScrollY(el.scrollHeight); }
+      scheduleScrollBottomUpdate();
+    } else {
+      setWindowScrollY(el.scrollHeight);
+      updateScrollBottomBtn();
+    }
   }
+}
+
+/* ---------------- v1.8.2: ⬇️ 최신 대화로 퀵 스크롤 버튼 ----------------
+   문서 스크롤이 바닥에서 SCROLL_BOTTOM_SHOW_PX 이상 위로 올라가면 입력창 위 오른쪽에
+   둥근 버튼이 뜨고, 누르면 부드럽게 맨 아래로 내려가며, 바닥에 도착하면 다시 숨는다. */
+var SCROLL_BOTTOM_SHOW_PX = 280;
+var _scrollBottomRaf = null;
+
+function scrollDistanceFromBottom() {
+  var el = docScroller();
+  if (!el) return 0;
+  var vh = (typeof window !== 'undefined' && window.innerHeight) || el.clientHeight || 0;
+  return Math.max(0, (el.scrollHeight || 0) - getWindowScrollY() - vh);
+}
+
+function updateScrollBottomBtn() {
+  if (!dom.btnScrollBottom) return false;
+  var show = scrollDistanceFromBottom() > SCROLL_BOTTOM_SHOW_PX;
+  if (dom.btnScrollBottom.hidden === !show) return show;
+  dom.btnScrollBottom.hidden = !show;
+  if (dom.btnScrollBottom.classList && dom.btnScrollBottom.classList.toggle) {
+    dom.btnScrollBottom.classList.toggle('show', show);
+  }
+  if (dom.btnScrollBottom.setAttribute) dom.btnScrollBottom.setAttribute('aria-hidden', show ? 'false' : 'true');
+  return show;
+}
+
+function scheduleScrollBottomUpdate() {
+  if (_scrollBottomRaf) return;
+  _scrollBottomRaf = requestAnimationFrame(function () {
+    _scrollBottomRaf = null;
+    updateScrollBottomBtn();
+  });
+}
+
+function onScrollBottomClick(ev) {
+  if (ev && ev.preventDefault) ev.preventDefault();
+  scrollToBottom(true, { smooth: true });
+  return true;
 }
 
 /* ---------------- 상태 표시 · 토스트 ---------------- */
@@ -4412,6 +4605,7 @@ async function applySpeakerOverride(msgId, segIndex, name) {
     showToast('화자 변경을 저장하지 못했어요: ' + (e.message || e), 'error', 3200);
     return false;
   }
+  bumpRenderCacheEpoch();   /* v1.8.2: speakerOverrides 변경 → 메시지 HTML 캐시 즉시 무효화 */
   closeSpeakerPicker();
   if (dom.messages) renderMessages();
   if (nm) {
@@ -6555,9 +6749,11 @@ async function applySummaryResult(parsed, ctx) {
   if (Array.isArray(parsed.new_events)) {
     for (var i = 0; i < parsed.new_events.length && i < 8; i++) {
       var ev = parsed.new_events[i];
-      var evTitle = '', evDetail = '', evLoc = '', evImp = '보통', evTurn = ctx.maxTurn, evDateStr = '';
+      var evTitle = '', evDetail = '', evLoc = '', evImp = '보통', evTurn = ctx.maxTurn, evDateStr = '', evTimeStr = '';
       if (ev && typeof ev === 'object') {
         evDateStr = String(ev.date_str || ev.dateStr || '').trim().slice(0, 60);
+        /* v1.8.2: 사건 작중 시각 (예: '오후 8:40' · '밤 10시') */
+        evTimeStr = String(ev.time_str || ev.timeStr || '').trim().slice(0, 40);
         evTitle = String(ev.title || '').trim().slice(0, 160);
         evDetail = String(ev.detail || '').trim().slice(0, 2000);
         if (!evTitle && evDetail) evTitle = evDetail.slice(0, 60);
@@ -6582,7 +6778,7 @@ async function applySummaryResult(parsed, ctx) {
       if (dup) continue;
       var evRec = {
         scenarioId: state.activeScenarioId, turnNum: evTurn, location: evLoc, importance: evImp,
-        title: evTitle, detail: evDetail, dateStr: evDateStr, active: 1, createdAt: ts
+        title: evTitle, detail: evDetail, dateStr: evDateStr, timeStr: evTimeStr, active: 1, createdAt: ts
       };
       try {
         evRec.id = await dbAdd('events', evRec);
@@ -6756,6 +6952,8 @@ async function applySummaryResult(parsed, ctx) {
       state.memory.summaries = state.memory.summaries.filter(function (s) { return s.id !== sid; });
     }
   }
+  /* v1.8.2: 요약으로 엔티티 이름·사실 등이 바뀌었을 수 있으니 메시지 HTML 캐시를 즉시 무효화 */
+  bumpRenderCacheEpoch();
 }
 
 /* ---------------- 기억 시트 (6탭) ---------------- */
@@ -6896,6 +7094,8 @@ async function mergeDuplicateEntities() {
     }
   }
   state.memory.entities = (state.memory.entities || []).filter(function (e) { return !removedIds[e.id]; });
+  bumpRenderCacheEpoch();   /* v1.8.2: 중복 인물 합치기 → 이름·사진 변경을 메시지에 즉시 반영 */
+  if (dom.messages) renderMessages();
   renderMemoryTab();
   showToast('중복 인물 ' + mergedCount + '명을 하나로 합쳤어요', 'ok', 2200);
   return mergedCount;
@@ -7036,6 +7236,8 @@ async function compactEntityFacts(entityId) {
     updateBusyUI();
   }
   if (changed > 0) {
+    bumpRenderCacheEpoch();   /* v1.8.2: 사실 압축 → 메시지 HTML 캐시 즉시 무효화 */
+    if (dom.messages) renderMessages();
     renderMemoryTab();
     showToast('인물 ' + changed + '명의 사실을 핵심만 남기고 정돈했어요', 'ok', 2400);
   } else if (!parseErrors) {
@@ -8336,6 +8538,54 @@ function nearestTurnDateKey(turnDates, turn) {
   return null;
 }
 
+/* v1.8.2: 장면 머리글·본문에서 작중 시각 표기를 뽑아낸다 (예: '오후 8:40' · '밤 10시' · '새벽 5시' · '14:30') */
+function extractStoryTimeTextFromText(text) {
+  var s = String(text == null ? '' : text);
+  if (!s.trim()) return '';
+  /* ① 오전/오후/새벽/아침/점심/저녁/밤/낮 + 시각 */
+  var mMer = s.match(/(오전|오후|새벽|아침|점심|저녁|밤|낮)\s*(\d{1,2})\s*[:시]\s*(\d{1,2})?\s*(분)?/);
+  if (mMer) {
+    var hh = parseInt(mMer[2], 10);
+    if (hh >= 0 && hh <= 24) return mMer[0].replace(/\s+/g, ' ').trim();
+  }
+  /* ② 오전/오후 없이 콜론만 있는 표기 (예: '14:30') */
+  var mCol = s.match(/(?:^|[^\d])(\d{1,2})\s*:\s*(\d{2})(?!\d)/);
+  if (mCol) {
+    var h2 = parseInt(mCol[1], 10), mi2 = parseInt(mCol[2], 10);
+    if (h2 >= 0 && h2 <= 24 && mi2 >= 0 && mi2 <= 59) return h2 + ':' + (mi2 < 10 ? '0' + mi2 : mi2);
+  }
+  return '';
+}
+
+/* 대화 메시지 첫 줄 장면 머리글('1991년 9월 4일 · 오후 8:40 · 장소')에서 작중 시각을 읽는다 */
+function messageStoryTimeText(m) {
+  var text = String(currentContent(m) || '');
+  if (!text) return '';
+  var head = text.split('\n')[0].slice(0, 140);
+  return extractStoryTimeTextFromText(head);
+}
+
+/* v1.8.2: 턴별 장면 머리글에서 작중 시각을 모은다 (turnDateKeyMap과 같은 방식) */
+function turnTimeTextMap(messages) {
+  var map = {};
+  (messages || []).forEach(function (m) {
+    if (!m || m.kind === 'status') return;
+    var t = parseInt(m.turnNum, 10);
+    if (!isFinite(t) || t <= 0) return;
+    var tt = messageStoryTimeText(m);
+    if (tt) map[t] = tt;
+  });
+  return map;
+}
+
+/* 해당 턴에 시각이 없으면 직전 턴(최대 80턴) 머리글의 시각을 쓴다 */
+function nearestTurnTimeText(turnTimes, turn) {
+  var t = parseInt(turn, 10);
+  if (!isFinite(t) || t <= 0) return '';
+  for (var k = t; k >= Math.max(1, t - 80); k--) if (turnTimes[k]) return turnTimes[k];
+  return '';
+}
+
 /* 떡밥·약속 글에서 요일·시각 힌트를 읽는다 (예: '월요일과 수요일 오후 8시' → [1,3] · '오후 8시') */
 function scheduleHintFromText(text) {
   var s = String(text || '');
@@ -8444,6 +8694,8 @@ function collectRoomCalendarEntries(scenario, memory, messages) {
   var msgs = messages || (typeof state !== 'undefined' && state && state.messages) || [];
   var opts = { messages: msgs };
   var turnDates = turnDateKeyMap(msgs, sc);
+  /* v1.8.2: 사건 작중 시각 자동 보완용 — 턴별 장면 머리글의 시각 */
+  var turnTimes = turnTimeTextMap(msgs);
   var entries = [];
 
   (mem.events || []).forEach(function (ev) {
@@ -8453,11 +8705,14 @@ function collectRoomCalendarEntries(scenario, memory, messages) {
     if (rawDate) { var wdE = weekdayForStoryDate(rawDate, sc, opts); if (wdE) key = wdE.key; }
     if (!key) key = extractStoryDateKeyFromText(String(ev.title || '') + ' ' + String(ev.detail || ''), sc, opts);
     if (!key) key = nearestTurnDateKey(turnDates, ev.turnNum);
+    /* v1.8.2: 저장된 사건 시각(timeStr) 우선, 비어 있으면 해당/직전 턴 대화 머리글에서 자동 보완 */
+    var timeStr = String(ev.timeStr || ev.time_str || ev.time || '').trim();
+    if (!timeStr) timeStr = nearestTurnTimeText(turnTimes, ev.turnNum);
     entries.push({
       kind: 'event', id: 'ev-' + (ev.id != null ? ev.id : entries.length), dateKey: key,
       title: String(ev.title || clip(ev.detail || '', 60)), detail: String(ev.detail || ''),
       importance: ev.importance || '보통', turnNum: ev.turnNum || 0, location: String(ev.location || ''),
-      timeText: '', recurWeekdays: [], weekendHint: false, promiseLike: false
+      timeText: timeStr, recurWeekdays: [], weekendHint: false, promiseLike: false
     });
   });
 
@@ -8586,13 +8841,15 @@ function roomUpcomingScheduleLines(scenario, memory, messages, limit) {
 function roomCalendarEntryHtml(e) {
   var tags = '';
   if (e.kind === 'event') tags += '<span class="badge">T.' + (e.turnNum || 0) + '</span>';
+  /* v1.8.2: 사건 카드 작중 시각 — T.N 배지 옆에 🕒 오후 8:40 */
+  if (e.kind === 'event' && e.timeText) tags += '<span class="badge room-cal-time">🕒 ' + esc(e.timeText) + '</span>';
   if (e.kind === 'event' && e.importance === '높음') tags += '<span class="badge high">중요</span>';
   if (e.kind === 'foreshadow') tags += '<span class="badge' + (e.importance === '높음' ? ' high' : '') + '">' + (e.importance === '높음' ? '중요' : '떡밥') + '</span>';
   if (e.kind === 'schedule') tags += '<span class="badge high">일정</span>';
   var metaBits = [];
   if (e.upcomingLabel) metaBits.push(e.upcomingLabel);
   if (e.recurWeekdays && e.recurWeekdays.length) metaBits.push('매주 ' + weekdayListLabel(e.recurWeekdays));
-  if (e.timeText) metaBits.push(e.timeText);
+  if (e.timeText && e.kind !== 'event') metaBits.push(e.timeText);
   var cls = 'room-event room-cal-entry cal-' + e.kind + (e.kind === 'event' && e.importance === '높음' ? ' high' : '');
   var detail = String(e.detail || '');
   var html = '<li class="' + cls + '" data-cal-entry="' + esc(e.id) + '" data-cal-kind="' + esc(e.kind) + '">' +
@@ -9900,6 +10157,8 @@ async function onMemoryClick(e) {
       pent.updatedAt = ts;
       await dbPut('entities', pent);
       await loadMemory();
+      bumpRenderCacheEpoch();   /* v1.8.2: 고정 인물 우선순위로 화자가 바뀔 수 있음 → 캐시 즉시 무효화 */
+      if (dom.messages) renderMessages();
       renderMemoryTab();
       showToast(nextPinned ? '⭐ 중요 인물로 맨 위에 고정했어요.' : '고정을 풀었어요.', 'ok', 1500);
       return;
@@ -9920,6 +10179,8 @@ async function onMemoryClick(e) {
       Object.assign(ent, ev2, { updatedAt: ts, fixedNote: ent.fixedNote || ev2.traits || '' });
       await dbPut('entities', ent);
       await loadMemory();
+      bumpRenderCacheEpoch();   /* v1.8.2: 인물 카드 수정 → 이름·사진을 메시지에 즉시 반영 */
+      if (dom.messages) renderMessages();
       renderMemoryTab();
       showToast('인물 카드를 저장했어요.', 'ok', 1500);
       return;
@@ -9932,6 +10193,8 @@ async function onMemoryClick(e) {
       if (!okE) return;
       await dbDelete('entities', deid);
       await loadMemory();
+      bumpRenderCacheEpoch();   /* v1.8.2: 인물 카드 삭제 → 메시지 HTML 캐시 즉시 무효화 */
+      if (dom.messages) renderMessages();
       renderMemoryTab();
       return;
     }
@@ -9943,6 +10206,8 @@ async function onMemoryClick(e) {
       };
       await dbAdd('entities', blankEnt);
       await loadMemory();
+      bumpRenderCacheEpoch();   /* v1.8.2: 인물 카드 추가 → 메시지 HTML 캐시 즉시 무효화 */
+      if (dom.messages) renderMessages();
       renderMemoryTab();
       dom.memBody.scrollTop = dom.memBody.scrollHeight;
       return;
@@ -10146,6 +10411,7 @@ function loadScenarioList() {
 async function activateScenario(id) {
   state.activeScenarioId = Number(id);
   await setSetting(ACTIVE_SCENARIO_KEY, state.activeScenarioId);
+  bumpRenderCacheEpoch();   /* v1.8.2: 시나리오 전환 → 메시지 HTML 캐시 즉시 무효화 */
   state.editingId = null;
   state.openActionsId = null;
   state.regenTargetId = null;
@@ -10248,6 +10514,7 @@ async function deleteScenario(id) {
       state.suggestions = [];
       state.suggestLoading = false;
       await setSetting(ACTIVE_SCENARIO_KEY, null);
+      bumpRenderCacheEpoch();   /* v1.8.2: 마지막 이야기 삭제 → 메시지 HTML 캐시 비움 */
       renderAll();
       if (dom.welcome) dom.welcome.hidden = false;
       closeSheet('memorySheet');
@@ -10733,6 +11000,7 @@ async function saveScenarioEdits() {
   state.scenario.coreRules = dom.scnCoreRules.value.trim() || DEFAULT_CORE_RULES;
   state.scenario.generationHints = dom.scnGenerationHints.value.trim() || DEFAULT_GENERATION_HINTS;
   state.scenario.updatedAt = nowIso();
+  bumpRenderCacheEpoch();   /* v1.8.2: 페르소나 이름·설명 변경 → 메시지 HTML 캐시 즉시 무효화 */
   try {
     await dbPut('scenarios', state.scenario);
     for (var si = 0; si < state.scenarios.length; si++) {
@@ -10917,6 +11185,7 @@ function bindGlobalEvents() {
   dom.btnTheme.addEventListener('click', toggleTheme);
   dom.modelSelect.addEventListener('change', onModelSelectChange);
   dom.btnLoadOlder.addEventListener('click', loadOlder);
+  if (dom.btnScrollBottom) dom.btnScrollBottom.addEventListener('click', onScrollBottomClick);
   dom.messages.addEventListener('click', onMessagesClick);
   dom.btnSend.addEventListener('click', onSendClick);
   dom.btnStop.addEventListener('click', stopStreaming);
@@ -10992,7 +11261,7 @@ function bindGlobalEvents() {
   dom.input.addEventListener('input', autoGrowInput);
   dom.input.addEventListener('keydown', onInputKeydown);
   dom.suggestBar.addEventListener('click', onSuggestBarClick);
-  window.addEventListener('scroll', function () {}, { passive: true });
+  window.addEventListener('scroll', scheduleScrollBottomUpdate, { passive: true });
 
   // 설정
   dom.btnToggleKey.addEventListener('click', toggleKeyVisibility);
@@ -11143,6 +11412,8 @@ function bindGlobalEvents() {
   });
 
   window.addEventListener('resize', function () { autoGrowInput(); });
+  /* v1.8.2: 창 크기·키보드 변화 시 ⬇️ 퀵 스크롤 버튼 표시 상태도 갱신 */
+  window.addEventListener('resize', scheduleScrollBottomUpdate);
 }
 
 /* ---------------- 시작 ---------------- */
@@ -11432,6 +11703,23 @@ if (typeof globalThis !== 'undefined') {
     buildActionsHtml: buildActionsHtml,
     buildMessageHtml: buildMessageHtml,
     renderMessages: renderMessages,
+    /* v1.8.2: 메시지 HTML 캐시 · 스트리밍 부분 DOM 업데이트 */
+    bumpRenderCacheEpoch: bumpRenderCacheEpoch,
+    getRenderCacheEpoch: getRenderCacheEpoch,
+    clearMsgHtmlCache: clearMsgHtmlCache,
+    msgHtmlCacheStats: msgHtmlCacheStats,
+    resetMsgHtmlCacheStats: resetMsgHtmlCacheStats,
+    msgHtmlCacheKey: msgHtmlCacheKey,
+    updateStreamingMessageDom: updateStreamingMessageDom,
+    updateStreamDom: updateStreamDom,
+    scheduleStreamRender: scheduleStreamRender,
+    /* v1.8.2: ⬇️ 최신 대화로 퀵 스크롤 버튼 */
+    SCROLL_BOTTOM_SHOW_PX: SCROLL_BOTTOM_SHOW_PX,
+    scrollDistanceFromBottom: scrollDistanceFromBottom,
+    updateScrollBottomBtn: updateScrollBottomBtn,
+    scheduleScrollBottomUpdate: scheduleScrollBottomUpdate,
+    onScrollBottomClick: onScrollBottomClick,
+    scrollToBottom: scrollToBottom,
     saveEdit: saveEdit,
     saveEditAndRegenerate: saveEditAndRegenerate,
     openRegenModal: openRegenModal,
@@ -11632,6 +11920,11 @@ if (typeof globalThis !== 'undefined') {
     formatStoryDateWithWeekday: formatStoryDateWithWeekday,
     messageStoryDateKey: messageStoryDateKey,
     turnDateKeyMap: turnDateKeyMap,
+    /* v1.8.2: 사건 작중 시각 추출 */
+    extractStoryTimeTextFromText: extractStoryTimeTextFromText,
+    messageStoryTimeText: messageStoryTimeText,
+    turnTimeTextMap: turnTimeTextMap,
+    nearestTurnTimeText: nearestTurnTimeText,
     scheduleHintFromText: scheduleHintFromText,
     nextWeekdayDateKey: nextWeekdayDateKey,
     roomScheduleList: roomScheduleList,
@@ -11644,6 +11937,7 @@ if (typeof globalThis !== 'undefined') {
     roomUpcomingEntries: roomUpcomingEntries,
     roomUpcomingScheduleLines: roomUpcomingScheduleLines,
     roomCalendarGridHtml: roomCalendarGridHtml,
+    roomCalendarEntryHtml: roomCalendarEntryHtml,
     roomCalendarDayHtml: roomCalendarDayHtml,
     roomCalendarTimelineHtml: roomCalendarTimelineHtml,
     roomCalendarDisplayMonth: roomCalendarDisplayMonth,
