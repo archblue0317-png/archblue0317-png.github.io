@@ -4209,6 +4209,23 @@ html.avatar-lightbox-open, html.avatar-lightbox-open body { overflow: hidden; }
   color: var(--muted);
 }
 .slash-head span { font-weight: 400; font-size: 10.5px; color: var(--dim); }
+/* v1.9.8: 적어 둔 글 위에서 연 단축어 목록 상단 안내 줄 */
+.slash-force-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 7px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px dashed var(--line);
+  background: var(--surface);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--muted);
+}
+.slash-force-note span { font-weight: 400; font-size: 10.5px; color: var(--dim); }
 .slash-list { display: flex; flex-direction: column; gap: 6px; }
 .slash-item {
   display: flex;
@@ -4318,6 +4335,10 @@ html.avatar-lightbox-open, html.avatar-lightbox-open body { overflow: hidden; }
 
 /* 돌발 이벤트 발동 배지 — 사용자 말풍선 대신 깔끔한 배지 */
 .msg.msg-event { align-items: flex-end; }
+/* v1.9.8: 적어 둔 글을 함께 보낸 이벤트 메시지 — 말풍선 아래에 배지를 이어 붙인다 */
+.msg.msg-event .event-user-bubble { margin-bottom: 6px; }
+html[data-view="chat"] .msg.msg-event .event-user-bubble,
+html[data-view="chat"] .msg.msg-event > .chat-turn.is-user { width: 100%; }
 .event-badge {
   display: inline-flex;
   flex-direction: column;
