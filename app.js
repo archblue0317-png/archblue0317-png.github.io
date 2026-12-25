@@ -10,7 +10,7 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 4;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.9.1';
+var APP_VERSION = '1.9.2';
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
@@ -2586,7 +2586,7 @@ var state = {
 var DOM_IDS = [
   'topbar', 'btnSettings', 'btnStories', 'btnArchive', 'btnRoom', 'modelSelect', 'btnTheme', 'btnMemory', 'memDot',
   'story', 'btnLoadOlder', 'btnScrollBottom', 'messages', 'statusBar', 'statusText',
-  'suggestBar', 'slashSuggestBar', 'btnExpandInput', 'btnAction', 'btnViewMode', 'input', 'btnSuggest', 'btnSend', 'btnStop',
+  'suggestBar', 'slashSuggestBar', 'btnExpandInput', 'btnAction', 'btnSlashTool', 'btnViewMode', 'input', 'btnSuggest', 'btnSend', 'btnStop',
   'expandModal', 'expandComposerSheet', 'expandInput', 'btnExpandAction', 'btnExpandClose', 'btnExpandSend',
   'regenModal', 'regenSheet', 'regenUserInput', 'regenDirectionInput', 'btnRegenClose', 'btnRegenSubmit', 'btnRegenAction',
   'branchModal', 'branchSheet', 'branchTitleInput', 'branchOlderNote', 'btnBranchClose', 'btnBranchSubmit',
@@ -4470,6 +4470,42 @@ function wrapActionMark(ta) {
 function insertActionMark() {
   wrapActionMark(dom.input);
   autoGrowInput();
+}
+
+/* v1.9.2: 툴바 `/` 단축어 버튼 — 빈 칸이면 '/'로 시작해 슬래시 자동완성 바를 바로 연다.
+   이미 '/'로 시작하면 자동완성만 다시 연다. 다른 글이 있으면 커서 위치에 '/'를 끼워 넣는다. */
+function insertSlashTool() {
+  if (!dom.input) return;
+  if (state.busy || state.streaming || state.diaryBusy || state.communityBusy) return;
+  var val = String(dom.input.value == null ? '' : dom.input.value);
+  try { dom.input.focus(); } catch (e0) {}
+  if (/^\s*$/.test(val)) {
+    dom.input.value = '/';
+    try { if (dom.input.setSelectionRange) dom.input.setSelectionRange(1, 1); } catch (e1) {}
+    autoGrowInput();
+    updateSlashSuggest();
+    return;
+  }
+  if (val.charAt(0) === '/') {
+    var endPos = val.length;
+    try { if (dom.input.setSelectionRange) dom.input.setSelectionRange(endPos, endPos); } catch (e2) {}
+    autoGrowInput();
+    updateSlashSuggest();
+    return;
+  }
+  var start = val.length;
+  var end = val.length;
+  try {
+    if (typeof dom.input.selectionStart === 'number') start = dom.input.selectionStart;
+    if (typeof dom.input.selectionEnd === 'number') end = dom.input.selectionEnd;
+  } catch (e3) { start = val.length; end = val.length; }
+  if (start < 0 || start > val.length) start = val.length;
+  if (end < start || end > val.length) end = start;
+  dom.input.value = val.slice(0, start) + '/' + val.slice(end);
+  var caret = start + 1;
+  try { if (dom.input.setSelectionRange) dom.input.setSelectionRange(caret, caret); } catch (e4) {}
+  autoGrowInput();
+  updateSlashSuggest();
 }
 
 /* ---------------- ⤢ 넓게 쓰기 편집기 (v1.3.4) ----------------
@@ -13075,6 +13111,7 @@ function bindGlobalEvents() {
   dom.btnSend.addEventListener('click', onSendClick);
   dom.btnStop.addEventListener('click', stopStreaming);
   dom.btnAction.addEventListener('click', insertActionMark);
+  if (dom.btnSlashTool) dom.btnSlashTool.addEventListener('click', insertSlashTool);
   dom.btnExpandInput.addEventListener('click', openExpandEditor);
   dom.btnExpandAction.addEventListener('click', insertExpandActionMark);
   dom.btnExpandClose.addEventListener('click', function () { closeExpandEditor(true); });
@@ -13826,6 +13863,7 @@ if (typeof globalThis !== 'undefined') {
     updateSlashSuggest: updateSlashSuggest,
     onSlashSuggestClick: onSlashSuggestClick,
     setComposerValue: setComposerValue,
+    insertSlashTool: insertSlashTool,
     buildPovContextBase: buildPovContextBase,
     buildDiaryPrompt: buildDiaryPrompt,
     buildDiaryMessages: buildDiaryMessages,

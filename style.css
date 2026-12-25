@@ -726,6 +726,19 @@ em.action {
   place-items: center;
 }
 
+/* v1.9.2: 툴바 `/` 단축어 버튼 — *행동* 옆에 ⤢와 같은 30px 정사각으로 컴팩트하게 */
+.slash-tool-btn {
+  width: 30px;
+  padding: 0;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  color: var(--text-strong, var(--text));
+}
+.slash-tool-btn:active { background: var(--surface-2); }
+
 .send-btn {
   flex: 0 0 auto;
   width: 36px;
