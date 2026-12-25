@@ -641,11 +641,11 @@ def main():
     check("no other SCENARIO_ID identifier references",
           "SCENARIO_ID" not in app_src.replace("LEGACY_SCENARIO_ID", "S").replace("ACTIVE_SCENARIO_KEY", "A"),
           str(re.findall(r"[A-Za-z_]*SCENARIO_ID", app_src)))
-    check("cache buster style.css?v=43", bool(re.search(r'href="style\.css\?v=43"', html)))
+    check("cache buster style.css?v=44", bool(re.search(r'href="style\.css\?v=44"', html)))
     check("topbar is opaque with no backdrop blur",
           "backdrop-filter" not in css
           and "--header-bg: #141518;" in css and "--header-bg: #f7f4ee;" in css)
-    check("cache buster app.js?v=50", bool(re.search(r'src="app\.js\?v=50"', html)))
+    check("cache buster app.js?v=51", bool(re.search(r'src="app\.js\?v=51"', html)))
     # --- iOS 26 홈 화면 PWA 상단 흐림 근본 수정: 문서 스크롤 + 불투명 sticky 헤더/푸터 ---
     m_htmlbody = re.search(r"html,\s*body\s*\{([^}]*)\}", css, re.S)
     check("html, body rule has no overflow lock / fixed height",
@@ -933,9 +933,9 @@ def main():
     section("10. 최신 버전 새로고침 버튼 (v1.2.0)")
     check("html has btnForceReload with label 🔄 최신 버전 새로고침",
           'id="btnForceReload"' in html and "🔄 최신 버전 새로고침" in html)
-    check("html has version caption 버전 v1.9.8 (#appVersion)",
-          'id="appVersion"' in html and "버전 v1.9.8" in html)
-    check("app.js APP_VERSION bumped to 1.4.1", "var APP_VERSION = '1.9.8';" in app_src)
+    check("html has version caption 버전 v1.9.9 (#appVersion)",
+          'id="appVersion"' in html and "버전 v1.9.9" in html)
+    check("app.js APP_VERSION bumped to 1.4.1", "var APP_VERSION = '1.9.9';" in app_src)
     check("app.js binds btnForceReload click → forceReload",
           "dom.btnForceReload.addEventListener('click', function () { forceReload(); })" in app_src)
     check("forceReload clears CacheStorage and updates service workers",
@@ -2613,13 +2613,13 @@ def main():
     # ------------------------------------------------------------------
     section("22. v1.3.8 — 일회성 인물 사실 방지 · 알려진 사실 AI 압축")
 
-    check("v1.3.8: README has facts-compact bullet + current version line (style.css?v=43 · app.js?v=50)",
+    check("v1.3.8: README has facts-compact bullet + current version line (style.css?v=44 · app.js?v=51)",
           "v1.3.8" in readme and "인물 사실 압축" in readme
-          and "style.css?v=43" in readme and "app.js?v=50" in readme)
-    check("v1.3.8: index.html cache busters style.css?v=43 · app.js?v=50 + caption 버전 v1.9.8",
-          'href="style.css?v=43"' in html and 'src="app.js?v=50"' in html
-          and 'id="appVersion"' in html and "버전 v1.9.8" in html)
-    check("v1.3.8: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.9.8';" in app_src)
+          and "style.css?v=44" in readme and "app.js?v=51" in readme)
+    check("v1.3.8: index.html cache busters style.css?v=44 · app.js?v=51 + caption 버전 v1.9.9",
+          'href="style.css?v=44"' in html and 'src="app.js?v=51"' in html
+          and 'id="appVersion"' in html and "버전 v1.9.9" in html)
+    check("v1.3.8: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.9.9';" in app_src)
 
     prompt_rule_138 = ("`entity_updates`의 `new_facts`에는 '간식을 먹어봄', '인사를 나눔', '잠깐 대화를 함' 같은 "
                        "일회성 자잘한 행동이나 이미 지나간 소소한 장면은 절대 적지 마라. "
@@ -2817,13 +2817,13 @@ def main():
     section("23. v1.3.9 — 입력 툴바 상단 배치 (iOS 키보드 보조 바 대응)")
 
     readme_v139 = open(os.path.join(WEB, "README.md"), encoding="utf-8").read()
-    check("v1.3.9: README has toolbar-top bullet + current version line (style.css?v=43 · app.js?v=50)",
+    check("v1.3.9: README has toolbar-top bullet + current version line (style.css?v=44 · app.js?v=51)",
           "v1.3.9" in readme_v139 and "입력 툴바 상단 배치" in readme_v139
-          and "style.css?v=43" in readme_v139 and "app.js?v=50" in readme_v139)
-    check("v1.3.9: index.html cache busters style.css?v=43 · app.js?v=50 + caption 버전 v1.9.8",
-          'href="style.css?v=43"' in html and 'src="app.js?v=50"' in html
-          and 'id="appVersion"' in html and "버전 v1.9.8" in html)
-    check("v1.3.9: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.9.8';" in app_src)
+          and "style.css?v=44" in readme_v139 and "app.js?v=51" in readme_v139)
+    check("v1.3.9: index.html cache busters style.css?v=44 · app.js?v=51 + caption 버전 v1.9.9",
+          'href="style.css?v=44"' in html and 'src="app.js?v=51"' in html
+          and 'id="appVersion"' in html and "버전 v1.9.9" in html)
+    check("v1.3.9: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.9.9';" in app_src)
 
     m_composer_v139 = re.search(r'<footer id="composer">(.*?)</footer>', html, re.S)
     composer_v139 = m_composer_v139.group(1) if m_composer_v139 else ""
@@ -2869,13 +2869,13 @@ def main():
     # ------------------------------------------------------------------
     section("24. v1.3.10 — 입력창 높이·위치 개선 (하단 여백 24px · 기본 2줄 52px)")
 
-    check("v1.3.10: README has input height/position bullet + current version line (style.css?v=43 · app.js?v=50)",
+    check("v1.3.10: README has input height/position bullet + current version line (style.css?v=44 · app.js?v=51)",
           "v1.3.10" in readme and "입력창 높이·위치 개선" in readme
-          and "style.css?v=43" in readme and "app.js?v=50" in readme)
-    check("v1.3.10: index.html cache busters style.css?v=43 · app.js?v=50 + caption 버전 v1.9.8",
-          'href="style.css?v=43"' in html and 'src="app.js?v=50"' in html
-          and 'id="appVersion"' in html and "버전 v1.9.8" in html)
-    check("v1.3.10: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.9.8';" in app_src)
+          and "style.css?v=44" in readme and "app.js?v=51" in readme)
+    check("v1.3.10: index.html cache busters style.css?v=44 · app.js?v=51 + caption 버전 v1.9.9",
+          'href="style.css?v=44"' in html and 'src="app.js?v=51"' in html
+          and 'id="appVersion"' in html and "버전 v1.9.9" in html)
+    check("v1.3.10: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.9.9';" in app_src)
 
     # (1) #composer 하단 여백 24px
     m_composer_css_v1310 = re.search(r"\n#composer\s*\{([^}]*)\}", css, re.S)
@@ -2918,13 +2918,13 @@ def main():
     # ------------------------------------------------------------------
     section("25. v1.3.11 — 제미나이 안전 필터 완화 (safety_settings BLOCK_NONE) · 필터 중단 안내")
 
-    check("v1.3.11: README has 제미나이 안전 필터 완화 bullet + current version line (style.css?v=43 · app.js?v=50)",
+    check("v1.3.11: README has 제미나이 안전 필터 완화 bullet + current version line (style.css?v=44 · app.js?v=51)",
           "v1.3.11" in readme and "제미나이 안전 필터 완화" in readme
-          and "style.css?v=43" in readme and "app.js?v=50" in readme)
-    check("v1.3.11: index.html cache busters style.css?v=43 · app.js?v=50 + caption 버전 v1.9.8",
-          'href="style.css?v=43"' in html and 'src="app.js?v=50"' in html
-          and 'id="appVersion"' in html and "버전 v1.9.8" in html)
-    check("v1.3.11: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.9.8';" in app_src)
+          and "style.css?v=44" in readme and "app.js?v=51" in readme)
+    check("v1.3.11: index.html cache busters style.css?v=44 · app.js?v=51 + caption 버전 v1.9.9",
+          'href="style.css?v=44"' in html and 'src="app.js?v=51"' in html
+          and 'id="appVersion"' in html and "버전 v1.9.9" in html)
+    check("v1.3.11: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.9.9';" in app_src)
 
     # (1) 헬퍼: isGoogleModel / safetySettingsFor
     g_models = ["google/gemini-3.8-flash", "google/gemini-3-flash-preview", "google/gemini-4-hydrogen",
@@ -3138,13 +3138,13 @@ def main():
     # ------------------------------------------------------------------
     section("26. v1.3.12 — 허구 문학 창작 지침 추가 (모든 시나리오 공통 [창작 맥락] · 메타 거절 방지)")
 
-    check("v1.3.12: README has 허구 문학 창작 지침 bullet + current version line (style.css?v=43 · app.js?v=50)",
+    check("v1.3.12: README has 허구 문학 창작 지침 bullet + current version line (style.css?v=44 · app.js?v=51)",
           "v1.3.12" in readme and "허구 문학 창작 지침 추가" in readme
-          and "style.css?v=43" in readme and "app.js?v=50" in readme)
-    check("v1.3.12: index.html cache busters style.css?v=43 · app.js?v=50 + caption 버전 v1.9.8",
-          'href="style.css?v=43"' in html and 'src="app.js?v=50"' in html
-          and 'id="appVersion"' in html and "버전 v1.9.8" in html)
-    check("v1.3.12: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.9.8';" in app_src)
+          and "style.css?v=44" in readme and "app.js?v=51" in readme)
+    check("v1.3.12: index.html cache busters style.css?v=44 · app.js?v=51 + caption 버전 v1.9.9",
+          'href="style.css?v=44"' in html and 'src="app.js?v=51"' in html
+          and 'id="appVersion"' in html and "버전 v1.9.9" in html)
+    check("v1.3.12: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.9.9';" in app_src)
 
     # (1) 공통 창작 맥락 상수 내용
     framing = js("__StoryWeb.FICTION_CREATIVE_FRAMING")
@@ -3254,13 +3254,13 @@ def main():
         ("google/gemini-2.5-flash-lite", "플래시 2.5 라이트"),
     ]
 
-    check("v1.3.13: README has 프로 2.5 모델 ID 수정 bullet + current version line (style.css?v=43 · app.js?v=50)",
+    check("v1.3.13: README has 프로 2.5 모델 ID 수정 bullet + current version line (style.css?v=44 · app.js?v=51)",
           "v1.3.13" in readme and "프로 2.5 모델 ID 수정" in readme
-          and "style.css?v=43" in readme and "app.js?v=50" in readme)
-    check("v1.3.13: index.html cache busters style.css?v=43 · app.js?v=50 + caption 버전 v1.9.8",
-          'href="style.css?v=43"' in html and 'src="app.js?v=50"' in html
-          and 'id="appVersion"' in html and "버전 v1.9.8" in html)
-    check("v1.3.13: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.9.8';" in app_src)
+          and "style.css?v=44" in readme and "app.js?v=51" in readme)
+    check("v1.3.13: index.html cache busters style.css?v=44 · app.js?v=51 + caption 버전 v1.9.9",
+          'href="style.css?v=44"' in html and 'src="app.js?v=51"' in html
+          and 'id="appVersion"' in html and "버전 v1.9.9" in html)
+    check("v1.3.13: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.9.9';" in app_src)
 
     # (1) MODELS 배열: 8개 모델, 프로 2.5 제거 · 딥시크 V4 프로 추가 (v1.3.15)
     models_v1313 = jsjson("__StoryWeb.MODELS")
@@ -3449,15 +3449,15 @@ def main():
     # ------------------------------------------------------------------
     section("28. v1.3.14 — 장면 건너뛰기 방지 문구 다듬기 (프로 2.5 필수 추론 분기는 v1.3.15에서 정리)")
 
-    check("v1.3.14: README has 프로 2.5 필수 추론 처리 · 장면 건너뛰기 방지 bullet + current version line (style.css?v=43 · app.js?v=50)",
+    check("v1.3.14: README has 프로 2.5 필수 추론 처리 · 장면 건너뛰기 방지 bullet + current version line (style.css?v=44 · app.js?v=51)",
           "v1.3.14" in readme and "프로 2.5 필수 추론 처리" in readme
           and "장면 건너뛰기 방지 문구 다듬기" in readme
-          and "`APP_VERSION = 1.9.8`" in readme
-          and "style.css?v=43" in readme and "app.js?v=50" in readme)
-    check("v1.3.14: index.html cache busters style.css?v=43 · app.js?v=50 + caption 버전 v1.9.8",
-          'href="style.css?v=43"' in html and 'src="app.js?v=50"' in html
-          and 'id="appVersion"' in html and "버전 v1.9.8" in html)
-    check("v1.3.14: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.9.8';" in app_src)
+          and "`APP_VERSION = 1.9.9`" in readme
+          and "style.css?v=44" in readme and "app.js?v=51" in readme)
+    check("v1.3.14: index.html cache busters style.css?v=44 · app.js?v=51 + caption 버전 v1.9.9",
+          'href="style.css?v=44"' in html and 'src="app.js?v=51"' in html
+          and 'id="appVersion"' in html and "버전 v1.9.9" in html)
+    check("v1.3.14: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.9.9';" in app_src)
 
     # (1) 설정 시트 Reasoning(추론) 자동 안내 문구: v1.3.15에서 원래 문구로 원복
     check("v1.3.14/1.3.15: index.html auto option is back to '자동 (Gemini 3/3.8/4 → minimal · 그 외 → none)'",
@@ -3667,16 +3667,16 @@ def main():
           "v1.3.15" in readme
           and "딥시크 V4 프로 추가" in readme and "프로 2.5 제거" in readme
           and "구 프로 2.5 설정 자동 보정" in readme)
-    check("v1.3.15: README version line is `APP_VERSION = 1.9.8` with style.css?v=43 · app.js?v=50",
-          "`APP_VERSION = 1.9.8`" in readme
-          and "style.css?v=43" in readme and "app.js?v=50" in readme)
+    check("v1.3.15: README version line is `APP_VERSION = 1.9.9` with style.css?v=44 · app.js?v=51",
+          "`APP_VERSION = 1.9.9`" in readme
+          and "style.css?v=44" in readme and "app.js?v=51" in readme)
     check("v1.3.15: README feature list names 딥시크 V4 프로 and no longer lists 프로 2.5 in the model switcher",
           "딥시크 V4 프로 · 딥시크 V4 플래시" in readme
           and "프로 2.5/3.1" not in readme)
-    check("v1.3.15: index.html cache busters style.css?v=43 · app.js?v=50 + caption 버전 v1.9.8",
-          'href="style.css?v=43"' in html and 'src="app.js?v=50"' in html
-          and 'id="appVersion"' in html and "버전 v1.9.8" in html)
-    check("v1.3.15: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.9.8';" in app_src)
+    check("v1.3.15: index.html cache busters style.css?v=44 · app.js?v=51 + caption 버전 v1.9.9",
+          'href="style.css?v=44"' in html and 'src="app.js?v=51"' in html
+          and 'id="appVersion"' in html and "버전 v1.9.9" in html)
+    check("v1.3.15: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.9.9';" in app_src)
 
     # (2) MODELS 목록: 딥시크 V4 프로 포함 · gemini-2.5-pro* 미포함 · 총 8개
     models_v1315 = jsjson("__StoryWeb.MODELS")
@@ -3832,15 +3832,15 @@ def main():
     # (1) README · 버전 · 캐시 버스터
     check("v1.3.16: README has 모델 목록 활용순 정렬 bullet",
           "v1.3.16" in readme and "모델 목록 활용순 정렬" in readme)
-    check("v1.3.16: README version line is `APP_VERSION = 1.9.8` with style.css?v=43 · app.js?v=50",
-          "`APP_VERSION = 1.9.8`" in readme
-          and "style.css?v=43" in readme and "app.js?v=50" in readme)
+    check("v1.3.16: README version line is `APP_VERSION = 1.9.9` with style.css?v=44 · app.js?v=51",
+          "`APP_VERSION = 1.9.9`" in readme
+          and "style.css?v=44" in readme and "app.js?v=51" in readme)
     check("v1.3.16: README model switcher feature line follows the new order",
           "플래시 3.8 · 딥시크 V4 프로 · 딥시크 V4 플래시 · 하이드로젠 4 · 프로 3.1 · 클로드 소넷 5 · 플래시 3 · 플래시 2.5 라이트 + 직접 입력" in readme)
-    check("v1.3.16: index.html cache busters style.css?v=43 · app.js?v=50 + caption 버전 v1.9.8",
-          'href="style.css?v=43"' in html and 'src="app.js?v=50"' in html
-          and 'id="appVersion"' in html and "버전 v1.9.8" in html)
-    check("v1.3.16: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.9.8';" in app_src)
+    check("v1.3.16: index.html cache busters style.css?v=44 · app.js?v=51 + caption 버전 v1.9.9",
+          'href="style.css?v=44"' in html and 'src="app.js?v=51"' in html
+          and 'id="appVersion"' in html and "버전 v1.9.9" in html)
+    check("v1.3.16: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.9.9';" in app_src)
 
     # (2) MODELS 배열: 정확한 순서(id·label·tag) · 개수·유일성
     models_v1316 = jsjson("__StoryWeb.MODELS")
@@ -3874,13 +3874,13 @@ def main():
           "v1.4.0" in readme and "🎨 장면 그리기 (v1.4.0)" in readme
           and "🖼️ 앨범 · 스토리 회고 아카이브 (v1.4.0)" in readme
           and "📖 전자책(eBook) 보기 · 저장 (v1.4.0)" in readme)
-    check("v1.4.0: README version line is `APP_VERSION = 1.9.8` with style.css?v=43 · app.js?v=50 · DB_VERSION 4 (v1.5.0)",
-          "`APP_VERSION = 1.9.8`" in readme and "style.css?v=43" in readme and "app.js?v=50" in readme
+    check("v1.4.0: README version line is `APP_VERSION = 1.9.9` with style.css?v=44 · app.js?v=51 · DB_VERSION 4 (v1.5.0)",
+          "`APP_VERSION = 1.9.9`" in readme and "style.css?v=44" in readme and "app.js?v=51" in readme
           and "DB_VERSION = 4" in readme and "var DB_VERSION = 4;" in app_src)
-    check("v1.4.0: index.html cache busters style.css?v=43 · app.js?v=50 + caption 버전 v1.9.8",
-          'href="style.css?v=43"' in html and 'src="app.js?v=50"' in html
-          and 'id="appVersion"' in html and "버전 v1.9.8" in html)
-    check("v1.4.0: app.js APP_VERSION = 1.9.8", "var APP_VERSION = '1.9.8';" in app_src)
+    check("v1.4.0: index.html cache busters style.css?v=44 · app.js?v=51 + caption 버전 v1.9.9",
+          'href="style.css?v=44"' in html and 'src="app.js?v=51"' in html
+          and 'id="appVersion"' in html and "버전 v1.9.9" in html)
+    check("v1.4.0: app.js APP_VERSION = 1.9.9", "var APP_VERSION = '1.9.9';" in app_src)
     check("v1.4.0: openDB opens DB_VERSION and adds illustrations·povLogs to the scenario-scoped stores",
           "indexedDB.open(DB_NAME, DB_VERSION)" in app_src
           and "'chronicles', 'illustrations', 'povLogs', 'communityPosts']" in app_src)
@@ -4646,16 +4646,16 @@ def main():
     check("v1.4.1: README has background generation / model default / prompt bullets and version line",
           "백그라운드 그림 생성" in readme and "v1.4.1" in readme
           and "제미나이 3.1 Flash Lite Image" in readme and "약 630원대" in readme
-          and "distinct faces" in readme and "`APP_VERSION = 1.9.8`" in readme
-          and "style.css?v=43" in readme and "app.js?v=50" in readme)
-    check("v1.4.1: index.html cache busters style.css?v=43 · app.js?v=50 + caption 버전 v1.9.8 + 모델 옵션 속도·가격 표기",
-          'href="style.css?v=43"' in html and 'src="app.js?v=50"' in html
-          and 'id="appVersion"' in html and "버전 v1.9.8" in html
+          and "distinct faces" in readme and "`APP_VERSION = 1.9.9`" in readme
+          and "style.css?v=44" in readme and "app.js?v=51" in readme)
+    check("v1.4.1: index.html cache busters style.css?v=44 · app.js?v=51 + caption 버전 v1.9.9 + 모델 옵션 속도·가격 표기",
+          'href="style.css?v=44"' in html and 'src="app.js?v=51"' in html
+          and 'id="appVersion"' in html and "버전 v1.9.9" in html
           and 'value="google/gemini-3.1-flash-lite-image" selected' in html
           and "빠름 · 약 50원대" in html and "고화질 · 약 100원대" in html
           and "느림(약 4분) · 약 630원대" in html
           and 'id="illustModelHint"' in html and "백그라운드에서 그려져요" in html)
-    check("v1.4.1: app.js APP_VERSION = 1.4.1", "var APP_VERSION = '1.9.8';" in app_src)
+    check("v1.4.1: app.js APP_VERSION = 1.4.1", "var APP_VERSION = '1.9.9';" in app_src)
 
     # ---------- (2) 모델 기본값 · 가격/속도 안내 · 설정 이전 ----------
     v141mods = jsjson("__StoryWeb.ILLUST_MODELS")
@@ -5040,17 +5040,17 @@ def main():
     # ---------- (1) 버전 · README · 캐시 버스터 ----------
     check("v1.4.2: README has chat view / avatar bullets and version line",
           "채팅·나레이션 보기" in readme and "v1.4.2" in readme
-          and "`APP_VERSION = 1.9.8`" in readme and "style.css?v=43" in readme and "app.js?v=50" in readme
+          and "`APP_VERSION = 1.9.9`" in readme and "style.css?v=44" in readme and "app.js?v=51" in readme
           and "inferSpeaker" in readme and "chat-turn-bubble" in readme and "cropSquareImageDataUrl" in readme
           and "제미나이 3.1 Flash Lite Image" in readme and "entity.avatar" in readme)
-    check("v1.4.2: index.html cache busters style.css?v=43 · app.js?v=50 + caption 버전 v1.9.8",
-          'href="style.css?v=43"' in html and 'src="app.js?v=50"' in html
-          and 'id="appVersion"' in html and "버전 v1.9.8" in html
-          and "스토리 스튜디오 v1.9.8" in html)
-    check("v1.4.2: app.js APP_VERSION = 1.9.8 and DEFAULT_SETTINGS.viewMode = 'novel'",
-          "var APP_VERSION = '1.9.8';" in app_src
+    check("v1.4.2: index.html cache busters style.css?v=44 · app.js?v=51 + caption 버전 v1.9.9",
+          'href="style.css?v=44"' in html and 'src="app.js?v=51"' in html
+          and 'id="appVersion"' in html and "버전 v1.9.9" in html
+          and "스토리 스튜디오 v1.9.9" in html)
+    check("v1.4.2: app.js APP_VERSION = 1.9.9 and DEFAULT_SETTINGS.viewMode = 'novel'",
+          "var APP_VERSION = '1.9.9';" in app_src
           and jsjson("__StoryWeb.DEFAULT_SETTINGS").get("viewMode") == "novel"
-          and js("__StoryWeb.APP_VERSION") == "1.9.8")
+          and js("__StoryWeb.APP_VERSION") == "1.9.9")
 
     # ---------- (2) HTML · CSS 정적 ----------
     check("v1.4.2 HTML: view mode control in settings (📖 소설형 / 💬 채팅·나레이션형 seg group #viewModeGroup) + quick toggle #btnViewMode",
@@ -5603,14 +5603,14 @@ def main():
 
     # ---------- (1) 버전 · README · 캐시 버스터 ----------
     check("v1.4.3: README has v1.4.3 fix bullet (isPlayerSpeakerCandidate · isNarrationDominantParagraph · 사용자 말풍선 아이콘 제거) and version line",
-          "v1.4.3" in readme and "`APP_VERSION = 1.9.8`" in readme
-          and "style.css?v=43" in readme and "app.js?v=50" in readme
+          "v1.4.3" in readme and "`APP_VERSION = 1.9.9`" in readme
+          and "style.css?v=44" in readme and "app.js?v=51" in readme
           and "isPlayerSpeakerCandidate" in readme and "isNarrationDominantParagraph" in readme
           and "직전 절의 주어" in readme and "프로필 아이콘" in readme)
-    check("v1.4.3: index.html style.css?v=43 · app.js?v=50 + caption 버전 v1.9.8 / 스토리 스튜디오 v1.9.8",
-          'href="style.css?v=43"' in html and 'src="app.js?v=50"' in html
-          and "버전 v1.9.8" in html and "스토리 스튜디오 v1.9.8" in html)
-    check("v1.4.3: APP_VERSION = '1.5.0'", "var APP_VERSION = '1.9.8';" in app_src)
+    check("v1.4.3: index.html style.css?v=44 · app.js?v=51 + caption 버전 v1.9.9 / 스토리 스튜디오 v1.9.9",
+          'href="style.css?v=44"' in html and 'src="app.js?v=51"' in html
+          and "버전 v1.9.9" in html and "스토리 스튜디오 v1.9.9" in html)
+    check("v1.4.3: APP_VERSION = '1.5.0'", "var APP_VERSION = '1.9.9';" in app_src)
 
     # ---------- (2) 플레이어(페르소나) 판별 · AI 답변 화자 추론 ----------
     rctx = make_story_ctx(app_src)
@@ -5709,15 +5709,15 @@ def main():
     # ---------- (1) 버전 · README · 캐시 버스터 · DB 스키마 ----------
     check("v1.5.0: README has relation graph + POV bullets and version line (DB_VERSION 4 · povLogs)",
           "나 중심 인물 관계도 망" in readme and "상대방 시선(POV) 속마음" in readme
-          and "`APP_VERSION = 1.9.8`" in readme and "style.css?v=43" in readme and "app.js?v=50" in readme
+          and "`APP_VERSION = 1.9.9`" in readme and "style.css?v=44" in readme and "app.js?v=51" in readme
           and "DB_VERSION = 4" in readme and "povLogs" in readme
           and "buildRelationGraphLayout" in readme and "POV_SYSTEM_PROMPT" in readme
           and "selectPovContext" in readme and "💭 한 줄 속마음" in readme and "relationshipTone" in readme)
-    check("v1.5.0: index.html cache busters style.css?v=43 · app.js?v=50 + caption 버전 v1.9.8 / 스토리 스튜디오 v1.9.8",
-          'href="style.css?v=43"' in html and 'src="app.js?v=50"' in html
-          and "버전 v1.9.8" in html and "스토리 스튜디오 v1.9.8" in html)
-    check("v1.5.0: app.js APP_VERSION = 1.9.8 · DB_VERSION = 4 · povLogs store in openDB & wipeScenarioData",
-          "var APP_VERSION = '1.9.8';" in app_src and "var DB_VERSION = 4;" in app_src
+    check("v1.5.0: index.html cache busters style.css?v=44 · app.js?v=51 + caption 버전 v1.9.9 / 스토리 스튜디오 v1.9.9",
+          'href="style.css?v=44"' in html and 'src="app.js?v=51"' in html
+          and "버전 v1.9.9" in html and "스토리 스튜디오 v1.9.9" in html)
+    check("v1.5.0: app.js APP_VERSION = 1.9.9 · DB_VERSION = 4 · povLogs store in openDB & wipeScenarioData",
+          "var APP_VERSION = '1.9.9';" in app_src and "var DB_VERSION = 4;" in app_src
           and "'chronicles', 'illustrations', 'povLogs', 'communityPosts']" in app_src
           and "'summaries', 'chronicles', 'illustrations', 'povLogs', 'communityPosts'];" in app_src)
 
@@ -6186,11 +6186,11 @@ def main():
     section("36. v1.5.1 — 👁️ 인물별 시점·정보 비대칭 (마지막 등장 턴 기준)")
 
     # ---------- (1) 버전 · 문서 ----------
-    check("v1.5.1: APP_VERSION = 1.9.8 · index.html style.css?v=43 · app.js?v=50 + caption 버전 v1.9.8 / 스토리 스튜디오 v1.9.8 · README version line",
-          "var APP_VERSION = '1.9.8';" in app_src
-          and 'href="style.css?v=43"' in html and 'src="app.js?v=50"' in html
-          and "버전 v1.9.8" in html and "스토리 스튜디오 v1.9.8" in html
-          and "`APP_VERSION = 1.9.8`" in readme and "style.css?v=43" in readme and "app.js?v=50" in readme
+    check("v1.5.1: APP_VERSION = 1.9.9 · index.html style.css?v=44 · app.js?v=51 + caption 버전 v1.9.9 / 스토리 스튜디오 v1.9.9 · README version line",
+          "var APP_VERSION = '1.9.9';" in app_src
+          and 'href="style.css?v=44"' in html and 'src="app.js?v=51"' in html
+          and "버전 v1.9.9" in html and "스토리 스튜디오 v1.9.9" in html
+          and "`APP_VERSION = 1.9.9`" in readme and "style.css?v=44" in readme and "app.js?v=51" in readme
           and "인물별 시점·정보 비대칭" in readme and "anchorTurn" in readme and "인물별 정보 제한" in readme)
     check("v1.5.1: POV_SYSTEM_PROMPT has information-asymmetry rules (only what was directly witnessed/heard · never narrate unseen daily life · last shared event)",
           "자신이 직접 그 자리에 있었거나 주인공에게 직접 들은 사건만 압니다" in app_src
@@ -6377,11 +6377,11 @@ def main():
     section("37. v1.6.0 — 🖼️ 15인 기본 초상화 · 🛏️ 나만의 방(마이룸) · 🎭 화자 변경/반응 묘사 제외")
 
     # ---------- (1) 버전 · 문서 ----------
-    check("v1.6.0: APP_VERSION = 1.9.8 · index.html style.css?v=43 · app.js?v=50 + caption 버전 v1.9.8 / 스토리 스튜디오 v1.9.8 · README version line",
-          "var APP_VERSION = '1.9.8';" in app_src
-          and 'href="style.css?v=43"' in html and 'src="app.js?v=50"' in html
-          and "버전 v1.9.8" in html and "스토리 스튜디오 v1.9.8" in html
-          and "`APP_VERSION = 1.9.8`" in readme and "style.css?v=43" in readme and "app.js?v=50" in readme
+    check("v1.6.0: APP_VERSION = 1.9.9 · index.html style.css?v=44 · app.js?v=51 + caption 버전 v1.9.9 / 스토리 스튜디오 v1.9.9 · README version line",
+          "var APP_VERSION = '1.9.9';" in app_src
+          and 'href="style.css?v=44"' in html and 'src="app.js?v=51"' in html
+          and "버전 v1.9.9" in html and "스토리 스튜디오 v1.9.9" in html
+          and "`APP_VERSION = 1.9.9`" in readme and "style.css?v=44" in readme and "app.js?v=51" in readme
           and "15인 반실사" in readme and "나만의 방" in readme and "speakerOverrides" in readme
           and "isReactionOnlySentence" in readme and "room_items_add" in readme)
 
@@ -6951,11 +6951,11 @@ def main():
     section("38. v1.6.1 — 🎭 상징 SVG 기본 아바타 · ✂️ 원형 크롭 조절기 · 👤 크게 보기 · 🕸️ 관계도 여백·주인공 제외·밀착도 순위")
 
     # ---------- (1) 버전 · 문서 · 캐시 버스터 ----------
-    check("v1.6.1: APP_VERSION = 1.9.8 · index.html style.css?v=43 · app.js?v=50 · caption 버전 v1.9.8 / 스토리 스튜디오 v1.9.8 · README v1.6.1 항목",
-          "var APP_VERSION = '1.9.8';" in app_src
-          and 'href="style.css?v=43"' in html and 'src="app.js?v=50"' in html
-          and "버전 v1.9.8" in html and "스토리 스튜디오 v1.9.8" in html
-          and "`APP_VERSION = 1.9.8`" in readme and "style.css?v=43" in readme and "app.js?v=50" in readme
+    check("v1.6.1: APP_VERSION = 1.9.9 · index.html style.css?v=44 · app.js?v=51 · caption 버전 v1.9.9 / 스토리 스튜디오 v1.9.9 · README v1.6.1 항목",
+          "var APP_VERSION = '1.9.9';" in app_src
+          and 'href="style.css?v=44"' in html and 'src="app.js?v=51"' in html
+          and "버전 v1.9.9" in html and "스토리 스튜디오 v1.9.9" in html
+          and "`APP_VERSION = 1.9.9`" in readme and "style.css?v=44" in readme and "app.js?v=51" in readme
           and "상징 SVG 기본 아바타" in readme and "avatarCropModal" in readme and "avatarLightbox" in readme
           and "avatarSymbolKeyFor" in readme and "avatarOriginal" in readme and "scrollRelDetailIntoView" in readme
           and 'viewBox="0 -16 392 412"' in readme)
@@ -7345,11 +7345,11 @@ def main():
     section("39. v1.7.0 — 🏡 프린세스 메이커 5 감성 나만의 방 스테이지 · 방 테마 5종")
 
     # ---------- (1) 버전 · 문서 ----------
-    check("v1.8.1: APP_VERSION = 1.9.8 · index.html style.css?v=43 · app.js?v=50 · caption 버전 v1.9.8 / 스토리 스튜디오 v1.9.8 · README v1.8.1 항목 + 방 테마·HUD·핫스팟 설명",
-          "var APP_VERSION = '1.9.8';" in app_src
-          and 'href="style.css?v=43"' in html and 'src="app.js?v=50"' in html
-          and "버전 v1.9.8" in html and "스토리 스튜디오 v1.9.8" in html
-          and "`APP_VERSION = 1.9.8`" in readme and "style.css?v=43" in readme and "app.js?v=50" in readme
+    check("v1.8.1: APP_VERSION = 1.9.9 · index.html style.css?v=44 · app.js?v=51 · caption 버전 v1.9.9 / 스토리 스튜디오 v1.9.9 · README v1.8.1 항목 + 방 테마·HUD·핫스팟 설명",
+          "var APP_VERSION = '1.9.9';" in app_src
+          and 'href="style.css?v=44"' in html and 'src="app.js?v=51"' in html
+          and "버전 v1.9.9" in html and "스토리 스튜디오 v1.9.9" in html
+          and "`APP_VERSION = 1.9.9`" in readme and "style.css?v=44" in readme and "app.js?v=51" in readme
           and "프린세스 메이커 5 감성 나만의 방" in readme and "ROOM_THEMES" in readme
           and "assets/rooms/*.webp" in readme and "roomState.theme" in readme
           and "room-hud-date" in readme and "room-window-fx" in readme and "room-item-spot" in readme)
@@ -7704,11 +7704,11 @@ def main():
     section("40. v1.8.1 — 📱 내 방 풀스크린 확장 · 현대 방 벽 액자·테마 칩 · 관계도 토큰·6시 여백 · 1글자 화자 추론")
 
     # ---------- (1) 버전 · 문서 ----------
-    check("v1.8.1: APP_VERSION = 1.9.8 · index.html style.css?v=43 · app.js?v=50 · caption 버전 v1.9.8 / 스토리 스튜디오 v1.9.8 · README v1.8.1 항목 + 풀스크린·현대 방 HUD·테마 칩 설명",
-          "var APP_VERSION = '1.9.8';" in app_src
-          and 'href="style.css?v=43"' in html and 'src="app.js?v=50"' in html
-          and "버전 v1.9.8" in html and "스토리 스튜디오 v1.9.8" in html
-          and "`APP_VERSION = 1.9.8`" in readme and "style.css?v=43" in readme and "app.js?v=50" in readme
+    check("v1.8.1: APP_VERSION = 1.9.9 · index.html style.css?v=44 · app.js?v=51 · caption 버전 v1.9.9 / 스토리 스튜디오 v1.9.9 · README v1.8.1 항목 + 풀스크린·현대 방 HUD·테마 칩 설명",
+          "var APP_VERSION = '1.9.9';" in app_src
+          and 'href="style.css?v=44"' in html and 'src="app.js?v=51"' in html
+          and "버전 v1.9.9" in html and "스토리 스튜디오 v1.9.9" in html
+          and "`APP_VERSION = 1.9.9`" in readme and "style.css?v=44" in readme and "app.js?v=51" in readme
           and "내 방 풀스크린 확장" in readme and "100dvh" in readme and "safe-area-inset-top" in readme
           and "room-hud-status" in readme and "room-frame" in readme and "roomThemeBar" in readme)
 
@@ -8047,11 +8047,11 @@ def main():
     section("41. v1.8.1 — 🏰 풀블리드 방 5종 리뉴얼 · 창문/액자/선반 정밀 맞춤 · 별칭 충돌 화자 우선순위")
 
     # ---------- (1) 버전 · 문서 ----------
-    check("v1.8.1: APP_VERSION = 1.9.8 · index.html style.css?v=43 · app.js?v=50 · caption 버전 v1.9.8 / 스토리 스튜디오 v1.9.8 · README v1.8.1 항목(풀블리드 방 5종·정밀 핫스팟·컴팩트 HUD·별칭 충돌 우선순위)",
-          "var APP_VERSION = '1.9.8';" in app_src
-          and 'href="style.css?v=43"' in html and 'src="app.js?v=50"' in html
-          and "버전 v1.9.8" in html and "스토리 스튜디오 v1.9.8" in html
-          and "`APP_VERSION = 1.9.8`" in readme and "style.css?v=43" in readme and "app.js?v=50" in readme
+    check("v1.8.1: APP_VERSION = 1.9.9 · index.html style.css?v=44 · app.js?v=51 · caption 버전 v1.9.9 / 스토리 스튜디오 v1.9.9 · README v1.8.1 항목(풀블리드 방 5종·정밀 핫스팟·컴팩트 HUD·별칭 충돌 우선순위)",
+          "var APP_VERSION = '1.9.9';" in app_src
+          and 'href="style.css?v=44"' in html and 'src="app.js?v=51"' in html
+          and "버전 v1.9.9" in html and "스토리 스튜디오 v1.9.9" in html
+          and "`APP_VERSION = 1.9.9`" in readme and "style.css?v=44" in readme and "app.js?v=51" in readme
           and "풀블리드 방 5종 정밀 리뉴얼" in readme and "room-window-fx" in readme
           and "subjectEntityPriorityCmp" in readme and "16:9" in readme)
 
@@ -8289,11 +8289,11 @@ def main():
     section("42. v1.8.1 — 📅 작중 날짜 요일 자동 계산 · 월간 달력 · 요일/약속 AI 연동 · 방 하단 겹침/네빌 색 보정")
 
     # ---------- (1) 버전 · 문서 ----------
-    check("v1.8.1: APP_VERSION = 1.9.8 · index.html style.css?v=43 · app.js?v=50 · caption 버전 v1.9.8 / 스토리 스튜디오 v1.9.8 · README v1.8.1 항목(요일 계산·월간 달력·AI 연동·하단 겹침·네빌 보정)",
-          "var APP_VERSION = '1.9.8';" in app_src
-          and 'href="style.css?v=43"' in html and 'src="app.js?v=50"' in html
-          and "버전 v1.9.8" in html and "스토리 스튜디오 v1.9.8" in html
-          and "`APP_VERSION = 1.9.8`" in readme and "style.css?v=43" in readme and "app.js?v=50" in readme
+    check("v1.8.1: APP_VERSION = 1.9.9 · index.html style.css?v=44 · app.js?v=51 · caption 버전 v1.9.9 / 스토리 스튜디오 v1.9.9 · README v1.8.1 항목(요일 계산·월간 달력·AI 연동·하단 겹침·네빌 보정)",
+          "var APP_VERSION = '1.9.9';" in app_src
+          and 'href="style.css?v=44"' in html and 'src="app.js?v=51"' in html
+          and "버전 v1.9.9" in html and "스토리 스튜디오 v1.9.9" in html
+          and "`APP_VERSION = 1.9.9`" in readme and "style.css?v=44" in readme and "app.js?v=51" in readme
           and "작중 날짜 요일 자동 계산 · 월간 달력" in readme and "weekdayForStoryDate" in readme
           and "roomCalendarGridHtml" in readme and "roomSchedule" in readme and "room-cal-wk" in readme
           and "relationshipTone" in readme and "네빌 롱바텀" in readme)
@@ -8587,11 +8587,11 @@ def main():
     section("43. v1.8.2 — ⚡ 화면·스트리밍 성능 최적화 · ⬇️ 최신 대화로 퀵 스크롤 · 🕒 사건 작중 시각")
 
     # ---------- (1) 버전 · 문서 ----------
-    check("v1.8.2: APP_VERSION = 1.9.8 · index.html style.css?v=43 · app.js?v=50 · caption 버전 v1.9.8 / 스토리 스튜디오 v1.9.8 · README v1.8.2 항목(부분 DOM·메시지 캐시·content-visibility·퀵 스크롤·사건 시각)",
-          "var APP_VERSION = '1.9.8';" in app_src
-          and 'href="style.css?v=43"' in html and 'src="app.js?v=50"' in html
-          and "버전 v1.9.8" in html and "스토리 스튜디오 v1.9.8" in html
-          and "`APP_VERSION = 1.9.8`" in readme and "style.css?v=43" in readme and "app.js?v=50" in readme
+    check("v1.8.2: APP_VERSION = 1.9.9 · index.html style.css?v=44 · app.js?v=51 · caption 버전 v1.9.9 / 스토리 스튜디오 v1.9.9 · README v1.8.2 항목(부분 DOM·메시지 캐시·content-visibility·퀵 스크롤·사건 시각)",
+          "var APP_VERSION = '1.9.9';" in app_src
+          and 'href="style.css?v=44"' in html and 'src="app.js?v=51"' in html
+          and "버전 v1.9.9" in html and "스토리 스튜디오 v1.9.9" in html
+          and "`APP_VERSION = 1.9.9`" in readme and "style.css?v=44" in readme and "app.js?v=51" in readme
           and "updateStreamingMessageDom" in readme and "_msgHtmlCache" in readme and "content-visibility" in readme
           and "#btnScrollBottom" in readme and "SCROLL_BOTTOM_SHOW_PX" in readme
           and "event.timeStr" in readme and "extractStoryTimeTextFromText" in readme and "room-cal-time" in readme)
@@ -9009,11 +9009,11 @@ def main():
     section("44. v1.8.3 — 🍎 iOS 전송 후 스크롤 튐 수정 (content-visibility 제거 · 전송 직후 하단 고정 보강)")
 
     # ---------- (1) 버전 · 문서 ----------
-    check("v1.8.3: APP_VERSION = 1.9.8 · index.html style.css?v=43 · app.js?v=50 · caption 버전 v1.9.8 / 스토리 스튜디오 v1.9.8 · README v1.8.3 항목(iOS 전송 후 스크롤 튐 수정·content-visibility 제거·scheduleBottomPin·BOTTOM_PIN_DELAY_MS)",
-          "var APP_VERSION = '1.9.8';" in app_src
-          and 'href="style.css?v=43"' in html and 'src="app.js?v=50"' in html
-          and "버전 v1.9.8" in html and "스토리 스튜디오 v1.9.8" in html
-          and "`APP_VERSION = 1.9.8`" in readme and "style.css?v=43" in readme and "app.js?v=50" in readme
+    check("v1.8.3: APP_VERSION = 1.9.9 · index.html style.css?v=44 · app.js?v=51 · caption 버전 v1.9.9 / 스토리 스튜디오 v1.9.9 · README v1.8.3 항목(iOS 전송 후 스크롤 튐 수정·content-visibility 제거·scheduleBottomPin·BOTTOM_PIN_DELAY_MS)",
+          "var APP_VERSION = '1.9.9';" in app_src
+          and 'href="style.css?v=44"' in html and 'src="app.js?v=51"' in html
+          and "버전 v1.9.9" in html and "스토리 스튜디오 v1.9.9" in html
+          and "`APP_VERSION = 1.9.9`" in readme and "style.css?v=44" in readme and "app.js?v=51" in readme
           and "iOS 전송 후 스크롤 튐 수정" in readme and "scheduleBottomPin" in readme
           and "BOTTOM_PIN_DELAY_MS" in readme and "content-visibility" in readme)
 
@@ -9252,11 +9252,11 @@ def main():
     section("45. v1.9.0 — 📔 /속마음일기 심층 심리 일기 & ⚡ /이벤트 돌발 국면 · 슬래시 자동완성")
 
     # ---------- (1) 버전 · 문서 ----------
-    check("v1.9.0: APP_VERSION = 1.9.8 · index.html style.css?v=43 · app.js?v=50 · caption 버전 v1.9.8 / 스토리 스튜디오 v1.9.8 · README v1.9.0 항목(/속마음일기 · /이벤트 · DIARY_SYSTEM_PROMPT · innerPsyche · EVENT_PRESETS)",
-          "var APP_VERSION = '1.9.8';" in app_src
-          and 'href="style.css?v=43"' in html and 'src="app.js?v=50"' in html
-          and "버전 v1.9.8" in html and "스토리 스튜디오 v1.9.8" in html
-          and "`APP_VERSION = 1.9.8`" in readme and "style.css?v=43" in readme and "app.js?v=50" in readme
+    check("v1.9.0: APP_VERSION = 1.9.9 · index.html style.css?v=44 · app.js?v=51 · caption 버전 v1.9.9 / 스토리 스튜디오 v1.9.9 · README v1.9.0 항목(/속마음일기 · /이벤트 · DIARY_SYSTEM_PROMPT · innerPsyche · EVENT_PRESETS)",
+          "var APP_VERSION = '1.9.9';" in app_src
+          and 'href="style.css?v=44"' in html and 'src="app.js?v=51"' in html
+          and "버전 v1.9.9" in html and "스토리 스튜디오 v1.9.9" in html
+          and "`APP_VERSION = 1.9.9`" in readme and "style.css?v=44" in readme and "app.js?v=51" in readme
           and "/속마음일기" in readme and "/이벤트" in readme
           and "DIARY_SYSTEM_PROMPT" in readme and "parseDiaryContent" in readme
           and "innerPsyche" in readme and "psycheSummary" in readme
@@ -9754,11 +9754,11 @@ def main():
     section("46. v1.9.1 — 🗣️ 익명 커뮤니티 게시판 (/커뮤니티) & 📜 답변 시작점 스크롤")
 
     # ---------- (1) 버전 · 문서 ----------
-    check("v1.9.1: APP_VERSION = 1.9.8 · index.html style.css?v=43 · app.js?v=50 · caption 버전 v1.9.8 / 스토리 스튜디오 v1.9.8 · README v1.9.1 항목(/커뮤니티 · COMMUNITY_SYSTEM_PROMPT · parseCommunityContent · communityPosts · buildCommunityMessages · scrollToMessageStart · scrollToAnswerStart · keepAnswerStartVisible · finishAnswerScroll · answerFollow · DB_VERSION = 4)",
-          "var APP_VERSION = '1.9.8';" in app_src
-          and 'href="style.css?v=43"' in html and 'src="app.js?v=50"' in html
-          and "버전 v1.9.8" in html and "스토리 스튜디오 v1.9.8" in html
-          and "`APP_VERSION = 1.9.8`" in readme and "style.css?v=43" in readme and "app.js?v=50" in readme
+    check("v1.9.1: APP_VERSION = 1.9.9 · index.html style.css?v=44 · app.js?v=51 · caption 버전 v1.9.9 / 스토리 스튜디오 v1.9.9 · README v1.9.1 항목(/커뮤니티 · COMMUNITY_SYSTEM_PROMPT · parseCommunityContent · communityPosts · buildCommunityMessages · scrollToMessageStart · scrollToAnswerStart · keepAnswerStartVisible · finishAnswerScroll · answerFollow · DB_VERSION = 4)",
+          "var APP_VERSION = '1.9.9';" in app_src
+          and 'href="style.css?v=44"' in html and 'src="app.js?v=51"' in html
+          and "버전 v1.9.9" in html and "스토리 스튜디오 v1.9.9" in html
+          and "`APP_VERSION = 1.9.9`" in readme and "style.css?v=44" in readme and "app.js?v=51" in readme
           and "/커뮤니티" in readme and "COMMUNITY_SYSTEM_PROMPT" in readme and "parseCommunityContent" in readme
           and "communityPosts" in readme and "buildCommunityMessages" in readme
           and "scrollToMessageStart" in readme and "scrollToAnswerStart" in readme and "keepAnswerStartVisible" in readme
@@ -10161,11 +10161,11 @@ def main():
           arch46[:240])
 
     backup46 = js_async(r46b, "__StoryWeb.collectBackupData()")
-    check("v1.9.1 JSON 백업: collectBackupData()에 communityPosts가 포함(1편 · 게시글 2개 · forumTitle) · 앱 버전 '스토리 스튜디오 1.9.8'",
+    check("v1.9.1 JSON 백업: collectBackupData()에 communityPosts가 포함(1편 · 게시글 2개 · forumTitle) · 앱 버전 '스토리 스튜디오 1.9.9'",
           isinstance(backup46.get("communityPosts"), list) and len(backup46["communityPosts"]) == 1
           and backup46["communityPosts"][0]["posts"][0]["title"] == "방금 슬리데린 휴게실 앞에서 본 거 실화냐"
           and backup46["communityPosts"][0]["forumTitle"] == "🦉 호그와트 대나무숲 · 익명게시판"
-          and backup46.get("app") == "스토리 스튜디오 1.9.8",
+          and backup46.get("app") == "스토리 스튜디오 1.9.9",
           str(backup46.get("app")))
 
     # 슬래시 탭 → 기존 글이 있으면 새 글 생성 없이 게시판만 연다 (v1.9.6) · 주제 칩은 새 글 생성
@@ -10470,11 +10470,11 @@ def main():
     section("47. v1.9.2 — ⚡ 입력 툴바 `/` 단축어 버튼 (#btnSlashTool)")
 
     # ---------- (1) 버전 · 문서 ----------
-    check("v1.9.2: APP_VERSION = 1.9.8 · index.html style.css?v=43 · app.js?v=50 · caption 버전 v1.9.8 / 스토리 스튜디오 v1.9.8 · README v1.9.2 항목(btnSlashTool · insertSlashTool · slash-tool-btn · updateSlashSuggest)",
-          "var APP_VERSION = '1.9.8';" in app_src
-          and 'href="style.css?v=43"' in html and 'src="app.js?v=50"' in html
-          and "버전 v1.9.8" in html and "스토리 스튜디오 v1.9.8" in html
-          and "`APP_VERSION = 1.9.8`" in readme and "style.css?v=43" in readme and "app.js?v=50" in readme
+    check("v1.9.2: APP_VERSION = 1.9.9 · index.html style.css?v=44 · app.js?v=51 · caption 버전 v1.9.9 / 스토리 스튜디오 v1.9.9 · README v1.9.2 항목(btnSlashTool · insertSlashTool · slash-tool-btn · updateSlashSuggest)",
+          "var APP_VERSION = '1.9.9';" in app_src
+          and 'href="style.css?v=44"' in html and 'src="app.js?v=51"' in html
+          and "버전 v1.9.9" in html and "스토리 스튜디오 v1.9.9" in html
+          and "`APP_VERSION = 1.9.9`" in readme and "style.css?v=44" in readme and "app.js?v=51" in readme
           and "btnSlashTool" in readme and "insertSlashTool" in readme and "slash-tool-btn" in readme
           and "updateSlashSuggest" in readme and "v1.9.2" in readme,
           "readme v1.9.2=%s" % ("v1.9.2" in readme))
@@ -10502,7 +10502,7 @@ def main():
     # ---------- (3) app.js 정적 ----------
     fn47_start = app_src.find("function insertSlashTool()")
     fn47 = app_src[fn47_start: fn47_start + 1900] if fn47_start >= 0 else ""
-    check("v1.9.2/v1.9.8 app.js 정적: DOM_IDS에 btnSlashTool · 'click' → insertSlashTool 연결 · __StoryWeb.insertSlashTool 노출 · 빈 칸이면 '/'로 채우고 setSelectionRange(1,1)·autoGrowInput()·updateSlashSuggest() · '/'로 시작하면 updateSlashSuggest() · 다른 글자가 있으면 '/'를 끼워 넣지 않고 글 유지 · openSlashForceMenu('commands', '', val) 토글(hideSlashSuggest) · 생성 중(busy/streaming/diaryBusy/communityBusy)에는 동작하지 않음",
+    check("v1.9.2/v1.9.9 app.js 정적: DOM_IDS에 btnSlashTool · 'click' → insertSlashTool 연결 · __StoryWeb.insertSlashTool 노출 · 빈 칸이면 '/'로 채우고 setSelectionRange(1,1)·autoGrowInput()·updateSlashSuggest() · '/'로 시작하면 updateSlashSuggest() · 다른 글자가 있으면 '/'를 끼워 넣지 않고 글 유지 · openSlashForceMenu('commands', '', val) 토글(hideSlashSuggest) · 생성 중(busy/streaming/diaryBusy/communityBusy)에는 동작하지 않음",
           "'btnSlashTool'" in app_src and "dom.btnSlashTool.addEventListener('click', insertSlashTool);" in app_src
           and "insertSlashTool: insertSlashTool," in app_src
           and "function insertSlashTool()" in app_src and fn47 != ""
@@ -10548,7 +10548,7 @@ def main():
       __StoryWeb.insertSlashTool();
       var c3b = { value: inp.value, sel: inp.sel, hidden: bar.hidden, chips: bar.innerHTML.split('data-slash-event=').length - 1 };
 
-      // 4) 다른 글이 있고 커서 가운데 → '/'를 끼워 넣지 않고 글 유지 · 단축어 목록 열림 (v1.9.8)
+      // 4) 다른 글이 있고 커서 가운데 → '/'를 끼워 넣지 않고 글 유지 · 단축어 목록 열림 (v1.9.9)
       inp = fakeInput(); inp.value = '안녕 세상'; inp.selectionStart = 2; inp.selectionEnd = 2; __StoryWeb.dom.input = inp;
       bar.hidden = true; bar.innerHTML = '';
       __StoryWeb.insertSlashTool();
@@ -10597,7 +10597,7 @@ def main():
           and t47["c3b"]["value"] == "/이벤트 " and t47["c3b"]["hidden"] is False and t47["c3b"]["chips"] == 8,
           json.dumps({k: {kk: vv for kk, vv in v.items() if kk != "html"} for k, v in t47.items()}, ensure_ascii=False))
 
-    check("v1.9.8 탭 기능(다른 글자): 글 유지 + 단축어 목록 열림·토글 — '안녕 세상' → 값·커서 그대로 · hidden false · .slash-force-note 안내 줄 + 명령 카드 · 한 번 더 누르면 닫힘 · '속마음일기'도 '/' 없이 값 유지·목록 열림 · 선택 범위도 글 유지 · 생성 중에는 아무것도 안 함 · 이전 바가 열려 있어도 새 글 기준 목록 열림('안녕' 유지 · hidden false)",
+    check("v1.9.9 탭 기능(다른 글자): 글 유지 + 단축어 목록 열림·토글 — '안녕 세상' → 값·커서 그대로 · hidden false · .slash-force-note 안내 줄 + 명령 카드 · 한 번 더 누르면 닫힘 · '속마음일기'도 '/' 없이 값 유지·목록 열림 · 선택 범위도 글 유지 · 생성 중에는 아무것도 안 함 · 이전 바가 열려 있어도 새 글 기준 목록 열림('안녕' 유지 · hidden false)",
           t47["c4"]["value"] == "안녕 세상" and t47["c4"]["hidden"] is False
           and "slash-force-note" in t47["c4"]["html"] and "✍️ 적어 둔 글과 함께 단축어가 적용돼요" in t47["c4"]["html"]
           and 'data-slash-cmd="event"' in t47["c4"]["html"]
@@ -10614,11 +10614,11 @@ def main():
     section("48. v1.9.3 — ✨ 나만의 상황 단축키 (/ 바 커스텀 칩 · ➕ 내 상황 추가 · #customShortcutModal)")
 
     # ---------- (1) 버전 · 문서 ----------
-    check("v1.9.3: APP_VERSION = 1.9.8 · index.html style.css?v=43 · app.js?v=50 · caption 버전 v1.9.8 / 스토리 스튜디오 v1.9.8 · README v1.9.3 항목(customShortcuts · customShortcutModal · buildEventDirective · filterCustomShortcutsForQuery)",
-          "var APP_VERSION = '1.9.8';" in app_src
-          and 'href="style.css?v=43"' in html and 'src="app.js?v=50"' in html
-          and "버전 v1.9.8" in html and "스토리 스튜디오 v1.9.8" in html
-          and "`APP_VERSION = 1.9.8`" in readme and "style.css?v=43" in readme and "app.js?v=50" in readme
+    check("v1.9.3: APP_VERSION = 1.9.9 · index.html style.css?v=44 · app.js?v=51 · caption 버전 v1.9.9 / 스토리 스튜디오 v1.9.9 · README v1.9.3 항목(customShortcuts · customShortcutModal · buildEventDirective · filterCustomShortcutsForQuery)",
+          "var APP_VERSION = '1.9.9';" in app_src
+          and 'href="style.css?v=44"' in html and 'src="app.js?v=51"' in html
+          and "버전 v1.9.9" in html and "스토리 스튜디오 v1.9.9" in html
+          and "`APP_VERSION = 1.9.9`" in readme and "style.css?v=44" in readme and "app.js?v=51" in readme
           and "customShortcuts" in readme and "customShortcutModal" in readme and "내 상황 추가" in readme
           and "buildEventDirective" in readme and "filterCustomShortcutsForQuery" in readme
           and "v1.9.3" in readme,
@@ -11075,12 +11075,12 @@ def main():
     # ---------- (6) JSON 백업 내보내기 / 불러오기 ----------
     backup48 = js_async(r48b, "__StoryWeb.collectBackupData()")
     bk_cs48 = (backup48.get("settings") or {}).get("customShortcuts")
-    check("v1.9.3 JSON 백업 내보내기: collectBackupData().settings.customShortcuts에 [{id:1, emoji:'✨', name:'단독면담', prompt:'주변에 아무도 없는…'}] 포함 · apiKey 없음 · app '스토리 스튜디오 1.9.8'",
+    check("v1.9.3 JSON 백업 내보내기: collectBackupData().settings.customShortcuts에 [{id:1, emoji:'✨', name:'단독면담', prompt:'주변에 아무도 없는…'}] 포함 · apiKey 없음 · app '스토리 스튜디오 1.9.9'",
           isinstance(bk_cs48, list) and len(bk_cs48) == 1
           and bk_cs48[0].get("id") == 1 and bk_cs48[0].get("emoji") == "✨" and bk_cs48[0].get("name") == "단독면담"
           and bk_cs48[0].get("prompt") == "주변에 아무도 없는 곳에서 단둘이 남아 긴장감 있는 대화"
           and "apiKey" not in (backup48.get("settings") or {})
-          and backup48.get("app") == "스토리 스튜디오 1.9.8",
+          and backup48.get("app") == "스토리 스튜디오 1.9.9",
           json.dumps(bk_cs48, ensure_ascii=False)[:300])
 
     js_async(r48b, "__StoryWeb.deleteCustomShortcut(1)")
@@ -11097,11 +11097,11 @@ def main():
     section("49. v1.9.4 — 📖 나만의 단축키 「본편에 반영 vs ⚡ 일회성 지시」 모드")
 
     # ---------- (1) 버전 · 문서 ----------
-    check("v1.9.4: APP_VERSION = 1.9.8 · index.html style.css?v=43 · app.js?v=50 · caption 버전 v1.9.8 / 스토리 스튜디오 v1.9.8 · README v1.9.4 항목(persist · 본편에 반영 · 일회성 지시 · customShortcutModeGroup · data-custom-shortcut-persist · shortcutStoryBlockText · messageSceneText · summarizePending · selectPovContext · data-event-persist)",
-          "var APP_VERSION = '1.9.8';" in app_src
-          and 'href="style.css?v=43"' in html and 'src="app.js?v=50"' in html
-          and "버전 v1.9.8" in html and "스토리 스튜디오 v1.9.8" in html
-          and "`APP_VERSION = 1.9.8`" in readme and "style.css?v=43" in readme and "app.js?v=50" in readme
+    check("v1.9.4: APP_VERSION = 1.9.9 · index.html style.css?v=44 · app.js?v=51 · caption 버전 v1.9.9 / 스토리 스튜디오 v1.9.9 · README v1.9.4 항목(persist · 본편에 반영 · 일회성 지시 · customShortcutModeGroup · data-custom-shortcut-persist · shortcutStoryBlockText · messageSceneText · summarizePending · selectPovContext · data-event-persist)",
+          "var APP_VERSION = '1.9.9';" in app_src
+          and 'href="style.css?v=44"' in html and 'src="app.js?v=51"' in html
+          and "버전 v1.9.9" in html and "스토리 스튜디오 v1.9.9" in html
+          and "`APP_VERSION = 1.9.9`" in readme and "style.css?v=44" in readme and "app.js?v=51" in readme
           and "persist" in readme and "본편에 반영" in readme and "일회성 지시" in readme
           and "customShortcutModeGroup" in readme and "data-custom-shortcut-persist" in readme
           and "shortcutStoryBlockText" in readme and "data-event-persist" in readme
@@ -11648,12 +11648,12 @@ def main():
     # (G) JSON 백업 내보내기 / 불러오기: persist 보존
     backup49 = js_async(r49b, "__StoryWeb.collectBackupData()")
     bk_cs49 = (backup49.get("settings") or {}).get("customShortcuts")
-    check("v1.9.4 JSON 백업 내보내기: collectBackupData().settings.customShortcuts에 [{name:'꿈', persist:true}, {name:'이어서', persist:true}, {name:'단독면담', persist:false}] 포함 · apiKey 없음 · app '스토리 스튜디오 1.9.8'",
+    check("v1.9.4 JSON 백업 내보내기: collectBackupData().settings.customShortcuts에 [{name:'꿈', persist:true}, {name:'이어서', persist:true}, {name:'단독면담', persist:false}] 포함 · apiKey 없음 · app '스토리 스튜디오 1.9.9'",
           isinstance(bk_cs49, list) and len(bk_cs49) == 3
           and [c.get("name") for c in bk_cs49] == ["꿈", "이어서", "단독면담"]
           and [c.get("persist") for c in bk_cs49] == [True, True, False]
           and "apiKey" not in (backup49.get("settings") or {})
-          and backup49.get("app") == "스토리 스튜디오 1.9.8",
+          and backup49.get("app") == "스토리 스튜디오 1.9.9",
           json.dumps(bk_cs49, ensure_ascii=False)[:400])
 
     js_async(r49b, "__StoryWeb.deleteCustomShortcut(1)")
@@ -11671,11 +11671,11 @@ def main():
     section("50. v1.9.5 — 🦉 대나무숲 ↳ 댓글 답글 · 🔄 시간차 새 반응 · 📖 본편 소문 연동 · 📋 /상태 팝업 모달")
 
     # ---------- (1) 버전 · 문서 ----------
-    check("v1.9.5: APP_VERSION = 1.9.8 · index.html style.css?v=43 · app.js?v=50 · caption 버전 v1.9.8 / 스토리 스튜디오 v1.9.8 · README v1.9.5 항목(↳ 답글 · addCommunityUserReply · replyToAuthor · lastFollowupTurn · generateCommunityFollowups · parseCommunityFollowup · COMMUNITY_FOLLOWUP_SYSTEM_PROMPT · 🔄 반응 더 보기 · communityMainSync · 📖 본편 소문 연동 · buildCommunityMainSyncBlock · 커뮤니티/교내 최신 소문 — 본편 자연 반영 · #statusModal · openStatusModal · renderStatusModalHtml · parseStatusReportSections · addStatusExchange)",
-          "var APP_VERSION = '1.9.8';" in app_src
-          and 'href="style.css?v=43"' in html and 'src="app.js?v=50"' in html
-          and "버전 v1.9.8" in html and "스토리 스튜디오 v1.9.8" in html
-          and "`APP_VERSION = 1.9.8`" in readme and "style.css?v=43" in readme and "app.js?v=50" in readme
+    check("v1.9.5: APP_VERSION = 1.9.9 · index.html style.css?v=44 · app.js?v=51 · caption 버전 v1.9.9 / 스토리 스튜디오 v1.9.9 · README v1.9.5 항목(↳ 답글 · addCommunityUserReply · replyToAuthor · lastFollowupTurn · generateCommunityFollowups · parseCommunityFollowup · COMMUNITY_FOLLOWUP_SYSTEM_PROMPT · 🔄 반응 더 보기 · communityMainSync · 📖 본편 소문 연동 · buildCommunityMainSyncBlock · 커뮤니티/교내 최신 소문 — 본편 자연 반영 · #statusModal · openStatusModal · renderStatusModalHtml · parseStatusReportSections · addStatusExchange)",
+          "var APP_VERSION = '1.9.9';" in app_src
+          and 'href="style.css?v=44"' in html and 'src="app.js?v=51"' in html
+          and "버전 v1.9.9" in html and "스토리 스튜디오 v1.9.9" in html
+          and "`APP_VERSION = 1.9.9`" in readme and "style.css?v=44" in readme and "app.js?v=51" in readme
           and all(k in readme for k in ["↳ 답글", "addCommunityUserReply", "replyToAuthor", "lastFollowupTurn", "generateCommunityFollowups",
                                          "parseCommunityFollowup", "COMMUNITY_FOLLOWUP_SYSTEM_PROMPT", "🔄 반응 더 보기", "communityMainSync",
                                          "📖 본편 소문 연동", "buildCommunityMainSyncBlock", "커뮤니티/교내 최신 소문 — 본편 자연 반영",
@@ -11700,7 +11700,7 @@ def main():
 
     check("v1.9.5 app.js 정적: DEFAULT_SETTINGS.communityMainSync true · applyBackup keys에 communityMainSync · buildSystemPrompt가 settings.communityMainSync !== false일 때 buildCommunityMainSyncBlock 주입 · toggle 리스너 2개(setCommunityMainSync·communityMainSyncToggle) · ESC에 closeStatusModal · fillSettingsForm이 setCommunityMainSync 반영 · renderCommunityModal이 communityMainSyncToggle 반영",
           "communityMainSync: true" in app_src
-          and "'illustMotion', 'communityMainSync'];" in app_src
+          and "'illustMotion', 'communityMainSync', 'communityModel'];" in app_src
           and "if (settings.communityMainSync !== false) {" in app_src and "buildCommunityMainSyncBlock()" in app_src
           and "dom.setCommunityMainSync.addEventListener('change'" in app_src
           and "dom.communityMainSyncToggle.addEventListener('change'" in app_src
@@ -12272,11 +12272,11 @@ def main():
     section("51. v1.9.6 — 🦉 대나무숲 전용 열람 버튼 분리 · 채팅 모드 화자 추론 정확도 개선")
 
     # ---------- (1) 버전 · 문서 ----------
-    check("v1.9.6: APP_VERSION = 1.9.8 · index.html style.css?v=43 · app.js?v=50 · caption 버전 v1.9.8 / 스토리 스튜디오 v1.9.8 · README v1.9.6 항목(btnCommunityTool · community-tool-btn · openCommunityTool · openCommunityOrCreate · data-community-first · 🗣️ 첫 글 불러오기 · splitSentencePieces · isPronounAttributionClause · 후치 화자)",
-          "var APP_VERSION = '1.9.8';" in app_src
-          and 'href="style.css?v=43"' in html and 'src="app.js?v=50"' in html
-          and "버전 v1.9.8" in html and "스토리 스튜디오 v1.9.8" in html
-          and "`APP_VERSION = 1.9.8`" in readme and "style.css?v=43" in readme and "app.js?v=50" in readme
+    check("v1.9.6: APP_VERSION = 1.9.9 · index.html style.css?v=44 · app.js?v=51 · caption 버전 v1.9.9 / 스토리 스튜디오 v1.9.9 · README v1.9.6 항목(btnCommunityTool · community-tool-btn · openCommunityTool · openCommunityOrCreate · data-community-first · 🗣️ 첫 글 불러오기 · splitSentencePieces · isPronounAttributionClause · 후치 화자)",
+          "var APP_VERSION = '1.9.9';" in app_src
+          and 'href="style.css?v=44"' in html and 'src="app.js?v=51"' in html
+          and "버전 v1.9.9" in html and "스토리 스튜디오 v1.9.9" in html
+          and "`APP_VERSION = 1.9.9`" in readme and "style.css?v=44" in readme and "app.js?v=51" in readme
           and all(k in readme for k in ["btnCommunityTool", "community-tool-btn", "openCommunityTool", "openCommunityOrCreate",
                                          "data-community-first", "🗣️ 첫 글 불러오기", "splitSentencePieces",
                                          "isPronounAttributionClause", "후치 화자"])
@@ -12587,11 +12587,11 @@ def main():
     section("52. v1.9.7 — 🔧 대나무숲 잘린·깨진 JSON 복구 (제목 '{' · JSON 원문 노출 버그 수정)")
 
     # ---------- (1) 버전 · 문서 · 정적 ----------
-    check("v1.9.7: APP_VERSION = 1.9.8 · index.html style.css?v=43 · app.js?v=50 · caption 버전 v1.9.8 / 스토리 스튜디오 v1.9.8 · DB_VERSION = 4 · README v1.9.7 항목(COMMUNITY_MAX_TOKENS 4096 · repairTruncatedJson · sanitizeJsonControlChars · parseLooseJson · parseJsonLoose · isJsonResponseLike · brokenCommunityPostRaw · communityRecoveredPosts · repairCommunityRecordInPlace)",
-          "var APP_VERSION = '1.9.8';" in app_src and "var DB_VERSION = 4;" in app_src
-          and 'href="style.css?v=43"' in html and 'src="app.js?v=50"' in html
-          and "버전 v1.9.8" in html and "스토리 스튜디오 v1.9.8" in html
-          and "`APP_VERSION = 1.9.8`" in readme and "style.css?v=43" in readme and "app.js?v=50" in readme
+    check("v1.9.7: APP_VERSION = 1.9.9 · index.html style.css?v=44 · app.js?v=51 · caption 버전 v1.9.9 / 스토리 스튜디오 v1.9.9 · DB_VERSION = 4 · README v1.9.7 항목(COMMUNITY_MAX_TOKENS 4096 · repairTruncatedJson · sanitizeJsonControlChars · parseLooseJson · parseJsonLoose · isJsonResponseLike · brokenCommunityPostRaw · communityRecoveredPosts · repairCommunityRecordInPlace)",
+          "var APP_VERSION = '1.9.9';" in app_src and "var DB_VERSION = 4;" in app_src
+          and 'href="style.css?v=44"' in html and 'src="app.js?v=51"' in html
+          and "버전 v1.9.9" in html and "스토리 스튜디오 v1.9.9" in html
+          and "`APP_VERSION = 1.9.9`" in readme and "style.css?v=44" in readme and "app.js?v=51" in readme
           and all(k in readme for k in ["v1.9.7", "COMMUNITY_MAX_TOKENS", "4096", "repairTruncatedJson",
                                          "sanitizeJsonControlChars", "parseLooseJson", "parseJsonLoose",
                                          "isJsonResponseLike", "brokenCommunityPostRaw", "communityRecoveredPosts",
@@ -12978,22 +12978,22 @@ def main():
           json.dumps(rr52_d, ensure_ascii=False))
 
     # ==================================================================
-    section("53. v1.9.8 — ✍️ 글 쓰는 중에도 단축어 함께 적용 (툴바 `/` 토글 · 적어 둔 글 + 단축어 · 모달 단축어 글 유지)")
+    section("53. v1.9.9 — ✍️ 글 쓰는 중에도 단축어 함께 적용 (툴바 `/` 토글 · 적어 둔 글 + 단축어 · 모달 단축어 글 유지)")
 
     # ---------- (1) 버전 · 문서 ----------
-    check("v1.9.8: APP_VERSION = 1.9.8 · index.html style.css?v=43 · app.js?v=50 · caption 버전 v1.9.8 / 스토리 스튜디오 v1.9.8 · README v1.9.8 항목(적어 둔 글과 함께 단축어가 적용돼요 · openSlashForceMenu · slashForceMode · slashPendingInputText · userText · eventTagUserText · isOneOffEventOnlyMessage · event-user-bubble · slash-force-note)",
-          "var APP_VERSION = '1.9.8';" in app_src
-          and 'href="style.css?v=43"' in html and 'src="app.js?v=50"' in html
-          and "버전 v1.9.8" in html and "스토리 스튜디오 v1.9.8" in html
-          and "`APP_VERSION = 1.9.8`" in readme and "style.css?v=43" in readme and "app.js?v=50" in readme
-          and all(k in readme for k in ["v1.9.8", "✍️ 적어 둔 글과 함께 단축어가 적용돼요", "openSlashForceMenu", "slashForceMode",
+    check("v1.9.9: APP_VERSION = 1.9.9 · index.html style.css?v=44 · app.js?v=51 · caption 버전 v1.9.9 / 스토리 스튜디오 v1.9.9 · README v1.9.9 항목(적어 둔 글과 함께 단축어가 적용돼요 · openSlashForceMenu · slashForceMode · slashPendingInputText · userText · eventTagUserText · isOneOffEventOnlyMessage · event-user-bubble · slash-force-note)",
+          "var APP_VERSION = '1.9.9';" in app_src
+          and 'href="style.css?v=44"' in html and 'src="app.js?v=51"' in html
+          and "버전 v1.9.9" in html and "스토리 스튜디오 v1.9.9" in html
+          and "`APP_VERSION = 1.9.9`" in readme and "style.css?v=44" in readme and "app.js?v=51" in readme
+          and all(k in readme for k in ["v1.9.9", "✍️ 적어 둔 글과 함께 단축어가 적용돼요", "openSlashForceMenu", "slashForceMode",
                                          "slashPendingInputText", "userText", "eventTagUserText", "isOneOffEventOnlyMessage",
                                          "event-user-bubble", "slash-force-note", "insertSlashTool"]),
-          "readme v1.9.8=%s" % ("v1.9.8" in readme))
+          "readme v1.9.9=%s" % ("v1.9.9" in readme))
 
     # ---------- (2) HTML · CSS · app.js 정적 ----------
     css53_note = css[css.find(".slash-force-note {"): css.find(".slash-force-note {") + 420] if ".slash-force-note {" in css else ""
-    check("v1.9.8 CSS: .slash-force-note(적어 둔 글 안내 줄 — flex · dashed border · surface) · .msg.msg-event .event-user-bubble(말풍선 아래 여백) · 채팅 보기 .msg.msg-event > .chat-turn.is-user width 100%",
+    check("v1.9.9 CSS: .slash-force-note(적어 둔 글 안내 줄 — flex · dashed border · surface) · .msg.msg-event .event-user-bubble(말풍선 아래 여백) · 채팅 보기 .msg.msg-event > .chat-turn.is-user width 100%",
           ".slash-force-note {" in css and "border: 1px dashed var(--line);" in css53_note
           and "justify-content: space-between;" in css53_note and "font-size: 11.5px;" in css53_note
           and ".msg.msg-event .event-user-bubble { margin-bottom: 6px; }" in css
@@ -13001,7 +13001,7 @@ def main():
 
     fn53 = _block(app_src, "function insertSlashTool()", "/* ---------------- ⤢ 넓게 쓰기 편집기")
     upd53 = _block(app_src, "function updateSlashSuggest(force)", "function setComposerValue(val)")
-    hd53 = _block(app_src, "function hideSlashSuggest()", "/* v1.9.8: 입력칸에 '/' 명령이 아닌")
+    hd53 = _block(app_src, "function hideSlashSuggest()", "/* v1.9.9: 입력칸에 '/' 명령이 아닌")
     osc53 = _block(app_src, "function onSlashSuggestClick(e)", "/* ---------------- v1.9.3: ✨ 내 상황 단축키 모달")
     sm53 = _block(app_src, "async function sendMessage(text, opts)", "async function onSendClick()")
     ss53 = _block(app_src, "function startStreamingSend(text, opts)", "function stopStreaming()")
@@ -13009,7 +13009,7 @@ def main():
     bc53 = _block(app_src, "function buildContext(targetMsg, opts)", "/* ---------------- 전송 · 스트리밍")
     rw53 = _block(app_src, "function renderSlashSuggestHtml(info)", "function renderSlashSuggestBody(info)")
     bm53 = _block(app_src, "function buildMessageHtml(m, lastRegenId)", "function renderMessages()")
-    check("v1.9.8 app.js 정적(툴바 `/` · 강제 메뉴): insertSlashTool이 글 유지·'/' 삽입 없음(openSlashForceMenu('commands', '', val) · hideSlashSuggest 토글) · slashPendingInputText · openSlashForceMenu · updateSlashSuggest가 slashForceMode·slashForceBase 일치 시 force/pendingText info 생성 · 입력값 변경 시 일반 동작 복귀 · hideSlashSuggest가 force 상태 초기화 · renderSlashSuggestHtml 상단 '✍️ 적어 둔 글과 함께 단축어가 적용돼요'(.slash-force-note) 안내",
+    check("v1.9.9 app.js 정적(툴바 `/` · 강제 메뉴): insertSlashTool이 글 유지·'/' 삽입 없음(openSlashForceMenu('commands', '', val) · hideSlashSuggest 토글) · slashPendingInputText · openSlashForceMenu · updateSlashSuggest가 slashForceMode·slashForceBase 일치 시 force/pendingText info 생성 · 입력값 변경 시 일반 동작 복귀 · hideSlashSuggest가 force 상태 초기화 · renderSlashSuggestHtml 상단 '✍️ 적어 둔 글과 함께 단축어가 적용돼요'(.slash-force-note) 안내",
           "openSlashForceMenu('commands', '', val);" in fn53 and "val.slice(" not in fn53 and "hideSlashSuggest();" in fn53
           and "function slashPendingInputText()" in app_src and "function openSlashForceMenu(mode, query, baseText)" in app_src
           and "if (val.charAt(0) === '/') return '';" in app_src
@@ -13021,7 +13021,7 @@ def main():
           and "✍️ 적어 둔 글과 함께 단축어가 적용돼요" in rw53 and "탭하면 적은 글에 이어서 실행돼요" in rw53,
           "len(fn)=%d len(upd)=%d len(osc)=%d" % (len(fn53), len(upd53), len(osc53)))
 
-    check("v1.9.8 app.js 정적(함께 전송 · 글 유지): onSlashSuggestClick이 pending=slashPendingInputText() — 이벤트 프리셋·내 상황 단축키는 startStreamingSend(cmd, { userText: pending })로 합쳐 전송, /속마음일기 칩·/커뮤니티(명령·주제 칩)는 pending이면 setComposerValue('') 생략해 입력 유지, /상태는 pending이면 addStatusExchange() 직접 호출, /이벤트·/속마음일기 명령 항목은 openSlashForceMenu로 전환 · sendMessage(text, opts)가 pendingUserText를 eventTag.userText로 붙이고 content='글\\n배지'로 합침 · startStreamingSend(text, opts) 전달 · buildEventDirective '- 사용자가 함께 적은 행동·대사:' · buildContext가 evUt를 user 발화로 기록 · messageSceneText·buildMessageHtml(event-user-bubble)·캐시 키 · __StoryWeb 노출",
+    check("v1.9.9 app.js 정적(함께 전송 · 글 유지): onSlashSuggestClick이 pending=slashPendingInputText() — 이벤트 프리셋·내 상황 단축키는 startStreamingSend(cmd, { userText: pending })로 합쳐 전송, /속마음일기 칩·/커뮤니티(명령·주제 칩)는 pending이면 setComposerValue('') 생략해 입력 유지, /상태는 pending이면 addStatusExchange() 직접 호출, /이벤트·/속마음일기 명령 항목은 openSlashForceMenu로 전환 · sendMessage(text, opts)가 pendingUserText를 eventTag.userText로 붙이고 content='글\\n배지'로 합침 · startStreamingSend(text, opts) 전달 · buildEventDirective '- 사용자가 함께 적은 행동·대사:' · buildContext가 evUt를 user 발화로 기록 · messageSceneText·buildMessageHtml(event-user-bubble)·캐시 키 · __StoryWeb 노출",
           "var pending = slashPendingInputText();" in osc53
           and "startStreamingSend('/' + SLASH_EVENT_COMMAND + ' ' + preset.trigger, { userText: pending });" in osc53
           and "startStreamingSend('/' + csc.name, { userText: pending });" in osc53
@@ -13080,7 +13080,7 @@ def main():
         sugEventForce: __StoryWeb.renderSlashSuggestHtml({mode:'event', query:'', force:true, pendingText:'해일리가 창밖을 보았다.'})
       };
     })()""")
-    check("v1.9.8 buildEventDirective 함께 적은 글: /이벤트·내 상황 단축키·📖 본편 반영 모두 '- 사용자가 함께 적은 행동·대사: …' 줄을 추가하고 기존 지시문(이벤트 결·상황 지시문·innerPsyche·일회성/본편 기록) 유지 · eventTagUserText trim",
+    check("v1.9.9 buildEventDirective 함께 적은 글: /이벤트·내 상황 단축키·📖 본편 반영 모두 '- 사용자가 함께 적은 행동·대사: …' 줄을 추가하고 기존 지시문(이벤트 결·상황 지시문·innerPsyche·일회성/본편 기록) 유지 · eventTagUserText trim",
           "[돌발 이벤트 발동: 💕 연애 — 설렘·고백 직전·단둘만의 밀착]" in pure53["dirEv"]
           and "- 이벤트 결: 설렘·고백 직전·단둘만의 밀착" in pure53["dirEv"]
           and "- 사용자가 함께 적은 행동·대사: 해일리가 창밖을 보았다. — 이 행동·대사를 장면에 그대로 반영하고 이 돌발 이벤트와 자연스럽게 엮어 전개하라." in pure53["dirEv"]
@@ -13092,20 +13092,20 @@ def main():
           and pure53["ut"] == "해일리가 창밖을 보았다." and pure53["utEmpty"] == "",
           json.dumps({"ev": pure53["dirEv"][-160:], "sc": pure53["dirSc"][-120:]}, ensure_ascii=False))
 
-    check("v1.9.8 messageSceneText·isOneOffEventOnlyMessage: 함께 적은 글이 있는 ⚡ 일회성 이벤트는 그 글을 기록 문장으로 반환하고 요약·POV 제외 대상에서 빠짐 · 함께 적은 글이 없는 이벤트만 빈 문자열·제외 대상 · 📖 본편 반영은 [장면/상황: …] 블록 + 함께 적은 글",
+    check("v1.9.9 messageSceneText·isOneOffEventOnlyMessage: 함께 적은 글이 있는 ⚡ 일회성 이벤트는 그 글을 기록 문장으로 반환하고 요약·POV 제외 대상에서 빠짐 · 함께 적은 글이 없는 이벤트만 빈 문자열·제외 대상 · 📖 본편 반영은 [장면/상황: …] 블록 + 함께 적은 글",
           pure53["sceneUt"] == "해일리가 창밖을 보았다." and pure53["sceneOnly"] == ""
           and pure53["scenePs"] == "[장면/상황: 그날 밤 꿈에서 과거로 돌아간다]\n해일리가 잠자리에 들었다."
           and pure53["oneOnly"] is True and pure53["oneWithUt"] is False and pure53["onePersist"] is False,
           json.dumps({k: pure53[k] for k in ["sceneUt", "sceneOnly", "scenePs", "oneOnly", "oneWithUt", "onePersist"]}, ensure_ascii=False))
 
-    check("v1.9.8 합쳐진 메시지 렌더: eventTag.userText가 있으면 말풍선(.bubble.event-user-bubble · 사용자가 쓴 글) + 이벤트/단축키 배지(.event-badge)를 함께 표시 · userText 없는 기존 이벤트 메시지는 말풍선 없이 배지만(회귀 없음) · 📖 본편 반영도 말풍선 + 📖 배지",
+    check("v1.9.9 합쳐진 메시지 렌더: eventTag.userText가 있으면 말풍선(.bubble.event-user-bubble · 사용자가 쓴 글) + 이벤트/단축키 배지(.event-badge)를 함께 표시 · userText 없는 기존 이벤트 메시지는 말풍선 없이 배지만(회귀 없음) · 📖 본편 반영도 말풍선 + 📖 배지",
           'class="bubble event-user-bubble"' in pure53["htmlEv"] and "해일리가 창밖을 보았다." in pure53["htmlEv"]
           and "event-badge" in pure53["htmlEv"] and "⚡ 돌발 이벤트 · 💕 연애" in pure53["htmlEv"]
           and "event-badge" in pure53["htmlEvOnly"] and "event-user-bubble" not in pure53["htmlEvOnly"] and 'class="bubble"' not in pure53["htmlEvOnly"]
           and 'class="bubble event-user-bubble"' in pure53["htmlPs"] and "📖 꿈" in pure53["htmlPs"] and "해일리가 잠자리에 들었다." in pure53["htmlPs"],
           json.dumps({"ev": pure53["htmlEv"][:220], "only": pure53["htmlEvOnly"][:160]}, ensure_ascii=False))
 
-    check("v1.9.8 슬래시 목록 안내 줄: force/pendingText가 있는 commands·event 모드 상단에 .slash-force-note('✍️ 적어 둔 글과 함께 단축어가 적용돼요') 표시 · 일반 '/' 자동완성에는 안내 줄 없음(기존과 동일) · force 이벤트 모드는 8종 칩 유지",
+    check("v1.9.9 슬래시 목록 안내 줄: force/pendingText가 있는 commands·event 모드 상단에 .slash-force-note('✍️ 적어 둔 글과 함께 단축어가 적용돼요') 표시 · 일반 '/' 자동완성에는 안내 줄 없음(기존과 동일) · force 이벤트 모드는 8종 칩 유지",
           "slash-force-note" in pure53["sugForce"] and "✍️ 적어 둔 글과 함께 단축어가 적용돼요" in pure53["sugForce"]
           and 'data-slash-cmd="event"' in pure53["sugForce"] and 'data-slash-cmd="community"' in pure53["sugForce"]
           and "slash-force-note" not in pure53["sugNormal"] and 'data-slash-cmd="diary"' in pure53["sugNormal"]
@@ -13122,7 +13122,7 @@ def main():
     js_async(r53b, "__StoryWeb.loadSettings()")
     js_async(r53b, "__StoryWeb.dbPut('settings', {key:'apiKey', value:'sk-or-test'})")
     js_async(r53b, "__StoryWeb.loadSettings()")
-    sid53 = js_async(r53b, "__StoryWeb.createScenario({title:'v1.9.8 함께 적용 테스트', subtitle:'pending', systemPrompt:'호그와트 마법학교에서 벌어지는 이야기', personaName:'헤일리 송', personaText:'11살 여자아이, 래번클로 1학년', opening:''})")
+    sid53 = js_async(r53b, "__StoryWeb.createScenario({title:'v1.9.9 함께 적용 테스트', subtitle:'pending', systemPrompt:'호그와트 마법학교에서 벌어지는 이야기', personaName:'헤일리 송', personaText:'11살 여자아이, 래번클로 1학년', opening:''})")
 
     def add53(store, rec):
         return js_async(r53b, "__StoryWeb.dbAdd(%s, %s)" % (json.dumps(store), json.dumps(rec, ensure_ascii=False)))
@@ -13220,7 +13220,7 @@ def main():
       var o4 = { value: inp.value, hidden: bar.hidden, html: bar.innerHTML };
       return { o1: o1, o2: o2, o3: o3, o4: o4, rSlash: rSlash };
     })()""")
-    check("v1.9.8 (1) 적어 둔 글 + 툴바 `/`: '해일리가 창밖을 보았다.' 상태에서 insertSlashTool() → #slashSuggestBar 열림 · 입력칸 글 그대로 보존('/' 미삽입) · 안내 줄 + 명령 4개 + 내 상황 칩(단독면담·꿈) · 같은 글에서 한 번 더 → 닫힘(토글) · 입력 내용이 바뀌면 force 메뉴 해제(닫힘) · '/속' 입력 시 기존 자동완성으로 복귀(안내 줄 없음)",
+    check("v1.9.9 (1) 적어 둔 글 + 툴바 `/`: '해일리가 창밖을 보았다.' 상태에서 insertSlashTool() → #slashSuggestBar 열림 · 입력칸 글 그대로 보존('/' 미삽입) · 안내 줄 + 명령 4개 + 내 상황 칩(단독면담·꿈) · 같은 글에서 한 번 더 → 닫힘(토글) · 입력 내용이 바뀌면 force 메뉴 해제(닫힘) · '/속' 입력 시 기존 자동완성으로 복귀(안내 줄 없음)",
           open53["o1"]["value"] == "해일리가 창밖을 보았다." and open53["o1"]["hidden"] is False
           and "slash-force-note" in open53["o1"]["html"] and "✍️ 적어 둔 글과 함께 단축어가 적용돼요" in open53["o1"]["html"]
           and 'data-slash-cmd="diary"' in open53["o1"]["html"] and 'data-slash-cmd="event"' in open53["o1"]["html"]
@@ -13263,7 +13263,7 @@ def main():
     ev53a_msgs = ev53a_pay.get("messages") or []
     ev53a_last = ev53a_msgs[-1] if ev53a_msgs else {}
     ev53a_user_hist = [m for m in ev53a_msgs if m.get("role") == "user" and "해일리가 창밖을 보았다." in (m.get("content") or "")]
-    check("v1.9.8 (2a) /이벤트 프리셋 + 적어 둔 글: 명령 'event' 탭 → 입력 글 유지한 채 이벤트 8칩 + 안내 줄 · '💕 연애' 칩 탭 → 함께 전송 · 입력칸 비움 · user 메시지 eventTag{key:'love', label:'연애', detail:'', userText:'해일리가 창밖을 보았다.'} · content '해일리가 창밖을 보았다.\\n⚡ 돌발 이벤트 · 💕 연애' · 화면에 말풍선(.bubble.event-user-bubble)+배지",
+    check("v1.9.9 (2a) /이벤트 프리셋 + 적어 둔 글: 명령 'event' 탭 → 입력 글 유지한 채 이벤트 8칩 + 안내 줄 · '💕 연애' 칩 탭 → 함께 전송 · 입력칸 비움 · user 메시지 eventTag{key:'love', label:'연애', detail:'', userText:'해일리가 창밖을 보았다.'} · content '해일리가 창밖을 보았다.\\n⚡ 돌발 이벤트 · 💕 연애' · 화면에 말풍선(.bubble.event-user-bubble)+배지",
           ev53a["rCmd"] is True and ev53a["afterCmd"]["value"] == "해일리가 창밖을 보았다." and ev53a["afterCmd"]["hidden"] is False
           and ev53a["afterCmd"]["html"].count("data-slash-event=") == 8 and "slash-force-note" in ev53a["afterCmd"]["html"]
           and ev53a["rEv"] is True and ev53a["valueAfterClick"] == "" and ev53a["hiddenAfterClick"] is True
@@ -13277,7 +13277,7 @@ def main():
           and ev53a_after["busy"] is False and ev53a_after["streaming"] is False,
           json.dumps({"tag": ev53a_after.get("evTag"), "content": ev53a_after.get("evContent"), "click": ev53a.get("rEv")}, ensure_ascii=False))
 
-    check("v1.9.8 (2a) AI 프롬프트 함께 전달: payload stream=true · safety BLOCK_NONE · 기록에 사용자가 쓴 글('해일리가 창밖을 보았다.')이 role=user로 포함 · 마지막 system에 '[돌발 이벤트 발동: 💕 연애]' + '- 사용자가 함께 적은 행동·대사: 해일리가 창밖을 보았다.' + innerPsyche·세계 상태 · '/이벤트 연애' 원문·배지 문구는 기록에 없음",
+    check("v1.9.9 (2a) AI 프롬프트 함께 전달: payload stream=true · safety BLOCK_NONE · 기록에 사용자가 쓴 글('해일리가 창밖을 보았다.')이 role=user로 포함 · 마지막 system에 '[돌발 이벤트 발동: 💕 연애]' + '- 사용자가 함께 적은 행동·대사: 해일리가 창밖을 보았다.' + innerPsyche·세계 상태 · '/이벤트 연애' 원문·배지 문구는 기록에 없음",
           ev53a_pay.get("stream") is True and ev53a_pay.get("safety") == want_settings
           and len(ev53a_user_hist) >= 1
           and ev53a_last.get("role") == "system"
@@ -13297,7 +13297,7 @@ def main():
       var anyBadge = msgs.some(function(m){ return (m.content || '').indexOf('⚡ 돌발 이벤트') >= 0; });
       return { userHasWritten: userHasWritten, anyDirective: anyDirective, anyBadge: anyBadge, lastRole: msgs[msgs.length-1].role, lastContent: (msgs[msgs.length-1].content||'').slice(0,60) };
     })()""")
-    check("v1.9.8 (2a) 다음 일반 턴: 함께 적은 글('해일리가 창밖을 보았다.')은 사용자 발화로 기록에 남고 이벤트 지시문·배지는 남지 않음 · 마지막 메시지는 이번 입력",
+    check("v1.9.9 (2a) 다음 일반 턴: 함께 적은 글('해일리가 창밖을 보았다.')은 사용자 발화로 기록에 남고 이벤트 지시문·배지는 남지 않음 · 마지막 메시지는 이번 입력",
           nxt53a["userHasWritten"] is True and nxt53a["anyDirective"] is False and nxt53a["anyBadge"] is False
           and nxt53a["lastRole"] == "user" and "조심스럽게 문을 열었다" in nxt53a["lastContent"],
           json.dumps(nxt53a, ensure_ascii=False))
@@ -13323,7 +13323,7 @@ def main():
                userHasWritten: pm.some(function(m){ return m.role === 'user' && (m.content || '').indexOf('해일리가 시계를 만지작거렸다.') >= 0; }),
                anyRaw: pm.some(function(m){ return (m.content || '').indexOf('/단독면담') >= 0; }) };
     })()""")
-    check("v1.9.8 (2b) 내 상황 단축키(⚡ 단독면담) + 적어 둔 글: 입력 글 유지한 채 칩 탭 → 함께 전송 · eventTag{shortcut:true, label:'단독면담', detail:'', userText:'해일리가 시계를 만지작거렸다.'} · content '해일리가 시계를 만지작거렸다.\\n⚡ 단독면담' · 말풍선+배지 · 디렉션에 상황 지시문 + '- 사용자가 함께 적은 행동·대사: 해일리가 시계를 만지작거렸다.' · 기록에 쓴 글 포함 · 원문 '/단독면담'은 기록에 없음",
+    check("v1.9.9 (2b) 내 상황 단축키(⚡ 단독면담) + 적어 둔 글: 입력 글 유지한 채 칩 탭 → 함께 전송 · eventTag{shortcut:true, label:'단독면담', detail:'', userText:'해일리가 시계를 만지작거렸다.'} · content '해일리가 시계를 만지작거렸다.\\n⚡ 단독면담' · 말풍선+배지 · 디렉션에 상황 지시문 + '- 사용자가 함께 적은 행동·대사: 해일리가 시계를 만지작거렸다.' · 기록에 쓴 글 포함 · 원문 '/단독면담'은 기록에 없음",
           sc53a["rChip"] is True and sc53a["valueAfter"] == ""
           and sc53a_after["tag"] and sc53a_after["tag"].get("shortcut") is True and sc53a_after["tag"].get("label") == "단독면담"
           and sc53a_after["tag"].get("detail") == "" and sc53a_after["tag"].get("userText") == "해일리가 시계를 만지작거렸다."
@@ -13353,7 +13353,7 @@ def main():
       return { tag: ev ? ev.eventTag : null, content: ev ? ev.content : null,
                html: ev ? __StoryWeb.buildMessageHtml(ev, null) : '', lastSys: pm[pm.length - 1], persistBlock: persistBlock };
     })()""")
-    check("v1.9.8 (2c) 📖 본편에 반영 단축키(/꿈) + 적어 둔 글: eventTag{shortcut:true, persist:true, userText:'해일리가 잠자리에 들었다.'} · content '해일리가 잠자리에 들었다.\\n📖 꿈' · 디렉션 '[본편 장면/상황 발동: 📖 꿈]' + '- 사용자가 함께 적은 행동·대사: …' · 기록에 [장면/상황: 그날 밤 꿈에서 과거로 돌아간다] 블록과 쓴 글이 함께 남음",
+    check("v1.9.9 (2c) 📖 본편에 반영 단축키(/꿈) + 적어 둔 글: eventTag{shortcut:true, persist:true, userText:'해일리가 잠자리에 들었다.'} · content '해일리가 잠자리에 들었다.\\n📖 꿈' · 디렉션 '[본편 장면/상황 발동: 📖 꿈]' + '- 사용자가 함께 적은 행동·대사: …' · 기록에 [장면/상황: 그날 밤 꿈에서 과거로 돌아간다] 블록과 쓴 글이 함께 남음",
           sc53b["rChip"] is True and sc53b["valueAfter"] == ""
           and sc53b_after["tag"] and sc53b_after["tag"].get("persist") is True and sc53b_after["tag"].get("userText") == "해일리가 잠자리에 들었다."
           and sc53b_after["content"] == "해일리가 잠자리에 들었다.\n📖 꿈"
@@ -13387,7 +13387,7 @@ def main():
       var dm = { value: inp.value, barHidden: bar.hidden, html: bar.innerHTML };
       return { rStatus: rStatus, st: st, rComm: rComm, cm: cm, rDiaryCmd: rDiaryCmd, dm: dm };
     })()""")
-    check("v1.9.8 (3) 적어 둔 글 + 모달 단축어: '해일리가 창밖을 보았다.' 상태에서 '📋 /상태' 탭 → 상태 모달 열림 · 입력 글 그대로 유지 · 바 닫힘 / '헤일리가 문을 두드렸다.' 상태에서 '🗣️ /커뮤니티' 탭 → 커뮤니티 모달 열림 · 입력 글 그대로 유지 / '해일리가 고개를 끄덕였다.' 상태에서 '📔 /속마음일기' 탭 → 입력 글 유지한 채 인물 칩 모드(바 열림 · data-slash-entity · 안내 줄)",
+    check("v1.9.9 (3) 적어 둔 글 + 모달 단축어: '해일리가 창밖을 보았다.' 상태에서 '📋 /상태' 탭 → 상태 모달 열림 · 입력 글 그대로 유지 · 바 닫힘 / '헤일리가 문을 두드렸다.' 상태에서 '🗣️ /커뮤니티' 탭 → 커뮤니티 모달 열림 · 입력 글 그대로 유지 / '해일리가 고개를 끄덕였다.' 상태에서 '📔 /속마음일기' 탭 → 입력 글 유지한 채 인물 칩 모드(바 열림 · data-slash-entity · 안내 줄)",
           nt53["rStatus"] is True and nt53["st"]["value"] == "해일리가 창밖을 보았다." and nt53["st"]["modalHidden"] is False
           and nt53["st"]["barHidden"] is True and nt53["st"]["hasCards"] is True
           and nt53["rComm"] is True and nt53["cm"]["value"] == "헤일리가 문을 두드렸다." and nt53["cm"]["modalHidden"] is False
@@ -13415,7 +13415,7 @@ def main():
                diaryHtml: d ? __StoryWeb.renderDiaryCardInner(d) : '', diaryBusy: __StoryWeb.state.diaryBusy,
                busy: __StoryWeb.state.busy, streaming: __StoryWeb.state.streaming, msgs: msgs.length };
     })()""")
-    check("v1.9.8 (3) /속마음일기 인물 칩 + 적어 둔 글: '해일리가 고개를 끄덕였다.' 상태에서 '톰 리들' 칩 탭 → 속마음 일기 카드 생성(비턴: chat 턴 아님) · 입력칸의 '해일리가 고개를 끄덕였다.' 그대로 유지 · busy/streaming/diaryBusy 모두 해제",
+    check("v1.9.9 (3) /속마음일기 인물 칩 + 적어 둔 글: '해일리가 고개를 끄덕였다.' 상태에서 '톰 리들' 칩 탭 → 속마음 일기 카드 생성(비턴: chat 턴 아님) · 입력칸의 '해일리가 고개를 끄덕였다.' 그대로 유지 · busy/streaming/diaryBusy 모두 해제",
           diary53_click["rEnt"] is True and diary53_click["valueAfterClick"] == "해일리가 고개를 끄덕였다." and diary53_click["barHidden"] is True
           and diary53_after["diaryFound"] is True and diary53_after["diaryEntity"] == "톰 리들"
           and "톰은 창가에 기대었다" in (diary53_after["diaryContent"] or "")
@@ -13446,7 +13446,7 @@ def main():
                lastSys: pm[pm.length - 1],
                anyUserLine: pm.some(function(m){ return (m.content || '').indexOf('사용자가 함께 적은 행동·대사') >= 0; }) };
     })()""")
-    check("v1.9.8 (4) 빈 입력칸 회귀 없음: ''에서 툴바 `/` → '/'로 채우고 자동완성 열림(안내 줄 없음) · '/이벤트' 탭 → '/이벤트 ' + 8칩(안내 줄 없음) · 프리셋 탭 → 입력 비움 · eventTag.userText 없음 · content '⚡ 돌발 이벤트 · 💕 연애' · 말풍선 없이 배지만 · 디렉션에 '사용자가 함께 적은 행동·대사' 줄 없음",
+    check("v1.9.9 (4) 빈 입력칸 회귀 없음: ''에서 툴바 `/` → '/'로 채우고 자동완성 열림(안내 줄 없음) · '/이벤트' 탭 → '/이벤트 ' + 8칩(안내 줄 없음) · 프리셋 탭 → 입력 비움 · eventTag.userText 없음 · content '⚡ 돌발 이벤트 · 💕 연애' · 말풍선 없이 배지만 · 디렉션에 '사용자가 함께 적은 행동·대사' 줄 없음",
           empty53["e1"]["value"] == "/" and empty53["e1"]["hidden"] is False and "slash-force-note" not in empty53["e1"]["html"]
           and 'data-slash-cmd="diary"' in empty53["e1"]["html"]
           and empty53["rCmd"] is True and empty53["e2"]["value"] == "/이벤트 " and empty53["e2"]["hidden"] is False
@@ -13475,11 +13475,331 @@ def main():
       return { tag: ev ? ev.eventTag : null, content: ev ? ev.content : null, raw: ev ? ev.rawCommand : null,
                hasUserText: ev && ev.eventTag ? ('userText' in ev.eventTag) : null };
     })()""")
-    check("v1.9.8 (4) 빈 입력칸 '/' 자동완성 → 내 상황 단축키 칩: 입력 비움 · '/단독면담' · eventTag.userText 없음 · content '⚡ 단독면담' (기존과 동일)",
+    check("v1.9.9 (4) 빈 입력칸 '/' 자동완성 → 내 상황 단축키 칩: 입력 비움 · '/단독면담' · eventTag.userText 없음 · content '⚡ 단독면담' (기존과 동일)",
           empty53b["rChip"] is True and empty53b["valueAfter"] == "" and empty53b["hidden"] is True
           and empty53b_after["tag"] and empty53b_after["tag"].get("label") == "단독면담"
           and empty53b_after["hasUserText"] is False and empty53b_after["content"] == "⚡ 단독면담" and empty53b_after["raw"] == "/단독면담",
           json.dumps({"tag": empty53b_after.get("tag"), "content": empty53b_after.get("content")}, ensure_ascii=False)[:300])
+
+    # ==================================================================
+    section("54. v1.9.9 — 🦉 대나무숲(커뮤니티) 전용 모델 분리 (메인 대화 모델 따라가기 · 새 글/댓글/추가 반응 전용 모델 · 설정↔모달 셀렉트 양방향)")
+
+    # ---------- (1) 버전 · 문서 ----------
+    check("v1.9.9: APP_VERSION = 1.9.9 · index.html style.css?v=44 · app.js?v=51 · caption 버전 v1.9.9 / 스토리 스튜디오 v1.9.9 · README v1.9.9 항목(🦉 대나무숲 전용 모델 분리 · communityModel · effectiveCommunityModel · communityModelSelect · communityModalModelSelect · communityModelEffective · community-model-bar · setCommunityModel · saveSettings · 섹션 54)",
+          "var APP_VERSION = '1.9.9';" in app_src
+          and 'href="style.css?v=44"' in html and 'src="app.js?v=51"' in html
+          and "버전 v1.9.9" in html and "스토리 스튜디오 v1.9.9" in html
+          and "`APP_VERSION = 1.9.9`" in readme and "style.css?v=44" in readme and "app.js?v=51" in readme
+          and all(k in readme for k in ["v1.9.9", "대나무숲 전용 모델 분리", "communityModel", "effectiveCommunityModel",
+                                         "communityModelSelect", "communityModalModelSelect", "communityModelEffective",
+                                         "community-model-bar", "setCommunityModel", "saveSettings", "섹션 54"]),
+          "readme v1.9.9=%s" % ("v1.9.9" in readme))
+
+    # ---------- (2) HTML · CSS · app.js 정적 ----------
+    dom_ids54 = _block(app_src, "var DOM_IDS = [", "function cacheDom()")
+    pos_g54 = html.find('id="communityModelSelect"')
+    check("v1.9.9 HTML: ☰ 설정 🎛 모델 파라미터 & 응답 분량 안에 #communityModelSelect(🦉 대나무숲(커뮤니티) 전용 모델) · #communityModal 헤더 아래 .community-model-bar(#communityModalModelSelect · #communityModelEffective) · DOM_IDS에 communityModelSelect · communityModalModelSelect · communityModelEffective 등록",
+          'id="communityModelSelect"' in html and "🦉 대나무숲(커뮤니티) 전용 모델" in html
+          and 'id="communityModalModelSelect"' in html and 'id="communityModelEffective"' in html
+          and 'class="community-model-bar"' in html
+          and html.find("<summary>🎛 모델 파라미터 & 응답 분량</summary>") < pos_g54 < html.find("<summary>📖 현재 이야기 설정")
+          and html.find('id="communityModal"') < html.find('id="communityModalModelSelect"') < html.find('class="community-sync-bar"')
+          and all(x in dom_ids54 for x in ["'communityModelSelect'", "'communityModalModelSelect'", "'communityModelEffective'"]),
+          "pos=%d dom_ids=%d" % (pos_g54, len(dom_ids54)))
+
+    check("v1.9.9 CSS: .community-model-bar(슬림 flex 바) · .cp-model-label · .cp-model-select(flex 1 1 auto · min-width 0 · 999px 알약) · .cp-model-effective(말줄임) · 420px 모바일 패딩/간격 축소",
+          ".community-model-bar {" in css and ".cp-model-label {" in css and ".cp-model-select {" in css and ".cp-model-effective {" in css
+          and ".community-model-bar { padding: 5px 10px; gap: 5px; }" in css
+          and ".cp-model-effective { max-width: 32%; font-size: 10px; }" in css
+          and ".cp-model-select {\n  flex: 1 1 auto;\n  min-width: 0;\n  width: auto;" in css,
+          "")
+
+    gp54 = _block(app_src, "async function generateCommunityPost(topic, opts)", "function runCommunityCommand(topic)")
+    ac54 = _block(app_src, "async function addCommunityUserComment(", "/* v1.9.5: 기존 댓글")
+    ar54 = _block(app_src, "async function addCommunityUserReply(", "/* v1.9.5: 시간차 추가 반응")
+    gf54 = _block(app_src, "async function generateCommunityFollowups(", "/* 본편 2턴 이상 흘러")
+    ls54 = _block(app_src, "function loadSettings()", "function setSetting(key, val)")
+    sc54 = _block(app_src, "function setCommunityModel(val)", "/* ---------------- 메시지 렌더")
+    rm54 = _block(app_src, "function renderCommunityModelSelects()", "function setCommunityModel(val)")
+    ds54 = _block(app_src, "var DEFAULT_SETTINGS = {", "var SUMMARIZER_PROMPT")
+    co54 = _block(app_src, "async function callOnce(messages, opts)", "/* ---------------- 컨텍스트 조립")
+
+    check("v1.9.9 app.js 정적(설정·함수): DEFAULT_SETTINGS.communityModel '' · normalizeCommunityModel(vendor/model만 유효 · migrateModelId) · effectiveCommunityModel(전용 모델이 있으면 그 모델, 없으면 state.settings.model) · loadSettings가 normalizeCommunityModel로 보정·변경 시 저장 · saveSettings(key,val) 헬퍼 · applyBackup keys에 communityModel · __StoryWeb 노출",
+          "communityModel: ''" in ds54
+          and "function normalizeCommunityModel(val)" in app_src and "/^[^\\/\\s]+\\/[^\\s]+$/.test(m) ? m : ''" in app_src
+          and "function effectiveCommunityModel()" in app_src
+          and "s.communityModel = normalizeCommunityModel(s.communityModel);" in ls54
+          and "function saveSettings(key, val) {\n  return setSetting(key, val);\n}" in app_src
+          and "'communityMainSync', 'communityModel'];" in app_src
+          and all(x in app_src for x in ["normalizeCommunityModel: normalizeCommunityModel,", "effectiveCommunityModel: effectiveCommunityModel,",
+                                          "renderCommunityModelSelects: renderCommunityModelSelects,", "setCommunityModel: setCommunityModel,",
+                                          "saveSettings: saveSettings,"]),
+          "len(ds)=%d len(ls)=%d" % (len(ds54), len(ls54)))
+
+    check("v1.9.9 app.js 정적(대나무숲 3곳 + rec.model): generateCommunityPost가 var model = effectiveCommunityModel() · callOnce(messages, { …, model: model }) · rec.model: model · addCommunityUserComment·addCommunityUserReply·generateCommunityFollowups의 callOnce opts에 model: effectiveCommunityModel() · callOnce는 opts.model 우선",
+          "var model = effectiveCommunityModel();" in gp54
+          and "reasoningMode: 'minimal', reasoningExclude: true, model: model" in gp54
+          and "posts: parsed.posts, model: model, costUsd: costUsd," in gp54
+          and "reasoningMode: 'minimal', reasoningExclude: true, model: effectiveCommunityModel()" in ac54
+          and "reasoningMode: 'minimal', reasoningExclude: true, model: effectiveCommunityModel()" in ar54
+          and "reasoningMode: 'minimal', reasoningExclude: true, model: effectiveCommunityModel()" in gf54
+          and app_src.count("model: effectiveCommunityModel()") == 3
+          and "var model = opts.model || state.settings.model;" in co54,
+          "gp=%d ac=%d ar=%d gf=%d" % (len(gp54), len(ac54), len(ar54), len(gf54)))
+
+    check("v1.9.9 app.js 정적(셀렉트 · 양방향): communityModelOptionsHtml 첫 옵션 '' = '메인 대화 모델 따라가기 (현재 모델: …)' + MODELS 전체 + 직접 입력 모델 보존 · renderCommunityModelSelects가 #communityModelSelect · #communityModalModelSelect의 innerHTML/value와 #communityModelEffective 문구를 함께 갱신 · renderModelSelect와 renderCommunityModal이 호출 · setCommunityModel이 두 셀렉트 동기화 후 saveSettings('communityModel', m) · 두 셀렉트 change 리스너 모두 setCommunityModel(value) 호출 · fillSettingsForm이 renderCommunityModelSelects 호출",
+          "메인 대화 모델 따라가기 (현재 모델: ' + esc(modelLabel(mainModel)) + ')" in app_src
+          and "MODELS.forEach(function (m) {" in _block(app_src, "function communityModelOptionsHtml()", "function communityModelHintText()")
+          and "dom.communityModelSelect.innerHTML = html;" in rm54 and "dom.communityModalModelSelect.innerHTML = html;" in rm54
+          and "dom.communityModelEffective.textContent = communityModelHintText();" in rm54
+          and "renderCommunityModelSelects();\n  if (!dom.modelSelect) return;" in app_src
+          and "/* v1.9.9: 모달 상단 전용 모델 셀렉트·현재 적용 모델 표시를 설정과 동기화한다 */\n  renderCommunityModelSelects();" in app_src
+          and "return saveSettings('communityModel', m);" in sc54
+          and "dom.communityModelSelect.addEventListener('change', function () {\n    setCommunityModel(dom.communityModelSelect.value);\n  });" in app_src
+          and "dom.communityModalModelSelect.addEventListener('change', function () {\n    setCommunityModel(dom.communityModalModelSelect.value);\n  });" in app_src
+          and "renderCommunityModelSelects();\n  updateViewModeButtons();" in app_src,
+          "len(sc)=%d len(rm)=%d" % (len(sc54), len(rm54)))
+
+    # ---------- (3) QuickJS 순수 함수: 따라가기 기본값 · 정규화 · 두 셀렉트 옵션 ----------
+    r54 = make_story_ctx(app_src)
+
+    def r54j(expr):
+        return json.loads(r54.eval("JSON.stringify(" + expr + ")"))
+
+    pure54 = r54j(r""" (function(){
+      var W = __StoryWeb;
+      W.state.settings.model = 'google/gemini-3.8-flash';
+      W.state.settings.communityModel = '';
+      var effDefault = W.effectiveCommunityModel();
+      var htmlDefault = W.communityModelOptionsHtml();
+      var hintDefault = W.communityModelHintText();
+      var normTrim = W.normalizeCommunityModel('  anthropic/claude-sonnet-4.6  ');
+      var normEmpty = W.normalizeCommunityModel('   ');
+      var normBad = W.normalizeCommunityModel('not-a-model');
+      var normOld = W.normalizeCommunityModel('google/gemini-2.5-pro-preview');
+      W.state.settings.communityModel = 'anthropic/claude-sonnet-4.6';
+      var effSet = W.effectiveCommunityModel();
+      var htmlSet = W.communityModelOptionsHtml();
+      var hintSet = W.communityModelHintText();
+      var ids = W.MODELS.map(function(m){ return m.id; });
+      return { effDefault: effDefault, htmlDefault: htmlDefault, hintDefault: hintDefault,
+               normTrim: normTrim, normEmpty: normEmpty, normBad: normBad, normOld: normOld,
+               effSet: effSet, htmlSet: htmlSet, hintSet: hintSet, ids: ids };
+    })()""")
+    check("v1.9.9 (1) 기본값 따라가기: communityModel ''일 때 effectiveCommunityModel() === state.settings.model('google/gemini-3.8-flash') · normalizeCommunityModel은 앞뒤 공백 trim · 빈 값 '' · 모델 ID가 아닌 값 '' · 구 ID는 migrateModelId 보정 · communityModel을 'anthropic/claude-sonnet-4.6'로 두면 effectiveCommunityModel()이 그 모델 반환",
+          pure54["effDefault"] == "google/gemini-3.8-flash"
+          and pure54["normTrim"] == "anthropic/claude-sonnet-4.6" and pure54["normEmpty"] == ""
+          and pure54["normBad"] == "" and pure54["normOld"] == "google/gemini-3.1-pro-preview"
+          and pure54["effSet"] == "anthropic/claude-sonnet-4.6",
+          json.dumps({k: pure54[k] for k in ["effDefault", "normTrim", "normEmpty", "normBad", "normOld", "effSet"]}, ensure_ascii=False))
+
+    check("v1.9.9 (2) 셀렉트 옵션: 첫 옵션 value='' '메인 대화 모델 따라가기 (현재 모델: 플래시 3.8)' + MODELS 전체 8종(value=모델 ID) = 옵션 9개 · 전용 모델을 직접 입력 ID로 고르면 '직접 입력: anthropic/claude-sonnet-4.6' 옵션이 보존되고 10개 · hint 문구는 따라가기 '메인 모델 따라가는 중: 플래시 3.8' / 전용 '전용 모델: anthropic/claude-sonnet-4.6'",
+          '<option value="">메인 대화 모델 따라가기 (현재 모델: 플래시 3.8)</option>' in pure54["htmlDefault"]
+          and pure54["htmlDefault"].count("<option") == 9
+          and all(('value="%s"' % mid) in pure54["htmlDefault"] for mid in pure54["ids"])
+          and pure54["hintDefault"] == "메인 모델 따라가는 중: 플래시 3.8"
+          and pure54["htmlSet"].count("<option") == 10
+          and '<option value="anthropic/claude-sonnet-4.6">직접 입력: anthropic/claude-sonnet-4.6</option>' in pure54["htmlSet"]
+          and pure54["hintSet"] == "전용 모델: anthropic/claude-sonnet-4.6",
+          json.dumps({"hintDefault": pure54["hintDefault"], "hintSet": pure54["hintSet"], "nDef": pure54["htmlDefault"].count("<option"), "nSet": pure54["htmlSet"].count("<option")}, ensure_ascii=False))
+
+    # ---------- (4) E2E: 기본 따라가기 → 전용 모델 전환 → 새 글·댓글·답글·추가 반응 payload → 양방향 동기화 ----------
+    r54b = make_story_ctx(app_src)
+
+    def rb54(expr):
+        return json.loads(r54b.eval("JSON.stringify(" + expr + ")"))
+
+    js_async(r54b, "__StoryWeb.openDB()")
+    js_async(r54b, "__StoryWeb.loadSettings()")
+    js_async(r54b, "__StoryWeb.dbPut('settings', {key:'apiKey', value:'sk-or-test'})")
+    js_async(r54b, "__StoryWeb.loadSettings()")
+    sid54 = js_async(r54b, "__StoryWeb.createScenario({title:'v1.9.9 대나무숲 모델 테스트', subtitle:'전용 모델', systemPrompt:'호그와트 마법학교에서 벌어지는 이야기', personaName:'헤일리 송', personaText:'11살 여자아이, 래번클로 1학년', opening:''})")
+
+    def add54(store, rec):
+        return js_async(r54b, "__StoryWeb.dbAdd(%s, %s)" % (json.dumps(store), json.dumps(rec, ensure_ascii=False)))
+
+    add54("entities", {"scenarioId": sid54, "name": "톰 리들", "category": "current", "traits": "냉철하고 계산적", "attitude": "은근한 집착", "facts": ["슬리데린 1학년"], "firstTurn": 1, "active": 1})
+    msgs54 = [
+        (1, "user", "*인사를 건넸다.* \"안녕, 톰.\""),
+        (1, "assistant", "1991년 9월 4일 · 저녁 · 복도\n\n*톰 리들이 고개를 끄덕였다.* \"흥. 재미있군.\""),
+        (2, "user", "복도로 나갔다."),
+        (2, "assistant", "*톰 리들이 차갑게 웃었다.* \"좋지. 앞장서라.\""),
+    ]
+    for mt54, mrole54, mtext54 in msgs54:
+        add54("messages", {"scenarioId": sid54, "turnNum": mt54, "role": mrole54, "content": mtext54, "kind": "chat",
+                           "createdAt": "2026-12-25T00:00:00Z", "completedAt": "2026-12-25T00:00:00Z",
+                           "variants": [{"content": mtext54}]})
+    js_async(r54b, "__StoryWeb.activateScenario(%d)" % sid54)
+
+    r54b.eval(r"""
+    (function(){
+      __StoryWeb.state.scenario.world = { date_str: '1991년 9월 4일', time_str: '저녁 8:40', location: '도서관 뒷 복도', dormitory: '래번클로', inventory: '회중시계', vault_contents: '—', changed_past: '없음', mystery_clues: '비밀 계단' };
+      __StoryWeb.state.settings.model = 'google/gemini-3.8-flash';
+      __StoryWeb.state.settings.communityModel = '';
+      globalThis.__to54 = []; globalThis.__id54 = 0;
+      globalThis.setTimeout = function(fn, ms){ __id54++; __to54.push({ id: __id54, fn: fn, ms: ms, cancelled: false }); return __id54; };
+      globalThis.clearTimeout = function(id){ __to54.forEach(function(t){ if (t.id === id) t.cancelled = true; }); };
+      globalThis.requestAnimationFrame = function(){ return 0; };
+      globalThis.scrollTo = function(){};
+      globalThis.innerHeight = 800; globalThis.scrollY = 0;
+      document.scrollingElement = { scrollHeight: 6000, clientHeight: 800 };
+      document.createElement = function(){ return { style:{}, className:'', textContent:'', parentNode:null }; };
+      document.getElementById = function(id){ return null; };
+      __StoryWeb.dom.story = {};
+      globalThis.__toasts54 = [];
+      __StoryWeb.dom.toastWrap = { appendChild: function(el){ __toasts54.push(String(el.textContent || '')); } };
+      __StoryWeb.dom.roomModal = { hidden: true };
+      var mem = { _html: '', _sets: 0 };
+      Object.defineProperty(mem, 'innerHTML', { get: function(){ return this._html; }, set: function(v){ this._html = v; this._sets++; } });
+      mem.querySelector = function(){ return null; };
+      __StoryWeb.dom.messages = mem;
+      __StoryWeb.dom.input = { value: '', clientWidth: 0, style: {}, focus: function(){}, setSelectionRange: function(){} };
+      __StoryWeb.dom.btnSend = { hidden: false, disabled: false };
+      __StoryWeb.dom.btnStop = { hidden: true };
+      __StoryWeb.dom.btnSuggest = { disabled: false };
+      __StoryWeb.dom.btnSummarize = { disabled: false };
+      __StoryWeb.dom.communityModal = { hidden: true };
+      __StoryWeb.dom.communityHeadTitle = { textContent: '' };
+      __StoryWeb.dom.communityHeadBadge = { textContent: '' };
+      __StoryWeb.dom.communityMainSyncToggle = { checked: true };
+      __StoryWeb.dom.communityBody = { innerHTML: '', querySelector: function(){ return null; } };
+      __StoryWeb.dom.archiveModal = { hidden: true };
+      __StoryWeb.dom.archiveBody = { innerHTML: '' };
+      __StoryWeb.dom.communityModelSelect = { innerHTML: '', value: '', title: '' };
+      __StoryWeb.dom.communityModalModelSelect = { innerHTML: '', value: '' };
+      __StoryWeb.dom.communityModelEffective = { textContent: '' };
+      __StoryWeb.dom.setCommunityMainSync = { checked: true };
+      __StoryWeb.state.settings.viewMode = 'novel';
+      globalThis.TextDecoder = function(){ this.decode = function(v){ return v ? String(v.__str || '') : ''; }; };
+      globalThis.__payloads54 = [];
+      globalThis.__fetchMode54 = 'post';
+      globalThis.__communityC54 = { posts: [ { tag: '[소문]', title: '대나무숲 모델 테스트 글', author: '익명의 슬리데린', body: '전용 모델로 만든 소문 본문', upvotes: 21, views: 180, comments: [ { author: '래번클로 부엉이', text: '헐 진짜?', likes: 5, replies: [] } ] } ] };
+      globalThis.fetch = function(url, opts){
+        var p = null; try { p = JSON.parse(opts.body); __payloads54.push(p); } catch (e) {}
+        var content = null;
+        if (__fetchMode54 === 'reply') content = JSON.stringify({ replies: [ { author: '익명의 그리핀도르', text: 'ㅇㅇ 맞음', likes: 2 } ] });
+        else if (__fetchMode54 === 'followup') content = JSON.stringify({ comments: [ { author: '익명의 슬리데린', text: '시간 지나고도 난리네', replyTo: null } ] });
+        else content = JSON.stringify(__communityC54);
+        return Promise.resolve({ ok: true, json: function(){ return Promise.resolve({ choices: [{ message: { content: content }, finish_reason: 'stop' }], usage: { prompt_tokens: 800, completion_tokens: 300, cost: 0.0002 } }); } });
+      };
+    })();
+    """)
+
+    # (4-1) 기본 상태: 두 셀렉트 모두 '' · 모달 열면 현재 적용 모델 표시
+    init54 = rb54(r"""(function(){
+      var W = __StoryWeb;
+      W.renderCommunityModelSelects();
+      var before = { aVal: W.dom.communityModelSelect.value, bVal: W.dom.communityModalModelSelect.value,
+                     aHasFollow: W.dom.communityModelSelect.innerHTML.indexOf('메인 대화 모델 따라가기 (현재 모델: 플래시 3.8)') >= 0,
+                     bHasFollow: W.dom.communityModalModelSelect.innerHTML.indexOf('메인 대화 모델 따라가기 (현재 모델: 플래시 3.8)') >= 0,
+                     eff: W.dom.communityModelEffective.textContent };
+      W.openCommunityModal();
+      return { before: before, modalHidden: W.dom.communityModal.hidden, effAfterOpen: W.dom.communityModelEffective.textContent,
+               bValAfterOpen: W.dom.communityModalModelSelect.value, effFn: W.effectiveCommunityModel() };
+    })()""")
+    check("v1.9.9 (3) 기본 따라가기 셀렉트: communityModel ''일 때 설정 셀렉트·모달 셀렉트 모두 value '' · 첫 옵션 '메인 대화 모델 따라가기 (현재 모델: 플래시 3.8)' · #communityModelEffective '메인 모델 따라가는 중: 플래시 3.8' · 대나무숲 모달을 열어도 그대로 · effectiveCommunityModel() === 메인 모델",
+          init54["before"]["aVal"] == "" and init54["before"]["bVal"] == ""
+          and init54["before"]["aHasFollow"] is True and init54["before"]["bHasFollow"] is True
+          and init54["before"]["eff"] == "메인 모델 따라가는 중: 플래시 3.8"
+          and init54["modalHidden"] is False and init54["effAfterOpen"] == "메인 모델 따라가는 중: 플래시 3.8"
+          and init54["bValAfterOpen"] == "" and init54["effFn"] == "google/gemini-3.8-flash",
+          json.dumps(init54, ensure_ascii=False)[:400])
+
+    # (4-2) 기본 상태 새 글 생성 → payload.model = 메인 모델
+    r54b.eval("__fetchMode54 = 'post'; __payloads54 = [];")
+    gen54_def = js_async(r54b, "(function(){ return __StoryWeb.generateCommunityPost('복도 소문').then(function(rec){ return rec ? { id: rec.id, model: rec.model, posts: rec.posts.length } : null; }); })()")
+    p54_def = rb54("(function(){ var p = __payloads54[__payloads54.length - 1]; return { model: p.model, n: __payloads54.length, stream: p.stream, maxTokens: p.max_tokens }; })()")
+    check("v1.9.9 (1) 따라가기일 때 새 글: generateCommunityPost payload.model === 메인 모델('google/gemini-3.8-flash') · rec.model에도 같은 모델 저장 · callOnce 1회 · 비스트리밍",
+          gen54_def and gen54_def["model"] == "google/gemini-3.8-flash" and p54_def["model"] == "google/gemini-3.8-flash"
+          and p54_def["n"] == 1 and p54_def["stream"] in (None, False) and gen54_def["posts"] == 1,
+          json.dumps({"gen": gen54_def, "p": p54_def}, ensure_ascii=False))
+
+    # (4-3) 설정 셀렉트로 전용 모델 선택 → 두 셀렉트 동기화 · DB 저장 · payload.model = 전용 모델
+    set54 = js_async(r54b, "__StoryWeb.setCommunityModel('anthropic/claude-sonnet-4.6').then(function(){ return { aVal: __StoryWeb.dom.communityModelSelect.value, bVal: __StoryWeb.dom.communityModalModelSelect.value, eff: __StoryWeb.dom.communityModelEffective.textContent, stateVal: __StoryWeb.state.settings.communityModel, effFn: __StoryWeb.effectiveCommunityModel(), toast: __toasts54[__toasts54.length - 1], modalHasOpt: __StoryWeb.dom.communityModalModelSelect.innerHTML.indexOf('anthropic/claude-sonnet-4.6') >= 0 }; })")
+    persisted54 = js_async(r54b, "__StoryWeb.loadSettings().then(function(){ return { persisted: __StoryWeb.state.settings.communityModel, eff: __StoryWeb.effectiveCommunityModel() }; })")
+    check("v1.9.9 (2a) 설정 셀렉트에서 전용 모델 선택: setCommunityModel('anthropic/claude-sonnet-4.6') → 설정·모달 셀렉트 value 모두 'anthropic/claude-sonnet-4.6' · 직접 입력 옵션 보존 · #communityModelEffective '전용 모델: anthropic/claude-sonnet-4.6' · 토스트 · effectiveCommunityModel()이 그 모델 · saveSettings()로 IndexedDB에 저장되어 loadSettings() 뒤에도 유지",
+          set54["aVal"] == "anthropic/claude-sonnet-4.6" and set54["bVal"] == "anthropic/claude-sonnet-4.6"
+          and set54["eff"] == "전용 모델: anthropic/claude-sonnet-4.6"
+          and set54["stateVal"] == "anthropic/claude-sonnet-4.6" and set54["effFn"] == "anthropic/claude-sonnet-4.6"
+          and set54["modalHasOpt"] is True and "대나무숲 모델" in (set54["toast"] or "")
+          and persisted54["persisted"] == "anthropic/claude-sonnet-4.6" and persisted54["eff"] == "anthropic/claude-sonnet-4.6",
+          json.dumps({"set": set54, "persisted": persisted54}, ensure_ascii=False)[:500])
+
+    # (4-4) 전용 모델일 때 새 글 · 사용자 댓글 반응 · ↳ 답글 반응 · 시간차 추가 반응 payload.model = 전용 모델
+    r54b.eval("__fetchMode54 = 'post'; __payloads54 = [];")
+    gen54_set = js_async(r54b, "(function(){ return __StoryWeb.generateCommunityPost('비밀 계단').then(function(rec){ return rec ? { id: rec.id, model: rec.model, posts: rec.posts.length } : null; }); })()")
+    p54_gen_set = rb54("(function(){ var p = __payloads54[__payloads54.length - 1]; return { model: p.model, n: __payloads54.length }; })()")
+    rec54_id = gen54_set["id"]
+
+    r54b.eval("__fetchMode54 = 'reply'; __payloads54 = [];")
+    com54 = js_async(r54b, "__StoryWeb.addCommunityUserComment(%d, 0, '그거 내가 직접 봤는데')" % rec54_id)
+    p54_com = rb54("(function(){ var p = __payloads54[__payloads54.length - 1]; return { model: p.model, n: __payloads54.length }; })()")
+
+    r54b.eval("__payloads54 = [];")
+    rep54 = js_async(r54b, "__StoryWeb.addCommunityUserReply(%d, 0, 0, '그건 아닌 것 같은데', {})" % rec54_id)
+    p54_rep = rb54("(function(){ var p = __payloads54[__payloads54.length - 1]; return { model: p.model, n: __payloads54.length }; })()")
+
+    r54b.eval("__fetchMode54 = 'followup'; __payloads54 = [];")
+    fol54 = js_async(r54b, "__StoryWeb.generateCommunityFollowups(%d, { postIndex: 0, manual: true })" % rec54_id)
+    p54_fol = rb54("(function(){ var p = __payloads54[__payloads54.length - 1]; return { model: p.model, n: __payloads54.length }; })()")
+
+    check("v1.9.9 (2b) 전용 모델일 때 대나무숲 3곳 payload: 새 글(rec.model 'anthropic/claude-sonnet-4.6') · 사용자 댓글 AI 반응 · ↳ 답글 AI 반응 · 시간차 추가 반응 모두 callOnce payload.model === 'anthropic/claude-sonnet-4.6'(메인 모델 'google/gemini-3.8-flash' 아님) · 본편 메시지 수 불변 · busy 해제",
+          gen54_set and gen54_set["model"] == "anthropic/claude-sonnet-4.6" and p54_gen_set["model"] == "anthropic/claude-sonnet-4.6"
+          and p54_com["model"] == "anthropic/claude-sonnet-4.6" and p54_com["n"] == 1
+          and p54_rep["model"] == "anthropic/claude-sonnet-4.6" and p54_rep["n"] == 1
+          and p54_fol["model"] == "anthropic/claude-sonnet-4.6" and p54_fol["n"] == 1
+          and fol54 and fol54.get("added", 0) >= 1
+          and rb54("__StoryWeb.state.messages.length") == 4
+          and rb54("__StoryWeb.state.busy") is False and rb54("__StoryWeb.state.communityBusy") is False,
+          json.dumps({"gen": gen54_set, "pGen": p54_gen_set, "pCom": p54_com, "pRep": p54_rep, "pFol": p54_fol, "fol": fol54}, ensure_ascii=False)[:500])
+
+    # (4-5) 양방향 동기화: 모달 셀렉트에서 바꾸면 설정 셀렉트도 바뀌고, 메인 모델을 바꾸면 따라가기 라벨이 갱신 · ''로 되돌리면 새 메인 모델을 따라감
+    sync54 = rb54(r"""(function(){
+      var W = __StoryWeb;
+      // 모달 셀렉트에서 딥시크 V4 플래시로 변경(리스너와 같은 호출)
+      W.dom.communityModalModelSelect.value = 'deepseek/deepseek-v4-flash';
+      W.setCommunityModel(W.dom.communityModalModelSelect.value);
+      var fromModal = { aVal: W.dom.communityModelSelect.value, bVal: W.dom.communityModalModelSelect.value,
+                        eff: W.dom.communityModelEffective.textContent, effFn: W.effectiveCommunityModel() };
+      // 본편 메인 모델을 클로드 소넷 5로 바꾸고 renderModelSelect로 동기화(전용 모델은 유지, 따라가기 라벨만 갱신)
+      W.state.settings.model = 'anthropic/claude-sonnet-5';
+      W.renderModelSelect();
+      var afterMain = { aVal: W.dom.communityModelSelect.value, eff: W.dom.communityModelEffective.textContent,
+                        followLabel: W.dom.communityModelSelect.innerHTML.indexOf('메인 대화 모델 따라가기 (현재 모델: 클로드 소넷 5)') >= 0,
+                        modalFollowLabel: W.dom.communityModalModelSelect.innerHTML.indexOf('메인 대화 모델 따라가기 (현재 모델: 클로드 소넷 5)') >= 0 };
+      // 설정 셀렉트에서 '' (메인 따라가기)로 되돌리기
+      W.dom.communityModelSelect.value = '';
+      W.setCommunityModel(W.dom.communityModelSelect.value);
+      var backFollow = { aVal: W.dom.communityModelSelect.value, bVal: W.dom.communityModalModelSelect.value,
+                         eff: W.dom.communityModelEffective.textContent, effFn: W.effectiveCommunityModel(), stateVal: W.state.settings.communityModel };
+      return { fromModal: fromModal, afterMain: afterMain, backFollow: backFollow };
+    })()""")
+    check("v1.9.9 (3) 양방향 동기화: 모달 셀렉트에서 'deepseek/deepseek-v4-flash' 선택 → 설정 셀렉트도 같은 값 · #communityModelEffective '전용 모델: 딥시크 V4 플래시' · 메인 모델을 클로드 소넷 5로 바꿔 renderModelSelect() → 전용 모델 선택은 유지되고 두 셀렉트의 따라가기 라벨만 '메인 대화 모델 따라가기 (현재 모델: 클로드 소넷 5)'로 갱신 · 설정 셀렉트에서 ''로 되돌리면 모달 셀렉트도 '' · effectiveCommunityModel()이 새 메인 모델 'anthropic/claude-sonnet-5' · 문구 '메인 모델 따라가는 중: 클로드 소넷 5'",
+          sync54["fromModal"]["aVal"] == "deepseek/deepseek-v4-flash" and sync54["fromModal"]["bVal"] == "deepseek/deepseek-v4-flash"
+          and sync54["fromModal"]["eff"] == "전용 모델: 딥시크 V4 플래시" and sync54["fromModal"]["effFn"] == "deepseek/deepseek-v4-flash"
+          and sync54["afterMain"]["aVal"] == "deepseek/deepseek-v4-flash" and sync54["afterMain"]["eff"] == "전용 모델: 딥시크 V4 플래시"
+          and sync54["afterMain"]["followLabel"] is True and sync54["afterMain"]["modalFollowLabel"] is True
+          and sync54["backFollow"]["aVal"] == "" and sync54["backFollow"]["bVal"] == ""
+          and sync54["backFollow"]["effFn"] == "anthropic/claude-sonnet-5" and sync54["backFollow"]["stateVal"] == ""
+          and sync54["backFollow"]["eff"] == "메인 모델 따라가는 중: 클로드 소넷 5",
+          json.dumps(sync54, ensure_ascii=False)[:500])
+
+    # (4-6) ''로 되돌린 뒤 저장값 확인 · 새 글 다시 메인 모델로
+    persisted54b = js_async(r54b, "__StoryWeb.loadSettings().then(function(){ __StoryWeb.state.settings.model = 'anthropic/claude-sonnet-5'; return { persisted: __StoryWeb.state.settings.communityModel }; })")
+    r54b.eval("__fetchMode54 = 'post'; __payloads54 = [];")
+    gen54_back = js_async(r54b, "(function(){ return __StoryWeb.generateCommunityPost('되돌림 확인').then(function(rec){ return rec ? { id: rec.id, model: rec.model } : null; }); })()")
+    p54_back = rb54("(function(){ var p = __payloads54[__payloads54.length - 1]; return { model: p.model }; })()")
+    check("v1.9.9 (3) 따라가기로 되돌린 뒤 저장·호출: loadSettings()의 communityModel '' · 새 글이 다시 메인 모델('anthropic/claude-sonnet-5')로 호출되고 rec.model도 메인 모델",
+          persisted54b["persisted"] == "" and gen54_back and gen54_back["model"] == "anthropic/claude-sonnet-5"
+          and p54_back["model"] == "anthropic/claude-sonnet-5",
+          json.dumps({"persisted": persisted54b, "gen": gen54_back, "p": p54_back}, ensure_ascii=False))
+
+    # (4-7) JSON 백업 settings에 communityModel 포함
+    bk54 = js_async(r54b, "__StoryWeb.settingsForExport()")
+    check("v1.9.9 (4) JSON 백업 내보내기 settings에 communityModel 포함(현재 '' 값 그대로)",
+          "communityModel" in bk54 and bk54["communityModel"] == "",
+          json.dumps({k: bk54.get(k) for k in ["model", "communityModel", "communityMainSync"]}, ensure_ascii=False))
+
 
     # ------------------------------------------------------------------
     print("\n============================================")

@@ -10,7 +10,7 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 4;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.9.8';
+var APP_VERSION = '1.9.9';
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
@@ -122,7 +122,9 @@ var DEFAULT_SETTINGS = {
   /* v1.9.3: ✨ 나만의 상황 단축키 [{ id, emoji, name, prompt }] */
   customShortcuts: [],
   /* v1.9.5: 📖 본편 소문 연동 — 익명 게시판의 최신 소문을 본편 프롬프트에 자연 반영 */
-  communityMainSync: true
+  communityMainSync: true,
+  /* v1.9.9: 🦉 대나무숲(익명 커뮤니티) 전용 모델 — 빈 문자열이면 메인 대화 모델(state.settings.model)을 따라간다 */
+  communityModel: ''
 };
 
 var SUMMARIZER_PROMPT = `너는 오픈월드 시뮬레이터의 '기억 관리자'다. 아래 대화와 현재 세계 상태, 기존 인물/떡밥/요약을 읽고, 앞으로의 서술에 계속 쓰일 기억을 JSON 객체 하나로만 출력하라. 설명 문장이나 코드 펜스 없이 JSON 객체만 출력한다.
@@ -811,6 +813,23 @@ function modelLabel(id) {
     if (MODELS[j].id === m) return MODELS[j].label;
   }
   return raw || '모델 미지정';
+}
+
+/* v1.9.9: 🦉 대나무숲(익명 커뮤니티) 전용 모델.
+   - communityModel: ''(빈 문자열) = 메인 대화 모델(state.settings.model) 따라가기(기본값)
+   - 비어 있지 않고 실제 모델 ID 형태(vendor/model)면 그 모델을 대나무숲 새 글·댓글 반응·추가 반응에만 쓴다. */
+function normalizeCommunityModel(val) {
+  var m = String(val == null ? '' : val).trim();
+  if (!m) return '';
+  m = migrateModelId(m);
+  return /^[^\/\s]+\/[^\s]+$/.test(m) ? m : '';
+}
+
+function effectiveCommunityModel() {
+  var s = (typeof state !== 'undefined' && state && state.settings) ? state.settings : {};
+  var picked = normalizeCommunityModel(s.communityModel);
+  if (picked) return picked;
+  return s.model || (MODELS[0] ? MODELS[0].id : '');
 }
 
 /* v1.3.15: 프로 2.5 전용 필수 추론(low 고정) 분기는 모델 제거와 함께 정리했다.
@@ -2919,7 +2938,7 @@ var DOM_IDS = [
   'avatarCropModal', 'avatarCropFor', 'avatarCropStage', 'avatarCropImg', 'avatarCropZoom', 'avatarCropZoomValue', 'btnAvatarCropClose', 'btnAvatarCropCancel', 'btnAvatarCropSave',
   'avatarLightbox', 'avatarLightboxStage', 'avatarLightboxCaption', 'btnAvatarLightboxClose', 'btnAvatarLightboxClose2', 'btnAvatarLightboxChange',
   'archiveModal', 'archiveSheet', 'archiveTabs', 'archiveBody', 'btnArchiveClose', 'btnArchiveEbook',
-  'communityModal', 'communitySheet', 'communityHeadTitle', 'communityHeadBadge', 'communityBody', 'btnCommunityClose', 'btnCommunityNew', 'btnOpenCommunity', 'communityMainSyncToggle',
+  'communityModal', 'communitySheet', 'communityHeadTitle', 'communityHeadBadge', 'communityBody', 'btnCommunityClose', 'btnCommunityNew', 'btnOpenCommunity', 'communityMainSyncToggle', 'communityModalModelSelect', 'communityModelEffective',
   'statusModal', 'statusSheet', 'statusHeadBadge', 'statusBody', 'btnStatusClose',
   'ebookModal', 'ebookSheet', 'btnEbookClose', 'ebookChapterSelect', 'ebookFontGroup', 'btnEbookTheme', 'btnEbookEpub', 'btnEbookHtml', 'btnEbookTxt', 'ebookBody',
   'lightbox', 'btnLightboxClose', 'lightboxStage', 'lightboxCaption', 'btnLightboxMotion', 'btnLightboxDownload', 'btnLightboxDelete',
@@ -2927,7 +2946,7 @@ var DOM_IDS = [
   'welcome', 'btnLoadPreset', 'btnNewStory',
   'settingsSheet', 'setApiKey', 'btnToggleKey', 'keyStatus', 'setTemperature', 'tempValue',
   'setMaxTokens', 'setReasoningMode', 'setReasoningExclude', 'setHistoryWindow',
-  'setLengthGuideOn', 'lengthGuideField', 'setLengthGuideText', 'setCommunityMainSync', 'fontSizeGroup', 'viewModeGroup',
+  'setLengthGuideOn', 'lengthGuideField', 'setLengthGuideText', 'setCommunityMainSync', 'communityModelSelect', 'fontSizeGroup', 'viewModeGroup',
   'scnTitle', 'scnSubtitle', 'scnSystemPrompt', 'scnPersonaName', 'scnPersonaText', 'scnCoreRules', 'scnGenerationHints',
   'personaAvatarPreview', 'personaAvatarFile', 'btnPersonaAiAvatar', 'btnPersonaAvatarClear',
   'btnSaveScenario', 'btnResetCoreRules', 'btnExport', 'fileImport', 'btnLoadPreset2', 'btnNewStory2',
@@ -3084,6 +3103,10 @@ function loadSettings() {
     /* v1.9.3: 저장된 내 상황 단축키를 정규화해 새 배열로 복사한다(기본값 배열 공유 방지) */
     s.customShortcuts = normalizeCustomShortcutList(s.customShortcuts);
     var writes = [];
+    /* v1.9.9: 대나무숲 전용 모델 정규화(빈 값 = 메인 대화 모델 따라가기). 잘못된 값은 ''로 보정해 저장한다. */
+    var rawCommunityModel = s.communityModel;
+    s.communityModel = normalizeCommunityModel(s.communityModel);
+    if (s.communityModel !== rawCommunityModel) writes.push({ key: 'communityModel', value: s.communityModel });
     /* v1.3.13: 저장된 모델 ID가 구 ID면 현 ID로 보정하고 IndexedDB에도 다시 저장한다. */
     var migratedModel = migrateModelId(s.model);
     if (migratedModel !== s.model) {
@@ -3117,6 +3140,11 @@ function setSetting(key, val) {
   return dbPut('settings', { key: key, value: val }).catch(function (e) {
     console.error('설정 저장 실패', e);
   });
+}
+
+/* v1.9.9: 설정을 즉시 저장하는 헬퍼 — 대나무숲 전용 모델처럼 바꾸는 즉시 저장할 때 쓴다 */
+function saveSettings(key, val) {
+  return setSetting(key, val);
 }
 
 /* ---------------- 메시지 헬퍼 ---------------- */
@@ -3378,6 +3406,7 @@ function updateFontSizeButtons() {
 }
 
 function renderModelSelect() {
+  renderCommunityModelSelects();
   if (!dom.modelSelect) return;
   var cur = state.settings.model || MODELS[0].id;
   var found = false;
@@ -3391,6 +3420,54 @@ function renderModelSelect() {
   dom.modelSelect.innerHTML = html;
   dom.modelSelect.value = cur;
   dom.modelSelect.title = cur + ' — ' + modelLabel(cur);
+}
+
+/* ---------------- v1.9.9: 🦉 대나무숲(커뮤니티) 전용 모델 셀렉트 ---------------- */
+
+/* 두 셀렉트(☰ 설정 #communityModelSelect · 대나무숲 모달 #communityModalModelSelect)에 공통으로 넣는 옵션 HTML.
+   첫 번째 옵션 '' = 메인 대화 모델 따라가기(현재 모델 표시), 아래에 MODELS 전체 목록. */
+function communityModelOptionsHtml() {
+  var mainModel = (state.settings && state.settings.model) || (MODELS[0] && MODELS[0].id) || '';
+  var cur = normalizeCommunityModel(state.settings && state.settings.communityModel);
+  var html = '<option value="">메인 대화 모델 따라가기 (현재 모델: ' + esc(modelLabel(mainModel)) + ')</option>';
+  var found = false;
+  MODELS.forEach(function (m) {
+    if (m.id === cur) found = true;
+    html += '<option value="' + esc(m.id) + '">' + esc(m.label) + '</option>';
+  });
+  if (cur && !found) html += '<option value="' + esc(cur) + '">직접 입력: ' + esc(cur) + '</option>';
+  return html;
+}
+
+function communityModelHintText() {
+  var sm = normalizeCommunityModel(state.settings && state.settings.communityModel);
+  if (sm) return '전용 모델: ' + modelLabel(sm);
+  return '메인 모델 따라가는 중: ' + modelLabel((state.settings && state.settings.model) || '');
+}
+
+function renderCommunityModelSelects() {
+  var html = communityModelOptionsHtml();
+  var val = normalizeCommunityModel(state.settings && state.settings.communityModel);
+  if (dom.communityModelSelect) {
+    dom.communityModelSelect.innerHTML = html;
+    dom.communityModelSelect.value = val;
+    dom.communityModelSelect.title = '대나무숲 전용 모델: ' + (val ? modelLabel(val) : ('메인 대화 모델 따라가기 (' + modelLabel((state.settings && state.settings.model) || '') + ')'));
+  }
+  if (dom.communityModalModelSelect) {
+    dom.communityModalModelSelect.innerHTML = html;
+    dom.communityModalModelSelect.value = val;
+  }
+  if (dom.communityModelEffective) dom.communityModelEffective.textContent = communityModelHintText();
+}
+
+/* 🦉 대나무숲 전용 모델 변경 — ☰ 설정·대나무숲 모달 두 셀렉트를 즉시 동기화하고 saveSettings()로 저장 */
+function setCommunityModel(val) {
+  var m = normalizeCommunityModel(val);
+  state.settings.communityModel = m;
+  renderCommunityModelSelects();
+  showToast(m ? ('🦉 대나무숲 모델: ' + modelLabel(m))
+              : ('🦉 대나무숲 모델: 메인 대화 모델 따라가기 (' + modelLabel(state.settings.model) + ')'), '', 1800);
+  return saveSettings('communityModel', m);
 }
 
 /* ---------------- 메시지 렌더 ---------------- */
@@ -4156,6 +4233,7 @@ function fillSettingsForm() {
   dom.lengthGuideField.style.opacity = dom.setLengthGuideOn.checked ? '' : '0.55';
   updateFontSizeButtons();
   if (dom.setCommunityMainSync) dom.setCommunityMainSync.checked = !(state.settings && state.settings.communityMainSync === false);
+  renderCommunityModelSelects();
   updateViewModeButtons();
 
   var sc = state.scenario || {};
@@ -10938,6 +11016,8 @@ function renderCommunityRecordHtml(rec) {
 function renderCommunityModal() {
   if (!dom.communityModal) return;
   if (dom.communityMainSyncToggle) dom.communityMainSyncToggle.checked = !(state.settings && state.settings.communityMainSync === false);
+  /* v1.9.9: 모달 상단 전용 모델 셀렉트·현재 적용 모델 표시를 설정과 동기화한다 */
+  renderCommunityModelSelects();
   var rec = findCommunityPost(state.communityOpenId);
   if (dom.communityHeadTitle) dom.communityHeadTitle.textContent = rec ? (rec.forumTitle || '🗣️ 익명 커뮤니티') : '🗣️ 익명 커뮤니티';
   if (dom.communityHeadBadge) {
@@ -11149,12 +11229,13 @@ async function generateCommunityPost(topic, opts) {
   var sid = state.activeScenarioId;
   var world = detectCommunityWorld(state.scenario);
   var ts = nowIso();
-  var model = state.settings.model;
+  /* v1.9.9: 대나무숲 전용 모델(effectiveCommunityModel)로 호출하고 rec.model에도 실제 사용 모델을 저장 */
+  var model = effectiveCommunityModel();
   try {
     var messages = buildCommunityMessages(cleanTopic);
     var res = await callOnce(messages, {
       temperature: COMMUNITY_TEMPERATURE, maxTokens: COMMUNITY_MAX_TOKENS,
-      reasoningMode: 'minimal', reasoningExclude: true
+      reasoningMode: 'minimal', reasoningExclude: true, model: model
     });
     var raw = (res && res.content) ? String(res.content).trim() : '';
     if (!raw) throw new Error('커뮤니티 응답이 비어 있어요. 다시 시도해 주세요.');
@@ -11233,7 +11314,7 @@ async function addCommunityUserComment(recId, postIndex, text) {
     var messages = buildCommunityReplyMessages(rec, idx, comment);
     var res = await callOnce(messages, {
       temperature: COMMUNITY_REPLY_TEMPERATURE, maxTokens: COMMUNITY_REPLY_MAX_TOKENS,
-      reasoningMode: 'minimal', reasoningExclude: true
+      reasoningMode: 'minimal', reasoningExclude: true, model: effectiveCommunityModel()
     });
     var replies = parseCommunityReplies((res && res.content) || '');
     if (replies.length) {
@@ -11290,7 +11371,7 @@ async function addCommunityUserReply(recId, postIndex, commentIndex, text, opts)
     });
     var res = await callOnce(messages, {
       temperature: COMMUNITY_REPLY_TEMPERATURE, maxTokens: COMMUNITY_REPLY_MAX_TOKENS,
-      reasoningMode: 'minimal', reasoningExclude: true
+      reasoningMode: 'minimal', reasoningExclude: true, model: effectiveCommunityModel()
     });
     var replies = parseCommunityReplies((res && res.content) || '');
     if (replies.length) {
@@ -11343,7 +11424,7 @@ async function generateCommunityFollowups(recId, opts) {
     var messages = buildCommunityFollowupMessages(rec, idx);
     var res = await callOnce(messages, {
       temperature: COMMUNITY_FOLLOWUP_TEMPERATURE, maxTokens: COMMUNITY_FOLLOWUP_MAX_TOKENS,
-      reasoningMode: 'minimal', reasoningExclude: true
+      reasoningMode: 'minimal', reasoningExclude: true, model: effectiveCommunityModel()
     });
     var items = parseCommunityFollowup((res && res.content) || '');
     if (items.length) {
@@ -14279,7 +14360,7 @@ async function applyBackup(data) {
   }
 
   var impSettings = data.settings || {};
-  var keys = ['model', 'temperature', 'maxTokens', 'reasoningMode', 'reasoningExclude', 'historyWindow', 'lengthGuideOn', 'lengthGuideText', 'theme', 'viewMode', 'fontSize', 'illustModel', 'illustMotion', 'communityMainSync'];
+  var keys = ['model', 'temperature', 'maxTokens', 'reasoningMode', 'reasoningExclude', 'historyWindow', 'lengthGuideOn', 'lengthGuideText', 'theme', 'viewMode', 'fontSize', 'illustModel', 'illustMotion', 'communityMainSync', 'communityModel'];
   for (var s = 0; s < keys.length; s++) {
     if (impSettings[keys[s]] !== undefined) await setSetting(keys[s], impSettings[keys[s]]);
   }
@@ -14638,6 +14719,13 @@ function bindGlobalEvents() {
     if (dom.setCommunityMainSync) dom.setCommunityMainSync.checked = dom.communityMainSyncToggle.checked;
     if (dom.communityModal && !dom.communityModal.hidden) renderCommunityModal();
   });
+  /* v1.9.9: 🦉 대나무숲 전용 모델 셀렉트 — ☰ 설정·대나무숲 모달 양방향 동기화 + 즉시 저장 */
+  if (dom.communityModelSelect) dom.communityModelSelect.addEventListener('change', function () {
+    setCommunityModel(dom.communityModelSelect.value);
+  });
+  if (dom.communityModalModelSelect) dom.communityModalModelSelect.addEventListener('change', function () {
+    setCommunityModel(dom.communityModalModelSelect.value);
+  });
   dom.btnEbookClose.addEventListener('click', closeEbook);
   dom.btnEbookTheme.addEventListener('click', cycleEbookTheme);
   if (dom.btnEbookEpub) dom.btnEbookEpub.addEventListener('click', function () { downloadEbookEpub(); });
@@ -14899,6 +14987,14 @@ if (typeof globalThis !== 'undefined') {
     catLabel: catLabel,
     modelLabel: modelLabel,
     renderModelSelect: renderModelSelect,
+    /* v1.9.9: 🦉 대나무숲 전용 모델 */
+    normalizeCommunityModel: normalizeCommunityModel,
+    effectiveCommunityModel: effectiveCommunityModel,
+    communityModelOptionsHtml: communityModelOptionsHtml,
+    communityModelHintText: communityModelHintText,
+    renderCommunityModelSelects: renderCommunityModelSelects,
+    setCommunityModel: setCommunityModel,
+    saveSettings: saveSettings,
     MODEL_ID_MIGRATIONS: MODEL_ID_MIGRATIONS,
     LEGACY_MODEL_LABELS: LEGACY_MODEL_LABELS,
     migrateModelId: migrateModelId,
