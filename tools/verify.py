@@ -641,11 +641,11 @@ def main():
     check("no other SCENARIO_ID identifier references",
           "SCENARIO_ID" not in app_src.replace("LEGACY_SCENARIO_ID", "S").replace("ACTIVE_SCENARIO_KEY", "A"),
           str(re.findall(r"[A-Za-z_]*SCENARIO_ID", app_src)))
-    check("cache buster style.css?v=33", bool(re.search(r'href="style\.css\?v=33"', html)))
+    check("cache buster style.css?v=34", bool(re.search(r'href="style\.css\?v=34"', html)))
     check("topbar is opaque with no backdrop blur",
           "backdrop-filter" not in css
           and "--header-bg: #141518;" in css and "--header-bg: #f7f4ee;" in css)
-    check("cache buster app.js?v=40", bool(re.search(r'src="app\.js\?v=40"', html)))
+    check("cache buster app.js?v=41", bool(re.search(r'src="app\.js\?v=41"', html)))
     # --- iOS 26 홈 화면 PWA 상단 흐림 근본 수정: 문서 스크롤 + 불투명 sticky 헤더/푸터 ---
     m_htmlbody = re.search(r"html,\s*body\s*\{([^}]*)\}", css, re.S)
     check("html, body rule has no overflow lock / fixed height",
@@ -933,9 +933,9 @@ def main():
     section("10. 최신 버전 새로고침 버튼 (v1.2.0)")
     check("html has btnForceReload with label 🔄 최신 버전 새로고침",
           'id="btnForceReload"' in html and "🔄 최신 버전 새로고침" in html)
-    check("html has version caption 버전 v1.8.2 (#appVersion)",
-          'id="appVersion"' in html and "버전 v1.8.2" in html)
-    check("app.js APP_VERSION bumped to 1.4.1", "var APP_VERSION = '1.8.2';" in app_src)
+    check("html has version caption 버전 v1.8.3 (#appVersion)",
+          'id="appVersion"' in html and "버전 v1.8.3" in html)
+    check("app.js APP_VERSION bumped to 1.4.1", "var APP_VERSION = '1.8.3';" in app_src)
     check("app.js binds btnForceReload click → forceReload",
           "dom.btnForceReload.addEventListener('click', function () { forceReload(); })" in app_src)
     check("forceReload clears CacheStorage and updates service workers",
@@ -2613,13 +2613,13 @@ def main():
     # ------------------------------------------------------------------
     section("22. v1.3.8 — 일회성 인물 사실 방지 · 알려진 사실 AI 압축")
 
-    check("v1.3.8: README has facts-compact bullet + current version line (style.css?v=33 · app.js?v=40)",
+    check("v1.3.8: README has facts-compact bullet + current version line (style.css?v=34 · app.js?v=41)",
           "v1.3.8" in readme and "인물 사실 압축" in readme
-          and "style.css?v=33" in readme and "app.js?v=40" in readme)
-    check("v1.3.8: index.html cache busters style.css?v=33 · app.js?v=40 + caption 버전 v1.8.2",
-          'href="style.css?v=33"' in html and 'src="app.js?v=40"' in html
-          and 'id="appVersion"' in html and "버전 v1.8.2" in html)
-    check("v1.3.8: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.8.2';" in app_src)
+          and "style.css?v=34" in readme and "app.js?v=41" in readme)
+    check("v1.3.8: index.html cache busters style.css?v=34 · app.js?v=41 + caption 버전 v1.8.3",
+          'href="style.css?v=34"' in html and 'src="app.js?v=41"' in html
+          and 'id="appVersion"' in html and "버전 v1.8.3" in html)
+    check("v1.3.8: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.8.3';" in app_src)
 
     prompt_rule_138 = ("`entity_updates`의 `new_facts`에는 '간식을 먹어봄', '인사를 나눔', '잠깐 대화를 함' 같은 "
                        "일회성 자잘한 행동이나 이미 지나간 소소한 장면은 절대 적지 마라. "
@@ -2817,13 +2817,13 @@ def main():
     section("23. v1.3.9 — 입력 툴바 상단 배치 (iOS 키보드 보조 바 대응)")
 
     readme_v139 = open(os.path.join(WEB, "README.md"), encoding="utf-8").read()
-    check("v1.3.9: README has toolbar-top bullet + current version line (style.css?v=33 · app.js?v=40)",
+    check("v1.3.9: README has toolbar-top bullet + current version line (style.css?v=34 · app.js?v=41)",
           "v1.3.9" in readme_v139 and "입력 툴바 상단 배치" in readme_v139
-          and "style.css?v=33" in readme_v139 and "app.js?v=40" in readme_v139)
-    check("v1.3.9: index.html cache busters style.css?v=33 · app.js?v=40 + caption 버전 v1.8.2",
-          'href="style.css?v=33"' in html and 'src="app.js?v=40"' in html
-          and 'id="appVersion"' in html and "버전 v1.8.2" in html)
-    check("v1.3.9: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.8.2';" in app_src)
+          and "style.css?v=34" in readme_v139 and "app.js?v=41" in readme_v139)
+    check("v1.3.9: index.html cache busters style.css?v=34 · app.js?v=41 + caption 버전 v1.8.3",
+          'href="style.css?v=34"' in html and 'src="app.js?v=41"' in html
+          and 'id="appVersion"' in html and "버전 v1.8.3" in html)
+    check("v1.3.9: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.8.3';" in app_src)
 
     m_composer_v139 = re.search(r'<footer id="composer">(.*?)</footer>', html, re.S)
     composer_v139 = m_composer_v139.group(1) if m_composer_v139 else ""
@@ -2869,13 +2869,13 @@ def main():
     # ------------------------------------------------------------------
     section("24. v1.3.10 — 입력창 높이·위치 개선 (하단 여백 24px · 기본 2줄 52px)")
 
-    check("v1.3.10: README has input height/position bullet + current version line (style.css?v=33 · app.js?v=40)",
+    check("v1.3.10: README has input height/position bullet + current version line (style.css?v=34 · app.js?v=41)",
           "v1.3.10" in readme and "입력창 높이·위치 개선" in readme
-          and "style.css?v=33" in readme and "app.js?v=40" in readme)
-    check("v1.3.10: index.html cache busters style.css?v=33 · app.js?v=40 + caption 버전 v1.8.2",
-          'href="style.css?v=33"' in html and 'src="app.js?v=40"' in html
-          and 'id="appVersion"' in html and "버전 v1.8.2" in html)
-    check("v1.3.10: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.8.2';" in app_src)
+          and "style.css?v=34" in readme and "app.js?v=41" in readme)
+    check("v1.3.10: index.html cache busters style.css?v=34 · app.js?v=41 + caption 버전 v1.8.3",
+          'href="style.css?v=34"' in html and 'src="app.js?v=41"' in html
+          and 'id="appVersion"' in html and "버전 v1.8.3" in html)
+    check("v1.3.10: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.8.3';" in app_src)
 
     # (1) #composer 하단 여백 24px
     m_composer_css_v1310 = re.search(r"\n#composer\s*\{([^}]*)\}", css, re.S)
@@ -2918,13 +2918,13 @@ def main():
     # ------------------------------------------------------------------
     section("25. v1.3.11 — 제미나이 안전 필터 완화 (safety_settings BLOCK_NONE) · 필터 중단 안내")
 
-    check("v1.3.11: README has 제미나이 안전 필터 완화 bullet + current version line (style.css?v=33 · app.js?v=40)",
+    check("v1.3.11: README has 제미나이 안전 필터 완화 bullet + current version line (style.css?v=34 · app.js?v=41)",
           "v1.3.11" in readme and "제미나이 안전 필터 완화" in readme
-          and "style.css?v=33" in readme and "app.js?v=40" in readme)
-    check("v1.3.11: index.html cache busters style.css?v=33 · app.js?v=40 + caption 버전 v1.8.2",
-          'href="style.css?v=33"' in html and 'src="app.js?v=40"' in html
-          and 'id="appVersion"' in html and "버전 v1.8.2" in html)
-    check("v1.3.11: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.8.2';" in app_src)
+          and "style.css?v=34" in readme and "app.js?v=41" in readme)
+    check("v1.3.11: index.html cache busters style.css?v=34 · app.js?v=41 + caption 버전 v1.8.3",
+          'href="style.css?v=34"' in html and 'src="app.js?v=41"' in html
+          and 'id="appVersion"' in html and "버전 v1.8.3" in html)
+    check("v1.3.11: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.8.3';" in app_src)
 
     # (1) 헬퍼: isGoogleModel / safetySettingsFor
     g_models = ["google/gemini-3.8-flash", "google/gemini-3-flash-preview", "google/gemini-4-hydrogen",
@@ -3138,13 +3138,13 @@ def main():
     # ------------------------------------------------------------------
     section("26. v1.3.12 — 허구 문학 창작 지침 추가 (모든 시나리오 공통 [창작 맥락] · 메타 거절 방지)")
 
-    check("v1.3.12: README has 허구 문학 창작 지침 bullet + current version line (style.css?v=33 · app.js?v=40)",
+    check("v1.3.12: README has 허구 문학 창작 지침 bullet + current version line (style.css?v=34 · app.js?v=41)",
           "v1.3.12" in readme and "허구 문학 창작 지침 추가" in readme
-          and "style.css?v=33" in readme and "app.js?v=40" in readme)
-    check("v1.3.12: index.html cache busters style.css?v=33 · app.js?v=40 + caption 버전 v1.8.2",
-          'href="style.css?v=33"' in html and 'src="app.js?v=40"' in html
-          and 'id="appVersion"' in html and "버전 v1.8.2" in html)
-    check("v1.3.12: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.8.2';" in app_src)
+          and "style.css?v=34" in readme and "app.js?v=41" in readme)
+    check("v1.3.12: index.html cache busters style.css?v=34 · app.js?v=41 + caption 버전 v1.8.3",
+          'href="style.css?v=34"' in html and 'src="app.js?v=41"' in html
+          and 'id="appVersion"' in html and "버전 v1.8.3" in html)
+    check("v1.3.12: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.8.3';" in app_src)
 
     # (1) 공통 창작 맥락 상수 내용
     framing = js("__StoryWeb.FICTION_CREATIVE_FRAMING")
@@ -3254,13 +3254,13 @@ def main():
         ("google/gemini-2.5-flash-lite", "플래시 2.5 라이트"),
     ]
 
-    check("v1.3.13: README has 프로 2.5 모델 ID 수정 bullet + current version line (style.css?v=33 · app.js?v=40)",
+    check("v1.3.13: README has 프로 2.5 모델 ID 수정 bullet + current version line (style.css?v=34 · app.js?v=41)",
           "v1.3.13" in readme and "프로 2.5 모델 ID 수정" in readme
-          and "style.css?v=33" in readme and "app.js?v=40" in readme)
-    check("v1.3.13: index.html cache busters style.css?v=33 · app.js?v=40 + caption 버전 v1.8.2",
-          'href="style.css?v=33"' in html and 'src="app.js?v=40"' in html
-          and 'id="appVersion"' in html and "버전 v1.8.2" in html)
-    check("v1.3.13: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.8.2';" in app_src)
+          and "style.css?v=34" in readme and "app.js?v=41" in readme)
+    check("v1.3.13: index.html cache busters style.css?v=34 · app.js?v=41 + caption 버전 v1.8.3",
+          'href="style.css?v=34"' in html and 'src="app.js?v=41"' in html
+          and 'id="appVersion"' in html and "버전 v1.8.3" in html)
+    check("v1.3.13: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.8.3';" in app_src)
 
     # (1) MODELS 배열: 8개 모델, 프로 2.5 제거 · 딥시크 V4 프로 추가 (v1.3.15)
     models_v1313 = jsjson("__StoryWeb.MODELS")
@@ -3449,15 +3449,15 @@ def main():
     # ------------------------------------------------------------------
     section("28. v1.3.14 — 장면 건너뛰기 방지 문구 다듬기 (프로 2.5 필수 추론 분기는 v1.3.15에서 정리)")
 
-    check("v1.3.14: README has 프로 2.5 필수 추론 처리 · 장면 건너뛰기 방지 bullet + current version line (style.css?v=33 · app.js?v=40)",
+    check("v1.3.14: README has 프로 2.5 필수 추론 처리 · 장면 건너뛰기 방지 bullet + current version line (style.css?v=34 · app.js?v=41)",
           "v1.3.14" in readme and "프로 2.5 필수 추론 처리" in readme
           and "장면 건너뛰기 방지 문구 다듬기" in readme
-          and "`APP_VERSION = 1.8.2`" in readme
-          and "style.css?v=33" in readme and "app.js?v=40" in readme)
-    check("v1.3.14: index.html cache busters style.css?v=33 · app.js?v=40 + caption 버전 v1.8.2",
-          'href="style.css?v=33"' in html and 'src="app.js?v=40"' in html
-          and 'id="appVersion"' in html and "버전 v1.8.2" in html)
-    check("v1.3.14: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.8.2';" in app_src)
+          and "`APP_VERSION = 1.8.3`" in readme
+          and "style.css?v=34" in readme and "app.js?v=41" in readme)
+    check("v1.3.14: index.html cache busters style.css?v=34 · app.js?v=41 + caption 버전 v1.8.3",
+          'href="style.css?v=34"' in html and 'src="app.js?v=41"' in html
+          and 'id="appVersion"' in html and "버전 v1.8.3" in html)
+    check("v1.3.14: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.8.3';" in app_src)
 
     # (1) 설정 시트 Reasoning(추론) 자동 안내 문구: v1.3.15에서 원래 문구로 원복
     check("v1.3.14/1.3.15: index.html auto option is back to '자동 (Gemini 3/3.8/4 → minimal · 그 외 → none)'",
@@ -3667,16 +3667,16 @@ def main():
           "v1.3.15" in readme
           and "딥시크 V4 프로 추가" in readme and "프로 2.5 제거" in readme
           and "구 프로 2.5 설정 자동 보정" in readme)
-    check("v1.3.15: README version line is `APP_VERSION = 1.8.2` with style.css?v=33 · app.js?v=40",
-          "`APP_VERSION = 1.8.2`" in readme
-          and "style.css?v=33" in readme and "app.js?v=40" in readme)
+    check("v1.3.15: README version line is `APP_VERSION = 1.8.3` with style.css?v=34 · app.js?v=41",
+          "`APP_VERSION = 1.8.3`" in readme
+          and "style.css?v=34" in readme and "app.js?v=41" in readme)
     check("v1.3.15: README feature list names 딥시크 V4 프로 and no longer lists 프로 2.5 in the model switcher",
           "딥시크 V4 프로 · 딥시크 V4 플래시" in readme
           and "프로 2.5/3.1" not in readme)
-    check("v1.3.15: index.html cache busters style.css?v=33 · app.js?v=40 + caption 버전 v1.8.2",
-          'href="style.css?v=33"' in html and 'src="app.js?v=40"' in html
-          and 'id="appVersion"' in html and "버전 v1.8.2" in html)
-    check("v1.3.15: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.8.2';" in app_src)
+    check("v1.3.15: index.html cache busters style.css?v=34 · app.js?v=41 + caption 버전 v1.8.3",
+          'href="style.css?v=34"' in html and 'src="app.js?v=41"' in html
+          and 'id="appVersion"' in html and "버전 v1.8.3" in html)
+    check("v1.3.15: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.8.3';" in app_src)
 
     # (2) MODELS 목록: 딥시크 V4 프로 포함 · gemini-2.5-pro* 미포함 · 총 8개
     models_v1315 = jsjson("__StoryWeb.MODELS")
@@ -3832,15 +3832,15 @@ def main():
     # (1) README · 버전 · 캐시 버스터
     check("v1.3.16: README has 모델 목록 활용순 정렬 bullet",
           "v1.3.16" in readme and "모델 목록 활용순 정렬" in readme)
-    check("v1.3.16: README version line is `APP_VERSION = 1.8.2` with style.css?v=33 · app.js?v=40",
-          "`APP_VERSION = 1.8.2`" in readme
-          and "style.css?v=33" in readme and "app.js?v=40" in readme)
+    check("v1.3.16: README version line is `APP_VERSION = 1.8.3` with style.css?v=34 · app.js?v=41",
+          "`APP_VERSION = 1.8.3`" in readme
+          and "style.css?v=34" in readme and "app.js?v=41" in readme)
     check("v1.3.16: README model switcher feature line follows the new order",
           "플래시 3.8 · 딥시크 V4 프로 · 딥시크 V4 플래시 · 하이드로젠 4 · 프로 3.1 · 클로드 소넷 5 · 플래시 3 · 플래시 2.5 라이트 + 직접 입력" in readme)
-    check("v1.3.16: index.html cache busters style.css?v=33 · app.js?v=40 + caption 버전 v1.8.2",
-          'href="style.css?v=33"' in html and 'src="app.js?v=40"' in html
-          and 'id="appVersion"' in html and "버전 v1.8.2" in html)
-    check("v1.3.16: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.8.2';" in app_src)
+    check("v1.3.16: index.html cache busters style.css?v=34 · app.js?v=41 + caption 버전 v1.8.3",
+          'href="style.css?v=34"' in html and 'src="app.js?v=41"' in html
+          and 'id="appVersion"' in html and "버전 v1.8.3" in html)
+    check("v1.3.16: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.8.3';" in app_src)
 
     # (2) MODELS 배열: 정확한 순서(id·label·tag) · 개수·유일성
     models_v1316 = jsjson("__StoryWeb.MODELS")
@@ -3874,13 +3874,13 @@ def main():
           "v1.4.0" in readme and "🎨 장면 그리기 (v1.4.0)" in readme
           and "🖼️ 앨범 · 스토리 회고 아카이브 (v1.4.0)" in readme
           and "📖 전자책(eBook) 보기 · 저장 (v1.4.0)" in readme)
-    check("v1.4.0: README version line is `APP_VERSION = 1.8.2` with style.css?v=33 · app.js?v=40 · DB_VERSION 3 (v1.5.0)",
-          "`APP_VERSION = 1.8.2`" in readme and "style.css?v=33" in readme and "app.js?v=40" in readme
+    check("v1.4.0: README version line is `APP_VERSION = 1.8.3` with style.css?v=34 · app.js?v=41 · DB_VERSION 3 (v1.5.0)",
+          "`APP_VERSION = 1.8.3`" in readme and "style.css?v=34" in readme and "app.js?v=41" in readme
           and "DB_VERSION = 3" in readme and "var DB_VERSION = 3;" in app_src)
-    check("v1.4.0: index.html cache busters style.css?v=33 · app.js?v=40 + caption 버전 v1.8.2",
-          'href="style.css?v=33"' in html and 'src="app.js?v=40"' in html
-          and 'id="appVersion"' in html and "버전 v1.8.2" in html)
-    check("v1.4.0: app.js APP_VERSION = 1.8.2", "var APP_VERSION = '1.8.2';" in app_src)
+    check("v1.4.0: index.html cache busters style.css?v=34 · app.js?v=41 + caption 버전 v1.8.3",
+          'href="style.css?v=34"' in html and 'src="app.js?v=41"' in html
+          and 'id="appVersion"' in html and "버전 v1.8.3" in html)
+    check("v1.4.0: app.js APP_VERSION = 1.8.3", "var APP_VERSION = '1.8.3';" in app_src)
     check("v1.4.0: openDB opens DB_VERSION and adds illustrations·povLogs to the scenario-scoped stores",
           "indexedDB.open(DB_NAME, DB_VERSION)" in app_src
           and "'chronicles', 'illustrations', 'povLogs']" in app_src)
@@ -4646,16 +4646,16 @@ def main():
     check("v1.4.1: README has background generation / model default / prompt bullets and version line",
           "백그라운드 그림 생성" in readme and "v1.4.1" in readme
           and "제미나이 3.1 Flash Lite Image" in readme and "약 630원대" in readme
-          and "distinct faces" in readme and "`APP_VERSION = 1.8.2`" in readme
-          and "style.css?v=33" in readme and "app.js?v=40" in readme)
-    check("v1.4.1: index.html cache busters style.css?v=33 · app.js?v=40 + caption 버전 v1.8.2 + 모델 옵션 속도·가격 표기",
-          'href="style.css?v=33"' in html and 'src="app.js?v=40"' in html
-          and 'id="appVersion"' in html and "버전 v1.8.2" in html
+          and "distinct faces" in readme and "`APP_VERSION = 1.8.3`" in readme
+          and "style.css?v=34" in readme and "app.js?v=41" in readme)
+    check("v1.4.1: index.html cache busters style.css?v=34 · app.js?v=41 + caption 버전 v1.8.3 + 모델 옵션 속도·가격 표기",
+          'href="style.css?v=34"' in html and 'src="app.js?v=41"' in html
+          and 'id="appVersion"' in html and "버전 v1.8.3" in html
           and 'value="google/gemini-3.1-flash-lite-image" selected' in html
           and "빠름 · 약 50원대" in html and "고화질 · 약 100원대" in html
           and "느림(약 4분) · 약 630원대" in html
           and 'id="illustModelHint"' in html and "백그라운드에서 그려져요" in html)
-    check("v1.4.1: app.js APP_VERSION = 1.4.1", "var APP_VERSION = '1.8.2';" in app_src)
+    check("v1.4.1: app.js APP_VERSION = 1.4.1", "var APP_VERSION = '1.8.3';" in app_src)
 
     # ---------- (2) 모델 기본값 · 가격/속도 안내 · 설정 이전 ----------
     v141mods = jsjson("__StoryWeb.ILLUST_MODELS")
@@ -5040,17 +5040,17 @@ def main():
     # ---------- (1) 버전 · README · 캐시 버스터 ----------
     check("v1.4.2: README has chat view / avatar bullets and version line",
           "채팅·나레이션 보기" in readme and "v1.4.2" in readme
-          and "`APP_VERSION = 1.8.2`" in readme and "style.css?v=33" in readme and "app.js?v=40" in readme
+          and "`APP_VERSION = 1.8.3`" in readme and "style.css?v=34" in readme and "app.js?v=41" in readme
           and "inferSpeaker" in readme and "chat-turn-bubble" in readme and "cropSquareImageDataUrl" in readme
           and "제미나이 3.1 Flash Lite Image" in readme and "entity.avatar" in readme)
-    check("v1.4.2: index.html cache busters style.css?v=33 · app.js?v=40 + caption 버전 v1.8.2",
-          'href="style.css?v=33"' in html and 'src="app.js?v=40"' in html
-          and 'id="appVersion"' in html and "버전 v1.8.2" in html
-          and "스토리 스튜디오 v1.8.2" in html)
-    check("v1.4.2: app.js APP_VERSION = 1.8.2 and DEFAULT_SETTINGS.viewMode = 'novel'",
-          "var APP_VERSION = '1.8.2';" in app_src
+    check("v1.4.2: index.html cache busters style.css?v=34 · app.js?v=41 + caption 버전 v1.8.3",
+          'href="style.css?v=34"' in html and 'src="app.js?v=41"' in html
+          and 'id="appVersion"' in html and "버전 v1.8.3" in html
+          and "스토리 스튜디오 v1.8.3" in html)
+    check("v1.4.2: app.js APP_VERSION = 1.8.3 and DEFAULT_SETTINGS.viewMode = 'novel'",
+          "var APP_VERSION = '1.8.3';" in app_src
           and jsjson("__StoryWeb.DEFAULT_SETTINGS").get("viewMode") == "novel"
-          and js("__StoryWeb.APP_VERSION") == "1.8.2")
+          and js("__StoryWeb.APP_VERSION") == "1.8.3")
 
     # ---------- (2) HTML · CSS 정적 ----------
     check("v1.4.2 HTML: view mode control in settings (📖 소설형 / 💬 채팅·나레이션형 seg group #viewModeGroup) + quick toggle #btnViewMode",
@@ -5603,14 +5603,14 @@ def main():
 
     # ---------- (1) 버전 · README · 캐시 버스터 ----------
     check("v1.4.3: README has v1.4.3 fix bullet (isPlayerSpeakerCandidate · isNarrationDominantParagraph · 사용자 말풍선 아이콘 제거) and version line",
-          "v1.4.3" in readme and "`APP_VERSION = 1.8.2`" in readme
-          and "style.css?v=33" in readme and "app.js?v=40" in readme
+          "v1.4.3" in readme and "`APP_VERSION = 1.8.3`" in readme
+          and "style.css?v=34" in readme and "app.js?v=41" in readme
           and "isPlayerSpeakerCandidate" in readme and "isNarrationDominantParagraph" in readme
           and "직전 절의 주어" in readme and "프로필 아이콘" in readme)
-    check("v1.4.3: index.html style.css?v=33 · app.js?v=40 + caption 버전 v1.8.2 / 스토리 스튜디오 v1.8.2",
-          'href="style.css?v=33"' in html and 'src="app.js?v=40"' in html
-          and "버전 v1.8.2" in html and "스토리 스튜디오 v1.8.2" in html)
-    check("v1.4.3: APP_VERSION = '1.5.0'", "var APP_VERSION = '1.8.2';" in app_src)
+    check("v1.4.3: index.html style.css?v=34 · app.js?v=41 + caption 버전 v1.8.3 / 스토리 스튜디오 v1.8.3",
+          'href="style.css?v=34"' in html and 'src="app.js?v=41"' in html
+          and "버전 v1.8.3" in html and "스토리 스튜디오 v1.8.3" in html)
+    check("v1.4.3: APP_VERSION = '1.5.0'", "var APP_VERSION = '1.8.3';" in app_src)
 
     # ---------- (2) 플레이어(페르소나) 판별 · AI 답변 화자 추론 ----------
     rctx = make_story_ctx(app_src)
@@ -5709,15 +5709,15 @@ def main():
     # ---------- (1) 버전 · README · 캐시 버스터 · DB 스키마 ----------
     check("v1.5.0: README has relation graph + POV bullets and version line (DB_VERSION 3 · povLogs)",
           "나 중심 인물 관계도 망" in readme and "상대방 시선(POV) 속마음" in readme
-          and "`APP_VERSION = 1.8.2`" in readme and "style.css?v=33" in readme and "app.js?v=40" in readme
+          and "`APP_VERSION = 1.8.3`" in readme and "style.css?v=34" in readme and "app.js?v=41" in readme
           and "DB_VERSION = 3" in readme and "povLogs" in readme
           and "buildRelationGraphLayout" in readme and "POV_SYSTEM_PROMPT" in readme
           and "selectPovContext" in readme and "💭 한 줄 속마음" in readme and "relationshipTone" in readme)
-    check("v1.5.0: index.html cache busters style.css?v=33 · app.js?v=40 + caption 버전 v1.8.2 / 스토리 스튜디오 v1.8.2",
-          'href="style.css?v=33"' in html and 'src="app.js?v=40"' in html
-          and "버전 v1.8.2" in html and "스토리 스튜디오 v1.8.2" in html)
-    check("v1.5.0: app.js APP_VERSION = 1.8.2 · DB_VERSION = 3 · povLogs store in openDB & wipeScenarioData",
-          "var APP_VERSION = '1.8.2';" in app_src and "var DB_VERSION = 3;" in app_src
+    check("v1.5.0: index.html cache busters style.css?v=34 · app.js?v=41 + caption 버전 v1.8.3 / 스토리 스튜디오 v1.8.3",
+          'href="style.css?v=34"' in html and 'src="app.js?v=41"' in html
+          and "버전 v1.8.3" in html and "스토리 스튜디오 v1.8.3" in html)
+    check("v1.5.0: app.js APP_VERSION = 1.8.3 · DB_VERSION = 3 · povLogs store in openDB & wipeScenarioData",
+          "var APP_VERSION = '1.8.3';" in app_src and "var DB_VERSION = 3;" in app_src
           and "'chronicles', 'illustrations', 'povLogs']" in app_src
           and "'summaries', 'chronicles', 'illustrations', 'povLogs'];" in app_src)
 
@@ -6186,11 +6186,11 @@ def main():
     section("36. v1.5.1 — 👁️ 인물별 시점·정보 비대칭 (마지막 등장 턴 기준)")
 
     # ---------- (1) 버전 · 문서 ----------
-    check("v1.5.1: APP_VERSION = 1.8.2 · index.html style.css?v=33 · app.js?v=40 + caption 버전 v1.8.2 / 스토리 스튜디오 v1.8.2 · README version line",
-          "var APP_VERSION = '1.8.2';" in app_src
-          and 'href="style.css?v=33"' in html and 'src="app.js?v=40"' in html
-          and "버전 v1.8.2" in html and "스토리 스튜디오 v1.8.2" in html
-          and "`APP_VERSION = 1.8.2`" in readme and "style.css?v=33" in readme and "app.js?v=40" in readme
+    check("v1.5.1: APP_VERSION = 1.8.3 · index.html style.css?v=34 · app.js?v=41 + caption 버전 v1.8.3 / 스토리 스튜디오 v1.8.3 · README version line",
+          "var APP_VERSION = '1.8.3';" in app_src
+          and 'href="style.css?v=34"' in html and 'src="app.js?v=41"' in html
+          and "버전 v1.8.3" in html and "스토리 스튜디오 v1.8.3" in html
+          and "`APP_VERSION = 1.8.3`" in readme and "style.css?v=34" in readme and "app.js?v=41" in readme
           and "인물별 시점·정보 비대칭" in readme and "anchorTurn" in readme and "인물별 정보 제한" in readme)
     check("v1.5.1: POV_SYSTEM_PROMPT has information-asymmetry rules (only what was directly witnessed/heard · never narrate unseen daily life · last shared event)",
           "자신이 직접 그 자리에 있었거나 주인공에게 직접 들은 사건만 압니다" in app_src
@@ -6377,11 +6377,11 @@ def main():
     section("37. v1.6.0 — 🖼️ 15인 기본 초상화 · 🛏️ 나만의 방(마이룸) · 🎭 화자 변경/반응 묘사 제외")
 
     # ---------- (1) 버전 · 문서 ----------
-    check("v1.6.0: APP_VERSION = 1.8.2 · index.html style.css?v=33 · app.js?v=40 + caption 버전 v1.8.2 / 스토리 스튜디오 v1.8.2 · README version line",
-          "var APP_VERSION = '1.8.2';" in app_src
-          and 'href="style.css?v=33"' in html and 'src="app.js?v=40"' in html
-          and "버전 v1.8.2" in html and "스토리 스튜디오 v1.8.2" in html
-          and "`APP_VERSION = 1.8.2`" in readme and "style.css?v=33" in readme and "app.js?v=40" in readme
+    check("v1.6.0: APP_VERSION = 1.8.3 · index.html style.css?v=34 · app.js?v=41 + caption 버전 v1.8.3 / 스토리 스튜디오 v1.8.3 · README version line",
+          "var APP_VERSION = '1.8.3';" in app_src
+          and 'href="style.css?v=34"' in html and 'src="app.js?v=41"' in html
+          and "버전 v1.8.3" in html and "스토리 스튜디오 v1.8.3" in html
+          and "`APP_VERSION = 1.8.3`" in readme and "style.css?v=34" in readme and "app.js?v=41" in readme
           and "15인 반실사" in readme and "나만의 방" in readme and "speakerOverrides" in readme
           and "isReactionOnlySentence" in readme and "room_items_add" in readme)
 
@@ -6951,11 +6951,11 @@ def main():
     section("38. v1.6.1 — 🎭 상징 SVG 기본 아바타 · ✂️ 원형 크롭 조절기 · 👤 크게 보기 · 🕸️ 관계도 여백·주인공 제외·밀착도 순위")
 
     # ---------- (1) 버전 · 문서 · 캐시 버스터 ----------
-    check("v1.6.1: APP_VERSION = 1.8.2 · index.html style.css?v=33 · app.js?v=40 · caption 버전 v1.8.2 / 스토리 스튜디오 v1.8.2 · README v1.6.1 항목",
-          "var APP_VERSION = '1.8.2';" in app_src
-          and 'href="style.css?v=33"' in html and 'src="app.js?v=40"' in html
-          and "버전 v1.8.2" in html and "스토리 스튜디오 v1.8.2" in html
-          and "`APP_VERSION = 1.8.2`" in readme and "style.css?v=33" in readme and "app.js?v=40" in readme
+    check("v1.6.1: APP_VERSION = 1.8.3 · index.html style.css?v=34 · app.js?v=41 · caption 버전 v1.8.3 / 스토리 스튜디오 v1.8.3 · README v1.6.1 항목",
+          "var APP_VERSION = '1.8.3';" in app_src
+          and 'href="style.css?v=34"' in html and 'src="app.js?v=41"' in html
+          and "버전 v1.8.3" in html and "스토리 스튜디오 v1.8.3" in html
+          and "`APP_VERSION = 1.8.3`" in readme and "style.css?v=34" in readme and "app.js?v=41" in readme
           and "상징 SVG 기본 아바타" in readme and "avatarCropModal" in readme and "avatarLightbox" in readme
           and "avatarSymbolKeyFor" in readme and "avatarOriginal" in readme and "scrollRelDetailIntoView" in readme
           and 'viewBox="0 -16 392 412"' in readme)
@@ -7345,11 +7345,11 @@ def main():
     section("39. v1.7.0 — 🏡 프린세스 메이커 5 감성 나만의 방 스테이지 · 방 테마 5종")
 
     # ---------- (1) 버전 · 문서 ----------
-    check("v1.8.1: APP_VERSION = 1.8.2 · index.html style.css?v=33 · app.js?v=40 · caption 버전 v1.8.2 / 스토리 스튜디오 v1.8.2 · README v1.8.1 항목 + 방 테마·HUD·핫스팟 설명",
-          "var APP_VERSION = '1.8.2';" in app_src
-          and 'href="style.css?v=33"' in html and 'src="app.js?v=40"' in html
-          and "버전 v1.8.2" in html and "스토리 스튜디오 v1.8.2" in html
-          and "`APP_VERSION = 1.8.2`" in readme and "style.css?v=33" in readme and "app.js?v=40" in readme
+    check("v1.8.1: APP_VERSION = 1.8.3 · index.html style.css?v=34 · app.js?v=41 · caption 버전 v1.8.3 / 스토리 스튜디오 v1.8.3 · README v1.8.1 항목 + 방 테마·HUD·핫스팟 설명",
+          "var APP_VERSION = '1.8.3';" in app_src
+          and 'href="style.css?v=34"' in html and 'src="app.js?v=41"' in html
+          and "버전 v1.8.3" in html and "스토리 스튜디오 v1.8.3" in html
+          and "`APP_VERSION = 1.8.3`" in readme and "style.css?v=34" in readme and "app.js?v=41" in readme
           and "프린세스 메이커 5 감성 나만의 방" in readme and "ROOM_THEMES" in readme
           and "assets/rooms/*.webp" in readme and "roomState.theme" in readme
           and "room-hud-date" in readme and "room-window-fx" in readme and "room-item-spot" in readme)
@@ -7704,11 +7704,11 @@ def main():
     section("40. v1.8.1 — 📱 내 방 풀스크린 확장 · 현대 방 벽 액자·테마 칩 · 관계도 토큰·6시 여백 · 1글자 화자 추론")
 
     # ---------- (1) 버전 · 문서 ----------
-    check("v1.8.1: APP_VERSION = 1.8.2 · index.html style.css?v=33 · app.js?v=40 · caption 버전 v1.8.2 / 스토리 스튜디오 v1.8.2 · README v1.8.1 항목 + 풀스크린·현대 방 HUD·테마 칩 설명",
-          "var APP_VERSION = '1.8.2';" in app_src
-          and 'href="style.css?v=33"' in html and 'src="app.js?v=40"' in html
-          and "버전 v1.8.2" in html and "스토리 스튜디오 v1.8.2" in html
-          and "`APP_VERSION = 1.8.2`" in readme and "style.css?v=33" in readme and "app.js?v=40" in readme
+    check("v1.8.1: APP_VERSION = 1.8.3 · index.html style.css?v=34 · app.js?v=41 · caption 버전 v1.8.3 / 스토리 스튜디오 v1.8.3 · README v1.8.1 항목 + 풀스크린·현대 방 HUD·테마 칩 설명",
+          "var APP_VERSION = '1.8.3';" in app_src
+          and 'href="style.css?v=34"' in html and 'src="app.js?v=41"' in html
+          and "버전 v1.8.3" in html and "스토리 스튜디오 v1.8.3" in html
+          and "`APP_VERSION = 1.8.3`" in readme and "style.css?v=34" in readme and "app.js?v=41" in readme
           and "내 방 풀스크린 확장" in readme and "100dvh" in readme and "safe-area-inset-top" in readme
           and "room-hud-status" in readme and "room-frame" in readme and "roomThemeBar" in readme)
 
@@ -8047,11 +8047,11 @@ def main():
     section("41. v1.8.1 — 🏰 풀블리드 방 5종 리뉴얼 · 창문/액자/선반 정밀 맞춤 · 별칭 충돌 화자 우선순위")
 
     # ---------- (1) 버전 · 문서 ----------
-    check("v1.8.1: APP_VERSION = 1.8.2 · index.html style.css?v=33 · app.js?v=40 · caption 버전 v1.8.2 / 스토리 스튜디오 v1.8.2 · README v1.8.1 항목(풀블리드 방 5종·정밀 핫스팟·컴팩트 HUD·별칭 충돌 우선순위)",
-          "var APP_VERSION = '1.8.2';" in app_src
-          and 'href="style.css?v=33"' in html and 'src="app.js?v=40"' in html
-          and "버전 v1.8.2" in html and "스토리 스튜디오 v1.8.2" in html
-          and "`APP_VERSION = 1.8.2`" in readme and "style.css?v=33" in readme and "app.js?v=40" in readme
+    check("v1.8.1: APP_VERSION = 1.8.3 · index.html style.css?v=34 · app.js?v=41 · caption 버전 v1.8.3 / 스토리 스튜디오 v1.8.3 · README v1.8.1 항목(풀블리드 방 5종·정밀 핫스팟·컴팩트 HUD·별칭 충돌 우선순위)",
+          "var APP_VERSION = '1.8.3';" in app_src
+          and 'href="style.css?v=34"' in html and 'src="app.js?v=41"' in html
+          and "버전 v1.8.3" in html and "스토리 스튜디오 v1.8.3" in html
+          and "`APP_VERSION = 1.8.3`" in readme and "style.css?v=34" in readme and "app.js?v=41" in readme
           and "풀블리드 방 5종 정밀 리뉴얼" in readme and "room-window-fx" in readme
           and "subjectEntityPriorityCmp" in readme and "16:9" in readme)
 
@@ -8289,11 +8289,11 @@ def main():
     section("42. v1.8.1 — 📅 작중 날짜 요일 자동 계산 · 월간 달력 · 요일/약속 AI 연동 · 방 하단 겹침/네빌 색 보정")
 
     # ---------- (1) 버전 · 문서 ----------
-    check("v1.8.1: APP_VERSION = 1.8.2 · index.html style.css?v=33 · app.js?v=40 · caption 버전 v1.8.2 / 스토리 스튜디오 v1.8.2 · README v1.8.1 항목(요일 계산·월간 달력·AI 연동·하단 겹침·네빌 보정)",
-          "var APP_VERSION = '1.8.2';" in app_src
-          and 'href="style.css?v=33"' in html and 'src="app.js?v=40"' in html
-          and "버전 v1.8.2" in html and "스토리 스튜디오 v1.8.2" in html
-          and "`APP_VERSION = 1.8.2`" in readme and "style.css?v=33" in readme and "app.js?v=40" in readme
+    check("v1.8.1: APP_VERSION = 1.8.3 · index.html style.css?v=34 · app.js?v=41 · caption 버전 v1.8.3 / 스토리 스튜디오 v1.8.3 · README v1.8.1 항목(요일 계산·월간 달력·AI 연동·하단 겹침·네빌 보정)",
+          "var APP_VERSION = '1.8.3';" in app_src
+          and 'href="style.css?v=34"' in html and 'src="app.js?v=41"' in html
+          and "버전 v1.8.3" in html and "스토리 스튜디오 v1.8.3" in html
+          and "`APP_VERSION = 1.8.3`" in readme and "style.css?v=34" in readme and "app.js?v=41" in readme
           and "작중 날짜 요일 자동 계산 · 월간 달력" in readme and "weekdayForStoryDate" in readme
           and "roomCalendarGridHtml" in readme and "roomSchedule" in readme and "room-cal-wk" in readme
           and "relationshipTone" in readme and "네빌 롱바텀" in readme)
@@ -8587,11 +8587,11 @@ def main():
     section("43. v1.8.2 — ⚡ 화면·스트리밍 성능 최적화 · ⬇️ 최신 대화로 퀵 스크롤 · 🕒 사건 작중 시각")
 
     # ---------- (1) 버전 · 문서 ----------
-    check("v1.8.2: APP_VERSION = 1.8.2 · index.html style.css?v=33 · app.js?v=40 · caption 버전 v1.8.2 / 스토리 스튜디오 v1.8.2 · README v1.8.2 항목(부분 DOM·메시지 캐시·content-visibility·퀵 스크롤·사건 시각)",
-          "var APP_VERSION = '1.8.2';" in app_src
-          and 'href="style.css?v=33"' in html and 'src="app.js?v=40"' in html
-          and "버전 v1.8.2" in html and "스토리 스튜디오 v1.8.2" in html
-          and "`APP_VERSION = 1.8.2`" in readme and "style.css?v=33" in readme and "app.js?v=40" in readme
+    check("v1.8.2: APP_VERSION = 1.8.3 · index.html style.css?v=34 · app.js?v=41 · caption 버전 v1.8.3 / 스토리 스튜디오 v1.8.3 · README v1.8.2 항목(부분 DOM·메시지 캐시·content-visibility·퀵 스크롤·사건 시각)",
+          "var APP_VERSION = '1.8.3';" in app_src
+          and 'href="style.css?v=34"' in html and 'src="app.js?v=41"' in html
+          and "버전 v1.8.3" in html and "스토리 스튜디오 v1.8.3" in html
+          and "`APP_VERSION = 1.8.3`" in readme and "style.css?v=34" in readme and "app.js?v=41" in readme
           and "updateStreamingMessageDom" in readme and "_msgHtmlCache" in readme and "content-visibility" in readme
           and "#btnScrollBottom" in readme and "SCROLL_BOTTOM_SHOW_PX" in readme
           and "event.timeStr" in readme and "extractStoryTimeTextFromText" in readme and "room-cal-time" in readme)
@@ -8644,13 +8644,17 @@ def main():
           and "!isStreaming && !editing" in bmh43
           and "cls += ' is-streaming'" in bmh43 and "cls += ' is-editing'" in bmh43)
 
-    # ---------- (5) CSS content-visibility: auto ----------
+    # ---------- (5) CSS content-visibility: auto 제거 (v1.8.3: iOS 스크롤 튐 방지) ----------
     m_msg_css = re.search(r"\.msg \{([^}]*)\}", css)
     msg_css_body = m_msg_css.group(1) if m_msg_css else ""
-    check("v1.8.2 CSS: 메시지 행 .msg에 content-visibility: auto · contain-intrinsic-size: auto 180px · 스트리밍(.msg.is-streaming)·편집(.msg.is-editing)은 content-visibility: visible 예외",
-          "content-visibility: auto;" in msg_css_body
-          and "contain-intrinsic-size: auto 180px;" in msg_css_body
-          and re.search(r"\.msg\.is-streaming,\s*\.msg\.is-editing \{\s*content-visibility: visible;\s*\}", css) is not None,
+    css_nc43 = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+    msg_css_nc43 = re.sub(r"/\*.*?\*/", "", msg_css_body, flags=re.S)
+    check("v1.8.3 iOS 스크롤 튐 방지 CSS: .msg에 content-visibility: auto · contain-intrinsic-size 선언 없음 · .msg.is-streaming/.msg.is-editing content-visibility: visible 예외 규칙 제거 · style.css 전체에 content-visibility 선언 없음 · .msg 기본(position relative · margin 0 0 26px) 유지",
+          re.search(r"content-visibility\s*:", msg_css_nc43) is None
+          and re.search(r"contain-intrinsic-size\s*:", msg_css_nc43) is None
+          and re.search(r"content-visibility\s*:", css_nc43) is None
+          and "position: relative;" in msg_css_body and "margin: 0 0 26px;" in msg_css_body
+          and re.search(r"\.msg\.is-streaming,\s*\.msg\.is-editing\s*\{[^}]*content-visibility", css_nc43) is None,
           msg_css_body[:200])
 
     # ---------- (6) 캐시 히트 · epoch 무효화 E2E ----------
@@ -8998,6 +9002,213 @@ def main():
           and 'room-cal-time' in tl43 and '🕒 오후 8:40' in tl43 and '🕒 오후 8:10' in tl43
           and ".badge.room-cal-time { color: var(--accent); background: transparent; border-color: var(--line); }" in css,
           card43[:300])
+
+    # ------------------------------------------------------------------
+    section("44. v1.8.3 — 🍎 iOS 전송 후 스크롤 튐 수정 (content-visibility 제거 · 전송 직후 하단 고정 보강)")
+
+    # ---------- (1) 버전 · 문서 ----------
+    check("v1.8.3: APP_VERSION = 1.8.3 · index.html style.css?v=34 · app.js?v=41 · caption 버전 v1.8.3 / 스토리 스튜디오 v1.8.3 · README v1.8.3 항목(iOS 전송 후 스크롤 튐 수정·content-visibility 제거·scheduleBottomPin·BOTTOM_PIN_DELAY_MS)",
+          "var APP_VERSION = '1.8.3';" in app_src
+          and 'href="style.css?v=34"' in html and 'src="app.js?v=41"' in html
+          and "버전 v1.8.3" in html and "스토리 스튜디오 v1.8.3" in html
+          and "`APP_VERSION = 1.8.3`" in readme and "style.css?v=34" in readme and "app.js?v=41" in readme
+          and "iOS 전송 후 스크롤 튐 수정" in readme and "scheduleBottomPin" in readme
+          and "BOTTOM_PIN_DELAY_MS" in readme and "content-visibility" in readme)
+
+    # ---------- (2) CSS: content-visibility 제거 + 스트리밍/편집 클래스는 유지 ----------
+    m_msg44 = re.search(r"\.msg \{([^}]*)\}", css)
+    msg_css44 = m_msg44.group(1) if m_msg44 else ""
+    css_nc44 = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+    check("v1.8.3 CSS: .msg에 content-visibility: auto · contain-intrinsic-size 선언 제거 · .msg.is-streaming/.msg.is-editing 예외 규칙 삭제 · style.css 어디에도 content-visibility 선언 없음 · .msg 기본 규칙(position relative · margin 0 0 26px) 유지 · buildMessageHtml의 is-streaming/is-editing 클래스는 그대로",
+          re.search(r"content-visibility\s*:", css_nc44) is None and re.search(r"contain-intrinsic-size\s*:", css_nc44) is None
+          and "position: relative;" in msg_css44 and "margin: 0 0 26px;" in msg_css44
+          and "cls += ' is-streaming'" in app_src and "cls += ' is-editing'" in app_src,
+          msg_css44[:200])
+
+    # ---------- (3) 정적: 하단 고정 보강 헬퍼 · send/runStream 호출 · updateStreamingMessageDom 불변 ----------
+    pin44 = _block(app_src, "var BOTTOM_PIN_DELAY_MS = 80;", "/* ---------------- v1.8.2: ⬇️ 최신 대화로 퀵 스크롤 버튼")
+    sm44 = _block(app_src, "async function sendMessage(text)", "async function onSendClick()")
+    rs44 = _block(app_src, "async function runStream(", "function touchScenario()")
+    upd44 = _block(app_src, "function updateStreamingMessageDom(", "function updateStreamDom(")
+    check("v1.8.3 하단 고정 헬퍼 scheduleBottomPin: BOTTOM_PIN_DELAY_MS = 80 · cancelBottomPin으로 이전 타이머 취소 · setTimeout(wait) 뒤 isNearBottom()이 아니면(사용자가 위로 스크롤) 끌어내리지 않고 return · scrollToBottom(true) · requestAnimationFrame에서 isNearBottom()일 때 한 번 더 scrollToBottom(true)",
+          "var BOTTOM_PIN_DELAY_MS = 80;" in app_src
+          and "function cancelBottomPin()" in pin44 and "clearTimeout(_bottomPinTimer)" in pin44
+          and "function scheduleBottomPin(delay)" in pin44
+          and "cancelBottomPin();" in pin44
+          and "setTimeout(function () {" in pin44 and "}, wait);" in pin44
+          and "if (!isNearBottom()) return;" in pin44
+          and "scrollToBottom(true);" in pin44
+          and "requestAnimationFrame(function () {" in pin44
+          and "if (isNearBottom()) scrollToBottom(true);" in pin44,
+          pin44[:400])
+    check("v1.8.3 send/runStream 시작 호출: runStream은 renderMessages() → scrollToBottom(true) → scheduleBottomPin() (전체 렌더는 여전히 2회) · sendMessage도 scrollToBottom(true) 뒤 scheduleBottomPin() · updateStreamingMessageDom은 var stick = isNearBottom(); if (stick) scrollToBottom(); 기존 동작 유지(강제 스크롤·핀 예약 없음)",
+          "renderMessages();\n  scrollToBottom(true);\n  scheduleBottomPin();" in rs44
+          and rs44.count("renderMessages()") == 2
+          and "scrollToBottom(true);\n  scheduleBottomPin();" in sm44
+          and "var stick = isNearBottom();" in upd44
+          and "if (stick) scrollToBottom();" in upd44
+          and "scheduleBottomPin" not in upd44
+          and "scrollToBottom(true)" not in upd44,
+          str(rs44.count("renderMessages()")))
+
+    # ---------- (4) E2E: 전송 → 80ms 뒤 한 번 더 하단 고정 · 위로 스크롤 시 유지 · 스트리밍 부분 갱신 불변 ----------
+    r44 = make_story_ctx(app_src)
+
+    def r44j(expr):
+        return json.loads(r44.eval("JSON.stringify(" + expr + ")"))
+
+    js_async(r44, "__StoryWeb.openDB()")
+    js_async(r44, "__StoryWeb.loadSettings()")
+    js_async(r44, "__StoryWeb.dbPut('settings', {key:'apiKey', value:'sk-or-test'})")
+    js_async(r44, "__StoryWeb.loadSettings()")
+    sid44 = js_async(r44, "__StoryWeb.createScenario({title:'v1.8.3 스크롤 고정 테스트', subtitle:'scroll-pin', systemPrompt:'세계관', personaName:'헤일리 송', personaText:'11살 여자아이, 래번클로', opening:''})")
+    js_async(r44, "__StoryWeb.activateScenario(%d)" % sid44)
+
+    r44.eval(r"""
+    (function(){
+      globalThis.__to44 = []; globalThis.__toId44 = 0; globalThis.__raf44 = [];
+      globalThis.setTimeout = function(fn, ms){ __toId44++; __to44.push({ id: __toId44, fn: fn, ms: ms, cancelled: false }); return __toId44; };
+      globalThis.clearTimeout = function(id){ __to44.forEach(function(t){ if (t.id === id) t.cancelled = true; }); };
+      globalThis.requestAnimationFrame = function(fn){ __raf44.push(fn); return __raf44.length; };
+      globalThis.__scrollToCalls44 = [];
+      globalThis.scrollTo = function(a, b){
+        if (a && typeof a === 'object') __scrollToCalls44.push({ top: a.top, behavior: a.behavior || null });
+        else __scrollToCalls44.push({ x: a, y: b });
+      };
+      globalThis.innerHeight = 800;
+      globalThis.scrollY = 1200;
+      document.scrollingElement = { scrollHeight: 2000, clientHeight: 800 };
+      __StoryWeb.dom.story = {};
+      globalThis.__toasts44 = [];
+      __StoryWeb.dom.toastWrap = { appendChild: function(el){ globalThis.__toasts44 = globalThis.__toasts44 || []; __toasts44.push(String(el.textContent || '')); } };
+      __StoryWeb.dom.roomModal = { hidden: true };
+      var mem = { _html: '', _sets: 0, _bodies: {} };
+      Object.defineProperty(mem, 'innerHTML', {
+        get: function(){ return this._html; },
+        set: function(v){ this._html = v; this._sets++; }
+      });
+      mem.querySelector = function(sel){
+        var m = /\[data-msg-id="(\d+)"\]/.exec(String(sel));
+        if (!m) return null;
+        var id = m[1];
+        if (!mem._bodies[id]) mem._bodies[id] = { innerHTML: '', _updates: 0 };
+        var b = mem._bodies[id];
+        return {
+          get innerHTML(){ return b.innerHTML; },
+          set innerHTML(v){ b.innerHTML = v; b._updates++; }
+        };
+      };
+      __StoryWeb.dom.messages = mem;
+      globalThis.__mem44 = mem;
+      __StoryWeb.dom.memBody = { innerHTML: '', scrollTop: 0, scrollHeight: 0 };
+      __StoryWeb.state.settings.viewMode = 'chat';
+      document.createElement = function(){ return { style:{}, className:'', textContent:'', parentNode:null }; };
+      globalThis.TextDecoder = function(){ this.decode = function(v){ return v ? String(v.__str || '') : ''; }; };
+      globalThis.fetch = function(){
+        return Promise.resolve({ ok: true, body: { getReader: function(){ return { read: function(){ return Promise.resolve({ done: true }); } }; } } });
+      };
+    })();
+    """)
+
+    # 전송: sendMessage와 runStream 시작이 각각 scheduleBottomPin() → 두 번째가 첫 타이머를 취소하고 80ms 타이머 1개만 남긴다
+    js_async(r44, "__StoryWeb.sendMessage('*지팡이를 들었다.*')")
+    after44 = r44j("""(function(){
+      return {
+        toCount: __to44.length,
+        firstCancelled: __to44[0] ? __to44[0].cancelled : null,
+        secondCancelled: __to44[1] ? __to44[1].cancelled : null,
+        firstMs: __to44[0] ? __to44[0].ms : null,
+        secondMs: __to44[1] ? __to44[1].ms : null,
+        scrollCalls: __scrollToCalls44.length,
+        lastScroll: __scrollToCalls44.length ? __scrollToCalls44[__scrollToCalls44.length - 1] : null,
+        busy: __StoryWeb.state.busy,
+        streaming: __StoryWeb.state.streaming
+      };
+    })()""")
+    check("v1.8.3 전송 E2E: sendMessage·runStream 시작이 각각 80ms scheduleBottomPin() 예약(타이머 2개 중 첫 번째는 cancelBottomPin으로 취소 · 활성 타이머 1개만 ms=80) · 시작 scrollToBottom(true)는 scrollHeight 2000으로 이동 · 전송 후 busy/streaming 해제",
+          after44.get("toCount") == 2
+          and after44.get("firstCancelled") is True and after44.get("secondCancelled") is False
+          and after44.get("firstMs") == 80 and after44.get("secondMs") == 80
+          and after44.get("scrollCalls") == 2
+          and after44.get("lastScroll") == {"x": 0, "y": 2000}
+          and after44.get("busy") is False and after44.get("streaming") is False,
+          json.dumps(after44, ensure_ascii=False))
+
+    # 사용자가 위로 스크롤하지 않음(바닥) → 80ms 타이머가 하단으로 한 번 더 맞추고, rAF에서 한 번 더 확인해 맞춘다
+    pinA44 = r44j("""(function(){
+      __scrollToCalls44 = []; __raf44 = [];
+      window.scrollY = 1200;
+      __to44[1].fn();
+      var afterTimer = __scrollToCalls44.length;
+      var rafCount = __raf44.length;
+      if (__raf44.length) __raf44.shift()();
+      return { afterTimer: afterTimer, rafCount: rafCount, total: __scrollToCalls44.length, calls: __scrollToCalls44.slice() };
+    })()""")
+    check("v1.8.3 80ms 하단 고정: 사용자가 위로 스크롤하지 않았으면(바닥) 타이머 콜백이 scrollToBottom(true)(0, 2000) 1회 + rAF 콜백에서 isNearBottom() 확인 후 1회 더 = 총 2회 하단 고정",
+          pinA44.get("afterTimer") == 1 and pinA44.get("rafCount") == 1 and pinA44.get("total") == 2
+          and pinA44.get("calls") == [{"x": 0, "y": 2000}, {"x": 0, "y": 2000}],
+          json.dumps(pinA44, ensure_ascii=False))
+
+    # 사용자가 위로 스크롤해 옛 대화를 읽는 중 → 강제로 끌어내리지 않는다 (+160px 경계 · 이전 타이머 취소)
+    pinB44 = r44j("""(function(){
+      __scrollToCalls44 = []; __raf44 = [];
+      window.scrollY = 0;
+      __StoryWeb.scheduleBottomPin();
+      var a = __to44[__to44.length - 1];
+      __StoryWeb.scheduleBottomPin();
+      var b = __to44[__to44.length - 1];
+      var cancelledA = a.cancelled, cancelledB = b.cancelled;
+      b.fn();
+      var up = { scroll: __scrollToCalls44.length, raf: __raf44.length, ms: b.ms, cancelledA: cancelledA, cancelledB: cancelledB };
+      // 경계: 바닥에서 160px 위(미고정) · 159px 위(고정)
+      window.scrollY = 1040; __scrollToCalls44 = []; __raf44 = [];
+      __StoryWeb.scheduleBottomPin();
+      __to44[__to44.length - 1].fn();
+      var at160 = __scrollToCalls44.length;
+      window.scrollY = 1041; __scrollToCalls44 = []; __raf44 = [];
+      __StoryWeb.scheduleBottomPin();
+      __to44[__to44.length - 1].fn();
+      var at159 = __scrollToCalls44.length;
+      var raf159 = __raf44.length;
+      return { up: up, at160: at160, at159: at159, raf159: raf159 };
+    })()""")
+    check("v1.8.3 위로 스크롤 중 보호: 바닥에서 1200px 위(옛 대화 읽는 중)면 80ms 타이머가 아무것도 하지 않음(scroll 0 · rAF 0) · isNearBottom 경계 160px → 미고정, 159px → 고정 · 새 예약은 이전 타이머를 취소(cancelBottomPin)",
+          pinB44.get("up") == {"scroll": 0, "raf": 0, "ms": 80, "cancelledA": True, "cancelledB": False}
+          and pinB44.get("at160") == 0 and pinB44.get("at159") == 1 and pinB44.get("raf159") == 1,
+          json.dumps(pinB44, ensure_ascii=False))
+
+    # updateStreamingMessageDom: 기존 isNearBottom()/scrollToBottom() 동작 유지 (위로 스크롤 시 끌어내리지 않음 · 근접 시에만 따라 내려감 · 핀 예약 없음)
+    updC44 = r44j("""(function(){
+      var m = { id: 987654, role: 'assistant', content: '', variants: [], activeVariant: 0 };
+      __StoryWeb.state.messages.push(m);
+      __StoryWeb.state.streamTargetId = m.id;
+      __StoryWeb.state.streamText = '*톰 리들이 고개를 끄덕였다.* "알겠어."';
+      __mem44._bodies = {};
+      window.scrollY = 0;
+      __scrollToCalls44 = []; __raf44 = [];
+      var toBefore = __to44.length;
+      var r1 = __StoryWeb.updateStreamingMessageDom(m);
+      var body1 = __mem44._bodies[String(m.id)] ? __mem44._bodies[String(m.id)].innerHTML : '';
+      var upScroll = __scrollToCalls44.length;
+      var upRaf = __raf44.length;
+      var upTimers = __to44.length - toBefore;
+      window.scrollY = 1200;
+      var r2 = __StoryWeb.updateStreamingMessageDom(m);
+      var nearScroll = __scrollToCalls44.length - upScroll;
+      var nearCalls = __scrollToCalls44.slice();
+      var nearTimers = __to44.length - toBefore;
+      __StoryWeb.state.streamTargetId = null;
+      __StoryWeb.state.streamText = '';
+      return { r1: r1, r2: r2, hasCaret: body1.indexOf('stream-caret') >= 0, hasText: body1.indexOf('알겠어') >= 0,
+               upScroll: upScroll, upRaf: upRaf, upTimers: upTimers, nearScroll: nearScroll, nearCalls: nearCalls, nearTimers: nearTimers };
+    })()""")
+    check("v1.8.3 updateStreamingMessageDom 불변: 위로 스크롤 중에는 scrollTo 0회(끌어내리지 않음 · 핀 예약 0) · 바닥 근처(scrollY 1200)에서는 기존처럼 scrollToBottom() 1회(0, 2000) · 본문에 스트리밍 텍스트와 stream-caret 표시",
+          updC44.get("r1") is True and updC44.get("r2") is True
+          and updC44.get("hasCaret") is True and updC44.get("hasText") is True
+          and updC44.get("upScroll") == 0 and updC44.get("upRaf") == 0 and updC44.get("upTimers") == 0
+          and updC44.get("nearScroll") == 1 and updC44.get("nearCalls") == [{"x": 0, "y": 2000}]
+          and updC44.get("nearTimers") == 0,
+          json.dumps(updC44, ensure_ascii=False))
 
     # ------------------------------------------------------------------
     print("\n============================================")

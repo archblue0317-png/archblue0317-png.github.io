@@ -10,7 +10,7 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 3;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.8.2';
+var APP_VERSION = '1.8.3';
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
@@ -3296,6 +3296,36 @@ function scrollToBottom(force, opts) {
   }
 }
 
+/* ---------------- v1.8.3: 전송·스트리밍 시작 직후 하단 고정 보강 (iOS Safari 키보드 닫힘 대응) ----------------
+   renderMessages() → scrollToBottom(true) 직후에는 바닥이지만, iOS 가상 키보드가 내려가며
+   뷰포트 높이가 바뀌는 타이밍(약 60~150ms 뒤)에 레이아웃이 한 번 더 흔들릴 수 있어
+   짧은 지연(80ms) 뒤 한 번 더 하단으로 맞춘다. 그 사이 사용자가 위로 스크롤해 옛 대화를
+   읽고 있으면(isNearBottom() false) 강제로 끌어내리지 않는다. */
+var BOTTOM_PIN_DELAY_MS = 80;
+var _bottomPinTimer = null;
+
+function cancelBottomPin() {
+  if (_bottomPinTimer != null) {
+    if (typeof clearTimeout === 'function') { try { clearTimeout(_bottomPinTimer); } catch (e) {} }
+    _bottomPinTimer = null;
+  }
+}
+
+function scheduleBottomPin(delay) {
+  cancelBottomPin();
+  var wait = (typeof delay === 'number' && delay >= 0) ? delay : BOTTOM_PIN_DELAY_MS;
+  _bottomPinTimer = setTimeout(function () {
+    _bottomPinTimer = null;
+    if (!isNearBottom()) return; // 사용자가 위로 스크롤해 옛 대화를 읽는 중이면 끌어내리지 않는다
+    scrollToBottom(true);
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(function () {
+        if (isNearBottom()) scrollToBottom(true);
+      });
+    }
+  }, wait);
+}
+
 /* ---------------- v1.8.2: ⬇️ 최신 대화로 퀵 스크롤 버튼 ----------------
    문서 스크롤이 바닥에서 SCROLL_BOTTOM_SHOW_PX 이상 위로 올라가면 입력창 위 오른쪽에
    둥근 버튼이 뜨고, 누르면 부드럽게 맨 아래로 내려가며, 바닥에 도착하면 다시 숨는다. */
@@ -3694,6 +3724,7 @@ async function runStream(targetMsg, mode, turn, opts) {
   updateBusyUI();
   renderMessages();
   scrollToBottom(true);
+  scheduleBottomPin();
   showStatus((mode === 'send' ? '생성 중… (' : '다시 생성 중… (') + modelLabel(state.settings.model) + ')');
 
   var startModel = state.settings.model;
@@ -3855,6 +3886,7 @@ async function sendMessage(text) {
   state.messages.push(asstMsg);
   state.openActionsId = asstMsg.id;
   scrollToBottom(true);
+  scheduleBottomPin();
 
   await runStream(asstMsg, 'send', turn);
 }
@@ -11720,6 +11752,10 @@ if (typeof globalThis !== 'undefined') {
     scheduleScrollBottomUpdate: scheduleScrollBottomUpdate,
     onScrollBottomClick: onScrollBottomClick,
     scrollToBottom: scrollToBottom,
+    /* v1.8.3: 전송·스트리밍 시작 후 하단 고정 보강 */
+    BOTTOM_PIN_DELAY_MS: BOTTOM_PIN_DELAY_MS,
+    scheduleBottomPin: scheduleBottomPin,
+    cancelBottomPin: cancelBottomPin,
     saveEdit: saveEdit,
     saveEditAndRegenerate: saveEditAndRegenerate,
     openRegenModal: openRegenModal,

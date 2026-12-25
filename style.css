@@ -266,15 +266,10 @@ button { cursor: pointer; }
 .msg {
   position: relative;
   margin: 0 0 26px;
-  /* v1.8.2: iOS Safari 스크롤 가속 — 화면 밖 메시지 행은 렌더링을 건너뛴다 (높이 추정 180px) */
-  content-visibility: auto;
-  contain-intrinsic-size: auto 180px;
-}
-
-/* v1.8.2: 스트리밍 중이거나 편집 중인 메시지는 높이 튐·포커스 이슈가 없도록 항상 렌더링 */
-.msg.is-streaming,
-.msg.is-editing {
-  content-visibility: visible;
+  /* v1.8.3: v1.8.2에서 넣었던 content-visibility: auto · contain-intrinsic-size: auto 180px 제거.
+     iOS Safari가 화면 밖 말풍선 높이를 180px로 어림했다가 실제 높이로 늘리며 대화 전송 직후
+     스크롤이 이전 장면으로 위로 튀어 오르는 원인이 되어 되돌렸다.
+     (스트리밍 부분 DOM 갱신 + _msgHtmlCache만으로도 충분히 빠르다.) */
 }
 
 .msg.assistant .msg-content {
