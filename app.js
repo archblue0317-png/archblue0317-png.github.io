@@ -10,7 +10,7 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 3;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.8.3';
+var APP_VERSION = '1.9.0';
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
@@ -210,6 +210,40 @@ var POV_SYSTEM_PROMPT = `너는 장편 인터랙티브 소설의 '내면 연기 
 - 3~5문단의 가볍고 읽기 좋은 분량. 문단 사이는 빈 줄로 구분한다.
 - 맨 마지막 줄에 정확히 \`💭 한 줄 속마음: (한 문장)\` 형식으로 그 인물의 지금 심정을 한 줄 요약하라.
 - 인사말·설명·메타 발언 없이 속마음 본문만 출력한다.`;
+
+/* ---------------- v1.9.0: 📔 /속마음일기 심층 심리 일기 · ⚡ /이벤트 돌발 국면 ---------------- */
+var DIARY_TEMPERATURE = 0.95;
+var DIARY_MAX_TOKENS = 1400;
+var SLASH_DIARY_COMMAND = '속마음일기';
+var SLASH_EVENT_COMMAND = '이벤트';
+var SLASH_DIARY_MAX = 12;              /* /속마음일기 인물 선택 칩 최대 개수 */
+var INNER_PSYCHE_HEADER = '[인물별 숨은 내면 심리 — 정보 비대칭 엄수]';
+
+/* 8종 돌발 이벤트 프리셋 — 슬래시 칩·파서·디렉션 공용 */
+var EVENT_PRESETS = [
+  { key: 'love', trigger: '연애', label: '연애', emoji: '💕', desc: '설렘·고백 직전·단둘만의 밀착', keywords: ['연애', '설렘', '고백', '밀착', '로맨스', '심쿵', '두근'] },
+  { key: 'comic', trigger: '코믹', label: '코믹', emoji: '😂', desc: '황당한 실수·유쾌한 오해·대참사 웃음', keywords: ['코믹', '황당', '오해', '웃음', '개그', '웃겨', '빵 터'] },
+  { key: 'tension', trigger: '텐션', label: '텐션', emoji: '🔥', desc: '극도의 긴장감·숨 막히는 시선·아슬아슬한 성적 긴장감', keywords: ['텐션', '긴장감', '아슬아슬', '숨 막히', '숨막히'] },
+  { key: 'horror', trigger: '공포·극한', label: '공포·극한', emoji: '😱', desc: '섬뜩한 괴이·생사 위기·고립과 탈출', keywords: ['공포', '극한', '괴이', '생사', '위기', '고립', '탈출'] },
+  { key: 'discord', trigger: '불화', label: '불화', emoji: '⚡', desc: '정면 충돌·날 선 대립·신뢰 균열', keywords: ['불화', '충돌', '대립', '균열', '싸움', '다툼', '삐걱'] },
+  { key: 'rumor', trigger: '구설', label: '구설', emoji: '🗣️', desc: '소문·모함·오해 확산·공개 위기', keywords: ['구설', '소문', '모함', '확산', '입방아'] },
+  { key: 'jealousy', trigger: '질투', label: '질투', emoji: '🐍', desc: '독점욕·은근한 견제·삼각 긴장', keywords: ['질투', '독점', '견제', '삼각'] },
+  { key: 'random', trigger: '랜덤', label: '랜덤', emoji: '🎲', desc: '현재 맥락·인물 심리에 가장 극적인 변수를 AI가 선택', keywords: ['랜덤', '무작위', '아무거나'] }
+];
+var EVENT_CUSTOM_PRESET = { key: 'custom', trigger: '', label: '자유', emoji: '✨', desc: '사용자가 직접 지정한 돌발 상황', keywords: [] };
+
+var DIARY_SYSTEM_PROMPT = `너는 장편 인터랙티브 소설의 '심층 심리 일기 작가'다. 주어진 [대상 인물] 한 사람의 가장 깊은 안쪽에서만 들리는 진짜 속마음을, 그 인물 본인의 1인칭 고백 일기로 쓴다.
+
+규칙:
+- 반드시 그 인물의 1인칭 시점("나")으로 쓴다. 서술자나 주인공 시점으로 돌아가지 마라.
+- 표면 감정(고마움·호감·설렘 같은 무난한 느낌)에 머물지 마라. 부끄러움, 두려움, 열등감, 자존심의 상처, 무의식 저편에 억눌러 온 질투·집착·욕망까지 — 본인도 차마 입 밖에 못 내는 솔직한 내면을 고백하듯 파고들어 적어라.
+- 그 인물의 성격·특징(traits)과 주인공과의 관계·태도(attitude), 알려진 사실(facts)에 담긴 본질은 절대 무너뜨리지 마라. 오만한 인물은 끝까지 오만하고, 순박한 인물은 순박한 채로 아프다.
+- 그 인물의 말투·어휘·생각 버릇을 살려, 일기장에 혼자 적어 내려가는 듯 생생하게 쓴다.
+- 당신은 자신이 직접 그 자리에 있었거나 주인공에게 직접 들은 사건만 압니다. 당신이 없는 곳에서 주인공이 겪은 일상·다른 사람과 나눈 대화는 절대 알 수 없으며, 지켜본 것처럼 쓰지 마세요.
+- 4~6문단의 깊이 있는 분량. 문단 사이는 빈 줄로 구분한다.
+- 출력은 반드시 아래 JSON 객체 하나만: {"diaryText": "(심층 일기 본문)", "psycheSummary": "(이 인물의 행동을 움직이는 핵심 내면 동인 1~2줄 요약)"}
+- psycheSummary는 본편에서 이 인물의 행동·대사·미묘한 반응 밑바닥에 흐를 가장 핵심적인 내면 동인을 1~2줄로 압축한다.
+- 코드 펜스·설명·인사 없이 JSON만 출력한다.`;
 
 /* ---------------- 작은 유틸 (순수 함수) ---------------- */
 
@@ -730,6 +764,34 @@ function buildSystemPrompt(scenario, settings, memory, related, introText) {
   var entities = (memory.entities || []).filter(function (e) { return e.active !== 0; }).slice(0, 30);
   if (entities.length) {
     parts.push('\n══════════ [주요 인물·개체 기억] ══════════\n' + entities.map(describeEntity).join('\n'));
+  }
+
+  /* v1.9.0: 인물별 숨은 내면 심리(/속마음일기로 쌓인 psycheSummary) — 정보 비대칭 엄수.
+     관련 소환된 인물이나 최근 대화에서 언급된 인물에게만 주입하고, 돌발 이벤트 턴에는 전체를 적극 활용하게 한다. */
+  var promptMsgsForPsyche = (typeof state !== 'undefined' && state && state.messages) || [];
+  var recentUserTextsForPsyche = [];
+  var latestUserForPsyche = null;
+  for (var pi = promptMsgsForPsyche.length - 1; pi >= 0; pi--) {
+    var pm = promptMsgsForPsyche[pi];
+    if (!pm || pm.kind === 'status' || pm.kind === 'diary' || pm.kind === 'intro') continue;
+    if (pm.role !== 'user') continue;
+    if (!latestUserForPsyche) latestUserForPsyche = pm;
+    var ptx = currentContent(pm);
+    if (ptx && ptx.trim()) recentUserTextsForPsyche.push(ptx);
+    if (recentUserTextsForPsyche.length >= 2) break;
+  }
+  var eventTurnActive = !!(latestUserForPsyche && latestUserForPsyche.eventTag);
+  var psycheQueryText = recentUserTextsForPsyche.join('\n') + '\n' + (((related && related.keywords) || []).join(' '));
+  var psycheEnts = selectInnerPsycheEntities(memory, related, psycheQueryText, eventTurnActive);
+  if (psycheEnts.length) {
+    var psycheLines = psycheEnts.map(function (e) {
+      var pt = innerPsycheText(e);
+      var tn = (e.innerPsycheTurn ? (' · T.' + e.innerPsycheTurn + ' 갱신') : '');
+      return '- ' + (e.name || '인물') + tn + ': ' + clip(pt, 320);
+    });
+    parts.push('\n\n══════════ ' + INNER_PSYCHE_HEADER + ' ══════════\n' + psycheLines.join('\n') +
+      '\n- 이 내면 심리는 오직 그 인물 본인의 행동·대사·미묘한 반응에만 은근히 반영하며, 다른 캐릭터들은 절대 알지 못한다. 이 내면 동인 때문에 원작에 없던 돌발 행동이나 관계 변화가 자연스럽게 일어날 수 있다.' +
+      '\n- 이것은 그 인물 혼자만의 비밀이다. 다른 인물의 대사·생각·지문에 이 내면을 섞거나, 다른 인물이 알고 있는 척하게 하지 마라.');
   }
 
   var fs = sortUnresolved(memory.foreshadowing).slice(0, 15);
@@ -2417,6 +2479,9 @@ var state = {
   povLastId: null,
   povAroundTurn: 0,
   povContextItem: '',
+  /* v1.9.0: 📔 /속마음일기 · ⚡ /이벤트 슬래시 단축어 */
+  diaryBusy: false,
+  slashSuggest: null,
   /* v1.6.0: 🎭 말풍선 화자 1탭 변경 · 🛏️ 나만의 방(마이룸) */
   speakerPick: null,
   /* v1.6.1: ✂️ 사진 크롭 조절 상태 · 👤 프로필 사진 크게 보기 라이트박스 */
@@ -2440,7 +2505,7 @@ var state = {
 var DOM_IDS = [
   'btnSettings', 'btnStories', 'btnArchive', 'btnRoom', 'modelSelect', 'btnTheme', 'btnMemory', 'memDot',
   'story', 'btnLoadOlder', 'btnScrollBottom', 'messages', 'statusBar', 'statusText',
-  'suggestBar', 'btnExpandInput', 'btnAction', 'btnViewMode', 'input', 'btnSuggest', 'btnSend', 'btnStop',
+  'suggestBar', 'slashSuggestBar', 'btnExpandInput', 'btnAction', 'btnViewMode', 'input', 'btnSuggest', 'btnSend', 'btnStop',
   'expandModal', 'expandComposerSheet', 'expandInput', 'btnExpandAction', 'btnExpandClose', 'btnExpandSend',
   'regenModal', 'regenSheet', 'regenUserInput', 'regenDirectionInput', 'btnRegenClose', 'btnRegenSubmit', 'btnRegenAction',
   'branchModal', 'branchSheet', 'branchTitleInput', 'branchOlderNote', 'btnBranchClose', 'btnBranchSubmit',
@@ -2905,7 +2970,7 @@ function formatApproxKrw(costUsd) {
 
 function buildMetaParts(m) {
   var parts = [];
-  if (!m || m.role === 'user' || m.kind === 'status') return parts;
+  if (!m || m.role === 'user' || m.kind === 'status' || m.kind === 'diary') return parts;
   if (m.turnNum > 0) parts.push('T.' + m.turnNum);
   if (m.model) parts.push(modelLabel(m.model));
   var av = activeVariant(m);
@@ -3035,6 +3100,10 @@ function msgHtmlCacheKey(m, lastRegenId) {
   ].join(',');
   var ilSig = il ? [il.id, il.dataUrl ? il.dataUrl.length : 0, il.motion !== false ? 1 : 0, il.costUsd != null ? il.costUsd : '', il.turnNum || 0, il.model || ''].join(',') : '';
   if (job) ilSig += '|gen:' + (job.model || '');
+  /* v1.9.0: 심층 일기 카드 · 돌발 이벤트 배지도 캐시 키에 반영 */
+  var diarySig = (m.kind === 'diary') ? [m.entityId != null ? m.entityId : '', m.entityName || '', m.diaryPending ? 1 : 0,
+    (m.psycheSummary || '').length + ':' + cacheContentHash(m.psycheSummary || ''), m.costUsd != null ? m.costUsd : '', m.createdAt || ''].join(',') : '';
+  var eventSig = m.eventTag ? [m.eventTag.key || '', m.eventTag.label || '', m.eventTag.emoji || '', m.eventTag.detail || ''].join(',') : '';
   return [
     'id=' + m.id,
     'content=' + content.length + ':' + cacheContentHash(content),
@@ -3050,6 +3119,8 @@ function msgHtmlCacheKey(m, lastRegenId) {
     'var=' + (m.activeVariant || 0) + '/' + (Array.isArray(m.variants) ? m.variants.length : 0),
     'meta=' + meta,
     'il=' + ilSig,
+    'diary=' + diarySig,
+    'event=' + eventSig,
     'ov=' + speakerOverridesSignature(m.speakerOverrides)
   ].join('|');
 }
@@ -3074,6 +3145,8 @@ function buildMessageHtml(m, lastRegenId) {
   var content = isStreaming ? state.streamText : currentContent(m);
   var cls = 'msg ' + (isUser ? 'user' : 'assistant');
   if (m.kind === 'intro') cls += ' intro';
+  if (m.kind === 'diary') cls += ' msg-diary';
+  if (m.eventTag) cls += ' msg-event';
   if (isStreaming) cls += ' is-streaming';
   if (editing) cls += ' is-editing';
   var html = '<article class="' + cls + '" data-msg-id="' + m.id + '">';
@@ -3088,9 +3161,15 @@ function buildMessageHtml(m, lastRegenId) {
       '<button class="btn tiny" type="button" data-act="cancel-edit">취소</button></div></div>';
   } else if (isStatus) {
     html += '<pre class="status-box">' + esc(content) + '</pre>';
+  } else if (m.kind === 'diary') {
+    /* v1.9.0: 접이식 심층 속마음 일기 카드 */
+    html += renderDiaryCardInner(m);
   } else if (isUser) {
-    /* v1.4.2: 채팅·나레이션형에서는 오른쪽 정렬 플레이어 말풍선 + 이름·아바타 */
-    if (isChatView()) {
+    /* v1.9.0: 돌발 이벤트 메시지는 말풍선 대신 깔끔한 발동 배지로 표시 */
+    if (m.eventTag) {
+      html += renderEventBadgeHtml(m.eventTag);
+    } else if (isChatView()) {
+      /* v1.4.2: 채팅·나레이션형에서는 오른쪽 정렬 플레이어 말풍선 + 이름·아바타 */
       html += renderNarrativeFor(content, { user: true });
     } else {
       html += '<div class="bubble">' + renderNarrative(content) + '</div>';
@@ -3397,7 +3476,7 @@ function showToast(message, type, ms) {
 
 function updateBusyUI() {
   if (!dom.btnSend) return;
-  var generating = state.busy || state.streaming;
+  var generating = state.busy || state.streaming || state.diaryBusy;
   dom.btnSend.hidden = generating;
   dom.btnStop.hidden = !state.streaming;
   dom.btnSend.disabled = generating || state.summarizing || state.compacting;
@@ -3659,14 +3738,30 @@ function buildContext(targetMsg, opts) {
   var list = state.messages.slice().sort(function (a, b) { return a.id - b.id; });
   var introParts = [];
   var history = [];
+  /* v1.9.0: 마지막 user 메시지가 돌발 이벤트면 그 이벤트만 이번 요청의 system 지시로 주입한다.
+     (돌발 이벤트·심층 일기 메시지는 일반 대화 기록에 누출하지 않는다) */
+  var lastUserMsg = null;
+  for (var lu = list.length - 1; lu >= 0; lu--) {
+    var lm = list[lu];
+    if (lm.id === targetMsg.id) continue;
+    if (lm.kind === 'status' || lm.kind === 'diary' || lm.kind === 'intro') continue;
+    if (lm.role === 'user') lastUserMsg = lm;
+    if (lm.role === 'user' || lm.role === 'assistant') break;
+  }
+  var eventTrigger = (lastUserMsg && lastUserMsg.eventTag) ? lastUserMsg : null;
+  var eventDirective = eventTrigger ? buildEventDirective(eventTrigger.eventTag) : '';
   for (var i = 0; i < list.length; i++) {
     var m = list[i];
     if (m.id === targetMsg.id) continue;
     if (m.kind === 'status') continue;
+    /* v1.9.0: kind === 'diary' 심층 일기는 본편·다른 인물 프롬프트로 새지 않게 여기서 제외한다 */
+    if (m.kind === 'diary') continue;
     var c = currentContent(m);
     if (!c || !c.trim()) continue;
     if (m.kind === 'intro') { introParts.push(c); continue; }
     if (m.role !== 'user' && m.role !== 'assistant') continue;
+    /* v1.9.0: 돌발 이벤트 메시지의 일회성 메타 명령은 기록에 남기지 않는다 (현재 이벤트만 아래 system 지시로) */
+    if (m.role === 'user' && m.eventTag) continue;
     history.push({ role: m.role, content: c });
   }
   var win = Math.max(4, parseInt(settings.historyWindow, 10) || 32);
@@ -3683,6 +3778,10 @@ function buildContext(targetMsg, opts) {
   }
   var recentForQuery = history.slice(-4).map(function (x) { return x.content.slice(0, 600); });
   var queryText = (lastUserText || '') + '\n' + recentForQuery.join('\n');
+  /* v1.9.0: 이벤트 종류·내용도 관련 기억 소환 키워드에 포함한다 */
+  if (eventTrigger && eventTrigger.eventTag) {
+    queryText = (queryText + '\n' + (eventTrigger.rawCommand || eventBadgeText(eventTrigger.eventTag)) + '\n' + eventDirective).trim();
+  }
 
   var currentTurn = maxTurn();
   var activeEvents = (state.memory.events || []).filter(function (e) { return e.active !== 0; }).slice().sort(function (a, b) {
@@ -3697,6 +3796,10 @@ function buildContext(targetMsg, opts) {
 
   var msgs = [{ role: 'system', content: system }];
   for (var k = 0; k < history.length; k++) msgs.push(history[k]);
+  /* v1.9.0: 돌발 이벤트 요청의 마지막 system 지시 — 이번 답변에만 개연성 있는 새 국면을 전개하라는 디렉션 */
+  if (eventDirective) {
+    msgs.push({ role: 'system', content: eventDirective });
+  }
   /* 재생성 방향 지시는 이번 요청 프롬프트에만 넣고 대화 기록에는 저장하지 않는다 */
   var direction = (opts && opts.direction) ? String(opts.direction).trim() : '';
   if (direction) {
@@ -3848,7 +3951,21 @@ function touchScenario() {
 }
 
 async function sendMessage(text) {
-  if (state.busy || state.streaming || state.summarizing || state.compacting) return;
+  if (state.busy || state.streaming || state.summarizing || state.compacting || state.diaryBusy) return;
+  var rawText = String(text == null ? '' : text);
+  /* v1.9.0: /속마음일기 [인물] — 본편 AI 턴을 소모하지 않고 심층 일기만 생성한다 */
+  var slash = parseSlashCommand(rawText);
+  if (slash && slash.type === 'diary') {
+    if (!slash.target) {
+      if (dom.input) dom.input.value = '/' + SLASH_DIARY_COMMAND + ' ';
+      updateSlashSuggest(true);
+      showToast('📔 속마음을 읽을 인물을 골라 주세요.', '', 2200);
+      return null;
+    }
+    return runDiaryCommandByName(slash.target);
+  }
+  var eventTag = (slash && slash.type === 'event') ? slash.tag : null;
+  var shownText = eventTag ? (eventBadgeText(eventTag) + (eventTag.detail ? ' — ' + eventTag.detail : '')) : rawText;
   state.busy = true;
   state.editingId = null;
   updateBusyUI();
@@ -3859,10 +3976,15 @@ async function sendMessage(text) {
   var activeSid = state.activeScenarioId;
 
   var userMsg = {
-    scenarioId: activeSid, turnNum: turn, role: 'user', content: text, model: model,
+    scenarioId: activeSid, turnNum: turn, role: 'user', content: shownText, model: model,
     createdAt: ts, kind: 'chat',
-    variants: [{ content: text, model: model, createdAt: ts }], activeVariant: 0
+    variants: [{ content: shownText, model: model, createdAt: ts }], activeVariant: 0
   };
+  if (eventTag) {
+    /* v1.9.0: 돌발 이벤트 배지 표시용 태그 — 원문 명령은 rawCommand에만 보관 */
+    userMsg.eventTag = eventTag;
+    userMsg.rawCommand = rawText;
+  }
   try {
     userMsg.id = await dbAdd('messages', userMsg);
   } catch (e) {
@@ -3892,24 +4014,43 @@ async function sendMessage(text) {
 }
 
 async function onSendClick() {
-  if (state.busy || state.streaming) return;
+  if (state.busy || state.streaming || state.diaryBusy) return;
   if (state.summarizing) { showToast('기억 정리를 마친 뒤에 보내 주세요.'); return; }
   var text = dom.input.value.trim();
   if (!text) return;
   if (text === '/상태') {
     dom.input.value = '';
     autoGrowInput();
+    hideSlashSuggest();
     await addStatusExchange();
     return;
+  }
+  /* v1.9.0: /속마음일기 — 대상이 없거나 못 찾으면 인물 선택 칩을 띄우고 입력을 남긴다 */
+  var slash = parseSlashCommand(text);
+  if (slash && slash.type === 'diary') {
+    if (!slash.target) {
+      dom.input.value = '/' + SLASH_DIARY_COMMAND + ' ';
+      autoGrowInput();
+      updateSlashSuggest(true);
+      showToast('📔 속마음을 읽을 인물을 골라 주세요.', '', 2200);
+      return;
+    }
+    if (!resolveDiaryTargetEntity(slash.target)) {
+      updateSlashSuggest(true);
+      showToast('📔 "' + clip(slash.target, 20) + '" 인물을 찾지 못했어요.', 'error', 2400);
+      return;
+    }
   }
   if (!ensureApiKey()) return;
   dom.input.value = '';
   autoGrowInput();
+  hideSlashSuggest();
   startStreamingSend(text);
 }
 
 function startStreamingSend(text) {
   clearSuggestions();
+  hideSlashSuggest();
   sendMessage(text).catch(function (e) {
     state.busy = false; state.streaming = false; updateBusyUI();
     showToast(e.message || String(e), 'error', 5000);
@@ -5758,7 +5899,7 @@ function ebookBlocksFromText(raw) {
 function composeEbookModel(messages, illustrations, scenario, memory) {
   scenario = scenario || {};
   var sorted = (messages || []).filter(function (m) {
-    return m && m.kind !== 'status' && String(currentContent(m) || '').trim();
+    return m && m.kind !== 'status' && m.kind !== 'diary' && String(currentContent(m) || '').trim();
   }).slice().sort(function (a, b) { return (a.id || 0) - (b.id || 0); });
   var byIdx = {};
   var attachedIllust = {};
@@ -6553,7 +6694,7 @@ function buildSuggestPrompt() {
   var sc = state.scenario || {};
   var w = sc.world || {};
   var recent = state.messages.filter(function (m) {
-    return m.kind !== 'status' && m.kind !== 'intro' && currentContent(m).trim();
+    return m.kind !== 'status' && m.kind !== 'intro' && m.kind !== 'diary' && currentContent(m).trim();
   }).slice(-6);
   var conv = recent.map(function (m) {
     var c = currentContent(m).trim();
@@ -6645,7 +6786,7 @@ async function summarizePending(manual) {
       var all = await getAllMessages(state.activeScenarioId);
       var lastSum = state.scenario.lastSummarizedTurn || 0;
       var fresh = all.filter(function (m) {
-        return m.kind !== 'status' && m.kind !== 'intro' && (m.turnNum || 0) > lastSum && (m.turnNum || 0) > 0 && currentContent(m).trim();
+        return m.kind !== 'status' && m.kind !== 'intro' && m.kind !== 'diary' && (m.turnNum || 0) > lastSum && (m.turnNum || 0) > 0 && currentContent(m).trim();
       });
       var turns = [];
       fresh.forEach(function (m) { if (turns.indexOf(m.turnNum) === -1) turns.push(m.turnNum); });
@@ -7464,7 +7605,7 @@ function graphTextHasToken(text, tok) {
 }
 
 function graphEntityMessageMentions(entity, m) {
-  if (!m || m.kind === 'status' || m.kind === 'intro') return false;
+  if (!m || m.kind === 'status' || m.kind === 'intro' || m.kind === 'diary') return false;
   var tokens = graphEntityCountTokens(entity);
   if (!tokens.length) return false;
   var c = String(currentContent(m) || '').toLowerCase();
@@ -7659,6 +7800,7 @@ function relDetailHtml(e) {
     '<p class="rel-detail-line"><b>관계·태도</b> ' + esc(clip(String(e.attitude || '').trim() || '아직 기록된 관계·태도가 없어요.', 140)) + '</p>' +
     '<p class="rel-detail-line"><b>특징</b> ' + esc(clip(String(e.traits || '').trim() || '—', 120)) + '</p>' +
     '<p class="rel-detail-line"><b>최신 사실</b> ' + esc(facts.length ? facts.join(' · ') : '—') + '</p>' +
+    (innerPsycheText(e) ? '<p class="rel-detail-line rel-detail-psyche"><b>🧠 숨은 내면 동인</b> ' + esc(clip(innerPsycheText(e), 130)) + '</p>' : '') +
     '<div class="rel-detail-actions">' +
       '<button class="btn primary tiny" type="button" data-mem-act="open-pov" data-pov-entity="' + e.id + '">👁️ 이 인물 시선 속마음 보기</button>' +
       '<button class="btn tiny" type="button" data-mem-act="show-entity-card">📋 목록 카드로 보기</button>' +
@@ -7830,7 +7972,7 @@ function selectPovContext(entity, opts) {
   var around = parseInt(opts.aroundTurn, 10);
   if (!isFinite(around) || around <= 0) around = 0;
   var msgs = (state.messages || []).slice().sort(function (a, b) { return (a.id || 0) - (b.id || 0); })
-    .filter(function (m) { return m && m.kind !== 'status' && m.kind !== 'intro' && String(currentContent(m) || '').trim(); });
+    .filter(function (m) { return m && m.kind !== 'status' && m.kind !== 'intro' && m.kind !== 'diary' && String(currentContent(m) || '').trim(); });
   var maxT = maxTurn();
   var tokens = povEntityTokens(entity);
   var appearances = [];
@@ -7893,8 +8035,9 @@ function povLineForMessage(m) {
   return 'T.' + turn + ' 장면: ' + text;
 }
 
-function buildPovPrompt(entity, ctx) {
-  ctx = ctx || selectPovContext(entity);
+/* v1.9.0: buildPovPrompt·buildDiaryPrompt가 함께 쓰는 정보 비대칭 컨텍스트 블록.
+   selectPovContext가 고른 ‘이 인물이 마지막으로 마주친 시점(anchorTurn)’까지만 넘긴다. */
+function buildPovContextBase(entity, ctx) {
   var sc = state.scenario || {};
   var persona = sc.persona || {};
   var w = sc.world || {};
@@ -7960,11 +8103,38 @@ function buildPovPrompt(entity, ctx) {
     lines.push('[마지막으로 마주친 시점의 대화 — 없음]');
     lines.push('(이 인물이 등장한 대화 기록 없음)');
   }
+  return lines;
+}
+
+function buildPovPrompt(entity, ctx) {
+  ctx = ctx || selectPovContext(entity);
+  var name = entityDisplayName(entity) || entity.name || '인물';
+  var anchorTurn = ctx.anchorTurn || 0;
+  var lines = buildPovContextBase(entity, ctx);
   lines.push('');
   var basis = anchorTurn > 0
     ? ('T.' + anchorTurn + '에 ' + name + '이(가) 주인공과 마지막으로 함께했던 장면')
     : ('지금 이 순간');
   lines.push(basis + '을 기준으로, ' + name + '의 머릿속에서만 들리는 속마음을 써라. 반드시 ' + name + ' 본인의 1인칭 시점("나")으로, ' + name + '의 성격과 태도·말투를 유지한 채, 자신이 직접 그 자리에 있었거나 주인공에게 직접 들은 일만 바탕으로 주인공이 보지 못한 숨은 의도·감정·오해·진짜 평가를 3~5문단의 속마음(일기)으로 쓰고, 마지막 줄에 \`💭 한 줄 속마음: (한 문장)\` 을 붙여라.');
+  return lines.join('\n');
+}
+
+/* v1.9.0: /속마음일기 [인물] — 표면 감정을 넘어 억눌린 내면까지 파고드는 심층 고백 일기 */
+function buildDiaryPrompt(entity, ctx) {
+  ctx = ctx || selectPovContext(entity);
+  var name = entityDisplayName(entity) || entity.name || '인물';
+  var anchorTurn = ctx.anchorTurn || 0;
+  var lines = buildPovContextBase(entity, ctx);
+  var prev = innerPsycheText(entity);
+  if (prev) {
+    lines.push('');
+    lines.push('[이전에 요약된 내면 동인 — 참고] ' + clip(prev, 260));
+  }
+  lines.push('');
+  var basis = anchorTurn > 0
+    ? ('T.' + anchorTurn + '에 ' + name + '이(가) 주인공과 마지막으로 함께했던 장면')
+    : ('지금 이 순간');
+  lines.push(basis + '을 기준으로, ' + name + '이(가) 차마 입 밖에 내지 못하는 가장 깊은 속마음을 써라. 반드시 ' + name + ' 본인의 1인칭 시점("나") 고백 일기로, ' + name + '의 성격과 태도·말투를 유지한 채, 자신이 직접 그 자리에 있었거나 주인공에게 직접 들은 일만 바탕으로 — 표면 감정(고마움·호감)에 머물지 말고 부끄러움·두려움·열등감·자존심의 상처·무의식 저편에 억눌러 온 질투·집착·욕망까지 솔직하게 파고들어 적어라. 그리고 이 인물의 행동을 움직이는 핵심 내면 동인을 1~2줄 psycheSummary로 압축해, 아래 JSON 형식 하나로만 출력하라: {"diaryText": "...", "psycheSummary": "..."}');
   return lines.join('\n');
 }
 
@@ -7974,6 +8144,101 @@ function buildPovMessages(entity, ctx) {
     { role: 'system', content: FICTION_CREATIVE_FRAMING + '\n\n' + POV_SYSTEM_PROMPT },
     { role: 'user', content: buildPovPrompt(entity, ctx) }
   ];
+}
+
+function buildDiaryMessages(entity, ctx) {
+  ctx = ctx || selectPovContext(entity);
+  return [
+    { role: 'system', content: FICTION_CREATIVE_FRAMING + '\n\n' + DIARY_SYSTEM_PROMPT },
+    { role: 'user', content: buildDiaryPrompt(entity, ctx) }
+  ];
+}
+
+/* v1.9.0: 심층 일기 응답 파서 — JSON 우선, 실패 시 구분자·평문 폴백.
+   반환: { diaryText, psycheSummary } */
+function parseDiaryContent(raw) {
+  var text = String(raw == null ? '' : raw).replace(/\r\n?/g, '\n').trim();
+  if (!text) return { diaryText: '', psycheSummary: '' };
+  /* ① JSON 형식 */
+  var j = extractJson(text);
+  if (j && typeof j === 'object' && !Array.isArray(j)) {
+    var dRaw = j.diaryText != null ? j.diaryText : (j.diary != null ? j.diary : (j.text != null ? j.text : (j.body != null ? j.body : j.content)));
+    var pRaw = j.psycheSummary != null ? j.psycheSummary : (j.psyche != null ? j.psyche : (j.summary != null ? j.summary : (j.coreDriver != null ? j.coreDriver : j.innerPsyche)));
+    var d = String(dRaw == null ? '' : dRaw).trim();
+    var p = String(pRaw == null ? '' : pRaw).trim();
+    if (d || p) return { diaryText: d || text, psycheSummary: clip(p, 320) };
+  }
+  /* ② 구분자·라벨 폴백 (예: '🧠 핵심 내면 동인: ...' / '[심리 요약] ...') */
+  var lines = text.split('\n');
+  var markRe = /^\s*(?:[#>*\-•]\s*)?(?:🧠|💭|📌|◆)?\s*\[?\s*(?:핵심\s*)?(?:내면\s*)?(?:심리\s*)?(?:동인|요약)\s*\]?\s*[:：]?\s*(.*)$/;
+  for (var i = lines.length - 1; i >= 0; i--) {
+    var line = String(lines[i] || '');
+    if (!/동인|심리\s*요약|🧠|📌/.test(line)) continue;
+    var m = markRe.exec(line);
+    if (!m) continue;
+    var val = String(m[1] || '').trim();
+    if (!val) {
+      var rest = [];
+      for (var k = i + 1; k < lines.length; k++) { if (lines[k].trim()) rest.push(lines[k].trim()); }
+      val = rest.join(' ').trim();
+    }
+    if (val) {
+      var before = lines.slice(0, i).join('\n').trim();
+      return { diaryText: before || text, psycheSummary: clip(val, 320) };
+    }
+  }
+  /* ③ '---' 구분선 폴백 */
+  for (var s = lines.length - 1; s >= 0; s--) {
+    if (/^\s*(?:---+|===+|___+)\s*$/.test(lines[s])) {
+      var body2 = lines.slice(0, s).join('\n').trim();
+      var tail = lines.slice(s + 1).join(' ').replace(/\s+/g, ' ').trim();
+      if (body2 && tail) return { diaryText: body2, psycheSummary: clip(tail, 320) };
+      break;
+    }
+  }
+  /* ④ 평문 폴백: 본문 전체 + 마지막 줄을 요약으로 */
+  var lastLine = '';
+  for (var q = lines.length - 1; q >= 0; q--) { if (lines[q].trim()) { lastLine = lines[q].trim(); break; } }
+  return { diaryText: text, psycheSummary: clip(lastLine, 300) };
+}
+
+/* v1.9.0: 인물의 현재 숨은 내면 동인(문자열 또는 객체) */
+function innerPsycheText(entity) {
+  var p = entity && entity.innerPsyche;
+  if (p && typeof p === 'object') return String(p.psycheSummary || p.summary || p.text || '').trim();
+  return String(p == null ? '' : p).trim();
+}
+
+function entityMentionedInText(entity, text) {
+  var low = String(text || '').toLowerCase();
+  if (!low || !entity) return false;
+  var toks = [];
+  try { toks = povEntityTokens(entity); } catch (e) { toks = []; }
+  if (!toks.length) {
+    var nm = String(entityDisplayName(entity) || entity.name || '').toLowerCase().trim();
+    if (nm) toks = [nm];
+  }
+  for (var i = 0; i < toks.length; i++) {
+    var t = String(toks[i] || '').toLowerCase().trim();
+    if (t.length >= 2 && low.indexOf(t) !== -1) return true;
+  }
+  return false;
+}
+
+/* v1.9.0: [인물별 숨은 내면 심리] 블록에 넣을 인물 — 관련 소환된 인물이나 최근 대화에서 언급된 인물만.
+   includeAll(돌발 이벤트 턴)이면 innerPsyche가 있는 인물을 모두(최대 8명) 포함한다. */
+function selectInnerPsycheEntities(memory, related, texts, includeAll) {
+  var ents = ((memory && memory.entities) || []).filter(function (e) { return e && e.active !== 0 && innerPsycheText(e); });
+  if (!ents.length) return [];
+  if (includeAll) return ents.slice(0, 8);
+  var relIds = {};
+  ((related && related.entities) || []).forEach(function (e) { if (e && e.id != null) relIds[e.id] = 1; });
+  var hay = Array.isArray(texts) ? texts.join('\n') : String(texts == null ? '' : texts);
+  var out = [];
+  ents.forEach(function (e) {
+    if (relIds[e.id] || (hay && entityMentionedInText(e, hay))) out.push(e);
+  });
+  return out;
 }
 
 function povCostText(costUsd) {
@@ -8004,13 +8269,16 @@ function renderPovCardHtml(log, entity) {
   var meta = [modelLabel(log.model), cost].filter(Boolean).join(' · ');
   var refNote = (log.currentTurn && log.currentTurn > (log.turn || 0))
     ? '<span class="pov-ref">현재 T.' + log.currentTurn + ' · 마지막 대면 T.' + (log.turn || 0) + ' 기준</span>' : '';
-  return '<article class="pov-card tone-' + tone.key + '" data-pov-id="' + log.id + '">' +
+  var deepBadge = log.deep ? '<span class="badge pov-deep-badge">📔 심층 일기</span>' : '';
+  return '<article class="pov-card tone-' + tone.key + (log.deep ? ' pov-deep' : '') + '" data-pov-id="' + log.id + '">' +
     '<header class="pov-card-head"><span class="badge">T.' + (log.turn || 0) + '</span>' +
       '<b>' + esc(log.title || ((entityDisplayName(entity) || '인물') + '의 속마음')) + '</b>' +
+      deepBadge +
       refNote +
       (when ? '<span class="pov-when">' + esc(when) + '</span>' : '') + '</header>' +
     '<div class="pov-content">' + (bodyHtml || '<p>(내용 없음)</p>') + '</div>' +
     (oneLine ? '<p class="pov-one-line">💭 한 줄 속마음: ' + esc(oneLine) + '</p>' : '') +
+    (log.psycheSummary ? '<p class="pov-psyche">🧠 핵심 내면 동인: ' + esc(log.psycheSummary) + '</p>' : '') +
     (log.sceneSnippet ? '<p class="pov-scene">🎬 ' + esc(log.sceneSnippet) + '</p>' : '') +
     '<footer class="pov-card-foot"><span class="pov-cost">' + esc(meta || '무료 기록') + '</span>' +
       '<button class="btn tiny danger-ghost pov-del-btn" type="button" data-pov-act="del" data-pov-id="' + log.id + '">🗑 삭제</button></footer>' +
@@ -8175,6 +8443,467 @@ async function onPovClick(e) {
   if (!btn) return;
   var act = btn.getAttribute('data-pov-act');
   if (act === 'del') await deletePovLogFlow(btn.getAttribute('data-pov-id'));
+}
+
+/* ============================================================
+   v1.9.0 — 📔 /속마음일기 & ⚡ /이벤트 슬래시 단축어 시스템
+   ============================================================ */
+
+function findEventPreset(key) {
+  var k = String(key == null ? '' : key).trim().toLowerCase();
+  if (!k) return null;
+  for (var i = 0; i < EVENT_PRESETS.length; i++) {
+    if (EVENT_PRESETS[i].key === k || EVENT_PRESETS[i].trigger.toLowerCase() === k) return EVENT_PRESETS[i];
+  }
+  return null;
+}
+
+/* 자유 문장에서 이벤트 종류를 추정한다: 라벨·트리거 → 키워드 순. 못 찾으면 null */
+function matchEventPreset(text) {
+  var s = String(text == null ? '' : text).trim().toLowerCase();
+  if (!s) return null;
+  for (var i = 0; i < EVENT_PRESETS.length; i++) {
+    var p = EVENT_PRESETS[i];
+    if (s === p.label.toLowerCase() || s === p.trigger.toLowerCase()) return p;
+  }
+  for (var j = 0; j < EVENT_PRESETS.length; j++) {
+    var q = EVENT_PRESETS[j];
+    if (s.indexOf(q.label.toLowerCase()) !== -1 || s.indexOf(q.trigger.toLowerCase()) !== -1) return q;
+    for (var k = 0; k < (q.keywords || []).length; k++) {
+      if (q.keywords[k] && s.indexOf(String(q.keywords[k]).toLowerCase()) !== -1) return q;
+    }
+  }
+  return null;
+}
+
+function parseEventCommand(args, raw) {
+  var detail = String(args == null ? '' : args).trim();
+  var preset = null;
+  if (!detail) {
+    preset = EVENT_PRESETS[EVENT_PRESETS.length - 1]; /* 인자 없으면 🎲 랜덤 */
+  } else {
+    preset = matchEventPreset(detail);
+    if (!preset) preset = EVENT_CUSTOM_PRESET;
+  }
+  /* 종류 이름을 그대로 적은 경우(예: '/이벤트 질투')는 detail로 중복 표시하지 않는다 */
+  if (detail && (detail.toLowerCase() === String(preset.trigger || '').toLowerCase() || detail.toLowerCase() === String(preset.label || '').toLowerCase())) detail = '';
+  var tag = {
+    key: preset.key, label: preset.label, emoji: preset.emoji, desc: preset.desc,
+    trigger: preset.trigger || '', detail: detail,
+    raw: String(raw == null ? ('/' + SLASH_EVENT_COMMAND + (detail ? ' ' + detail : '')) : raw)
+  };
+  return { type: 'event', command: SLASH_EVENT_COMMAND, args: String(args == null ? '' : args).trim(), presetKey: preset.key, tag: tag, raw: tag.raw };
+}
+
+/* 슬래시 명령 파서: '/속마음일기 [인물]' · '/이벤트 [종류/내용]' · '/상태' */
+function parseSlashCommand(text) {
+  var raw = String(text == null ? '' : text).trim();
+  if (!raw || raw.charAt(0) !== '/') return null;
+  var m = /^\/([^\s]+)(?:\s+([\s\S]*))?$/.exec(raw);
+  if (!m) return null;
+  var cmd = m[1];
+  var args = String(m[2] == null ? '' : m[2]).trim();
+  if (cmd === SLASH_DIARY_COMMAND) {
+    return { type: 'diary', command: SLASH_DIARY_COMMAND, target: args, raw: raw };
+  }
+  if (cmd === SLASH_EVENT_COMMAND) return parseEventCommand(args, raw);
+  if (cmd === '상태') return { type: 'status', command: '상태', raw: raw };
+  return null;
+}
+
+function eventBadgeText(tag) {
+  if (!tag) return '';
+  return '⚡ 돌발 이벤트 · ' + (tag.emoji || '⚡') + ' ' + (tag.label || '돌발');
+}
+
+/* buildContext가 이번 요청의 마지막에 주입하는 돌발 이벤트 디렉션 */
+function buildEventDirective(tag) {
+  if (!tag) return '';
+  var label = tag.label || '돌발';
+  var emoji = tag.emoji || '⚡';
+  var desc = String(tag.desc || '').trim();
+  var detail = String(tag.detail || '').trim();
+  var lines = [];
+  lines.push('[돌발 이벤트 발동: ' + emoji + ' ' + label + (detail ? (' — ' + detail) : (desc ? (' — ' + desc) : '')) + ']');
+  lines.push('사용자가 일상적이거나 루즈해진 분위기를 단번에 뒤집기 위해 발동한 일회성 돌발 이벤트다. 이번 답변에서 종류(' + label + ')와 내용에 꼭 맞는, 개연성 있는 새 국면(사건·대사·행동)을 즉시 전개하라.');
+  if (desc) lines.push('- 이벤트 결: ' + desc + (detail ? (' / 사용자 내용: ' + detail) : ''));
+  if (tag.key === 'random') lines.push('- 종류는 고정되지 않았다. 현재 맥락·인물들의 숨은 내면 심리(innerPsyche)·현재 세계 상태를 보고 가장 극적인 변수가 될 돌발을 네가 골라라.');
+  if (tag.key === 'custom') lines.push('- 사용자가 직접 적은 돌발 내용을 최우선으로 삼아 장면을 전개하라.');
+  lines.push('- 이미 축적된 인물들의 innerPsyche(숨은 내면 심리)와 현재 세계 상태(장소·날짜·시각·소지품)를 적극 활용해, 왜 지금 이 돌발 사건이 터지는지 납득되게 엮어라.');
+  lines.push('- 이 지시는 이번 답변 한 번에만 적용되는 메타 명령이다. 대사·서술에 "이벤트"·"지시" 같은 메타 표현을 쓰지 말고 소설 본문으로만 보여 주라. 이후 대화 기록에는 이 명령을 남기지 마라.');
+  return lines.join('\n');
+}
+
+/* 입력값이 슬래시 명령 상태인지 판별 */
+function slashCommandQuery(text) {
+  var raw = String(text == null ? '' : text);
+  if (raw.charAt(0) !== '/') return null;
+  var m = /^\/(\S*)(?:\s([\s\S]*))?$/.exec(raw);
+  if (!m) return null;
+  var word = m[1] || '';
+  var rest = String(m[2] == null ? '' : m[2]);
+  var hasSpace = /\s/.test(raw);
+  if (word === SLASH_DIARY_COMMAND) return { mode: 'diary', query: rest.trim() };
+  if (word === SLASH_EVENT_COMMAND) return { mode: 'event', query: rest.trim() };
+  if (!hasSpace) {
+    var cmds = [SLASH_DIARY_COMMAND, SLASH_EVENT_COMMAND, '상태'];
+    for (var i = 0; i < cmds.length; i++) {
+      if (cmds[i].indexOf(word) === 0) return { mode: 'commands', query: word };
+    }
+  }
+  return null;
+}
+
+/* /속마음일기 인물 선택 칩 — 현재 시나리오의 주요·등장 인물, 최근 등장/중요 순 */
+function slashDiaryCandidates(query) {
+  var all = [];
+  try { all = graphOtherEntities((state.memory && state.memory.entities) || []); } catch (e) { all = ((state.memory && state.memory.entities) || []).slice(); }
+  var sorted = [];
+  try { sorted = sortEntitiesForGraph(all); } catch (e2) { sorted = all; }
+  sorted = sorted.filter(function (e) { return e && e.active !== 0; });
+  var q = String(query == null ? '' : query).trim().toLowerCase();
+  if (!q) return sorted.slice(0, SLASH_DIARY_MAX);
+  var qNorm = q.replace(/\s+/g, '');
+  var qStem = '';
+  try { qStem = String(stripParticle(q)).toLowerCase().replace(/\s+/g, ''); } catch (e3) { qStem = qNorm; }
+  return sorted.filter(function (e) {
+    var nm = String(entityDisplayName(e) || e.name || '').toLowerCase();
+    var nmNorm = nm.replace(/\s+/g, '');
+    if (nmNorm && (nmNorm.indexOf(qNorm) !== -1 || qNorm.indexOf(nmNorm) !== -1)) return true;
+    var toks = [];
+    try { toks = povEntityTokens(e); } catch (er) { toks = [nm]; }
+    for (var i = 0; i < toks.length; i++) {
+      var tk = String(toks[i] || '').toLowerCase().replace(/\s+/g, '');
+      if (!tk) continue;
+      if (tk.indexOf(qNorm) !== -1) return true;
+      if (qStem.length >= 2 && (tk.indexOf(qStem) !== -1 || qStem.indexOf(tk) !== -1)) return true;
+    }
+    return false;
+  }).slice(0, SLASH_DIARY_MAX);
+}
+
+/* '/속마음일기 헤르미온느' 같은 직접 입력에서 인물 카드를 찾는다 (조사·공백·별칭 허용) */
+function resolveDiaryTargetEntity(target) {
+  var raw = String(target == null ? '' : target).trim();
+  if (!raw) return null;
+  var cleaned = raw.replace(/^["'“”‘’]+|["'“”‘’]+$/g, '').replace(/[?!.]+$/g, '').trim();
+  if (!cleaned) return null;
+  var cands = [];
+  try { cands = graphOtherEntities((state.memory && state.memory.entities) || []); } catch (e) { cands = ((state.memory && state.memory.entities) || []).slice(); }
+  try { cands = sortEntitiesForGraph(cands); } catch (e2) {}
+  cands = cands.filter(function (e) { return e && e.active !== 0; });
+  function norm(s) { return String(s || '').toLowerCase().replace(/\s+/g, ''); }
+  var q = norm(cleaned);
+  var qStem = '';
+  try { qStem = norm(stripParticle(cleaned)); } catch (e3) { qStem = q; }
+  var i, e, nm;
+  for (i = 0; i < cands.length; i++) {
+    e = cands[i];
+    if (norm(e.name) === q || norm(entityDisplayName(e)) === q) return e;
+  }
+  for (i = 0; i < cands.length; i++) {
+    e = cands[i];
+    var base = '';
+    try { base = norm(stripEntityNameParens(e.name)); } catch (e4) { base = norm(e.name); }
+    if (base && base === q) return e;
+  }
+  for (i = 0; i < cands.length; i++) {
+    e = cands[i];
+    nm = norm(entityDisplayName(e) || e.name);
+    if (nm && q.length >= 2 && (q.indexOf(nm) !== -1 || nm.indexOf(qStem) !== -1)) return e;
+    var toks = [];
+    try { toks = povEntityTokens(e); } catch (er) { toks = []; }
+    for (var k = 0; k < toks.length; k++) {
+      var tk = norm(toks[k]);
+      if (tk.length < 2) continue;
+      if (q === tk || qStem === tk) return e;
+      if (qStem.length >= 2 && tk.indexOf(qStem) !== -1) return e;
+      if (q.length >= 2 && q.indexOf(tk) !== -1) return e;
+    }
+  }
+  return null;
+}
+
+function renderSlashSuggestHtml(info) {
+  if (!info) return '';
+  if (info.mode === 'commands') {
+    var q = info.query || '';
+    var items = [];
+    if (SLASH_DIARY_COMMAND.indexOf(q) === 0) {
+      items.push('<button class="slash-item" type="button" data-slash-cmd="diary"><span class="slash-item-icon">📔</span><span class="slash-item-text"><b>/속마음일기</b><small>인물의 심층 속마음 일기 — 핵심 내면 동인을 본편 연기에 숨은 비밀로 반영</small></span></button>');
+    }
+    if (SLASH_EVENT_COMMAND.indexOf(q) === 0) {
+      items.push('<button class="slash-item" type="button" data-slash-cmd="event"><span class="slash-item-icon">⚡</span><span class="slash-item-text"><b>/이벤트</b><small>돌발 국면 전환 — 8종 이벤트로 분위기를 단번에 뒤집기</small></span></button>');
+    }
+    if ('상태'.indexOf(q) === 0) {
+      items.push('<button class="slash-item" type="button" data-slash-cmd="status"><span class="slash-item-icon">📋</span><span class="slash-item-text"><b>/상태</b><small>현재 세계 상태·인물 관계 요약 보기</small></span></button>');
+    }
+    if (!items.length) return '';
+    return '<div class="slash-head">슬래시 명령</div><div class="slash-list">' + items.join('') + '</div>';
+  }
+  if (info.mode === 'diary') {
+    var list = slashDiaryCandidates(info.query);
+    var html = '<div class="slash-head">📔 /속마음일기 — 누구의 속마음을 읽을까요?<span>탭하면 바로 시작</span></div>';
+    if (list.length) {
+      html += '<div class="slash-chips">' + list.map(function (e) {
+        var nm = entityDisplayName(e) || e.name || '';
+        return '<button class="slash-chip slash-entity-chip" type="button" data-slash-entity="' + e.id + '" title="' + esc(nm + '의 심층 속마음 일기 쓰기') + '">' + (isEntityPinned(e) ? '⭐ ' : '') + esc(nm) + '</button>';
+      }).join('') + '</div>';
+    } else {
+      html += '<div class="slash-empty">맞는 인물이 없어요. 이름을 다르게 적어 보세요.</div>';
+    }
+    return html;
+  }
+  if (info.mode === 'event') {
+    var eh = '<div class="slash-head">⚡ /이벤트 — 어떤 국면을 터뜨릴까요?<span>탭하면 바로 발동 · 뒤에 자유롭게 덧붙여도 돼요</span></div>';
+    eh += '<div class="slash-chips slash-event-chips">' + EVENT_PRESETS.map(function (p) {
+      return '<button class="slash-chip slash-event-chip" type="button" data-slash-event="' + esc(p.key) + '" title="' + esc(p.desc) + '"><span class="slash-event-top"><span class="event-emoji">' + p.emoji + '</span> ' + esc(p.label) + '</span><small>' + esc(p.desc) + '</small></button>';
+    }).join('') + '</div>';
+    return eh;
+  }
+  return '';
+}
+
+function hideSlashSuggest() {
+  state.slashSuggest = null;
+  if (dom.slashSuggestBar) {
+    dom.slashSuggestBar.hidden = true;
+    dom.slashSuggestBar.innerHTML = '';
+  }
+}
+
+function updateSlashSuggest(force) {
+  if (!dom.slashSuggestBar) return false;
+  if (state.busy || state.streaming || state.diaryBusy) { hideSlashSuggest(); return false; }
+  var text = dom.input ? dom.input.value : '';
+  var info = slashCommandQuery(text);
+  if (!info) { hideSlashSuggest(); return false; }
+  var html = renderSlashSuggestHtml(info);
+  if (!html) { hideSlashSuggest(); return false; }
+  state.slashSuggest = info;
+  dom.slashSuggestBar.innerHTML = html;
+  dom.slashSuggestBar.hidden = false;
+  return true;
+}
+
+function setComposerValue(val) {
+  if (!dom.input) return;
+  dom.input.value = val;
+  try { dom.input.focus(); var len = dom.input.value.length; if (dom.input.setSelectionRange) dom.input.setSelectionRange(len, len); } catch (e) {}
+  autoGrowInput();
+}
+
+function onSlashSuggestClick(e) {
+  var t = e && e.target;
+  if (!t || !t.closest) return false;
+  var cmdBtn = t.closest('[data-slash-cmd]');
+  if (cmdBtn) {
+    var cmd = cmdBtn.getAttribute('data-slash-cmd');
+    if (cmd === 'diary') { setComposerValue('/' + SLASH_DIARY_COMMAND + ' '); updateSlashSuggest(true); return true; }
+    if (cmd === 'event') { setComposerValue('/' + SLASH_EVENT_COMMAND + ' '); updateSlashSuggest(true); return true; }
+    if (cmd === 'status') { setComposerValue('/상태'); hideSlashSuggest(); if (typeof onSendClick === 'function') onSendClick(); return true; }
+    return false;
+  }
+  var entBtn = t.closest('[data-slash-entity]');
+  if (entBtn) {
+    var eid = parseInt(entBtn.getAttribute('data-slash-entity'), 10);
+    var ent = findEntityById(eid);
+    if (!ent) return false;
+    var nm = entityDisplayName(ent) || ent.name || '';
+    setComposerValue('');
+    hideSlashSuggest();
+    /* 한 번 탭으로 즉시 실행 */
+    startStreamingSend('/' + SLASH_DIARY_COMMAND + ' ' + nm);
+    return true;
+  }
+  var evBtn = t.closest('[data-slash-event]');
+  if (evBtn) {
+    var key = evBtn.getAttribute('data-slash-event');
+    var preset = findEventPreset(key);
+    if (!preset) return false;
+    setComposerValue('');
+    hideSlashSuggest();
+    if (!ensureApiKey()) return true;
+    startStreamingSend('/' + SLASH_EVENT_COMMAND + ' ' + preset.trigger);
+    return true;
+  }
+  return false;
+}
+
+function formatDiaryWhen(iso) {
+  var d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  function p(n) { return (n < 10 ? '0' : '') + n; }
+  return d.getFullYear() + '.' + p(d.getMonth() + 1) + '.' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+}
+
+function diaryAvatarHtml(ent, name) {
+  var h = avatarBadgeHtml((ent && ent.name) || name || '', { entity: ent || null, extraClass: 'diary-avatar' });
+  return String(h).replace(/ role="button" tabindex="0"/g, '').replace(/ data-avatar-view="[^"]*"/g, '');
+}
+
+/* 대화창에 들어가는 접이식 심층 일기 카드 (<details open>) */
+function renderDiaryCardInner(m) {
+  var ent = (m && m.entityId != null) ? findEntityById(m.entityId) : null;
+  if (!ent && m && m.entityName) { try { ent = findEntityByName(m.entityName); } catch (e) {} }
+  var name = (ent && (entityDisplayName(ent) || ent.name)) || (m && m.entityName) || '인물';
+  var when = formatDiaryWhen(m && m.createdAt);
+  var av = activeVariant(m);
+  var costUsd = (m && m.costUsd != null) ? m.costUsd : (av && av.costUsd != null ? av.costUsd : null);
+  var model = (m && m.model) || (av && av.model) || '';
+  var metaBits = [];
+  if (model) metaBits.push(modelLabel(model));
+  var costText = povCostText(costUsd);
+  if (costText) metaBits.push(costText);
+  var head = '<summary class="diary-head">' +
+    diaryAvatarHtml(ent, name) +
+    '<span class="diary-title"><b>' + esc(name) + '</b>의 속마음 일기</span>' +
+    '<span class="badge diary-turn">T.' + (m.turnNum || 0) + '</span>' +
+    (when ? '<span class="diary-when">' + esc(when) + '</span>' : '') +
+    '<span class="diary-toggle-hint" aria-hidden="true">접기 · 펼치기</span>' +
+  '</summary>';
+  if (m && m.diaryPending) {
+    return '<details class="diary-card is-pending" open>' + head +
+      '<div class="diary-body diary-pending"><span class="spinner" aria-hidden="true"></span><span>' + esc(name) + '의 가장 깊은 속마음을 일기로 쓰고 있어요…</span></div>' +
+    '</details>';
+  }
+  var content = currentContent(m) || (m && m.content) || '';
+  var paras = String(content).split(/\n\s*\n/).map(function (p) { return p.trim(); }).filter(Boolean);
+  var bodyHtml = paras.map(function (p, i) {
+    var safe = esc(p).replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>').replace(/\*([^*\n]+)\*/g, '<em class="action">$1</em>').replace(/\n/g, '<br>');
+    return '<p' + (i === 0 ? ' class="diary-first"' : '') + '>' + safe + '</p>';
+  }).join('');
+  var psyche = (m && m.psycheSummary) ? String(m.psycheSummary).trim() : '';
+  return '<details class="diary-card" open data-diary-id="' + (m && m.id != null ? m.id : '') + '">' + head +
+    '<div class="diary-body">' + (bodyHtml || '<p>(내용 없음)</p>') + '</div>' +
+    (psyche ? '<div class="diary-psyche"><b>🧠 핵심 내면 동인</b><p>' + esc(psyche) + '</p><span class="diary-psyche-note">본편 연기에 숨은 비밀로 반영 · 다른 인물은 알지 못함</span></div>' : '') +
+    '<footer class="diary-foot"><span class="diary-cost">' + esc(metaBits.join(' · ') || '무료 기록') + '</span>' +
+      '<span class="diary-foot-hint">본편 턴을 소모하지 않음</span></footer>' +
+  '</details>';
+}
+
+function renderEventBadgeHtml(tag) {
+  if (!tag) return '';
+  var detail = String(tag.detail || '').trim();
+  return '<div class="event-badge" data-event-kind="' + esc(tag.key || '') + '">' +
+    '<span class="event-badge-main">' + esc(eventBadgeText(tag)) + '</span>' +
+    (detail ? '<span class="event-badge-detail">' + esc(detail) + '</span>' : '') +
+  '</div>';
+}
+
+/* v1.9.0: /속마음일기 — 심층 일기 생성 + 대화창 카드 + povLogs + entity.innerPsyche 저장 */
+async function generateDeepDiaryForEntity(entityId, opts) {
+  opts = opts || {};
+  var eid = parseInt(entityId, 10);
+  var entity = findEntityById(eid);
+  if (!entity) { showToast('인물 카드를 찾을 수 없어요.', 'error', 2200); return null; }
+  if (state.diaryBusy) { showToast('이미 속마음 일기를 쓰고 있어요.', '', 1600); return null; }
+  if (state.busy || state.streaming) { showToast('지금 생성 중이에요. 끝난 뒤에 속마음 일기를 써 주세요.', '', 2400); return null; }
+  if (state.summarizing) { showToast('기억 정리를 마친 뒤에 속마음 일기를 써 주세요.', '', 2400); return null; }
+  if (state.compacting) { showToast('사실 압축을 마친 뒤에 속마음 일기를 써 주세요.', '', 2400); return null; }
+  if (!ensureApiKey()) return null;
+
+  state.diaryBusy = true;
+  updateBusyUI();
+  var sid = state.activeScenarioId;
+  var ts = nowIso();
+  var model = state.settings.model;
+  var name = entityDisplayName(entity) || entity.name || '인물';
+  var ctx = selectPovContext(entity);
+  var anchorTurn = (ctx && ctx.anchorTurn) ? ctx.anchorTurn : maxTurn();
+
+  var dmsg = {
+    scenarioId: sid, turnNum: anchorTurn, role: 'system', kind: 'diary',
+    entityId: entity.id, entityName: name,
+    content: '', diaryPending: true, psycheSummary: '',
+    createdAt: ts, model: model,
+    variants: [], activeVariant: 0
+  };
+  try {
+    dmsg.id = await dbAdd('messages', dmsg);
+    state.messages.push(dmsg);
+    renderMessages();
+    scrollToBottom(true);
+    scheduleBottomPin();
+  } catch (e) {
+    state.diaryBusy = false;
+    updateBusyUI();
+    showToast('속마음 일기를 저장하지 못했어요: ' + (e.message || e), 'error');
+    return null;
+  }
+
+  try {
+    var messages = buildDiaryMessages(entity, ctx);
+    var res = await callOnce(messages, {
+      temperature: DIARY_TEMPERATURE, maxTokens: DIARY_MAX_TOKENS,
+      reasoningMode: 'minimal', reasoningExclude: true
+    });
+    var raw = (res && res.content) ? String(res.content).trim() : '';
+    if (!raw) throw new Error('속마음 일기 응답이 비어 있어요. 다시 시도해 주세요.');
+    var parsed = parseDiaryContent(raw);
+    var diaryText = parsed.diaryText || raw;
+    var psycheSummary = parsed.psycheSummary || clip(diaryText, 200);
+    var usage = (res && res.usage) || null;
+    var costUsd = (usage && usage.cost != null && isFinite(Number(usage.cost))) ? Number(usage.cost) : null;
+    var promptTokens = (usage && usage.prompt_tokens != null && isFinite(Number(usage.prompt_tokens))) ? Number(usage.prompt_tokens) : null;
+    var completionTokens = (usage && usage.completion_tokens != null && isFinite(Number(usage.completion_tokens))) ? Number(usage.completion_tokens) : null;
+    var currentTurn = maxTurn();
+
+    dmsg.content = diaryText;
+    dmsg.psycheSummary = psycheSummary;
+    dmsg.diaryPending = false;
+    dmsg.currentTurn = currentTurn;
+    dmsg.costUsd = costUsd;
+    dmsg.promptTokens = promptTokens;
+    dmsg.completionTokens = completionTokens;
+    dmsg.variants = [{ content: diaryText, model: model, createdAt: ts, promptTokens: promptTokens, completionTokens: completionTokens, costUsd: costUsd }];
+    dmsg.activeVariant = 0;
+    await dbPut('messages', dmsg);
+
+    var rec = {
+      scenarioId: sid, entityId: entity.id, entityName: name,
+      turn: anchorTurn, currentTurn: currentTurn, createdAt: nowIso(),
+      model: model, costUsd: costUsd, promptTokens: promptTokens, completionTokens: completionTokens,
+      title: '📔 ' + name + '의 심층 속마음 일기 · T.' + anchorTurn,
+      aroundTurn: 0, itemName: '', sceneSnippet: ctx.snippet || '',
+      content: diaryText, oneLine: '', psycheSummary: psycheSummary, deep: true, source: 'slash-diary', messageId: dmsg.id
+    };
+    rec.id = await dbAdd('povLogs', rec);
+    if (!Array.isArray(state.memory.povLogs)) state.memory.povLogs = [];
+    state.memory.povLogs.push(rec);
+
+    entity.innerPsyche = psycheSummary;
+    entity.innerPsycheTurn = anchorTurn;
+    entity.innerPsycheAt = nowIso();
+    entity.innerPsycheLogId = rec.id;
+    try { await dbPut('entities', entity); } catch (eEnt) { console.error('innerPsyche 저장 실패', eEnt); }
+    bumpRenderCacheEpoch();
+    updateMemBadge();
+    showToast('📔 ' + name + '의 심층 속마음 일기를 썼어요' + (costUsd != null ? ' · ' + povCostText(costUsd) : ''), 'ok', 2800);
+    renderMessages();
+    scrollToBottom(true);
+    scheduleBottomPin();
+    return { message: dmsg, log: rec };
+  } catch (err) {
+    try { await dbDelete('messages', dmsg.id); } catch (e2) {}
+    state.messages = state.messages.filter(function (x) { return x.id !== dmsg.id; });
+    bumpRenderCacheEpoch();
+    renderMessages();
+    showToast('속마음 일기 생성 실패: ' + (err && err.message ? err.message : String(err)), 'error', 5200);
+    return null;
+  } finally {
+    state.diaryBusy = false;
+    updateBusyUI();
+  }
+}
+
+async function runDiaryCommandByName(target) {
+  var entity = resolveDiaryTargetEntity(target);
+  if (!entity) {
+    showToast('📔 "' + clip(String(target == null ? '' : target), 20) + '" 인물을 찾지 못했어요. 인물 이름을 확인해 주세요.', 'error', 2600);
+    return null;
+  }
+  return generateDeepDiaryForEntity(entity.id);
 }
 
 /* ============================================================
@@ -8554,7 +9283,7 @@ function turnDateKeyMap(messages, scenario) {
   var map = {};
   var opts = { messages: messages };
   (messages || []).forEach(function (m) {
-    if (!m || m.kind === 'status') return;
+    if (!m || m.kind === 'status' || m.kind === 'diary') return;
     var t = parseInt(m.turnNum, 10);
     if (!isFinite(t) || t <= 0) return;
     var key = messageStoryDateKey(m, scenario, opts);
@@ -8601,7 +9330,7 @@ function messageStoryTimeText(m) {
 function turnTimeTextMap(messages) {
   var map = {};
   (messages || []).forEach(function (m) {
-    if (!m || m.kind === 'status') return;
+    if (!m || m.kind === 'status' || m.kind === 'diary') return;
     var t = parseInt(m.turnNum, 10);
     if (!isFinite(t) || t <= 0) return;
     var tt = messageStoryTimeText(m);
@@ -9072,7 +9801,7 @@ function parseStoryTimeParts(timeStr) {
 }
 
 function detectRoomWeather(messages) {
-  var recent = (messages || []).filter(function (m) { return m && m.kind !== 'status' && m.kind !== 'intro' && String(currentContent(m) || '').trim(); });
+  var recent = (messages || []).filter(function (m) { return m && m.kind !== 'status' && m.kind !== 'intro' && m.kind !== 'diary' && String(currentContent(m) || '').trim(); });
   if (recent.length > 12) recent = recent.slice(-12);
   var bestKey = '', bestIdx = -1, bestPos = -1;
   for (var i = 0; i < recent.length; i++) {
@@ -9132,7 +9861,7 @@ function roomConditionByLabel(label) {
 }
 
 function inferRoomCondition() {
-  var msgs = (state.messages || []).filter(function (m) { return m && m.kind !== 'status' && m.kind !== 'intro' && String(currentContent(m) || '').trim(); });
+  var msgs = (state.messages || []).filter(function (m) { return m && m.kind !== 'status' && m.kind !== 'intro' && m.kind !== 'diary' && String(currentContent(m) || '').trim(); });
   if (msgs.length > 8) msgs = msgs.slice(-8);
   for (var i = msgs.length - 1; i >= 0; i--) {
     var text = String(currentContent(msgs[i]) || '');
@@ -9561,7 +10290,7 @@ function buildRoomItemsFindPrompt() {
     lines.push('[주요 사건]');
     evs.forEach(function (e) { lines.push('- T.' + (e.turnNum || 0) + ' ' + (e.title || '') + ': ' + clip(String(e.detail || ''), 120)); });
   }
-  var msgs = (state.messages || []).filter(function (m) { return m && m.kind !== 'status' && m.kind !== 'intro' && String(currentContent(m) || '').trim(); });
+  var msgs = (state.messages || []).filter(function (m) { return m && m.kind !== 'status' && m.kind !== 'intro' && m.kind !== 'diary' && String(currentContent(m) || '').trim(); });
   if (msgs.length > 20) msgs = msgs.slice(-20);
   if (msgs.length) {
     lines.push('');
@@ -9809,6 +10538,9 @@ function memEntitiesHtml() {
         '<button class="btn tiny danger-ghost" type="button" data-mem-act="clear-avatar"' + (customAv ? '' : ' disabled') + '>기본 아바타로 되돌리기</button>' +
         '<span class="hint avatar-editor-hint">사진을 고르면 원형 부위·확대를 조절하는 창이 열려요. 내 위치 그대로 320×320 크롭본과 크게 보기용 원본(최대 1024px)이 함께 저장돼요. 사진이 없으면 이름에 어울리는 상징 아이콘 기본 아바타가 보여요. AI 초상화는 지금 고른 이미지 모델(' + esc(illustModelLabel(defaultIllustModel())) + ')로 만들어요.</span>' +
       '</div>';
+    }
+    if (innerPsycheText(e)) {
+      html += '<p class="hint ent-psyche-line">🧠 숨은 내면 동인' + (e.innerPsycheTurn ? (' <span class="ent-psyche-turn">T.' + e.innerPsycheTurn + ' 갱신</span>') : '') + ': ' + esc(clip(innerPsycheText(e), 220)) + '</p>';
     }
     html += '<label class="field"><span>이름</span><input type="text" data-ent="name" value="' + esc(e.name || '') + '"></label>';
     html += '<label class="field"><span>분류</span><select data-ent="category">' +
@@ -10515,6 +11247,7 @@ async function switchScenario(id, opts) {
   closeSheet('storiesSheet');
   closeSheet('memorySheet');
   if (dom.input) { dom.input.value = ''; autoGrowInput(); }
+  hideSlashSuggest();
   if (!opts.silent) showToast('📖 이야기를 바꿨어요: 「' + (state.scenario.title || '새 이야기') + '」', 'ok', 1800);
   return true;
 }
@@ -11290,9 +12023,10 @@ function bindGlobalEvents() {
     window.visualViewport.addEventListener('scroll', syncExpandViewport);
   }
   dom.btnSuggest.addEventListener('click', onSuggestClick);
-  dom.input.addEventListener('input', autoGrowInput);
+  dom.input.addEventListener('input', function () { autoGrowInput(); updateSlashSuggest(); });
   dom.input.addEventListener('keydown', onInputKeydown);
   dom.suggestBar.addEventListener('click', onSuggestBarClick);
+  if (dom.slashSuggestBar) dom.slashSuggestBar.addEventListener('click', onSlashSuggestClick);
   window.addEventListener('scroll', scheduleScrollBottomUpdate, { passive: true });
 
   // 설정
@@ -11412,6 +12146,10 @@ function bindGlobalEvents() {
   // ESC
   document.addEventListener('keydown', function (ev) {
     if (ev.key !== 'Escape') return;
+    if (dom.slashSuggestBar && !dom.slashSuggestBar.hidden) {
+      hideSlashSuggest();
+      return;
+    }
     if (state.modal) {
       state.modal.finish(state.modal.isPrompt ? null : false);
       return;
@@ -11925,6 +12663,44 @@ if (typeof globalThis !== 'undefined') {
     generatePovForEntity: generatePovForEntity,
     deletePovLogFlow: deletePovLogFlow,
     onPovClick: onPovClick,
+    /* v1.9.0: 📔 /속마음일기 심층 심리 일기 · ⚡ /이벤트 돌발 국면 · 슬래시 자동완성 */
+    DIARY_TEMPERATURE: DIARY_TEMPERATURE,
+    DIARY_MAX_TOKENS: DIARY_MAX_TOKENS,
+    SLASH_DIARY_COMMAND: SLASH_DIARY_COMMAND,
+    SLASH_EVENT_COMMAND: SLASH_EVENT_COMMAND,
+    SLASH_DIARY_MAX: SLASH_DIARY_MAX,
+    INNER_PSYCHE_HEADER: INNER_PSYCHE_HEADER,
+    EVENT_PRESETS: EVENT_PRESETS,
+    EVENT_CUSTOM_PRESET: EVENT_CUSTOM_PRESET,
+    DIARY_SYSTEM_PROMPT: DIARY_SYSTEM_PROMPT,
+    findEventPreset: findEventPreset,
+    matchEventPreset: matchEventPreset,
+    parseEventCommand: parseEventCommand,
+    parseSlashCommand: parseSlashCommand,
+    eventBadgeText: eventBadgeText,
+    buildEventDirective: buildEventDirective,
+    slashCommandQuery: slashCommandQuery,
+    slashDiaryCandidates: slashDiaryCandidates,
+    resolveDiaryTargetEntity: resolveDiaryTargetEntity,
+    renderSlashSuggestHtml: renderSlashSuggestHtml,
+    hideSlashSuggest: hideSlashSuggest,
+    updateSlashSuggest: updateSlashSuggest,
+    onSlashSuggestClick: onSlashSuggestClick,
+    setComposerValue: setComposerValue,
+    buildPovContextBase: buildPovContextBase,
+    buildDiaryPrompt: buildDiaryPrompt,
+    buildDiaryMessages: buildDiaryMessages,
+    parseDiaryContent: parseDiaryContent,
+    innerPsycheText: innerPsycheText,
+    entityMentionedInText: entityMentionedInText,
+    selectInnerPsycheEntities: selectInnerPsycheEntities,
+    formatDiaryWhen: formatDiaryWhen,
+    renderDiaryCardInner: renderDiaryCardInner,
+    renderEventBadgeHtml: renderEventBadgeHtml,
+    generateDeepDiaryForEntity: generateDeepDiaryForEntity,
+    runDiaryCommandByName: runDiaryCommandByName,
+    onSendClick: onSendClick,
+    startStreamingSend: startStreamingSend,
     scrollToEntityCard: scrollToEntityCard,
     /* v1.6.1: 상징 SVG 기본 아바타 · 크롭 조절기 · 크게 보기 라이트박스 / v1.6.0: 🛏️ 나만의 방(마이룸) · 🎭 말풍선 화자 변경 */
     isAvatarImageUrl: isAvatarImageUrl,

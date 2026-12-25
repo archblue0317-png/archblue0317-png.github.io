@@ -4153,3 +4153,193 @@ html.avatar-lightbox-open, html.avatar-lightbox-open body { overflow: hidden; }
 .rel-center { cursor: pointer; outline: none; }
 .rel-center:focus-visible .rel-center-ring { stroke-width: 4; }
 #btnAvatarLightboxChange[hidden] { display: none; }
+
+/* ============================================================
+   v1.9.0 — 📔 /속마음일기 & ⚡ /이벤트 슬래시 단축어 · 심층 일기 카드 · 돌발 이벤트 배지
+   ============================================================ */
+
+/* / 슬래시 명령 자동완성 바 — #composer 바로 위에 떠오른다 */
+.slash-suggest-bar {
+  flex: 0 0 auto;
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  box-sizing: border-box;
+  padding: 8px 12px 8px;
+  background: var(--bg);
+  border-top: 1px solid var(--line-soft);
+  max-height: 46dvh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.slash-suggest-bar[hidden] { display: none; }
+.slash-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 2px 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.slash-head span { font-weight: 400; font-size: 10.5px; color: var(--dim); }
+.slash-list { display: flex; flex-direction: column; gap: 6px; }
+.slash-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  padding: 9px 11px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+}
+.slash-item:active { background: var(--surface-2); }
+.slash-item-icon { flex: 0 0 auto; font-size: 18px; line-height: 1; }
+.slash-item-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.slash-item-text b { font-size: 13.5px; color: var(--text-strong); }
+.slash-item-text small { font-size: 11px; line-height: 1.4; color: var(--muted); }
+.slash-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.slash-chip {
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 7px 11px;
+  line-height: 1.25;
+}
+.slash-chip:active { background: var(--surface-2); }
+.slash-event-chips { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.slash-event-chip {
+  border-radius: 12px;
+  padding: 8px 10px;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  white-space: normal;
+}
+.slash-event-top { font-size: 13px; font-weight: 700; color: var(--text-strong); }
+.slash-event-chip small { font-size: 10.5px; font-weight: 400; line-height: 1.4; color: var(--muted); white-space: normal; }
+.slash-empty { padding: 8px 4px; font-size: 12px; color: var(--muted); }
+
+/* 대화창의 접이식 심층 속마음 일기 카드 */
+.msg.msg-diary { display: block; }
+.diary-card {
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: 14px;
+  background: var(--surface);
+  padding: 10px 13px 10px;
+}
+.diary-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  list-style: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.diary-head::-webkit-details-marker { display: none; }
+.diary-head .diary-avatar { width: 26px; height: 26px; font-size: 10px; }
+.diary-title { font-size: 13px; color: var(--text-strong); }
+.diary-title b { font-weight: 700; }
+.diary-turn { flex: 0 0 auto; }
+.diary-when { font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.diary-toggle-hint { margin-left: auto; font-size: 10.5px; color: var(--dim); }
+.diary-body {
+  margin-top: 9px;
+  padding-top: 9px;
+  border-top: 1px dashed var(--line-soft);
+  font-family: var(--font-story);
+  font-size: 14.5px;
+  line-height: 1.85;
+  color: var(--text);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.diary-body p { margin: 0 0 10px; }
+.diary-body p:last-child { margin-bottom: 0; }
+.diary-body p.diary-first { color: var(--text-strong); }
+.diary-pending { display: flex; align-items: center; gap: 8px; color: var(--muted); font-family: var(--font-ui); font-size: 12.5px; }
+.diary-psyche {
+  margin-top: 10px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+}
+.diary-psyche b { font-size: 11.5px; color: var(--text-strong); }
+.diary-psyche p { margin: 4px 0 3px; font-size: 13px; font-weight: 600; line-height: 1.55; color: var(--text-strong); }
+.diary-psyche-note { font-size: 10.5px; color: var(--muted); }
+.diary-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 9px;
+  padding-top: 7px;
+  border-top: 1px solid var(--line-soft);
+}
+.diary-cost { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.diary-foot-hint { font-size: 10.5px; color: var(--dim); }
+
+/* 돌발 이벤트 발동 배지 — 사용자 말풍선 대신 깔끔한 배지 */
+.msg.msg-event { align-items: flex-end; }
+.event-badge {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  max-width: 92%;
+  padding: 8px 13px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: 14px;
+  background: var(--surface);
+}
+.event-badge-main { font-size: 12.5px; font-weight: 700; color: var(--text-strong); letter-spacing: 0.01em; }
+.event-badge-detail { font-size: 12px; line-height: 1.5; color: var(--muted); word-break: keep-all; overflow-wrap: anywhere; }
+
+/* POV 모달 · 인물 카드의 심층 일기/숨은 내면 동인 */
+.pov-card.pov-deep { border-left-color: var(--accent); }
+.pov-deep-badge { color: var(--accent); border-color: var(--accent); }
+.pov-psyche {
+  margin: 6px 0 8px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px dashed var(--line);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.55;
+  color: var(--text-strong);
+}
+.ent-psyche-line {
+  margin: 4px 0 6px;
+  padding: 6px 9px;
+  border-radius: 9px;
+  background: var(--accent-soft);
+  color: var(--text);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+.ent-psyche-turn { color: var(--muted); font-weight: 400; }
+.rel-detail-psyche { color: var(--text-strong); }
+
+@media (max-width: 420px) {
+  .slash-suggest-bar { padding: 7px 8px; max-height: 42dvh; }
+  .slash-chip { font-size: 12px; padding: 6px 9px; }
+  .slash-event-chip { padding: 7px 8px; }
+  .slash-event-chip small { font-size: 10px; }
+  .diary-card { padding: 9px 10px; }
+  .diary-body { font-size: 14px; }
+  .event-badge { padding: 7px 11px; }
+}
