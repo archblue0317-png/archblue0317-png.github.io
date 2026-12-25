@@ -5192,28 +5192,79 @@ html.custom-shortcut-open, html.custom-shortcut-open body { overflow: hidden; }
 .pov-drawer .pov-card-head { display: none; }
 .pov-drawer .pov-card-foot { padding-top: 7px; }
 
-/* 👁️ 아카이브 — 캐릭터별 속마음 모아보기 */
+/* 👁️ 아카이브 — 캐릭터별 속마음 모아보기 (v1.10.1: 1단계 인물 카드 그리드 → 2단계 인물 상세) */
 .archive-pov-summary { margin: 0 0 8px; font-size: 12px; color: var(--muted); }
 .archive-pov-summary b { color: var(--text-strong); }
-.archive-pov-list { display: flex; flex-direction: column; gap: 10px; }
-.archive-pov-char { border: 1px solid var(--line); border-radius: 16px; background: var(--surface); overflow: hidden; }
-.archive-pov-char-head {
+.archive-pov-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.archive-pov-profile-card {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 14px 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-ui);
+  text-align: center;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.archive-pov-profile-card:active { transform: scale(0.98); }
+.archive-pov-profile-avatar {
+  width: 68px;
+  height: 68px;
+  flex: 0 0 auto;
+  font-size: 22px;
+}
+.archive-pov-profile-name {
+  max-width: 100%;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-strong);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.archive-pov-profile-meta { display: flex; align-items: center; justify-content: center; gap: 5px; flex-wrap: wrap; }
+.archive-pov-profile-latest { font-size: 11px; color: var(--muted); white-space: nowrap; }
+.archive-pov-profile-tone { font-size: 10.5px; padding: 2px 7px; }
+.archive-pov-detail-nav {
+  display: flex;
   align-items: center;
   gap: 8px;
-  padding: 10px 11px;
-  background: var(--surface-2);
-  border-bottom: 1px solid var(--line-soft);
+  margin: 0 0 10px;
 }
-.archive-pov-avatar { width: 38px; height: 38px; font-size: 13px; flex: 0 0 auto; }
+.archive-pov-detail-spacer { flex: 1 1 auto; }
+.archive-pov-back { flex: 0 0 auto; }
+.archive-pov-detail-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 11px;
+  margin: 0 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface-2);
+}
+.archive-pov-detail-head .archive-pov-profile-avatar { width: 46px; height: 46px; font-size: 16px; }
 .archive-pov-avatar-empty { display: grid; place-items: center; border-radius: 50%; background: var(--surface); border: 1px solid var(--line); color: var(--muted); }
 .archive-pov-char-title { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .archive-pov-char-title b { font-size: 13.5px; color: var(--text-strong); }
 .archive-pov-char-meta { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .archive-pov-count { flex: 0 0 auto; }
 .archive-pov-open { flex: 0 0 auto; }
-.archive-pov-drawers { display: flex; flex-direction: column; gap: 8px; padding: 9px 10px 11px; }
+.archive-pov-drawers { display: flex; flex-direction: column; gap: 8px; padding: 9px 10px 11px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
 .archive-pov-drawers .pov-drawer { background: var(--surface-2); }
 
 /* 아카이브 탭 4개(장면 앨범 · 스토리 회고 · 커뮤니티 · 속마음)가 390px에서도 한 줄에 들어오게 */

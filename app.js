@@ -10,7 +10,7 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 4;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.10.0';
+var APP_VERSION = '1.10.1';
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
@@ -123,7 +123,7 @@ var DEFAULT_SETTINGS = {
   customShortcuts: [],
   /* v1.9.5: 📖 본편 소문 연동 — 익명 게시판의 최신 소문을 본편 프롬프트에 자연 반영 */
   communityMainSync: true,
-  /* v1.10.0: 🦉 대나무숲(익명 커뮤니티) 전용 모델 — 빈 문자열이면 메인 대화 모델(state.settings.model)을 따라간다 */
+  /* v1.10.1: 🦉 대나무숲(익명 커뮤니티) 전용 모델 — 빈 문자열이면 메인 대화 모델(state.settings.model)을 따라간다 */
   communityModel: ''
 };
 
@@ -815,7 +815,7 @@ function modelLabel(id) {
   return raw || '모델 미지정';
 }
 
-/* v1.10.0: 🦉 대나무숲(익명 커뮤니티) 전용 모델.
+/* v1.10.1: 🦉 대나무숲(익명 커뮤니티) 전용 모델.
    - communityModel: ''(빈 문자열) = 메인 대화 모델(state.settings.model) 따라가기(기본값)
    - 비어 있지 않고 실제 모델 ID 형태(vendor/model)면 그 모델을 대나무숲 새 글·댓글 반응·추가 반응에만 쓴다. */
 function normalizeCommunityModel(val) {
@@ -2876,13 +2876,15 @@ var state = {
   povLastId: null,
   povAroundTurn: 0,
   povContextItem: '',
-  /* v1.10.0: 🗂️ 속마음 서랍 — 소품 ID·방 소품 컨텍스트·여닫힘 상태 */
+  /* v1.10.1: 🗂️ 속마음 서랍 — 소품 ID·방 소품 컨텍스트·여닫힘 상태 */
   povContextItemId: null,
   povFromRoomItem: false,
   povTargetTurn: 0,
   povOpenMap: {},
   povDefaultOpenMap: {},
   archivePovOpenMap: {},
+  /* v1.10.1: 👁️ 아카이브 속마음 2단계 — null/'': 인물 카드 그리드(1단계) · group.key: 그 인물 상세(2단계) */
+  archivePovCharKey: null,
   /* v1.9.0: 📔 /속마음일기 · ⚡ /이벤트 슬래시 단축어 */
   diaryBusy: false,
   slashSuggest: null,
@@ -2919,7 +2921,7 @@ var state = {
   roomItemId: null,
   roomFinding: false,
   roomOutfitDraft: '',
-  /* v1.10.0: 🎁 소품 보관함 접기/펼치기 */
+  /* v1.10.1: 🎁 소품 보관함 접기/펼치기 */
   roomShelfFolded: false,
   /* v1.8.1: 📅 월간 달력 · 날짜별 사건·약속 · 전체 타임라인 · 일정 추가 */
   roomCalYear: 0,
@@ -3112,7 +3114,7 @@ function loadSettings() {
     /* v1.9.3: 저장된 내 상황 단축키를 정규화해 새 배열로 복사한다(기본값 배열 공유 방지) */
     s.customShortcuts = normalizeCustomShortcutList(s.customShortcuts);
     var writes = [];
-    /* v1.10.0: 대나무숲 전용 모델 정규화(빈 값 = 메인 대화 모델 따라가기). 잘못된 값은 ''로 보정해 저장한다. */
+    /* v1.10.1: 대나무숲 전용 모델 정규화(빈 값 = 메인 대화 모델 따라가기). 잘못된 값은 ''로 보정해 저장한다. */
     var rawCommunityModel = s.communityModel;
     s.communityModel = normalizeCommunityModel(s.communityModel);
     if (s.communityModel !== rawCommunityModel) writes.push({ key: 'communityModel', value: s.communityModel });
@@ -3151,7 +3153,7 @@ function setSetting(key, val) {
   });
 }
 
-/* v1.10.0: 설정을 즉시 저장하는 헬퍼 — 대나무숲 전용 모델처럼 바꾸는 즉시 저장할 때 쓴다 */
+/* v1.10.1: 설정을 즉시 저장하는 헬퍼 — 대나무숲 전용 모델처럼 바꾸는 즉시 저장할 때 쓴다 */
 function saveSettings(key, val) {
   return setSetting(key, val);
 }
@@ -3431,7 +3433,7 @@ function renderModelSelect() {
   dom.modelSelect.title = cur + ' — ' + modelLabel(cur);
 }
 
-/* ---------------- v1.10.0: 🦉 대나무숲(커뮤니티) 전용 모델 셀렉트 ---------------- */
+/* ---------------- v1.10.1: 🦉 대나무숲(커뮤니티) 전용 모델 셀렉트 ---------------- */
 
 /* 두 셀렉트(☰ 설정 #communityModelSelect · 대나무숲 모달 #communityModalModelSelect)에 공통으로 넣는 옵션 HTML.
    첫 번째 옵션 '' = 메인 대화 모델 따라가기(현재 모델 표시), 아래에 MODELS 전체 목록. */
@@ -6593,7 +6595,7 @@ function normalizeArchiveTab(tab) {
   return (tab === 'retro' || tab === 'community' || tab === 'pov') ? tab : 'album';
 }
 
-/* v1.10.0: 👁️ 아카이브 — 캐릭터별 속마음 모아보기.
+/* v1.10.1: 👁️ 아카이브 — 캐릭터별 속마음 모아보기.
    state.memory.povLogs를 entityId/entityName으로 묶고, 가장 최근 속마음 턴이 높은 캐릭터 우선. */
 function archivePovGroups() {
   var logs = (state.memory && state.memory.povLogs) || [];
@@ -6628,36 +6630,90 @@ function archivePovGroups() {
   return list;
 }
 
+/* v1.10.1: 👁️ 아카이브 속마음 2단계 — 1단계 인물 프로필 카드 그리드 → 2단계 인물 상세 페이지 */
+function archivePovGroupByKey(groups, key) {
+  var k = (key == null) ? '' : String(key);
+  if (!k) return null;
+  for (var i = 0; i < (groups || []).length; i++) if (groups[i] && groups[i].key === k) return groups[i];
+  return null;
+}
+
+function archivePovLatestLabel(g) {
+  return 'T.' + g.latestTurn + (g.latestAround && g.latestAround !== g.latestTurn ? (' · 🎁 T.' + g.latestAround) : '');
+}
+
+function archivePovProfileAvatarHtml(g) {
+  if (!g.entity) return '<span class="archive-pov-profile-avatar archive-pov-avatar-empty" aria-hidden="true">👤</span>';
+  var h = avatarBadgeHtml(g.name, { entity: g.entity, extraClass: 'archive-pov-profile-avatar' });
+  /* 카드·상세 머리 전체가 누를 대상이므로 아바타의 개별 크게 보기(role=button · data-avatar-view)는 벗겨 카드 탭이 바로 상세로 가게 한다 */
+  return String(h).replace(/ role="button" tabindex="0"/g, '').replace(/ data-avatar-view="[^"]*"/g, '');
+}
+
+function archivePovProfileCardHtml(g) {
+  var tone = g.entity ? relationshipTone(g.entity) : null;
+  return '<button type="button" class="archive-pov-profile-card' + (tone ? (' tone-' + tone.key) : '') + '" data-archive-pov-select="' + esc(g.key) + '" aria-label="' + esc(g.name + ' 속마음 ' + g.logs.length + '개 보기') + '">' +
+    archivePovProfileAvatarHtml(g) +
+    '<b class="archive-pov-profile-name">' + esc(g.name) + '</b>' +
+    '<span class="archive-pov-profile-meta">' +
+      '<span class="badge archive-pov-count">' + g.logs.length + '개</span>' +
+      '<span class="archive-pov-profile-latest">최신 ' + esc(archivePovLatestLabel(g)) + '</span>' +
+    '</span>' +
+    (tone ? '<span class="rel-tone-badge archive-pov-profile-tone tone-' + tone.key + '">' + esc(tone.label) + '</span>' : '') +
+  '</button>';
+}
+
+/* 1단계에서 인물 카드를 골랐을 때: 상세로 전환하고 그 인물의 최신 기록 1건만 기본으로 펼쳐 둔다 */
+function archivePovSelectChar(key) {
+  var k = (key == null) ? '' : String(key);
+  state.archivePovCharKey = k || null;
+  state.archivePovOpenMap = {};
+  if (!k) return null;
+  var g = archivePovGroupByKey(archivePovGroups(), k);
+  if (g && g.logs.length) state.archivePovOpenMap[g.logs[0].id] = true;
+  return g;
+}
+
+function archivePovDetailHtml(g) {
+  var ent = g.entity;
+  var tone = ent ? relationshipTone(ent) : null;
+  var html = '<div class="archive-pov-detail-nav">' +
+    '<button type="button" class="btn tiny archive-pov-back" data-archive-pov-back="1">← 전체 인물</button>' +
+    '<span class="archive-pov-detail-spacer"></span>' +
+    (g.entityId != null ? '<button type="button" class="btn tiny archive-pov-open" data-archive-pov-open="' + g.entityId + '">👁️ 이 시점으로 새로 읽기</button>' : '') +
+  '</div>';
+  html += '<div class="archive-pov-detail-head' + (tone ? (' tone-' + tone.key) : '') + '">' + archivePovProfileAvatarHtml(g) +
+    '<div class="archive-pov-char-title"><b>' + esc(g.name) + '</b>' +
+      '<span class="archive-pov-char-meta">' + (tone ? (esc(tone.label) + ' · ') : '기록된 인물 카드 없음 · ') + '최신 ' + esc(archivePovLatestLabel(g)) + '</span></div>' +
+    '<span class="badge archive-pov-count">총 ' + g.logs.length + '개</span>' +
+  '</div>';
+  html += '<p class="pov-timeline-label">🕰️ ' + esc(g.name) + '의 속마음 기록 <b>' + g.logs.length + '개</b> — 최신순으로 보여요. 머리글을 누르면 서랍이 열리고 닫혀요. 이미 읽은 기록은 무료예요.</p>';
+  html += '<div class="archive-pov-drawers">';
+  g.logs.forEach(function (log) {
+    var open = !!(state.archivePovOpenMap && state.archivePovOpenMap[log.id]);
+    html += renderPovDrawerHtml(log, ent, open, { scope: 'archive', match: false });
+  });
+  html += '</div>';
+  return html;
+}
+
 function archivePovHtml() {
   var groups = archivePovGroups();
   var totalLogs = ((state.memory && state.memory.povLogs) || []).filter(Boolean).length;
-  var html = '<p class="hint mem-tip">인물별 속마음 일기·선물 속마음(POV)을 모아 보여요. 최근에 속마음을 쓴 인물부터 정렬되고, 각 기록의 머리글을 누르면 서랍이 열려요.</p>';
+  var key = state.archivePovCharKey;
+  if (key) {
+    var selected = archivePovGroupByKey(groups, key);
+    if (selected && selected.logs.length) return archivePovDetailHtml(selected);
+    /* 그 인물의 기록이 모두 사라졌으면 1단계(인물 카드 그리드)로 복귀 */
+    state.archivePovCharKey = null;
+    state.archivePovOpenMap = {};
+  }
+  var html = '<p class="hint mem-tip">속마음을 기록한 인물들이에요. 인물 카드를 누르면 그 인물의 속마음만 최신순으로 모아 보여요.</p>';
   if (!groups.length) {
     return html + '<p class="empty">아직 기록된 속마음이 없어요.<br>인물 카드나 내 방 소품의 <b>👁️ 속마음</b>으로 읽으면 이곳에 인물별로 모여요.</p>';
   }
   html += '<div class="archive-pov-summary">👁️ 속마음 기록 <b>' + totalLogs + '개</b> · ' + groups.length + '명</div>';
-  html += '<div class="archive-pov-list">';
-  groups.forEach(function (g) {
-    var ent = g.entity;
-    var tone = ent ? relationshipTone(ent) : { key: 'neutral', label: '기록된 인물 카드 없음' };
-    var avatarHtml = ent
-      ? avatarBadgeHtml(g.name, { entity: ent, extraClass: 'archive-pov-avatar' })
-      : '<span class="archive-pov-avatar archive-pov-avatar-empty" aria-hidden="true">👤</span>';
-    var latestLabel = 'T.' + g.latestTurn + (g.latestAround && g.latestAround !== g.latestTurn ? (' · 🎁 T.' + g.latestAround) : '');
-    html += '<section class="archive-pov-char tone-' + tone.key + '" data-archive-pov-char="' + esc(g.entityId != null ? String(g.entityId) : g.name) + '">';
-    html += '<header class="archive-pov-char-head">' + avatarHtml +
-      '<div class="archive-pov-char-title"><b>' + esc(g.name) + '</b>' +
-        '<span class="archive-pov-char-meta">최신 ' + latestLabel + (ent ? (' · ' + esc(tone.label)) : '') + '</span></div>' +
-      '<span class="badge archive-pov-count">' + g.logs.length + '개</span>' +
-      (g.entityId != null ? '<button type="button" class="btn tiny archive-pov-open" data-archive-pov-open="' + g.entityId + '">👁️ 이 인물 속마음 열기</button>' : '') +
-    '</header>';
-    html += '<div class="archive-pov-drawers">';
-    g.logs.forEach(function (log) {
-      var open = !!(state.archivePovOpenMap && state.archivePovOpenMap[log.id]);
-      html += renderPovDrawerHtml(log, ent, open, { scope: 'archive', match: false });
-    });
-    html += '</div></section>';
-  });
+  html += '<div class="archive-pov-grid">';
+  groups.forEach(function (g) { html += archivePovProfileCardHtml(g); });
   html += '</div>';
   return html;
 }
@@ -6677,12 +6733,17 @@ function renderArchive() {
     : (state.archiveTab === 'pov') ? archivePovHtml() : archiveAlbumHtml();
 }
 
-function openArchive(tab) {
+function openArchive(tab, opts) {
   if (!state.scenario) {
     showToast('먼저 이야기를 열어 주세요.', '');
     return false;
   }
   state.archiveTab = normalizeArchiveTab(tab);
+  /* v1.10.1: 아카이브를 새로 열면 속마음은 항상 1단계(인물 카드 그리드)부터 */
+  if (!(opts && opts.keepPovChar)) {
+    state.archivePovCharKey = null;
+    state.archivePovOpenMap = {};
+  }
   renderArchive();
   if (dom.archiveModal) dom.archiveModal.hidden = false;
   if (document.documentElement && document.documentElement.classList) document.documentElement.classList.add('archive-open');
@@ -6692,6 +6753,7 @@ function openArchive(tab) {
 function closeArchive() {
   if (dom.archiveModal) dom.archiveModal.hidden = true;
   if (document.documentElement && document.documentElement.classList) document.documentElement.classList.remove('archive-open');
+  state.archivePovCharKey = null;
   return true;
 }
 
@@ -6718,10 +6780,27 @@ function onArchiveClick(e) {
   if (tab) {
     var tb = tab.getAttribute('data-archive-tab');
     state.archiveTab = normalizeArchiveTab(tb);
+    /* v1.10.1: 탭을 고르면 속마음은 1단계(인물 카드 그리드)부터 */
+    state.archivePovCharKey = null;
+    state.archivePovOpenMap = {};
     renderArchive();
     return;
   }
-  /* v1.10.0: 👁️ 속마음 아카이브 — 서랍 여닫기 · 삭제 · 인물 속마음 모달 열기 */
+  /* v1.10.1: 👁️ 아카이브 속마음 2단계 — 인물 카드 선택 · ← 전체 인물 뒤로가기 */
+  var povSelectBtn = t.closest('[data-archive-pov-select]');
+  if (povSelectBtn) {
+    archivePovSelectChar(povSelectBtn.getAttribute('data-archive-pov-select'));
+    renderArchive();
+    return;
+  }
+  var povBackBtn = t.closest('[data-archive-pov-back]');
+  if (povBackBtn) {
+    state.archivePovCharKey = null;
+    state.archivePovOpenMap = {};
+    renderArchive();
+    return;
+  }
+  /* v1.10.1: 👁️ 속마음 아카이브 — 서랍 여닫기 · 삭제 · 인물 속마음 모달 열기 */
   var povActBtn = t.closest('[data-pov-act]');
   if (povActBtn) {
     var povAct = povActBtn.getAttribute('data-pov-act');
@@ -9223,7 +9302,7 @@ function povLogsForEntity(entityId) {
     .slice().sort(function (a, b) { return ((a.turn || 0) - (b.turn || 0)) || ((a.id || 0) - (b.id || 0)); });
 }
 
-/* v1.10.0: 속마음 기록을 최신 턴 우선으로 정렬하고(소품 aroundTurn 포함),
+/* v1.10.1: 속마음 기록을 최신 턴 우선으로 정렬하고(소품 aroundTurn 포함),
    소품 시점(±2턴 또는 같은 소품 ID·이름)과 일치하는 기록을 맨 위에 펼친다. */
 function povLogSortTurn(log) {
   var t = parseInt(log && log.turn, 10) || 0;
@@ -9394,7 +9473,7 @@ function renderPovModal() {
   var name = entityDisplayName(entity) || entity.name || '';
   var tone = relationshipTone(entity);
   if (dom.povTargetBadge) dom.povTargetBadge.textContent = name + ' · ' + tone.label;
-  /* v1.10.0: 최신 턴 우선 정렬 + 소품 시점(±2턴 · 같은 소품 ID·이름) 기록을 맨 위로 */
+  /* v1.10.1: 최신 턴 우선 정렬 + 소품 시점(±2턴 · 같은 소품 ID·이름) 기록을 맨 위로 */
   var logs = sortPovLogsNewestFirst(povLogsForEntity(entity.id));
   var around = state.povAroundTurn || 0;
   var itemName = state.povContextItem || '';
@@ -9574,6 +9653,14 @@ async function deletePovLogFlow(id) {
   state.memory.povLogs = (state.memory.povLogs || []).filter(function (l) { return l.id !== logId; });
   if (state.povOpenMap) delete state.povOpenMap[logId];
   if (state.archivePovOpenMap) delete state.archivePovOpenMap[logId];
+  /* v1.10.1: 상세 페이지에서 그 인물의 마지막 기록까지 삭제하면 1단계(인물 카드 그리드)로 복귀 */
+  if (state.archivePovCharKey) {
+    var remainGroup = archivePovGroupByKey(archivePovGroups(), state.archivePovCharKey);
+    if (!remainGroup || !remainGroup.logs.length) {
+      state.archivePovCharKey = null;
+      state.archivePovOpenMap = {};
+    }
+  }
   if (dom.povModal && !dom.povModal.hidden) renderPovModal();
   if (dom.archiveModal && !dom.archiveModal.hidden) renderArchive();
   showToast('속마음 기록을 삭제했어요.', '', 1600);
@@ -11286,7 +11373,7 @@ function renderCommunityRecordHtml(rec) {
 function renderCommunityModal() {
   if (!dom.communityModal) return;
   if (dom.communityMainSyncToggle) dom.communityMainSyncToggle.checked = !(state.settings && state.settings.communityMainSync === false);
-  /* v1.10.0: 모달 상단 전용 모델 셀렉트·현재 적용 모델 표시를 설정과 동기화한다 */
+  /* v1.10.1: 모달 상단 전용 모델 셀렉트·현재 적용 모델 표시를 설정과 동기화한다 */
   renderCommunityModelSelects();
   var rec = findCommunityPost(state.communityOpenId);
   if (dom.communityHeadTitle) dom.communityHeadTitle.textContent = rec ? (rec.forumTitle || '🗣️ 익명 커뮤니티') : '🗣️ 익명 커뮤니티';
@@ -11499,7 +11586,7 @@ async function generateCommunityPost(topic, opts) {
   var sid = state.activeScenarioId;
   var world = detectCommunityWorld(state.scenario);
   var ts = nowIso();
-  /* v1.10.0: 대나무숲 전용 모델(effectiveCommunityModel)로 호출하고 rec.model에도 실제 사용 모델을 저장 */
+  /* v1.10.1: 대나무숲 전용 모델(effectiveCommunityModel)로 호출하고 rec.model에도 실제 사용 모델을 저장 */
   var model = effectiveCommunityModel();
   try {
     var messages = buildCommunityMessages(cleanTopic);
@@ -11813,7 +11900,7 @@ function archiveCommunityHtml() {
    v1.6.0 — 🛏️ 나만의 방 (마이룸 허브) · 🎁 추억의 소품 컬렉션
    ============================================================ */
 
-/* v1.10.0: 방 스테이지에는 대표 소품 최대 6개만 선별 슬롯에 배치한다(그 이상은 +N 더보기 배지 → 보관함).
+/* v1.10.1: 방 스테이지에는 대표 소품 최대 6개만 선별 슬롯에 배치한다(그 이상은 +N 더보기 배지 → 보관함).
    ROOM_STAGE_SLOT_PICK은 테마의 8개 슬롯 중 서로 간격이 넓어 라벨이 서로 겹치지 않는 자리만 고른 것. */
 var ROOM_STAGE_MAX_ITEMS = 6;
 var ROOM_STAGE_SLOT_PICK = {
@@ -12952,7 +13039,7 @@ function roomSpotStyle(x, y, w, h) {
   return s;
 }
 
-/* v1.10.0: 방 스테이지에 올릴 대표 소품 — 지금 고른 소품 우선 + 최근 받은 소품 우선(최대 maxCount). */
+/* v1.10.1: 방 스테이지에 올릴 대표 소품 — 지금 고른 소품 우선 + 최근 받은 소품 우선(최대 maxCount). */
 function roomStageItems(allItems, maxCount, selectedId) {
   var limit = Math.max(1, parseInt(maxCount, 10) || ROOM_STAGE_MAX_ITEMS);
   var sortedAll = (allItems || []).slice().sort(function (a, b) {
@@ -13049,7 +13136,7 @@ function renderRoom() {
     '<span class="room-avatar-token">' + avatarBadgeHtml(pname, { avatarUrl: pav, viewKey: 'persona', extraClass: 'room-avatar' }) + '</span>' +
     '<span class="room-avatar-tag">' + esc(pname) + '</span></button>';
 
-  /* 4) v1.10.0: 대표 소품만 테마별 선별 슬롯(최대 6개)에 겹치지 않게 배치 — 나머지는 +N 더보기 배지 */
+  /* 4) v1.10.1: 대표 소품만 테마별 선별 슬롯(최대 6개)에 겹치지 않게 배치 — 나머지는 +N 더보기 배지 */
   var slotPick = (ROOM_STAGE_SLOT_PICK[themeKey] || [0, 1, 2, 3, 4, 5]).slice(0, ROOM_STAGE_MAX_ITEMS);
   var featuredItems = roomStageItems(items, slotPick.length, state.roomItemId);
   featuredItems.forEach(function (it, idx) {
@@ -13067,7 +13154,7 @@ function renderRoom() {
   }
   html += '</div>'; /* /.room-stage */
 
-  /* v1.10.0: 🎁 놓인 추억의 소품 보관함 — 2열 그리드로 전부 표시(가로 스크롤 잘림 없음) */
+  /* v1.10.1: 🎁 놓인 추억의 소품 보관함 — 2열 그리드로 전부 표시(가로 스크롤 잘림 없음) */
   var shelfItems = items.slice().reverse(); /* 최신 소품이 맨 위 */
   var canFold = shelfItems.length > ROOM_SHELF_FOLD_AT;
   var folded = canFold && !!state.roomShelfFolded;
@@ -13419,7 +13506,7 @@ async function onRoomClick(e) {
   }
   if (act === 'add-item') { state.roomPanel = (state.roomPanel === 'add-item') ? '' : 'add-item'; state.roomItemId = null; renderRoom(); return; }
   if (act === 'close-panel') { state.roomPanel = ''; renderRoom(); return; }
-  /* v1.10.0: 방 스테이지 +N 더보기 배지 → 보관함 펼치고 부드럽게 스크롤 · 보관함 접기/펼치기 */
+  /* v1.10.1: 방 스테이지 +N 더보기 배지 → 보관함 펼치고 부드럽게 스크롤 · 보관함 접기/펼치기 */
   if (act === 'show-more-items') {
     state.roomShelfFolded = false;
     renderRoom();
@@ -15079,7 +15166,7 @@ function bindGlobalEvents() {
     if (dom.setCommunityMainSync) dom.setCommunityMainSync.checked = dom.communityMainSyncToggle.checked;
     if (dom.communityModal && !dom.communityModal.hidden) renderCommunityModal();
   });
-  /* v1.10.0: 🦉 대나무숲 전용 모델 셀렉트 — ☰ 설정·대나무숲 모달 양방향 동기화 + 즉시 저장 */
+  /* v1.10.1: 🦉 대나무숲 전용 모델 셀렉트 — ☰ 설정·대나무숲 모달 양방향 동기화 + 즉시 저장 */
   if (dom.communityModelSelect) dom.communityModelSelect.addEventListener('change', function () {
     setCommunityModel(dom.communityModelSelect.value);
   });
@@ -15347,7 +15434,7 @@ if (typeof globalThis !== 'undefined') {
     catLabel: catLabel,
     modelLabel: modelLabel,
     renderModelSelect: renderModelSelect,
-    /* v1.10.0: 🦉 대나무숲 전용 모델 */
+    /* v1.10.1: 🦉 대나무숲 전용 모델 */
     normalizeCommunityModel: normalizeCommunityModel,
     effectiveCommunityModel: effectiveCommunityModel,
     communityModelOptionsHtml: communityModelOptionsHtml,
@@ -15673,6 +15760,10 @@ if (typeof globalThis !== 'undefined') {
     normalizeArchiveTab: normalizeArchiveTab,
     archivePovGroups: archivePovGroups,
     archivePovHtml: archivePovHtml,
+    archivePovGroupByKey: archivePovGroupByKey,
+    archivePovProfileCardHtml: archivePovProfileCardHtml,
+    archivePovDetailHtml: archivePovDetailHtml,
+    archivePovSelectChar: archivePovSelectChar,
     renderArchive: renderArchive,
     openArchive: openArchive,
     closeArchive: closeArchive,
