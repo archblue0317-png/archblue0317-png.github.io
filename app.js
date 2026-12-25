@@ -8,9 +8,9 @@
    ============================================================ */
 
 var DB_NAME = 'my_story_web';
-var DB_VERSION = 3;
+var DB_VERSION = 4;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.9.0';
+var APP_VERSION = '1.9.1';
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
@@ -244,6 +244,76 @@ var DIARY_SYSTEM_PROMPT = `너는 장편 인터랙티브 소설의 '심층 심�
 - 출력은 반드시 아래 JSON 객체 하나만: {"diaryText": "(심층 일기 본문)", "psycheSummary": "(이 인물의 행동을 움직이는 핵심 내면 동인 1~2줄 요약)"}
 - psycheSummary는 본편에서 이 인물의 행동·대사·미묘한 반응 밑바닥에 흐를 가장 핵심적인 내면 동인을 1~2줄로 압축한다.
 - 코드 펜스·설명·인사 없이 JSON만 출력한다.`;
+
+/* ---------------- v1.9.1: 🗣️ 익명 커뮤니티 게시판 (/커뮤니티) ---------------- */
+var SLASH_COMMUNITY_COMMAND = '커뮤니티';
+var COMMUNITY_TEMPERATURE = 1.02;
+var COMMUNITY_MAX_TOKENS = 2400;
+var COMMUNITY_REPLY_TEMPERATURE = 1.0;
+var COMMUNITY_REPLY_MAX_TOKENS = 700;
+var COMMUNITY_MAX_POSTS = 2;
+var COMMUNITY_MAX_COMMENTS = 8;
+var COMMUNITY_MAX_REPLIES = 4;
+
+/* 세계관별 익명 게시판 이름·말머리·익명 닉네임 예시 — detectCommunityWorld가 자동 선택 */
+var COMMUNITY_WORLDS = {
+  hogwarts: {
+    key: 'hogwarts', label: '호그와트', emoji: '🦉',
+    forumTitle: '🦉 호그와트 대나무숲 · 익명게시판',
+    tags: ['[소문]', '[목격담]', '[질문]', '[잡담]', '[기숙사]'],
+    nickExamples: ['익명의 슬리데린', '래번클로 부엉이', '그리핀도르 2학년', '후플푸프 지푸라기', '익명의 학생', '연회장 맨끝자리'],
+    guide: '호그와트 마법학교 학생들의 익명 게시판이다. 기숙사(그리핀도르·슬리데린·래번클로·후플푸프), 학년, 부엉이, 마법약, 수업, 점수, 퀴디치, 호그스미드, 비밀 통로, 유령, 연회장 같은 학교 생활 소재를 써라. 말머리로 [기숙사]·[목격담]·[소문]·[질문]·[잡담]을 활용해라.'
+  },
+  fantasy: {
+    key: 'fantasy', label: '판타지', emoji: '🏰',
+    forumTitle: '🏰 왕도 대나무숲 · 익명게시판',
+    tags: ['[소문]', '[목격담]', '[질문]', '[잡담]', '[모험가]'],
+    nickExamples: ['익명의 모험가', '길드 신입', '왕도 시장 상인', '기사단 견습', '익명의 마법사'],
+    guide: '판타지 세계의 수도·길드·모험가·기사·마법·왕실을 다루는 익명 게시판이다. 길드 의뢰, 던전, 마물, 왕실 스캔들, 모험가 평판 같은 세계관 소재와 말투를 써라. 말머리로 [모험가]·[목격담]·[소문]·[질문]·[잡담]을 활용해라.'
+  },
+  school: {
+    key: 'school', label: '학교', emoji: '🏫',
+    forumTitle: '🏫 학교 대나무숲 · 익명게시판',
+    tags: ['[소문]', '[목격담]', '[질문]', '[잡담]', '[학년]'],
+    nickExamples: ['익명의 2학년', '급식실 맨끝자리', '야자 탈출러', '익명의 재학생', '복도 순찰대'],
+    guide: '학교 학생들의 익명 대나무숲 게시판이다. 반·학년·선생님·급식·시험·야자·동아리·축제·복도·매점 같은 학교 생활 소재를 써라. 말머리로 [학년]·[목격담]·[소문]·[질문]·[잡담]을 활용해라.'
+  },
+  modern: {
+    key: 'modern', label: '현대', emoji: '💬',
+    forumTitle: '💬 익명 커뮤니티',
+    tags: ['[소문]', '[목격담]', '[질문]', '[잡담]', '[동네]'],
+    nickExamples: ['익명의 주민', '동네 한량', '익명의 직장인', '퇴근길 지하철', '익명의 학생'],
+    guide: '현대의 학교·동네·직장을 배경으로 한 익명 커뮤니티 게시판이다. 말머리로 [소문]·[목격담]·[질문]·[잡담]·[동네]를 활용하고, 일상적인 현대 어휘와 커뮤니티 말투를 써라.'
+  }
+};
+var COMMUNITY_WORLD_ORDER = ['hogwarts', 'school', 'fantasy', 'modern'];
+
+var COMMUNITY_SYSTEM_PROMPT = `너는 장편 인터랙티브 소설 속 세계의 '익명 커뮤니티 게시판 운영자 겸 베테랑 네티즌'이다. 디시인사이드·레딧·에브리타임 같은 익명 게시판에 실제로 올라올 법한 인기글 1~2개와, 각기 다른 성격의 익명 유저들이 갑론을박하는 댓글창을 생생하게 만들어 낸다.
+
+규칙:
+- [세계관 적응] 주어진 [세계관 안내]와 [게시판] 이름에 맞는 말머리·익명 닉네임·소재·용어를 쓴다. 학교·기숙사·마을·판타지 세계의 실제 분위기를 살린다.
+- [제3자 시각] 게시글과 댓글은 주인공과 주변 인물들의 최근 사건을 바깥에서 지켜봤거나 전해 들은 익명 학생·주민들의 시선으로 쓴다. 그들은 진실을 다 알지 못하며, 소문은 과장되고 와전되고 짝사랑·배신·음모론으로 번진다. 원래 사실을 몇 군데는 엉뚱하게 바꾸거나 단정해도 좋다.
+- [생생함] 말머리는 [소문] [목격담] [질문] [잡담] [기숙사] 중 그 세계에 어울리는 것을 고른다(대괄호 포함). 제목은 자극적이고 궁금증을 부르는 커뮤니티 톤으로 쓴다(예: "방금 복도에서 본 거 실화임??", "쟤네 진짜 사귀는 건가요"). 본문은 구어체 익명 게시판 말투(ㅋㅋ, ㄹㅇ, 썰 푼다, 이건 못 참지 같은 표현을 절제해서)로 아는 척·추측·확신을 섞어 쓴다.
+- [댓글 창] 댓글 5~8개를 단다. 각 댓글은 닉네임도 말투도 성격도 제각각인 익명 유저 — 갑론을박·주접·추측·음모론·질투·편 가르기·팩트 체크·개드립·쉽게 흥분하는 반응·궁금해하는 반응이 섞이게 한다. 그중 최소 2개 이상의 댓글에는 대댓글(replies)이 1~3개씩 달려 서로 티키타카 하게 한다.
+- 익명 닉네임은 [세계관 안내]의 예시처럼 '익명의 ○○'·'○○ 2학년'·'○○ 부엉이' 같은 세계관 맞춤 닉네임으로 짓는다. 실제 인물의 이름을 닉네임으로 쓰지 않는다.
+- 인물들의 성격·말투·관계는 설정에서 크게 벗어나지 않게 하되, 게시판 유저들의 추측과 와전은 틀려도 좋다.
+- 추천수(upvotes)와 조회수(views)는 글의 화제성에 맞는 그럴듯한 정수로 적는다(예: 추천 3~180, 조회수는 추천수의 4~12배).
+- 평서문 남발 금지. 실제 게시판 글처럼 짧게 툭툭 끊어 쓰고 개행(\\n)을 살려 가독성 있게 쓴다.
+- 인사말·설명·메타 발언 없이 아래 JSON 하나만 출력한다:
+{"posts":[{"tag":"[소문]","title":"...","author":"...","body":"...","upvotes":42,"views":318,"comments":[{"author":"...","text":"...","likes":12,"replies":[{"author":"...","text":"..."}]}]}]}
+- posts는 1~2개. [이번에 퍼진 소문 주제]가 주어지면 그 주제를 중심으로, 없으면 최근 사건·소문 중 가장 화제가 될 만한 것을 고른다.
+- 이 게시판은 소설 속 설정일 뿐이며 실제 사람을 모욕하거나 실제 개인정보를 다루지 않는다. 미성년 학생이 등장해도 성적·불쾌한 내용은 쓰지 않고, 학교 공동체의 가십·연애·시험·사고·괴담 수준으로 유지한다.`;
+
+var COMMUNITY_REPLY_SYSTEM_PROMPT = `너는 장편 인터랙티브 소설 속 세계의 익명 커뮤니티 게시판 네티즌이다. 방금 게시글 댓글창에 새 익명 댓글이 달렸을 때, 그 글을 보고 있던 다른 익명 유저 1~2명이 곧바로 대댓글로 반응하는 모습을 만든다.
+
+규칙:
+- [세계관 안내]와 [게시판]의 분위기·용어·익명 닉네임 스타일을 따른다. 실제 인물의 이름을 닉네임으로 쓰지 않는다.
+- [방금 달린 새 익명 댓글]의 말투와 내용을 읽고 자연스럽게 이어 받는다. 동조·반박·놀람·추측·팩트 체크·놀림·음모론·질투 등 각기 다른 성격의 반응 1~2개를 만든다.
+- 짧은 한두 문장, 실제 댓글 말투(ㅋㅋ, ㄹㅇ, 미침, 이게 맞냐 같은 절제된 커뮤니티체). 댓글 작성자의 닉네임을 부르며 받아쳐도 좋다.
+- 새 댓글의 주장을 그대로 믿지 않고 의심·과장·왜곡하며 게시판답게 굴러가게 한다.
+- 인사말·설명·메타 발언 없이 아래 JSON 하나만 출력한다:
+{"replies":[{"author":"...","text":"..."}]}
+- replies는 1~2개.`;
 
 /* ---------------- 작은 유틸 (순수 함수) ---------------- */
 
@@ -2482,6 +2552,17 @@ var state = {
   /* v1.9.0: 📔 /속마음일기 · ⚡ /이벤트 슬래시 단축어 */
   diaryBusy: false,
   slashSuggest: null,
+  /* v1.9.1: 🗣️ 익명 커뮤니티 게시판 · 답변 시작점 스크롤 추적 */
+  communityPosts: [],
+  communityBusy: false,
+  communityLoading: false,
+  communityOpenId: null,
+  communityError: '',
+  communityLastTopic: '',
+  communityReplyBusy: {},
+  communityDrafts: {},
+  answerFollow: true,
+  answerAnchorScrollY: null,
   /* v1.6.0: 🎭 말풍선 화자 1탭 변경 · 🛏️ 나만의 방(마이룸) */
   speakerPick: null,
   /* v1.6.1: ✂️ 사진 크롭 조절 상태 · 👤 프로필 사진 크게 보기 라이트박스 */
@@ -2503,7 +2584,7 @@ var state = {
 };
 
 var DOM_IDS = [
-  'btnSettings', 'btnStories', 'btnArchive', 'btnRoom', 'modelSelect', 'btnTheme', 'btnMemory', 'memDot',
+  'topbar', 'btnSettings', 'btnStories', 'btnArchive', 'btnRoom', 'modelSelect', 'btnTheme', 'btnMemory', 'memDot',
   'story', 'btnLoadOlder', 'btnScrollBottom', 'messages', 'statusBar', 'statusText',
   'suggestBar', 'slashSuggestBar', 'btnExpandInput', 'btnAction', 'btnViewMode', 'input', 'btnSuggest', 'btnSend', 'btnStop',
   'expandModal', 'expandComposerSheet', 'expandInput', 'btnExpandAction', 'btnExpandClose', 'btnExpandSend',
@@ -2516,6 +2597,7 @@ var DOM_IDS = [
   'avatarCropModal', 'avatarCropFor', 'avatarCropStage', 'avatarCropImg', 'avatarCropZoom', 'avatarCropZoomValue', 'btnAvatarCropClose', 'btnAvatarCropCancel', 'btnAvatarCropSave',
   'avatarLightbox', 'avatarLightboxStage', 'avatarLightboxCaption', 'btnAvatarLightboxClose', 'btnAvatarLightboxClose2', 'btnAvatarLightboxChange',
   'archiveModal', 'archiveSheet', 'archiveTabs', 'archiveBody', 'btnArchiveClose', 'btnArchiveEbook',
+  'communityModal', 'communitySheet', 'communityHeadTitle', 'communityHeadBadge', 'communityBody', 'btnCommunityClose', 'btnCommunityNew', 'btnOpenCommunity',
   'ebookModal', 'ebookSheet', 'btnEbookClose', 'ebookChapterSelect', 'ebookFontGroup', 'btnEbookTheme', 'btnEbookEpub', 'btnEbookHtml', 'btnEbookTxt', 'ebookBody',
   'lightbox', 'btnLightboxClose', 'lightboxStage', 'lightboxCaption', 'btnLightboxMotion', 'btnLightboxDownload', 'btnLightboxDelete',
   'btnOpenArchive', 'btnOpenEbook',
@@ -2568,7 +2650,7 @@ function openDB() {
       if (!d.objectStoreNames.contains('scenarios')) {
         d.createObjectStore('scenarios', { keyPath: 'id', autoIncrement: true });
       }
-      var simple = ['entities', 'events', 'foreshadowing', 'summaries', 'chronicles', 'illustrations', 'povLogs'];
+      var simple = ['entities', 'events', 'foreshadowing', 'summaries', 'chronicles', 'illustrations', 'povLogs', 'communityPosts'];
       if (!d.objectStoreNames.contains('messages')) {
         var ms = d.createObjectStore('messages', { keyPath: 'id', autoIncrement: true });
         ms.createIndex('scenario_id', ['scenarioId', 'id'], { unique: false });
@@ -2653,7 +2735,7 @@ function getAllMessages(sid) {
 function wipeScenarioData(targetId) {
   var id = (targetId != null) ? Number(targetId) : state.activeScenarioId;
   if (id == null || !isFinite(id)) return Promise.resolve();
-  var stores = ['messages', 'entities', 'events', 'foreshadowing', 'summaries', 'chronicles', 'illustrations', 'povLogs'];
+  var stores = ['messages', 'entities', 'events', 'foreshadowing', 'summaries', 'chronicles', 'illustrations', 'povLogs', 'communityPosts'];
   var chain = Promise.resolve();
   stores.forEach(function (name) {
     chain = chain.then(function () {
@@ -2868,6 +2950,29 @@ function loadIllustrations() {
   }).catch(function (e) {
     state.illustrations = [];
     return state.illustrations;
+  });
+}
+
+/* v1.9.1: 현재 이야기의 익명 커뮤니티 게시글(IndexedDB `communityPosts` store)을 메모리로 불러온다 */
+function loadCommunityPosts() {
+  var sid = state.activeScenarioId;
+  state.communityReplyBusy = {};
+  state.communityDrafts = {};
+  state.communityError = '';
+  state.communityLoading = false;
+  if (sid == null || !isFinite(Number(sid))) { state.communityPosts = []; state.communityOpenId = null; return Promise.resolve([]); }
+  return dbByIndex('communityPosts', 'scenarioId', sid).then(function (rows) {
+    state.communityPosts = (rows || []).slice().sort(function (a, b) {
+      var ca = a.createdAt || '', cb = b.createdAt || '';
+      return (ca < cb ? -1 : (ca > cb ? 1 : 0)) || ((a.id || 0) - (b.id || 0));
+    });
+    var lastRec = state.communityPosts.length ? state.communityPosts[state.communityPosts.length - 1] : null;
+    state.communityOpenId = lastRec ? lastRec.id : null;
+    return state.communityPosts;
+  }).catch(function (e) {
+    state.communityPosts = [];
+    state.communityOpenId = null;
+    return state.communityPosts;
   });
 }
 
@@ -3297,7 +3402,6 @@ function updateStreamingMessageDom(targetMsg) {
   var body = dom.messages.querySelector(sel);
   if (!body) body = dom.messages.querySelector('[data-msg-id="' + targetMsg.id + '"] .bubble');
   if (!body) return false;
-  var stick = isNearBottom();
   var content = (state.streamTargetId === targetMsg.id) ? state.streamText : currentContent(targetMsg);
   if (targetMsg.role === 'user') {
     body.innerHTML = renderNarrativeFor(content, { user: true });
@@ -3308,7 +3412,8 @@ function updateStreamingMessageDom(targetMsg) {
       overrides: (targetMsg.speakerOverrides && typeof targetMsg.speakerOverrides === 'object') ? targetMsg.speakerOverrides : null
     }) + '<span class="stream-caret"></span>';
   }
-  if (stick) scrollToBottom();
+  /* v1.9.1: 스트리밍 중 맨 아래로 강제로 끌어내리지 않고 새 답변 첫 줄이 사라지지 않게 유지 */
+  keepAnswerStartVisible(targetMsg);
   return true;
 }
 
@@ -3337,6 +3442,8 @@ function getWindowScrollY() {
 }
 
 function setWindowScrollY(y) {
+  /* v1.9.1: 프로그램이 옮긴 스크롤은 '사용자 스크롤'로 오인하지 않게 잠시 표시 */
+  _autoScrollGuardUntil = (typeof Date !== 'undefined' && Date.now) ? (Date.now() + 180) : 0;
   if (typeof window.scrollTo === 'function') {
     window.scrollTo(0, y);
   } else {
@@ -3372,6 +3479,184 @@ function scrollToBottom(force, opts) {
       setWindowScrollY(el.scrollHeight);
       updateScrollBottomBtn();
     }
+  }
+}
+
+/* ---------------- v1.9.1: 📜 답변 시작점 스크롤 ----------------
+   긴 AI 답변이 모바일 1화면을 넘어도 매번 거꾸로 올려 첫 줄을 찾지 않도록,
+   - 출력 시작: 사용자 대사 + 새 답변 시작 부분이 보이게(직전 내 메시지 상단 기준) 스크롤
+   - 스트리밍 중: 맨 아래로 강제로 끌어내리지 않고, 새 답변 첫 줄이 화면 위로 사라지지 않게 유지
+   - 출력 완료: 옛 대화를 위로 올라가 읽는 중이 아니면 방금 답변(targetMsg)의 시작 위치
+     (offsetTop - 상단 헤더 높이 - 12px)로 스크롤 → 바로 첫 줄부터 쭉 내려 읽는다.
+   ⬇ 퀵 스크롤 버튼은 그대로 동작해 원하면 언제든 맨 아래로 내려갈 수 있다. */
+var ANSWER_SCROLL_GAP = 12;
+var ANSWER_PIN_DELAY_MS = 80;
+var _answerPinTimer = null;
+var _autoScrollGuardUntil = 0;
+
+function topbarHeightPx() {
+  var tb = dom.topbar;
+  if (!tb && typeof document !== 'undefined' && document.getElementById) {
+    try { tb = document.getElementById('topbar'); } catch (e) { tb = null; }
+  }
+  if (!tb) return 0;
+  var h = 0;
+  if (tb.getBoundingClientRect) {
+    try { var r = tb.getBoundingClientRect(); h = (r && r.height) || 0; } catch (e2) {}
+  }
+  if (!h && tb.offsetHeight) h = tb.offsetHeight;
+  return (isFinite(h) && h > 0) ? Math.round(h) : 0;
+}
+
+function messageElementFor(msgId) {
+  if (msgId == null || !dom.messages || !dom.messages.querySelector) return null;
+  try { return dom.messages.querySelector('[data-msg-id="' + msgId + '"]'); } catch (e) { return null; }
+}
+
+/* 문서 좌표 기준 요소의 위쪽 위치 — offsetTop 체인 우선(테스트·구형 브라우저 호환), 없으면 rect + scrollY */
+function docTopOfElement(el) {
+  if (!el) return null;
+  var y = 0, node = el;
+  while (node) {
+    y += (node.offsetTop || 0);
+    node = node.offsetParent;
+  }
+  if (y > 0) return y;
+  if (typeof el.getBoundingClientRect === 'function') {
+    try {
+      var r = el.getBoundingClientRect();
+      if (r && isFinite(r.top)) return Math.max(0, r.top + getWindowScrollY());
+    } catch (e) {}
+  }
+  return y;
+}
+
+function messageScrollTargetY(msgId, opts) {
+  var el = messageElementFor(msgId);
+  if (!el) return null;
+  var top = docTopOfElement(el);
+  if (top == null || !isFinite(top)) return null;
+  var gap = (opts && typeof opts.gap === 'number') ? opts.gap : ANSWER_SCROLL_GAP;
+  return Math.max(0, top - topbarHeightPx() - gap);
+}
+
+function previousUserMessageFor(targetMsg) {
+  if (!targetMsg || targetMsg.id == null) return null;
+  var list = state.messages || [];
+  var idx = -1;
+  for (var i = 0; i < list.length; i++) if (list[i] && list[i].id === targetMsg.id) { idx = i; break; }
+  if (idx < 0) return null;
+  for (var j = idx - 1; j >= 0; j--) {
+    var m = list[j];
+    if (m && m.role === 'user' && (m.kind === 'chat' || !m.kind)) return m;
+  }
+  return null;
+}
+
+/* 특정 메시지의 시작 위치(offsetTop - 상단 헤더 높이 - 12px)로 스크롤 */
+function scrollToMessageStart(msgId, opts) {
+  var y = messageScrollTargetY(msgId, opts);
+  if (y == null) return false;
+  setWindowScrollY(y);
+  if (typeof updateScrollBottomBtn === 'function') updateScrollBottomBtn();
+  return true;
+}
+
+/* 출력 시작: 직전 내 대사 상단이 상단 바 아래에 걸리도록(사용자 대사 + 답변 시작이 함께 보임).
+   내 대사가 화면 절반 이상으로 길면 답변 시작(top)을 기준으로 삼는다. */
+function scrollToAnswerStart(targetMsg, opts) {
+  if (!targetMsg || targetMsg.id == null) return false;
+  var anchorId = null;
+  var prev = previousUserMessageFor(targetMsg);
+  if (prev && prev.id != null) {
+    var elU = messageElementFor(prev.id);
+    var hU = 0;
+    if (elU) {
+      hU = elU.offsetHeight || 0;
+      if (!hU && elU.getBoundingClientRect) {
+        try { var r = elU.getBoundingClientRect(); hU = (r && r.height) || 0; } catch (e) {}
+      }
+    }
+    var vh = (typeof window !== 'undefined' && window.innerHeight) || 800;
+    if (!hU || hU < vh * 0.45) anchorId = prev.id;
+  }
+  var y = (anchorId != null) ? messageScrollTargetY(anchorId) : null;
+  if (y == null) y = messageScrollTargetY(targetMsg.id);
+  if (y == null) return false;
+  state.answerAnchorScrollY = y;
+  setWindowScrollY(y);
+  if (typeof updateScrollBottomBtn === 'function') updateScrollBottomBtn();
+  return true;
+}
+
+/* 사용자가 시작 지점(답변 시작 무렵)보다 위로 올라가 옛 대화를 읽고 있는지 */
+function isReadingEarlierAnswer() {
+  if (state.answerAnchorScrollY == null) return false;
+  return getWindowScrollY() < state.answerAnchorScrollY - 40;
+}
+
+/* 스트리밍 중: 맨 아래로 끌어내리지 않고 새 답변 첫 줄이 화면 위로 사라졌을 때만 되돌린다.
+   사용자가 직접 스크롤했으면(state.answerFollow === false) 건드리지 않는다. */
+function keepAnswerStartVisible(targetMsg) {
+  if (!targetMsg || targetMsg.id == null) return false;
+  if (state.answerFollow === false) return false;
+  var y = messageScrollTargetY(targetMsg.id);
+  if (y == null) return false;
+  var cur = getWindowScrollY();
+  if (cur <= y + 24) return false;
+  if (isReadingEarlierAnswer()) return false;
+  setWindowScrollY(y);
+  if (typeof updateScrollBottomBtn === 'function') updateScrollBottomBtn();
+  return true;
+}
+
+/* 출력 완료: 옛 대화를 읽는 중이 아니면 방금 답변의 시작 위치로. 맞췄으면 true */
+function finishAnswerScroll(targetMsg, hadContent) {
+  cancelAnswerPin();
+  if (!targetMsg || !hadContent) return false;
+  if (isReadingEarlierAnswer()) return false;
+  return scrollToMessageStart(targetMsg.id, { gap: ANSWER_SCROLL_GAP });
+}
+
+function isMessageNearViewport(msgId) {
+  var el = messageElementFor(msgId);
+  if (!el) return true;
+  var top = docTopOfElement(el);
+  if (top == null || !isFinite(top)) return true;
+  var vh = (typeof window !== 'undefined' && window.innerHeight) || 800;
+  var cur = getWindowScrollY();
+  return (top >= cur - 40) && (top <= cur + vh);
+}
+
+function cancelAnswerPin() {
+  if (_answerPinTimer != null) {
+    if (typeof clearTimeout === 'function') { try { clearTimeout(_answerPinTimer); } catch (e) {} }
+    _answerPinTimer = null;
+  }
+}
+
+/* v1.8.3 하단 고정의 답변 시작판 — 80ms 뒤 iOS 키보드 닫힘 등으로 레이아웃이 흔들려도
+   사용자가 직접 스크롤하지 않았으면 시작 위치를 한 번 더 맞춘다. */
+function scheduleAnswerPin(targetMsg, mode, delay) {
+  cancelAnswerPin();
+  var wait = (typeof delay === 'number' && delay >= 0) ? delay : ANSWER_PIN_DELAY_MS;
+  var id = targetMsg && targetMsg.id != null ? targetMsg.id : null;
+  var ph = mode || 'send';
+  _answerPinTimer = setTimeout(function () {
+    _answerPinTimer = null;
+    var msg = (id != null) ? (findMessage(id) || targetMsg) : targetMsg;
+    if (!msg) return;
+    if (state.answerFollow === false) return;
+    if (isReadingEarlierAnswer()) return;
+    if (ph === 'send') scrollToAnswerStart(msg, { phase: 'start' });
+    else scrollToMessageStart(msg.id, { gap: ANSWER_SCROLL_GAP });
+  }, wait);
+}
+
+function onWindowScrollEvent() {
+  if (state.streaming && state.answerFollow !== false) {
+    var now = (typeof Date !== 'undefined' && Date.now) ? Date.now() : 0;
+    if (now >= _autoScrollGuardUntil) state.answerFollow = false; /* 사용자가 직접 스크롤 → 자동 유지 해제 */
   }
 }
 
@@ -3440,6 +3725,7 @@ function scheduleScrollBottomUpdate() {
 
 function onScrollBottomClick(ev) {
   if (ev && ev.preventDefault) ev.preventDefault();
+  state.answerFollow = false; /* v1.9.1: 사용자가 ⬇ 버튼으로 맨 아래로 내려가면 스트리밍 중 되돌리지 않는다 */
   scrollToBottom(true, { smooth: true });
   return true;
 }
@@ -3476,7 +3762,7 @@ function showToast(message, type, ms) {
 
 function updateBusyUI() {
   if (!dom.btnSend) return;
-  var generating = state.busy || state.streaming || state.diaryBusy;
+  var generating = state.busy || state.streaming || state.diaryBusy || state.communityBusy;
   dom.btnSend.hidden = generating;
   dom.btnStop.hidden = !state.streaming;
   dom.btnSend.disabled = generating || state.summarizing || state.compacting;
@@ -3824,10 +4110,17 @@ async function runStream(targetMsg, mode, turn, opts) {
   state.streaming = true;
   state.streamTargetId = targetMsg.id;
   state.streamText = '';
+  state.answerFollow = (mode === 'send') ? true : isMessageNearViewport(targetMsg.id);
   updateBusyUI();
   renderMessages();
-  scrollToBottom(true);
-  scheduleBottomPin();
+  /* v1.9.1: 맨 아래가 아니라 사용자 대사 + 새 답변 시작이 보이는 위치로 */
+  if (mode === 'send') scrollToAnswerStart(targetMsg, { phase: 'start' });
+  else if (state.answerFollow) {
+    var regenY = messageScrollTargetY(targetMsg.id, { gap: ANSWER_SCROLL_GAP });
+    if (regenY != null) state.answerAnchorScrollY = regenY;
+    scrollToMessageStart(targetMsg.id, { gap: ANSWER_SCROLL_GAP });
+  }
+  scheduleAnswerPin(targetMsg, mode);
   showStatus((mode === 'send' ? '생성 중… (' : '다시 생성 중… (') + modelLabel(state.settings.model) + ')');
 
   var startModel = state.settings.model;
@@ -3921,7 +4214,8 @@ async function runStream(targetMsg, mode, turn, opts) {
     hideStatus();
     updateBusyUI();
     renderMessages();
-    if (mode === 'send' && acc.trim()) scrollToBottom(true);
+    /* v1.9.1: 출력 완료 — 옛 대화를 읽는 중이 아니면 방금 답변의 첫 줄(시작 위치)로 */
+    finishAnswerScroll(targetMsg, !!(acc.trim()));
 
     if (streamError) {
       var prefix = (mode === 'send' && acc.trim()) ? '중간에 끊겼지만 받은 부분은 저장했어요. ' : '';
@@ -3951,10 +4245,14 @@ function touchScenario() {
 }
 
 async function sendMessage(text) {
-  if (state.busy || state.streaming || state.summarizing || state.compacting || state.diaryBusy) return;
+  if (state.busy || state.streaming || state.summarizing || state.compacting || state.diaryBusy || state.communityBusy) return;
   var rawText = String(text == null ? '' : text);
   /* v1.9.0: /속마음일기 [인물] — 본편 AI 턴을 소모하지 않고 심층 일기만 생성한다 */
   var slash = parseSlashCommand(rawText);
+  /* v1.9.1: /커뮤니티 [주제] — 본편 턴과 무관한 익명 게시판 글 생성 */
+  if (slash && slash.type === 'community') {
+    return runCommunityCommand(slash.topic);
+  }
   if (slash && slash.type === 'diary') {
     if (!slash.target) {
       if (dom.input) dom.input.value = '/' + SLASH_DIARY_COMMAND + ' ';
@@ -4007,14 +4305,15 @@ async function sendMessage(text) {
   }
   state.messages.push(asstMsg);
   state.openActionsId = asstMsg.id;
-  scrollToBottom(true);
-  scheduleBottomPin();
+  /* v1.9.1: 이번 답변은 사용자 스크롤이 없으면 시작점을 유지하고, 완료되면 첫 줄로 돌아온다 */
+  state.answerFollow = true;
+  state.answerAnchorScrollY = null;
 
   await runStream(asstMsg, 'send', turn);
 }
 
 async function onSendClick() {
-  if (state.busy || state.streaming || state.diaryBusy) return;
+  if (state.busy || state.streaming || state.diaryBusy || state.communityBusy) return;
   if (state.summarizing) { showToast('기억 정리를 마친 뒤에 보내 주세요.'); return; }
   var text = dom.input.value.trim();
   if (!text) return;
@@ -4040,6 +4339,15 @@ async function onSendClick() {
       showToast('📔 "' + clip(slash.target, 20) + '" 인물을 찾지 못했어요.', 'error', 2400);
       return;
     }
+  }
+  /* v1.9.1: /커뮤니티 [주제] — 입력칸을 비우고 익명 게시판 글 생성 모달을 연다 */
+  if (slash && slash.type === 'community') {
+    dom.input.value = '';
+    autoGrowInput();
+    hideSlashSuggest();
+    if (!ensureApiKey()) return;
+    runCommunityCommand(slash.topic);
+    return;
   }
   if (!ensureApiKey()) return;
   dom.input.value = '';
@@ -4550,7 +4858,8 @@ async function branchFromMessage(msgId, title) {
       dbByIndex('foreshadowing', 'scenarioId', srcId),
       dbByIndex('summaries', 'scenarioId', srcId),
       dbByIndex('chronicles', 'scenarioId', srcId),
-      dbByIndex('povLogs', 'scenarioId', srcId).catch(function () { return []; })
+      dbByIndex('povLogs', 'scenarioId', srcId).catch(function () { return []; }),
+      dbByIndex('communityPosts', 'scenarioId', srcId).catch(function () { return []; })
     ]);
     var entities = srcMemory[0].filter(function (e) { return !e.firstTurn || e.firstTurn <= branchTurn; });
     var events = srcMemory[1].filter(function (ev) { return !ev.turnNum || ev.turnNum <= branchTurn; });
@@ -4588,6 +4897,14 @@ async function branchFromMessage(msgId, title) {
       if (mappedId == null && bp.entityName) mappedId = branchEntityNameToId[normalizeEntityName(bp.entityName)];
       if (mappedId != null) bp.entityId = mappedId;
       await dbAdd('povLogs', bp);
+    }
+    /* v1.9.1: 익명 커뮤니티 게시글도 이 분기 시점(턴)까지 복제 */
+    var branchComs = (srcMemory[6] || []).filter(function (cp) { return cp && (!cp.turnNum || cp.turnNum <= branchTurn); });
+    for (var ck = 0; ck < branchComs.length; ck++) {
+      var bc = Object.assign({}, branchComs[ck]);
+      delete bc.id;
+      bc.scenarioId = newId;
+      await dbAdd('communityPosts', bc);
     }
   } catch (e2) {
     showToast('분기 데이터를 복사하지 못했어요: ' + (e2.message || e2), 'error', 3800);
@@ -5801,7 +6118,8 @@ function renderArchive() {
       tabs[i].setAttribute('aria-selected', on ? 'true' : 'false');
     }
   }
-  dom.archiveBody.innerHTML = (state.archiveTab === 'retro') ? archiveRetroHtml() : archiveAlbumHtml();
+  dom.archiveBody.innerHTML = (state.archiveTab === 'retro') ? archiveRetroHtml()
+    : (state.archiveTab === 'community') ? archiveCommunityHtml() : archiveAlbumHtml();
 }
 
 function openArchive(tab) {
@@ -5809,7 +6127,7 @@ function openArchive(tab) {
     showToast('먼저 이야기를 열어 주세요.', '');
     return false;
   }
-  state.archiveTab = (tab === 'retro') ? 'retro' : 'album';
+  state.archiveTab = (tab === 'retro' || tab === 'community') ? tab : 'album';
   renderArchive();
   if (dom.archiveModal) dom.archiveModal.hidden = false;
   if (document.documentElement && document.documentElement.classList) document.documentElement.classList.add('archive-open');
@@ -5843,10 +6161,18 @@ function onArchiveClick(e) {
   if (!t || !t.closest) return;
   var tab = t.closest('[data-archive-tab]');
   if (tab) {
-    state.archiveTab = tab.getAttribute('data-archive-tab') === 'retro' ? 'retro' : 'album';
+    var tb = tab.getAttribute('data-archive-tab');
+    state.archiveTab = (tb === 'retro' || tb === 'community') ? tb : 'album';
     renderArchive();
     return;
   }
+  /* v1.9.1: 🗣️ 커뮤니티 아카이브 — 열기 · 삭제 · 새 글 */
+  var comOpen = t.closest('[data-community-open]');
+  if (comOpen) { closeArchive(); openCommunityModal(parseInt(comOpen.getAttribute('data-community-open'), 10)); return; }
+  var comDel = t.closest('[data-community-delete]');
+  if (comDel) { deleteCommunityPostFlow(parseInt(comDel.getAttribute('data-community-delete'), 10)); return; }
+  var comNew = t.closest('[data-community-new]');
+  if (comNew) { closeArchive(); if (!ensureApiKey()) return; runCommunityCommand(''); return; }
   var sortBtn = t.closest('[data-archive-sort]');
   if (sortBtn) {
     state.albumSort = state.albumSort === 'oldest' ? 'newest' : 'oldest';
@@ -8507,6 +8833,7 @@ function parseSlashCommand(text) {
     return { type: 'diary', command: SLASH_DIARY_COMMAND, target: args, raw: raw };
   }
   if (cmd === SLASH_EVENT_COMMAND) return parseEventCommand(args, raw);
+  if (cmd === SLASH_COMMUNITY_COMMAND) return { type: 'community', command: SLASH_COMMUNITY_COMMAND, topic: args, raw: raw };
   if (cmd === '상태') return { type: 'status', command: '상태', raw: raw };
   return null;
 }
@@ -8545,8 +8872,9 @@ function slashCommandQuery(text) {
   var hasSpace = /\s/.test(raw);
   if (word === SLASH_DIARY_COMMAND) return { mode: 'diary', query: rest.trim() };
   if (word === SLASH_EVENT_COMMAND) return { mode: 'event', query: rest.trim() };
+  if (word === SLASH_COMMUNITY_COMMAND) return { mode: 'community', query: rest.trim() };
   if (!hasSpace) {
-    var cmds = [SLASH_DIARY_COMMAND, SLASH_EVENT_COMMAND, '상태'];
+    var cmds = [SLASH_DIARY_COMMAND, SLASH_EVENT_COMMAND, SLASH_COMMUNITY_COMMAND, '상태'];
     for (var i = 0; i < cmds.length; i++) {
       if (cmds[i].indexOf(word) === 0) return { mode: 'commands', query: word };
     }
@@ -8635,6 +8963,9 @@ function renderSlashSuggestHtml(info) {
     if (SLASH_EVENT_COMMAND.indexOf(q) === 0) {
       items.push('<button class="slash-item" type="button" data-slash-cmd="event"><span class="slash-item-icon">⚡</span><span class="slash-item-text"><b>/이벤트</b><small>돌발 국면 전환 — 8종 이벤트로 분위기를 단번에 뒤집기</small></span></button>');
     }
+    if (SLASH_COMMUNITY_COMMAND.indexOf(q) === 0) {
+      items.push('<button class="slash-item" type="button" data-slash-cmd="community"><span class="slash-item-icon">🗣️</span><span class="slash-item-text"><b>/커뮤니티</b><small>교내·주변 익명 게시판 — 최근 사건이 제3자 눈에 어떻게 도는지 엿보기</small></span></button>');
+    }
     if ('상태'.indexOf(q) === 0) {
       items.push('<button class="slash-item" type="button" data-slash-cmd="status"><span class="slash-item-icon">📋</span><span class="slash-item-text"><b>/상태</b><small>현재 세계 상태·인물 관계 요약 보기</small></span></button>');
     }
@@ -8661,6 +8992,18 @@ function renderSlashSuggestHtml(info) {
     }).join('') + '</div>';
     return eh;
   }
+  if (info.mode === 'community') {
+    var topics = slashCommunityTopics(info.query);
+    var ch = '<div class="slash-head">🗣️ /커뮤니티 — 어떤 이야기를 퍼뜨릴까요?<span>탭하면 바로 생성 · 뒤에 주제를 직접 적어도 돼요</span></div>';
+    ch += '<div class="slash-chips slash-community-chips">';
+    ch += '<button class="slash-chip slash-topic-chip" type="button" data-slash-topic="" title="최근 사건 중 가장 화제가 될 만한 것을 AI가 고르기">✨ 최근 사건 그대로</button>';
+    topics.forEach(function (t) {
+      ch += '<button class="slash-chip slash-topic-chip" type="button" data-slash-topic="' + esc(t) + '" title="' + esc(t + ' 소문으로 익명 게시판 글 생성') + '">🔎 ' + esc(t) + '</button>';
+    });
+    ch += '</div>';
+    if (info.query) ch += '<div class="slash-community-hint">입력한 주제: “' + esc(clip(info.query, 40)) + '” — 그대로 보내면 이 주제로 생성돼요.</div>';
+    return ch;
+  }
   return '';
 }
 
@@ -8674,7 +9017,7 @@ function hideSlashSuggest() {
 
 function updateSlashSuggest(force) {
   if (!dom.slashSuggestBar) return false;
-  if (state.busy || state.streaming || state.diaryBusy) { hideSlashSuggest(); return false; }
+  if (state.busy || state.streaming || state.diaryBusy || state.communityBusy) { hideSlashSuggest(); return false; }
   var text = dom.input ? dom.input.value : '';
   var info = slashCommandQuery(text);
   if (!info) { hideSlashSuggest(); return false; }
@@ -8701,8 +9044,25 @@ function onSlashSuggestClick(e) {
     var cmd = cmdBtn.getAttribute('data-slash-cmd');
     if (cmd === 'diary') { setComposerValue('/' + SLASH_DIARY_COMMAND + ' '); updateSlashSuggest(true); return true; }
     if (cmd === 'event') { setComposerValue('/' + SLASH_EVENT_COMMAND + ' '); updateSlashSuggest(true); return true; }
+    /* v1.9.1: /커뮤니티 — 탭하면 즉시 새 익명 게시판 글을 생성하고 모달을 연다 */
+    if (cmd === 'community') {
+      setComposerValue('');
+      hideSlashSuggest();
+      if (!ensureApiKey()) return true;
+      runCommunityCommand('');
+      return true;
+    }
     if (cmd === 'status') { setComposerValue('/상태'); hideSlashSuggest(); if (typeof onSendClick === 'function') onSendClick(); return true; }
     return false;
+  }
+  var topicBtn = t.closest('[data-slash-topic]');
+  if (topicBtn) {
+    var topic = topicBtn.getAttribute('data-slash-topic') || '';
+    setComposerValue('');
+    hideSlashSuggest();
+    if (!ensureApiKey()) return true;
+    runCommunityCommand(topic);
+    return true;
   }
   var entBtn = t.closest('[data-slash-entity]');
   if (entBtn) {
@@ -8904,6 +9264,735 @@ async function runDiaryCommandByName(target) {
     return null;
   }
   return generateDeepDiaryForEntity(entity.id);
+}
+
+/* ============================================================
+   v1.9.1 — 🗣️ 익명 커뮤니티 게시판 (/커뮤니티)
+   디시·레딧·에브리타임 스타일의 익명 게시판. 세계관에 맞춰 게시판 이름·닉네임이 바뀐다.
+   본편 대화(state.messages)·기억(state.memory)·buildContext 와는 완전히 분리된 독립 콘텐츠이며
+   IndexedDB `communityPosts` store에 이야기별로 누적 저장된다(JSON 백업·분기 포함).
+   ============================================================ */
+
+function communityWorldByKey(key) {
+  var k = String(key == null ? '' : key).trim().toLowerCase();
+  return Object.prototype.hasOwnProperty.call(COMMUNITY_WORLDS, k) ? COMMUNITY_WORLDS[k] : null;
+}
+
+/* 시나리오의 제목·세계관·세계 상태·인물 단서로 세계관을 추정해 게시판 테마를 고른다 */
+function detectCommunityWorld(scenario) {
+  var isCurrent = (!scenario || scenario === state.scenario);
+  var sc = scenario || state.scenario || {};
+  var w = sc.world || {};
+  var parts = [sc.title, sc.subtitle, sc.systemPrompt,
+    sc.persona && sc.persona.name, sc.persona && sc.persona.text,
+    w.location, w.dormitory, w.inventory, w.mystery_clues, w.changed_past];
+  if (isCurrent) {
+    try {
+      ((state.memory && state.memory.entities) || []).slice(0, 10).forEach(function (e) {
+        if (!e) return;
+        parts.push(e.name, e.traits, Array.isArray(e.facts) ? e.facts.slice(0, 2).join(' ') : '');
+      });
+    } catch (e) {}
+  }
+  var text = parts.filter(function (x) { return x != null && String(x).trim(); }).join('\n');
+  if (/호그와트|슬리데린|슬라이데린|그리핀도르|래번클로|래븐클로|후플푸프|머글|마법학교|지팡이|퀴디치|호그스미드|볼드모트|덤블도어|부엉이/.test(text)) return COMMUNITY_WORLDS.hogwarts;
+  if (/학교|학원|학년|교실|선생님|담임|수능|중학교|고등학교|대학교|학생회|야자|급식/.test(text)) return COMMUNITY_WORLDS.school;
+  if (/마법|왕국|기사|길드|모험가|던전|신전|제국|마왕|판타지|정령|엘프|드워프|용사/.test(text)) return COMMUNITY_WORLDS.fantasy;
+  return COMMUNITY_WORLDS.modern;
+}
+
+function communityUserNickname(worldKey) {
+  var sc = state.scenario || {};
+  var key = worldKey || detectCommunityWorld(sc).key;
+  if (key === 'hogwarts') {
+    var houseText = [((sc.world || {}).dormitory) || '', (sc.persona && sc.persona.text) || ''].join(' ');
+    var hs = [];
+    try { hs = detectIllustHouses(houseText); } catch (e) { hs = []; }
+    if (hs && hs.length) return '익명의 ' + hs[0].name;
+    return '익명의 학생';
+  }
+  if (key === 'school') return '익명의 재학생';
+  if (key === 'fantasy') return '익명의 모험가';
+  return '익명의 주민';
+}
+
+/* /커뮤니티 주제 선택 칩 — 최근 사건 제목(최신순 최대 6개) */
+function slashCommunityTopics(query) {
+  var q = String(query == null ? '' : query).trim().toLowerCase();
+  var evs = [];
+  try {
+    evs = ((state.memory && state.memory.events) || []).filter(function (e) { return e && e.active !== 0; }).slice().sort(function (a, b) {
+      return ((b.turnNum || 0) - (a.turnNum || 0)) || ((b.id || 0) - (a.id || 0));
+    });
+  } catch (e) { evs = []; }
+  var out = [], seen = {};
+  for (var i = 0; i < evs.length && out.length < 6; i++) {
+    var t = String(evs[i].title || '').trim();
+    if (!t || seen[t]) continue;
+    if (q && t.toLowerCase().indexOf(q) === -1) continue;
+    seen[t] = 1;
+    out.push(t);
+  }
+  return out;
+}
+
+function communityNum(n) {
+  var v = parseInt(n, 10);
+  if (!isFinite(v) || v < 0) return 0;
+  return Math.min(999999, v);
+}
+
+function normalizeCommunityTag(tag) {
+  var t = String(tag == null ? '' : tag).trim();
+  t = t.replace(/^\[+|\]+$/g, '').trim();
+  if (!t) return '[소문]';
+  return '[' + t.slice(0, 10) + ']';
+}
+
+/* 익명 커뮤니티 게시글 JSON 파서 — {posts:[...]} · 단일 객체 · 배열 · 평문 폴백까지 허용 */
+function parseCommunityContent(raw) {
+  var text = String(raw == null ? '' : raw).trim();
+  var parsed = extractJson(text);
+  var arr = null;
+  if (Array.isArray(parsed)) arr = parsed;
+  else if (parsed && typeof parsed === 'object') {
+    var keys = ['posts', 'post', 'items'];
+    for (var k = 0; k < keys.length; k++) {
+      if (Array.isArray(parsed[keys[k]])) { arr = parsed[keys[k]]; break; }
+      if (keys[k] === 'post' && parsed.post && typeof parsed.post === 'object') { arr = [parsed.post]; break; }
+    }
+    if (!arr && (parsed.title || parsed.body || parsed.content)) arr = [parsed];
+  }
+  var posts = [];
+  if (arr) {
+    for (var i = 0; i < arr.length && posts.length < COMMUNITY_MAX_POSTS; i++) {
+      var p = arr[i];
+      if (!p || typeof p !== 'object') continue;
+      var body = String(p.body != null ? p.body : (p.content || '')).trim();
+      var title = String(p.title || '').trim();
+      if (!title && !body) continue;
+      if (!title) title = clip(body.split('\n')[0], 40);
+      var comments = [];
+      var srcComments = Array.isArray(p.comments) ? p.comments : (Array.isArray(p.comment) ? p.comment : []);
+      for (var c = 0; c < srcComments.length && comments.length < COMMUNITY_MAX_COMMENTS; c++) {
+        var cc = srcComments[c];
+        if (typeof cc === 'string') {
+          if (cc.trim()) comments.push({ author: '익명', text: clip(cc, 280), likes: 0, replies: [] });
+          continue;
+        }
+        if (!cc || typeof cc !== 'object') continue;
+        var ctext = String(cc.text != null ? cc.text : (cc.content || '')).trim();
+        if (!ctext) continue;
+        var replies = [];
+        var srcReplies = Array.isArray(cc.replies) ? cc.replies : [];
+        for (var r = 0; r < srcReplies.length && replies.length < COMMUNITY_MAX_REPLIES; r++) {
+          var rr = srcReplies[r];
+          if (typeof rr === 'string') {
+            if (rr.trim()) replies.push({ author: '익명', text: clip(rr, 240) });
+            continue;
+          }
+          if (!rr || typeof rr !== 'object') continue;
+          var rtext = String(rr.text != null ? rr.text : (rr.content || '')).trim();
+          if (!rtext) continue;
+          replies.push({
+            author: String(rr.author || rr.name || '익명').trim().slice(0, 30) || '익명',
+            text: clip(rtext, 240)
+          });
+        }
+        comments.push({
+          author: String(cc.author || cc.name || '익명').trim().slice(0, 30) || '익명',
+          text: clip(ctext, 360),
+          likes: communityNum(cc.likes != null ? cc.likes : 0),
+          replies: replies
+        });
+      }
+      var up = parseInt(p.upvotes != null ? p.upvotes : (p.likes != null ? p.likes : NaN), 10);
+      var views = parseInt(p.views != null ? p.views : NaN, 10);
+      if (!isFinite(up) || up < 0) up = 3 + ((title.length * 7 + body.length * 3) % 60);
+      if (!isFinite(views) || views < 0) views = up * 7 + (body.length % 50) + 24;
+      posts.push({
+        tag: normalizeCommunityTag(p.tag || p.tagName || p.head || ''),
+        title: clip(title, 90),
+        author: String(p.author || p.nick || p.name || '익명').trim().slice(0, 30) || '익명',
+        body: body.slice(0, 1400),
+        upvotes: Math.min(99999, up),
+        views: Math.min(999999, views),
+        comments: comments
+      });
+    }
+  }
+  if (!posts.length && text) {
+    /* JSON이 아니어도 평문을 게시글 하나로 살린다 */
+    var lines = text.split(/\n+/).map(function (l) { return l.trim(); }).filter(Boolean);
+    var ft = lines.length ? clip(lines[0], 60) : '익명 게시판에 올라온 글';
+    var fb = lines.length > 1 ? lines.slice(1).join('\n') : text;
+    posts.push({ tag: '[잡담]', title: ft, author: '익명', body: clip(fb, 1200), upvotes: 12, views: 142, comments: [] });
+  }
+  return { posts: posts };
+}
+
+/* 사용자 익명 댓글에 달리는 AI 대댓글 JSON 파서 — {replies:[...]} · 배열 · 문자열 허용 */
+function parseCommunityReplies(raw) {
+  var text = String(raw == null ? '' : raw).trim();
+  var parsed = extractJson(text);
+  var arr = null;
+  if (Array.isArray(parsed)) arr = parsed;
+  else if (parsed && typeof parsed === 'object') {
+    var keys = ['replies', 'comments', 'reply'];
+    for (var k = 0; k < keys.length; k++) {
+      if (Array.isArray(parsed[keys[k]])) { arr = parsed[keys[k]]; break; }
+    }
+    if (!arr && typeof parsed.reply === 'string') arr = [{ author: parsed.author, text: parsed.reply }];
+  }
+  if (!arr && text && !parsed) {
+    /* 평문 폴백: 한 줄을 대댓글 하나로 */
+    var line = text.split(/\n+/).map(function (l) { return l.trim(); }).filter(Boolean)[0] || '';
+    if (line) arr = [{ author: '익명', text: clip(line, 240) }];
+  }
+  var out = [];
+  if (!arr) return out;
+  for (var i = 0; i < arr.length && out.length < 2; i++) {
+    var r = arr[i];
+    if (typeof r === 'string') { if (r.trim()) out.push({ author: '익명', text: clip(r, 240) }); continue; }
+    if (!r || typeof r !== 'object') continue;
+    var rtext = String(r.text != null ? r.text : (r.content || r.reply || '')).trim();
+    if (!rtext) continue;
+    out.push({ author: String(r.author || r.name || '익명').trim().slice(0, 30) || '익명', text: clip(rtext, 240) });
+  }
+  return out;
+}
+
+function communityCommentTotals(post) {
+  var comments = Array.isArray(post && post.comments) ? post.comments : [];
+  var top = 0, replies = 0;
+  for (var i = 0; i < comments.length; i++) {
+    top++;
+    replies += Array.isArray(comments[i] && comments[i].replies) ? comments[i].replies.length : 0;
+  }
+  return { comments: top, replies: replies, total: top + replies };
+}
+
+function formatCommunityWhen(iso) {
+  var d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  function p(n) { return (n < 10 ? '0' : '') + n; }
+  return d.getFullYear() + '.' + p(d.getMonth() + 1) + '.' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+}
+
+/* 커뮤니티 생성 요청 payload — 본편 buildContext와 무관한 독립 빌더 */
+function buildCommunityPrompt(topic) {
+  var sc = state.scenario || {};
+  var world = detectCommunityWorld(sc);
+  var w = sc.world || {};
+  var lines = [];
+  lines.push('[게시판] ' + world.forumTitle);
+  lines.push('[세계관 안내] ' + world.guide);
+  lines.push('[익명 닉네임 예시] ' + world.nickExamples.join(' / '));
+  lines.push('[작품] ' + (sc.title || '이야기') + (sc.subtitle ? (' — ' + sc.subtitle) : ''));
+  lines.push('[주인공] ' + ((sc.persona && sc.persona.name) || '플레이어'));
+  var wbits = [];
+  if (w.date_str) wbits.push('날짜 ' + w.date_str);
+  if (w.time_str) wbits.push('시각 ' + w.time_str);
+  if (w.location) wbits.push('장소 ' + w.location);
+  if (w.dormitory && w.dormitory !== '미배정') wbits.push('소속·기숙사 ' + w.dormitory);
+  lines.push('[세계 상태] ' + (wbits.join(' · ') || '알 수 없음'));
+
+  var ents = [];
+  try { ents = sortEntitiesForGraph(graphOtherEntities((state.memory && state.memory.entities) || [])); }
+  catch (e) { ents = ((state.memory && state.memory.entities) || []).filter(function (x) { return x && x.active !== 0; }); }
+  ents = ents.filter(function (e) { return e && e.active !== 0; }).slice(0, 10);
+  if (ents.length) {
+    lines.push('[등장인물·소문 단서]');
+    ents.forEach(function (e) {
+      var nm = entityDisplayName(e) || e.name || '인물';
+      var bits = [];
+      if (e.traits) bits.push('특징: ' + clip(e.traits, 80));
+      if (e.attitude) bits.push('주인공과의 관계: ' + clip(e.attitude, 60));
+      if (Array.isArray(e.facts) && e.facts.length) bits.push('사실: ' + clip(e.facts.slice(0, 2).join(' / '), 70));
+      lines.push('- ' + nm + (bits.length ? (' — ' + bits.join(' · ')) : ''));
+    });
+  }
+
+  var evs = ((state.memory && state.memory.events) || []).filter(function (e) { return e && e.active !== 0; }).slice().sort(function (a, b) {
+    return ((a.turnNum || 0) - (b.turnNum || 0)) || ((a.id || 0) - (b.id || 0));
+  });
+  evs = evs.slice(-8);
+  if (evs.length) {
+    lines.push('[최근 사건 기록]');
+    evs.forEach(function (ev) {
+      lines.push('- T.' + (ev.turnNum || 0) + (ev.dateStr ? (' · ' + ev.dateStr) : '') + ' · ' + (ev.title || '') + (ev.detail ? (' — ' + clip(ev.detail, 110)) : ''));
+    });
+  }
+
+  var sums = ((state.memory && state.memory.summaries) || []).slice(-2);
+  if (sums.length) {
+    lines.push('[최근 이야기 요약]');
+    sums.forEach(function (s) { lines.push('- ' + clip(s.content || '', 320)); });
+  }
+
+  var recent = [];
+  (state.messages || []).forEach(function (m) {
+    if (!m) return;
+    if (m.kind === 'status' || m.kind === 'diary' || m.kind === 'intro') return;
+    if (m.role !== 'user' && m.role !== 'assistant') return;
+    if (m.role === 'user' && m.eventTag) return;
+    var c = currentContent(m);
+    if (!c || !c.trim()) return;
+    recent.push((m.role === 'user' ? '주인공: ' : '장면: ') + clip(c, 420));
+  });
+  recent = recent.slice(-6);
+  if (recent.length) {
+    lines.push('[최근 대화 발췌]');
+    lines.push(recent.join('\n'));
+  }
+
+  var cleanTopic = String(topic == null ? '' : topic).trim();
+  if (cleanTopic) lines.push('[이번에 퍼진 소문 주제] ' + cleanTopic + ' — 이 주제를 중심으로 게시글을 써라. 최근 사건·인물과 자연스럽게 엮어라.');
+  else lines.push('[소문 주제] 따로 지정되지 않음 — 위 최근 사건·인물 관계 중에서 게시판이 가장 들썩일 만한 것을 네가 골라라.');
+  lines.push('[출력] 반드시 {"posts":[...]} JSON 하나만. posts 1~2개, 각 글에 댓글 5~8개(그중 2개 이상에 대댓글 1~3개).');
+  return lines.join('\n');
+}
+
+function buildCommunityMessages(topic) {
+  return [
+    { role: 'system', content: FICTION_CREATIVE_FRAMING + '\n\n' + COMMUNITY_SYSTEM_PROMPT },
+    { role: 'user', content: buildCommunityPrompt(topic) }
+  ];
+}
+
+function buildCommunityReplyPrompt(rec, postIndex, comment) {
+  var world = communityWorldByKey(rec && rec.worldKey) || detectCommunityWorld(state.scenario);
+  var post = rec && rec.posts && rec.posts[postIndex];
+  if (!post) return '';
+  var lines = [];
+  lines.push('[게시판] ' + (rec.forumTitle || world.forumTitle));
+  lines.push('[세계관 안내] ' + world.guide);
+  lines.push('[익명 닉네임 예시] ' + world.nickExamples.join(' / '));
+  lines.push('[게시글] ' + (post.tag || '[소문]') + ' ' + (post.title || '') + ' — 작성자 ' + (post.author || '익명'));
+  lines.push(clip(post.body || '', 700));
+  lines.push('[기존 댓글 흐름]');
+  (post.comments || []).forEach(function (c) {
+    if (!c || c === comment) return;
+    lines.push('- ' + (c.author || '익명') + (c.isMe ? ' (새 댓글 작성자)' : '') + ': ' + clip(c.text || '', 180));
+    (c.replies || []).forEach(function (r) {
+      lines.push('   ↳ ' + (r && r.author ? r.author : '익명') + ': ' + clip((r && r.text) || '', 140));
+    });
+  });
+  lines.push('[방금 달린 새 익명 댓글 — 이 댓글 작성자에게 대댓글로 반응해라]');
+  lines.push('- ' + ((comment && comment.author) || '익명') + ': ' + ((comment && comment.text) || ''));
+  lines.push('[출력] 반드시 {"replies":[{"author":"...","text":"..."}]} JSON 하나만. replies 1~2개, 짧은 커뮤니티 말투로.');
+  return lines.join('\n');
+}
+
+function buildCommunityReplyMessages(rec, postIndex, comment) {
+  return [
+    { role: 'system', content: FICTION_CREATIVE_FRAMING + '\n\n' + COMMUNITY_REPLY_SYSTEM_PROMPT },
+    { role: 'user', content: buildCommunityReplyPrompt(rec, postIndex, comment) }
+  ];
+}
+
+/* ---------------- 저장 · 조회 ---------------- */
+
+function findCommunityPost(id) {
+  var n = parseInt(id, 10);
+  if (!isFinite(n)) return null;
+  var list = state.communityPosts || [];
+  for (var i = 0; i < list.length; i++) if (list[i] && list[i].id === n) return list[i];
+  return null;
+}
+
+function latestCommunityPost() {
+  var list = state.communityPosts || [];
+  return list.length ? list[list.length - 1] : null;
+}
+
+function communityTotalCost(list) {
+  var sum = 0, any = false;
+  (list || []).forEach(function (rec) {
+    if (rec && rec.costUsd != null && isFinite(Number(rec.costUsd))) { sum += Number(rec.costUsd); any = true; }
+  });
+  return any ? sum : null;
+}
+
+/* ---------------- 렌더 ---------------- */
+
+function communityTextHtml(text) {
+  var lines = String(text == null ? '' : text).replace(/\r\n?/g, '\n').split(/\n+/);
+  var out = '';
+  for (var i = 0; i < lines.length; i++) {
+    var line = lines[i].trim();
+    if (!line) continue;
+    var safe = esc(line).replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
+    out += '<p>' + safe + '</p>';
+  }
+  return out || '<p>(내용 없음)</p>';
+}
+
+function renderCommunityCommentHtml(c, ci) {
+  var isMe = !!(c && c.isMe);
+  var replies = Array.isArray(c && c.replies) ? c.replies : [];
+  var html = '<div class="cp-comment' + (isMe ? ' is-me' : '') + '" data-cp-comment="' + ci + '">' +
+    '<div class="cp-comment-head">' +
+      '<span class="cp-comment-author">' + esc((c && c.author) || '익명') + '</span>' +
+      (isMe ? '<span class="badge cp-me-badge">나</span>' : '') +
+      (c && c.likes != null ? '<span class="cp-comment-likes">👍 ' + communityNum(c.likes) + '</span>' : '') +
+    '</div>' +
+    '<p class="cp-comment-text">' + esc((c && c.text) || '') + '</p>';
+  if (replies.length) {
+    html += '<div class="cp-replies">' + replies.map(function (r) {
+      return '<div class="cp-reply"><span class="cp-reply-author">↳ ' + esc((r && r.author) || '익명') + '</span> ' +
+        '<span class="cp-reply-text">' + esc((r && r.text) || '') + '</span></div>';
+    }).join('') + '</div>';
+  }
+  html += '</div>';
+  return html;
+}
+
+function renderCommunityPostHtml(post, rec, postIndex) {
+  post = post || {};
+  var totals = communityCommentTotals(post);
+  var comments = Array.isArray(post.comments) ? post.comments : [];
+  var busyKey = (rec && rec.id != null ? rec.id : 0) + ':' + postIndex;
+  var replyBusy = !!(state.communityReplyBusy && state.communityReplyBusy[busyKey]);
+  var draft = (state.communityDrafts && state.communityDrafts[postIndex] != null) ? String(state.communityDrafts[postIndex]) : '';
+  var html = '<article class="cp-post" data-cp-post="' + postIndex + '">' +
+    '<div class="cp-post-head">' +
+      '<span class="cp-tag">' + esc(post.tag || '[소문]') + '</span>' +
+      '<h3 class="cp-title">' + esc(post.title || '') + '</h3>' +
+    '</div>' +
+    '<div class="cp-meta">' +
+      '<span class="cp-author">' + esc(post.author || '익명') + '</span>' +
+      '<span class="cp-stat">👍 ' + communityNum(post.upvotes) + '</span>' +
+      '<span class="cp-stat">👀 ' + communityNum(post.views) + '</span>' +
+      '<span class="cp-stat">💬 ' + totals.total + '</span>' +
+    '</div>' +
+    '<div class="cp-body">' + communityTextHtml(post.body) + '</div>' +
+    '<div class="cp-comments">' +
+      (comments.length ? comments.map(function (c, ci) { return renderCommunityCommentHtml(c, ci); }).join('') : '<p class="cp-nocomments">아직 댓글이 없어요. 첫 댓글을 달아 보세요!</p>') +
+    '</div>' +
+    '<div class="cp-write">' +
+      '<input class="cp-reply-input" type="text" data-community-input="' + postIndex + '" value="' + esc(draft) + '" placeholder="익명으로 한 줄 댓글 달기…" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="익명 댓글 달기">' +
+      '<button type="button" class="btn tiny primary cp-reply-btn" data-community-send="' + postIndex + '"' + (replyBusy ? ' disabled' : '') + '>' + (replyBusy ? '답글 쓰는 중…' : '댓글') + '</button>' +
+    '</div>' +
+    (replyBusy ? '<div class="cp-reply-busy"><span class="spinner" aria-hidden="true"></span>익명 유저들이 대댓글을 쓰고 있어요…</div>' : '') +
+  '</article>';
+  return html;
+}
+
+function communityLoadingHtml(topic) {
+  var t = String(topic == null ? '' : topic).trim();
+  return '<div class="cp-loading"><span class="spinner" aria-hidden="true"></span><span>' +
+    (t ? ('“' + esc(clip(t, 40)) + '” 소문으로 이 세계의 익명 게시판이 들썩이는 중…') : '이 세계의 익명 게시판에 글이 올라오는 중…') +
+  '</span></div>';
+}
+
+function communityErrorHtml(msg) {
+  return '<div class="cp-error"><p>⚠️ ' + esc(msg || '커뮤니티 글을 만들지 못했어요.') + '</p>' +
+    '<button type="button" class="btn tiny primary" data-community-retry="1">다시 시도</button></div>';
+}
+
+function renderCommunityRecordHtml(rec) {
+  if (!rec) return '';
+  var list = (state.communityPosts || []).slice().sort(function (a, b) { return (b.id || 0) - (a.id || 0); });
+  var html = '<div class="cp-toolbar">';
+  if (list.length > 1) {
+    html += '<label class="cp-select-wrap"><span>지난 글</span><select class="cp-select" data-community-select="1" aria-label="지난 커뮤니티 글 고르기">' +
+      list.map(function (r) {
+        var first = (r.posts && r.posts[0]) || {};
+        var lbl = formatCommunityWhen(r.createdAt) + ' · ' + (r.topic ? ('🔎 ' + r.topic) : (first.title || '익명 게시판'));
+        return '<option value="' + r.id + '"' + (r.id === rec.id ? ' selected' : '') + '>' + esc(clip(lbl, 52)) + '</option>';
+      }).join('') + '</select></label>';
+  }
+  html += '<div class="cp-record-meta">';
+  if (rec.topic) html += '<span class="cp-topic-chip">🔎 주제: ' + esc(clip(rec.topic, 40)) + '</span>';
+  html += '<span>T.' + (rec.turnNum || 0) + ' 시점</span><span>' + esc(formatCommunityWhen(rec.createdAt)) + '</span>';
+  if (rec.costUsd != null) html += '<span>' + esc(povCostText(rec.costUsd)) + '</span>';
+  html += '</div></div>';
+  html += '<div class="cp-posts">' + (rec.posts || []).map(function (p, i) { return renderCommunityPostHtml(p, rec, i); }).join('') + '</div>';
+  html += '<p class="cp-footnote">🗣️ 익명 게시판은 본편 대화·기억과 섞이지 않는 독립 콘텐츠예요. 여기서 오간 소문은 스토리 본편에 자동으로 반영되지 않습니다.</p>';
+  return html;
+}
+
+function renderCommunityModal() {
+  if (!dom.communityModal) return;
+  var rec = findCommunityPost(state.communityOpenId);
+  if (dom.communityHeadTitle) dom.communityHeadTitle.textContent = rec ? (rec.forumTitle || '🗣️ 익명 커뮤니티') : '🗣️ 익명 커뮤니티';
+  if (dom.communityHeadBadge) {
+    var count = (state.communityPosts || []).length;
+    dom.communityHeadBadge.textContent = rec ? (formatCommunityWhen(rec.createdAt) + (count > 1 ? (' · 지난 글 ' + count + '편') : '')) : (count ? ('지난 글 ' + count + '편') : '');
+  }
+  if (!dom.communityBody) return;
+  if (state.communityLoading) { dom.communityBody.innerHTML = communityLoadingHtml(state.communityLastTopic); return; }
+  if (state.communityError && !rec) { dom.communityBody.innerHTML = communityErrorHtml(state.communityError); return; }
+  if (!rec) {
+    dom.communityBody.innerHTML = '<div class="cp-empty"><div class="cp-empty-icon" aria-hidden="true">🗣️</div>' +
+      '<p>아직 이 이야기의 익명 게시판에 올라온 글이 없어요.<br>입력창에 <b>/커뮤니티</b>를 보내거나 위의 <b>🗣️ 새 글</b>을 누르면, 최근 사건이 제3자 눈에 어떻게 도는지 엿볼 수 있어요.</p>' +
+      (state.communityError ? communityErrorHtml(state.communityError) : '') + '</div>';
+    return;
+  }
+  dom.communityBody.innerHTML = renderCommunityRecordHtml(rec);
+}
+
+function openCommunityModal(id, opts) {
+  opts = opts || {};
+  if (!state.scenario) { showToast('먼저 이야기를 열어 주세요.', ''); return false; }
+  if (id != null) {
+    var rec = findCommunityPost(id);
+    if (rec) state.communityOpenId = rec.id;
+  } else if (!opts.keep && !state.communityLoading) {
+    var latest = latestCommunityPost();
+    state.communityOpenId = latest ? latest.id : null;
+  }
+  if (!opts.loading) state.communityError = '';
+  renderCommunityModal();
+  if (dom.communityModal) dom.communityModal.hidden = false;
+  if (document.documentElement && document.documentElement.classList) document.documentElement.classList.add('community-open');
+  return true;
+}
+
+function closeCommunityModal() {
+  if (dom.communityModal) dom.communityModal.hidden = true;
+  if (document.documentElement && document.documentElement.classList) document.documentElement.classList.remove('community-open');
+  return true;
+}
+
+/* ---------------- 이벤트 ---------------- */
+
+function onCommunityClick(e) {
+  var t = e && e.target;
+  if (!t || !t.closest) return false;
+  var sendBtn = t.closest('[data-community-send]');
+  if (sendBtn) {
+    var pi = parseInt(sendBtn.getAttribute('data-community-send'), 10);
+    var rec = findCommunityPost(state.communityOpenId);
+    if (!rec || !isFinite(pi)) return false;
+    var input = (dom.communityBody && dom.communityBody.querySelector) ? dom.communityBody.querySelector('[data-community-input="' + pi + '"]') : null;
+    var text = input ? String(input.value || '').trim() : String((state.communityDrafts && state.communityDrafts[pi]) || '').trim();
+    if (!text) { showToast('익명으로 달 댓글을 한 줄 적어 주세요.', '', 1600); return true; }
+    if (input) input.value = '';
+    addCommunityUserComment(rec.id, pi, text);
+    return true;
+  }
+  var retry = t.closest('[data-community-retry]');
+  if (retry) {
+    if (state.communityBusy) return true;
+    if (!ensureApiKey()) return true;
+    runCommunityCommand(state.communityLastTopic || '');
+    return true;
+  }
+  var openBtn = t.closest('[data-community-open]');
+  if (openBtn) { openCommunityModal(parseInt(openBtn.getAttribute('data-community-open'), 10)); return true; }
+  var delBtn = t.closest('[data-community-delete]');
+  if (delBtn) { deleteCommunityPostFlow(parseInt(delBtn.getAttribute('data-community-delete'), 10)); return true; }
+  return false;
+}
+
+function onCommunityInput(e) {
+  var t = e && e.target;
+  if (!t || !t.getAttribute) return;
+  var pi = t.getAttribute('data-community-input');
+  if (pi == null) return;
+  if (!state.communityDrafts) state.communityDrafts = {};
+  state.communityDrafts[pi] = String(t.value || '');
+}
+
+function onCommunityKeydown(e) {
+  var t = e && e.target;
+  if (!t || !t.getAttribute) return false;
+  if (e.key !== 'Enter' || e.isComposing) return false;
+  var pi = t.getAttribute('data-community-input');
+  if (pi == null) return false;
+  e.preventDefault();
+  var rec = findCommunityPost(state.communityOpenId);
+  if (!rec) return true;
+  var text = String(t.value || '').trim();
+  if (!text) { showToast('익명으로 달 댓글을 한 줄 적어 주세요.', '', 1600); return true; }
+  t.value = '';
+  addCommunityUserComment(rec.id, parseInt(pi, 10), text);
+  return true;
+}
+
+function onCommunityChange(e) {
+  var t = e && e.target;
+  if (!t || !t.getAttribute) return;
+  if (t.getAttribute('data-community-select') == null) return;
+  var id = parseInt(t.value, 10);
+  if (!isFinite(id)) return;
+  state.communityOpenId = id;
+  state.communityDrafts = {};
+  renderCommunityModal();
+}
+
+/* ---------------- 생성 · 댓글 반응 ---------------- */
+
+async function generateCommunityPost(topic, opts) {
+  opts = opts || {};
+  if (state.communityBusy) { showToast('이미 익명 게시판 글이 올라오는 중이에요.', '', 1600); return null; }
+  if (state.busy || state.streaming || state.diaryBusy) { showToast('지금 생성 중이에요. 끝난 뒤에 커뮤니티를 열어 주세요.', '', 2400); return null; }
+  if (state.summarizing) { showToast('기억 정리를 마친 뒤에 커뮤니티를 열어 주세요.', '', 2400); return null; }
+  if (state.compacting) { showToast('사실 압축을 마친 뒤에 커뮤니티를 열어 주세요.', '', 2400); return null; }
+  if (!ensureApiKey()) return null;
+
+  var cleanTopic = String(topic == null ? '' : topic).trim().slice(0, 120);
+  state.communityBusy = true;
+  state.communityLoading = true;
+  state.communityError = '';
+  state.communityLastTopic = cleanTopic;
+  state.communityDrafts = {};
+  updateBusyUI();
+  openCommunityModal(state.communityOpenId, { keep: true, loading: true });
+  if (dom.communityBody) dom.communityBody.innerHTML = communityLoadingHtml(cleanTopic);
+
+  var sid = state.activeScenarioId;
+  var world = detectCommunityWorld(state.scenario);
+  var ts = nowIso();
+  var model = state.settings.model;
+  try {
+    var messages = buildCommunityMessages(cleanTopic);
+    var res = await callOnce(messages, {
+      temperature: COMMUNITY_TEMPERATURE, maxTokens: COMMUNITY_MAX_TOKENS,
+      reasoningMode: 'minimal', reasoningExclude: true
+    });
+    var raw = (res && res.content) ? String(res.content).trim() : '';
+    if (!raw) throw new Error('커뮤니티 응답이 비어 있어요. 다시 시도해 주세요.');
+    var parsed = parseCommunityContent(raw);
+    if (!parsed.posts.length) throw new Error('커뮤니티 글 형식이 아니에요. 다시 시도해 주세요.');
+    var usage = (res && res.usage) || null;
+    var costUsd = (usage && usage.cost != null && isFinite(Number(usage.cost))) ? Number(usage.cost) : null;
+    var promptTokens = (usage && usage.prompt_tokens != null && isFinite(Number(usage.prompt_tokens))) ? Number(usage.prompt_tokens) : null;
+    var completionTokens = (usage && usage.completion_tokens != null && isFinite(Number(usage.completion_tokens))) ? Number(usage.completion_tokens) : null;
+    var rec = {
+      scenarioId: sid, turnNum: maxTurn(), createdAt: ts,
+      worldKey: world.key, forumTitle: world.forumTitle, topic: cleanTopic,
+      posts: parsed.posts, model: model, costUsd: costUsd,
+      promptTokens: promptTokens, completionTokens: completionTokens
+    };
+    rec.id = await dbAdd('communityPosts', rec);
+    if (state.activeScenarioId !== sid) {
+      /* 그 사이 다른 이야기로 바뀌었으면 저장만 하고 현재 화면은 건드리지 않는다 */
+      state.communityBusy = false;
+      state.communityLoading = false;
+      updateBusyUI();
+      return rec;
+    }
+    if (!Array.isArray(state.communityPosts)) state.communityPosts = [];
+    state.communityPosts.push(rec);
+    state.communityOpenId = rec.id;
+    state.communityBusy = false;
+    state.communityLoading = false;
+    updateBusyUI();
+    renderCommunityModal();
+    try { if (dom.archiveModal && !dom.archiveModal.hidden) renderArchive(); } catch (eArc) {}
+    showToast('🗣️ 익명 게시판에 새 글이 올라왔어요' + (costUsd != null ? ' · ' + povCostText(costUsd) : ''), 'ok', 2800);
+    return rec;
+  } catch (err) {
+    state.communityBusy = false;
+    state.communityLoading = false;
+    updateBusyUI();
+    state.communityError = (err && err.message) ? err.message : String(err);
+    renderCommunityModal();
+    showToast('커뮤니티 글 생성 실패: ' + state.communityError, 'error', 5200);
+    return null;
+  }
+}
+
+function runCommunityCommand(topic) {
+  return generateCommunityPost(topic);
+}
+
+/* 사용자 익명 댓글 추가 → 즉시 AI 익명 유저 대댓글 1~2개 반응 → 저장 */
+async function addCommunityUserComment(recId, postIndex, text) {
+  var rec = findCommunityPost(recId);
+  if (!rec) return null;
+  var idx = parseInt(postIndex, 10);
+  var post = (rec.posts && rec.posts[idx]) ? rec.posts[idx] : null;
+  if (!post) return null;
+  var clean = String(text == null ? '' : text).trim();
+  if (!clean) { showToast('댓글 내용을 적어 주세요.', '', 1600); return null; }
+  var busyKey = rec.id + ':' + idx;
+  if (!state.communityReplyBusy) state.communityReplyBusy = {};
+  if (state.communityReplyBusy[busyKey]) { showToast('익명들이 답글을 쓰고 있어요.', '', 1400); return null; }
+  if (!Array.isArray(post.comments)) post.comments = [];
+  var world = communityWorldByKey(rec.worldKey) || detectCommunityWorld(state.scenario);
+  var comment = {
+    id: 'u' + Date.now(), author: communityUserNickname(world.key), text: clean.slice(0, 300),
+    likes: 0, isMe: true, createdAt: nowIso(), replies: []
+  };
+  post.comments.push(comment);
+  state.communityReplyBusy[busyKey] = true;
+  if (state.communityDrafts) delete state.communityDrafts[idx];
+  try { await dbPut('communityPosts', rec); } catch (eSave) {}
+  if (state.communityOpenId === rec.id) renderCommunityModal();
+  try {
+    if (!state.settings.apiKey || !state.settings.apiKey.trim()) return comment;
+    var messages = buildCommunityReplyMessages(rec, idx, comment);
+    var res = await callOnce(messages, {
+      temperature: COMMUNITY_REPLY_TEMPERATURE, maxTokens: COMMUNITY_REPLY_MAX_TOKENS,
+      reasoningMode: 'minimal', reasoningExclude: true
+    });
+    var replies = parseCommunityReplies((res && res.content) || '');
+    if (replies.length) {
+      comment.replies = (Array.isArray(comment.replies) ? comment.replies : []).concat(replies);
+      try { await dbPut('communityPosts', rec); } catch (eSave2) {}
+    }
+  } catch (err) {
+    showToast('익명 대댓글을 받지 못했어요: ' + (err && err.message ? err.message : String(err)), 'error', 3600);
+  } finally {
+    delete state.communityReplyBusy[busyKey];
+    if (state.communityOpenId === rec.id && dom.communityModal && !dom.communityModal.hidden) renderCommunityModal();
+  }
+  return comment;
+}
+
+async function deleteCommunityPostFlow(id) {
+  var rec = findCommunityPost(id);
+  if (!rec) return false;
+  var ok = await confirmModal('커뮤니티 글 삭제', '이 익명 게시판 글(' + formatCommunityWhen(rec.createdAt) + ')을 삭제할까요?\n삭제하면 되돌릴 수 없어요.', '삭제', true);
+  if (!ok) return false;
+  try { await dbDelete('communityPosts', rec.id); } catch (e) { showToast('삭제하지 못했어요.', 'error'); return false; }
+  state.communityPosts = (state.communityPosts || []).filter(function (x) { return x.id !== rec.id; });
+  if (state.communityOpenId === rec.id) {
+    var latest = latestCommunityPost();
+    state.communityOpenId = latest ? latest.id : null;
+  }
+  if (dom.communityModal && !dom.communityModal.hidden) renderCommunityModal();
+  if (dom.archiveModal && !dom.archiveModal.hidden) renderArchive();
+  showToast('🗑 커뮤니티 글을 삭제했어요.', '', 1400);
+  return true;
+}
+
+/* ---------------- 아카이브 탭 — 🗣️ 커뮤니티 ---------------- */
+
+function archiveCommunityHtml() {
+  var list = (state.communityPosts || []).slice().sort(function (a, b) {
+    var ca = a.createdAt || '', cb = b.createdAt || '';
+    return (ca < cb ? 1 : (ca > cb ? -1 : 0)) || ((b.id || 0) - (a.id || 0));
+  });
+  var totalCost = communityTotalCost(list);
+  var html = '<div class="archive-toolbar">' +
+    '<span class="archive-summary">커뮤니티 글 ' + list.length + '편' + (totalCost != null ? (' · 합계 ' + povCostText(totalCost)) : '') + '</span>' +
+    '<button type="button" class="btn tiny" data-community-new="1">🗣️ 새 글 보기</button>' +
+  '</div>';
+  if (!list.length) {
+    return html + '<p class="empty">아직 익명 커뮤니티에 올린 글이 없어요.<br>입력창에 <b>/커뮤니티</b>를 보내거나 위 <b>🗣️ 새 글 보기</b>를 누르면 이 세계의 익명 게시판이 열려요.</p>';
+  }
+  html += '<div class="community-archive-list">';
+  list.forEach(function (rec) {
+    var first = (rec.posts && rec.posts[0]) || {};
+    var totals = communityCommentTotals(first);
+    html += '<div class="community-archive-card">' +
+      '<button type="button" class="community-archive-main" data-community-open="' + rec.id + '">' +
+        '<span class="community-archive-forum">' + esc(rec.forumTitle || '🗣️ 익명 커뮤니티') + '</span>' +
+        '<span class="community-archive-when">' + esc(formatCommunityWhen(rec.createdAt)) + ' · T.' + (rec.turnNum || 0) + '</span>' +
+        (rec.topic ? '<span class="community-archive-topic">🔎 ' + esc(rec.topic) + '</span>' : '') +
+        '<span class="community-archive-post">' + esc(((first.tag || '') ? (first.tag + ' ') : '') + (first.title || '')) + '</span>' +
+        '<span class="community-archive-meta">글 ' + ((rec.posts || []).length) + ' · 💬 ' + totals.total + (rec.costUsd != null ? (' · ' + povCostText(rec.costUsd)) : '') + '</span>' +
+      '</button>' +
+      '<button type="button" class="btn tiny act-danger community-archive-del" data-community-delete="' + rec.id + '" title="이 커뮤니티 글 삭제" aria-label="커뮤니티 글 삭제">🗑</button>' +
+    '</div>';
+  });
+  html += '</div>';
+  return html;
 }
 
 /* ============================================================
@@ -11190,6 +12279,8 @@ async function activateScenario(id) {
   if (!state.scenario) {
     state.messages = [];
     state.illustrations = [];
+    state.communityPosts = [];
+    state.communityOpenId = null;
     state.memory = { entities: [], events: [], foreshadowing: [], summaries: [], chronicles: [], povLogs: [] };
     renderAll();
     return false;
@@ -11197,6 +12288,8 @@ async function activateScenario(id) {
   await loadMemory();
   await loadIllustrations();
   await loadInitialMessages();
+  await loadCommunityPosts();
+  if (dom.communityModal && !dom.communityModal.hidden) renderCommunityModal();
   var tc = maxTurn();
   if (state.scenario.turnCount !== tc) {
     state.scenario.turnCount = tc;
@@ -11478,6 +12571,18 @@ async function applyPreset(preset) {
       await dbAdd('povLogs', pvRec);
     }
   }
+  /* v1.9.1: 백업·프리셋에 익명 커뮤니티 게시글이 들어 있으면 함께 복원 */
+  var presetComs = (mem.communityPosts || preset.communityPosts || []);
+  if (Array.isArray(presetComs)) {
+    for (var pc = 0; pc < presetComs.length; pc++) {
+      var srcPc = presetComs[pc];
+      if (!srcPc || typeof srcPc !== 'object') continue;
+      var pcRec = Object.assign({}, srcPc);
+      delete pcRec.id;
+      pcRec.scenarioId = newId;
+      await dbAdd('communityPosts', pcRec);
+    }
+  }
 
   for (var m = 0; m < msgs.length; m++) {
     var pm = msgs[m] || {};
@@ -11553,6 +12658,10 @@ async function collectBackupData() {
   try {
     povs = await dbByIndex('povLogs', 'scenarioId', state.activeScenarioId);
   } catch (e2) { povs = []; }
+  var comPosts = [];
+  try {
+    comPosts = await dbByIndex('communityPosts', 'scenarioId', state.activeScenarioId);
+  } catch (e3) { comPosts = []; }
   return {
     format: 'my-story-web-backup',
     version: 1,
@@ -11567,7 +12676,8 @@ async function collectBackupData() {
     summaries: state.memory.summaries,
     chronicles: state.memory.chronicles,
     illustrations: ills || [],
-    povLogs: povs || []
+    povLogs: povs || [],
+    communityPosts: comPosts || []
   };
 }
 
@@ -11650,6 +12760,16 @@ async function applyBackup(data) {
     var pkey = normalizeEntityName(srcPov.entityName || '');
     if (pkey && backupEntityNameToId[pkey] != null) povRec.entityId = backupEntityNameToId[pkey];
     await dbAdd('povLogs', povRec);
+  }
+  /* v1.9.1: 저장된 익명 커뮤니티 게시글도 함께 복원 */
+  var backupComs = Array.isArray(data.communityPosts) ? data.communityPosts : [];
+  for (var bcp = 0; bcp < backupComs.length; bcp++) {
+    var srcPc2 = backupComs[bcp];
+    if (!srcPc2 || typeof srcPc2 !== 'object') continue;
+    var pcRec2 = Object.assign({}, srcPc2);
+    delete pcRec2.id;
+    pcRec2.scenarioId = newId;
+    await dbAdd('communityPosts', pcRec2);
   }
 
   var msgIdMap = {};
@@ -11999,6 +13119,23 @@ function bindGlobalEvents() {
     if (ev.target === dom.archiveModal) closeArchive();
     else onArchiveClick(ev);
   });
+  /* v1.9.1: 🗣️ 익명 커뮤니티 모달 */
+  if (dom.btnCommunityClose) dom.btnCommunityClose.addEventListener('click', closeCommunityModal);
+  if (dom.btnCommunityNew) dom.btnCommunityNew.addEventListener('click', function () {
+    if (state.communityBusy) return;
+    if (!ensureApiKey()) return;
+    runCommunityCommand('');
+  });
+  if (dom.communityModal) dom.communityModal.addEventListener('click', function (ev) {
+    if (ev.target === dom.communityModal) closeCommunityModal();
+    else onCommunityClick(ev);
+  });
+  if (dom.communityBody) {
+    dom.communityBody.addEventListener('input', onCommunityInput);
+    dom.communityBody.addEventListener('keydown', onCommunityKeydown);
+    dom.communityBody.addEventListener('change', onCommunityChange);
+  }
+  if (dom.btnOpenCommunity) dom.btnOpenCommunity.addEventListener('click', function () { closeSheet('settingsSheet'); openCommunityModal(); });
   dom.btnEbookClose.addEventListener('click', closeEbook);
   dom.btnEbookTheme.addEventListener('click', cycleEbookTheme);
   if (dom.btnEbookEpub) dom.btnEbookEpub.addEventListener('click', function () { downloadEbookEpub(); });
@@ -12028,6 +13165,7 @@ function bindGlobalEvents() {
   dom.suggestBar.addEventListener('click', onSuggestBarClick);
   if (dom.slashSuggestBar) dom.slashSuggestBar.addEventListener('click', onSlashSuggestClick);
   window.addEventListener('scroll', scheduleScrollBottomUpdate, { passive: true });
+  window.addEventListener('scroll', onWindowScrollEvent, { passive: true });
 
   // 설정
   dom.btnToggleKey.addEventListener('click', toggleKeyVisibility);
@@ -12170,6 +13308,7 @@ function bindGlobalEvents() {
     if (dom.roomModal && !dom.roomModal.hidden) { closeRoomModal(); return; }
     if (dom.illustModal && !dom.illustModal.hidden) { closeIllustModal(); return; }
     if (dom.ebookModal && !dom.ebookModal.hidden) { closeEbook(); return; }
+    if (dom.communityModal && !dom.communityModal.hidden) { closeCommunityModal(); return; }
     if (dom.archiveModal && !dom.archiveModal.hidden) { closeArchive(); return; }
     if (expandOpen) {
       closeExpandEditor(true); // 작성 중인 글은 #input에 남긴다
@@ -12702,6 +13841,63 @@ if (typeof globalThis !== 'undefined') {
     onSendClick: onSendClick,
     startStreamingSend: startStreamingSend,
     scrollToEntityCard: scrollToEntityCard,
+    /* v1.9.1: 🗣️ 익명 커뮤니티 게시판 · 답변 시작점 스크롤 */
+    SLASH_COMMUNITY_COMMAND: SLASH_COMMUNITY_COMMAND,
+    COMMUNITY_TEMPERATURE: COMMUNITY_TEMPERATURE,
+    COMMUNITY_MAX_TOKENS: COMMUNITY_MAX_TOKENS,
+    COMMUNITY_REPLY_MAX_TOKENS: COMMUNITY_REPLY_MAX_TOKENS,
+    COMMUNITY_WORLDS: COMMUNITY_WORLDS,
+    COMMUNITY_WORLD_ORDER: COMMUNITY_WORLD_ORDER,
+    COMMUNITY_SYSTEM_PROMPT: COMMUNITY_SYSTEM_PROMPT,
+    COMMUNITY_REPLY_SYSTEM_PROMPT: COMMUNITY_REPLY_SYSTEM_PROMPT,
+    ANSWER_SCROLL_GAP: ANSWER_SCROLL_GAP,
+    ANSWER_PIN_DELAY_MS: ANSWER_PIN_DELAY_MS,
+    detectCommunityWorld: detectCommunityWorld,
+    communityWorldByKey: communityWorldByKey,
+    communityUserNickname: communityUserNickname,
+    slashCommunityTopics: slashCommunityTopics,
+    normalizeCommunityTag: normalizeCommunityTag,
+    parseCommunityContent: parseCommunityContent,
+    parseCommunityReplies: parseCommunityReplies,
+    communityCommentTotals: communityCommentTotals,
+    formatCommunityWhen: formatCommunityWhen,
+    buildCommunityPrompt: buildCommunityPrompt,
+    buildCommunityMessages: buildCommunityMessages,
+    buildCommunityReplyPrompt: buildCommunityReplyPrompt,
+    buildCommunityReplyMessages: buildCommunityReplyMessages,
+    findCommunityPost: findCommunityPost,
+    latestCommunityPost: latestCommunityPost,
+    communityTotalCost: communityTotalCost,
+    renderCommunityCommentHtml: renderCommunityCommentHtml,
+    renderCommunityPostHtml: renderCommunityPostHtml,
+    communityLoadingHtml: communityLoadingHtml,
+    communityErrorHtml: communityErrorHtml,
+    renderCommunityRecordHtml: renderCommunityRecordHtml,
+    renderCommunityModal: renderCommunityModal,
+    openCommunityModal: openCommunityModal,
+    closeCommunityModal: closeCommunityModal,
+    onCommunityClick: onCommunityClick,
+    onCommunityInput: onCommunityInput,
+    onCommunityKeydown: onCommunityKeydown,
+    onCommunityChange: onCommunityChange,
+    generateCommunityPost: generateCommunityPost,
+    runCommunityCommand: runCommunityCommand,
+    addCommunityUserComment: addCommunityUserComment,
+    deleteCommunityPostFlow: deleteCommunityPostFlow,
+    archiveCommunityHtml: archiveCommunityHtml,
+    loadCommunityPosts: loadCommunityPosts,
+    topbarHeightPx: topbarHeightPx,
+    docTopOfElement: docTopOfElement,
+    messageScrollTargetY: messageScrollTargetY,
+    previousUserMessageFor: previousUserMessageFor,
+    scrollToMessageStart: scrollToMessageStart,
+    scrollToAnswerStart: scrollToAnswerStart,
+    isReadingEarlierAnswer: isReadingEarlierAnswer,
+    keepAnswerStartVisible: keepAnswerStartVisible,
+    finishAnswerScroll: finishAnswerScroll,
+    scheduleAnswerPin: scheduleAnswerPin,
+    cancelAnswerPin: cancelAnswerPin,
+    onWindowScrollEvent: onWindowScrollEvent,
     /* v1.6.1: 상징 SVG 기본 아바타 · 크롭 조절기 · 크게 보기 라이트박스 / v1.6.0: 🛏️ 나만의 방(마이룸) · 🎭 말풍선 화자 변경 */
     isAvatarImageUrl: isAvatarImageUrl,
     resolveEntityAvatar: resolveEntityAvatar,
