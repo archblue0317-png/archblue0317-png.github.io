@@ -16,7 +16,7 @@
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
   <title>스토리 스튜디오</title>
-  <link rel="stylesheet" href="style.css?v=39">
+  <link rel="stylesheet" href="style.css?v=40">
 </head>
 <body>
 <div id="app">
@@ -243,7 +243,27 @@
       <button id="btnCommunityNew" class="btn primary tiny community-new-btn" type="button" title="새 익명 게시판 글 생성">🗣️ 새 글</button>
       <button id="btnCommunityClose" class="icon-btn sheet-close" type="button" aria-label="닫기">✕</button>
     </header>
+    <div class="community-sync-bar">
+      <label class="cp-sync-toggle" title="익명 게시판의 최신 소문을 본편에 자연스럽게 흘려보냅니다">
+        <input id="communityMainSyncToggle" type="checkbox" checked>
+        <span>📖 본편 소문 연동</span>
+      </label>
+      <span class="cp-sync-hint">최신 소문이 본편에 은근히 흘러가요</span>
+    </div>
     <div class="community-body" id="communityBody"></div>
+  </section>
+</div>
+
+<!-- 📋 /상태 팝업 모달 (v1.9.5): 대화창에 말풍선을 쌓지 않고 세계 상태를 한눈에 -->
+<div id="statusModal" hidden>
+  <section id="statusSheet" role="dialog" aria-modal="true" aria-label="상태 확인">
+    <header class="status-head">
+      <h2>📋 상태 확인</h2>
+      <span id="statusHeadBadge" class="status-head-badge"></span>
+      <span class="sheet-spacer"></span>
+      <button id="btnStatusClose" class="icon-btn sheet-close" type="button" aria-label="닫기">✕</button>
+    </header>
+    <div class="status-body" id="statusBody"></div>
   </section>
 </div>
 
@@ -497,6 +517,17 @@
     </details>
 
     <details>
+      <summary>🗣️ 익명 커뮤니티 · 📖 본편 소문 연동</summary>
+      <div class="sec-body">
+        <label class="check-field">
+          <input id="setCommunityMainSync" type="checkbox" checked>
+          <span>📖 본편 소문 연동 — 익명 게시판의 최신 소문·내 댓글을 본편에 은근히 반영</span>
+        </label>
+        <p class="hint">켜면 가장 최근 커뮤니티 글 1~2건의 제목·요약 소문·내가 익명으로 남긴 댓글이 본편에 자연스럽게 흘러가요. 인물들은 누가 썼는지 모르고, 현장에 없던 인물은 소문도 모릅니다. 끄면 본편에 전혀 반영되지 않아요.</p>
+      </div>
+    </details>
+
+    <details>
       <summary>💾 백업 · 불러오기</summary>
       <div class="sec-body">
         <div class="btn-col">
@@ -525,10 +556,10 @@
     <div class="reload-section">
       <button id="btnForceReload" class="btn" type="button">🔄 최신 버전 새로고침</button>
       <p class="hint reload-hint">업데이트가 있을 때 눌러 주세요. 홈 화면 아이콘을 지우지 않아도 서버의 최신 버전을 다시 불러오고, 대화·기억·API 키는 그대로 남아 있어요.</p>
-      <p id="appVersion" class="hint version-caption">버전 v1.9.4</p>
+      <p id="appVersion" class="hint version-caption">버전 v1.9.5</p>
     </div>
 
-    <p class="hint app-info">스토리 스튜디오 v1.9.4 · 정적 GitHub Pages · 외부 CDN 없음<br>API 키·대화·기억은 이 브라우저의 IndexedDB에만 저장됩니다.</p>
+    <p class="hint app-info">스토리 스튜디오 v1.9.5 · 정적 GitHub Pages · 외부 CDN 없음<br>API 키·대화·기억은 이 브라우저의 IndexedDB에만 저장됩니다.</p>
   </div>
 </section>
 
@@ -616,6 +647,6 @@
 
 <div id="toastWrap" aria-live="polite"></div>
 
-<script src="app.js?v=46"></script>
+<script src="app.js?v=47"></script>
 </body>
 </html>

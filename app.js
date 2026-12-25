@@ -10,7 +10,7 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 4;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.9.4';
+var APP_VERSION = '1.9.5';
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
@@ -119,7 +119,9 @@ var DEFAULT_SETTINGS = {
   illustModel: 'google/gemini-3.1-flash-lite-image',
   illustMotion: true,
   /* v1.9.3: ✨ 나만의 상황 단축키 [{ id, emoji, name, prompt }] */
-  customShortcuts: []
+  customShortcuts: [],
+  /* v1.9.5: 📖 본편 소문 연동 — 익명 게시판의 최신 소문을 본편 프롬프트에 자연 반영 */
+  communityMainSync: true
 };
 
 var SUMMARIZER_PROMPT = `너는 오픈월드 시뮬레이터의 '기억 관리자'다. 아래 대화와 현재 세계 상태, 기존 인물/떡밥/요약을 읽고, 앞으로의 서술에 계속 쓰일 기억을 JSON 객체 하나로만 출력하라. 설명 문장이나 코드 펜스 없이 JSON 객체만 출력한다.
@@ -261,6 +263,14 @@ var COMMUNITY_REPLY_MAX_TOKENS = 700;
 var COMMUNITY_MAX_POSTS = 2;
 var COMMUNITY_MAX_COMMENTS = 8;
 var COMMUNITY_MAX_REPLIES = 4;
+/* v1.9.5: ↳ 댓글 답글 & 시간차 추가 반응 & 📖 본편 소문 연동 */
+var COMMUNITY_FOLLOWUP_MIN_TURNS = 2;     /* 본편 2턴 이상 진행해야 자동 시간차 반응 */
+var COMMUNITY_FOLLOWUP_MAX_ACCUM = 6;     /* 글당 누적 추가 반응 최대(폭주 방지) */
+var COMMUNITY_FOLLOWUP_MAX_ITEMS = 2;     /* 한 번에 붙는 새 반응 최대 */
+var COMMUNITY_FOLLOWUP_TEMPERATURE = 1.0;
+var COMMUNITY_FOLLOWUP_MAX_TOKENS = 700;
+var COMMUNITY_MAIN_SYNC_HEADER = '커뮤니티/교내 최신 소문 — 본편 자연 반영';
+var COMMUNITY_MAIN_SYNC_MAX_POSTS = 2;
 
 /* 세계관별 익명 게시판 이름·말머리·익명 닉네임 예시 — detectCommunityWorld가 자동 선택 */
 var COMMUNITY_WORLDS = {
@@ -316,11 +326,25 @@ var COMMUNITY_REPLY_SYSTEM_PROMPT = `너는 장편 인터랙티브 소설 속 �
 규칙:
 - [세계관 안내]와 [게시판]의 분위기·용어·익명 닉네임 스타일을 따른다. 실제 인물의 이름을 닉네임으로 쓰지 않는다.
 - [방금 달린 새 익명 댓글]의 말투와 내용을 읽고 자연스럽게 이어 받는다. 동조·반박·놀람·추측·팩트 체크·놀림·음모론·질투 등 각기 다른 성격의 반응 1~2개를 만든다.
+- [답글] 대상이 기존 댓글이면 그 댓글 작성자의 말투를 살려 반박·수긍·당황·놀림 중 하나로 받아치고, 구경하던 다른 익명 유저 1명이 끼어들어도 좋다. 같은 댓글 스레드에 자연스럽게 이어진다.
 - 짧은 한두 문장, 실제 댓글 말투(ㅋㅋ, ㄹㅇ, 미침, 이게 맞냐 같은 절제된 커뮤니티체). 댓글 작성자의 닉네임을 부르며 받아쳐도 좋다.
 - 새 댓글의 주장을 그대로 믿지 않고 의심·과장·왜곡하며 게시판답게 굴러가게 한다.
 - 인사말·설명·메타 발언 없이 아래 JSON 하나만 출력한다:
 {"replies":[{"author":"...","text":"..."}]}
 - replies는 1~2개.`;
+
+/* v1.9.5: 시간차 추가 반응 — 본편이 진행된 뒤 게시글에 새로 달리는 익명 댓글/대댓글 */
+var COMMUNITY_FOLLOWUP_SYSTEM_PROMPT = `너는 장편 인터랙티브 소설 속 세계의 익명 커뮤니티 게시판 네티즌이다. 게시글이 올라오고 시간이 조금 흐른 지금, 그 글에 새로 달린 익명 댓글/대댓글 1~2개를 만든다.
+
+규칙:
+- [세계관 안내]와 [게시판]의 분위기·용어·익명 닉네임 스타일을 따른다. 실제 인물의 이름을 닉네임으로 쓰지 않는다.
+- [기존 댓글 흐름]을 읽고 시간이 흘러 새로 붙는 반응을 만든다. 기존 댓글 흐름에 대댓글로 붙을 반응은 replyTo에 그 댓글의 번호(0부터)를 적고, 새 댓글로 달릴 반응은 replyTo를 null로 둔다.
+- [내가 익명으로 남긴 댓글]이 있으면 그 댓글에 대한 반응·반박·수긍·놀림을 우선 섞어라. 누가 썼는지는 게시판 유저들도 모른다.
+- 이미 나온 댓글과 똑같은 말은 피하고, 새로운 추측·팩트 체크·개드립·음모론을 넣는다.
+- 짧은 한두 문장, 실제 댓글 말투(ㅋㅋ, ㄹㅇ, 미침, 이게 맞냐 같은 절제된 커뮤니티체).
+- 인사말·설명·메타 발언 없이 아래 JSON 하나만 출력한다:
+{"comments":[{"author":"...","text":"...","replyTo":0}]}
+- comments는 1~2개.`;
 
 /* ---------------- 작은 유틸 (순수 함수) ---------------- */
 
@@ -914,6 +938,12 @@ function buildSystemPrompt(scenario, settings, memory, related, introText) {
     if (relLines.length) {
       parts.push('\n══════════ [관련 기억 소환 — 지금 장면과 키워드가 겹치는 과거 기록] ══════════\n' + relLines.slice(0, 18).map(function (l) { return '- ' + l; }).join('\n'));
     }
+  }
+
+  /* v1.9.5: 📖 본편 소문 연동 — 익명 게시판의 최신 소문을 본편에 자연스럽게 반영 (인물별 정보 비대칭 엄수) */
+  if (settings.communityMainSync !== false) {
+    var communitySyncBlock = buildCommunityMainSyncBlock();
+    if (communitySyncBlock) parts.push('\n\n' + communitySyncBlock);
   }
 
   var hints = String(scenario.generationHints || '').trim() || DEFAULT_GENERATION_HINTS;
@@ -2572,6 +2602,10 @@ var state = {
   communityLastTopic: '',
   communityReplyBusy: {},
   communityDrafts: {},
+  /* v1.9.5: ↳ 답글 대상 { recId, postIndex, commentIndex, replyIndex, author } · 시간차 반응 처리 중 · 새 반응 배지 */
+  communityReplyTarget: null,
+  communityFollowupBusy: {},
+  communityFreshBadge: {},
   answerFollow: true,
   answerAnchorScrollY: null,
   /* v1.6.0: 🎭 말풍선 화자 1탭 변경 · 🛏️ 나만의 방(마이룸) */
@@ -2609,14 +2643,15 @@ var DOM_IDS = [
   'avatarCropModal', 'avatarCropFor', 'avatarCropStage', 'avatarCropImg', 'avatarCropZoom', 'avatarCropZoomValue', 'btnAvatarCropClose', 'btnAvatarCropCancel', 'btnAvatarCropSave',
   'avatarLightbox', 'avatarLightboxStage', 'avatarLightboxCaption', 'btnAvatarLightboxClose', 'btnAvatarLightboxClose2', 'btnAvatarLightboxChange',
   'archiveModal', 'archiveSheet', 'archiveTabs', 'archiveBody', 'btnArchiveClose', 'btnArchiveEbook',
-  'communityModal', 'communitySheet', 'communityHeadTitle', 'communityHeadBadge', 'communityBody', 'btnCommunityClose', 'btnCommunityNew', 'btnOpenCommunity',
+  'communityModal', 'communitySheet', 'communityHeadTitle', 'communityHeadBadge', 'communityBody', 'btnCommunityClose', 'btnCommunityNew', 'btnOpenCommunity', 'communityMainSyncToggle',
+  'statusModal', 'statusSheet', 'statusHeadBadge', 'statusBody', 'btnStatusClose',
   'ebookModal', 'ebookSheet', 'btnEbookClose', 'ebookChapterSelect', 'ebookFontGroup', 'btnEbookTheme', 'btnEbookEpub', 'btnEbookHtml', 'btnEbookTxt', 'ebookBody',
   'lightbox', 'btnLightboxClose', 'lightboxStage', 'lightboxCaption', 'btnLightboxMotion', 'btnLightboxDownload', 'btnLightboxDelete',
   'btnOpenArchive', 'btnOpenEbook',
   'welcome', 'btnLoadPreset', 'btnNewStory',
   'settingsSheet', 'setApiKey', 'btnToggleKey', 'keyStatus', 'setTemperature', 'tempValue',
   'setMaxTokens', 'setReasoningMode', 'setReasoningExclude', 'setHistoryWindow',
-  'setLengthGuideOn', 'lengthGuideField', 'setLengthGuideText', 'fontSizeGroup', 'viewModeGroup',
+  'setLengthGuideOn', 'lengthGuideField', 'setLengthGuideText', 'setCommunityMainSync', 'fontSizeGroup', 'viewModeGroup',
   'scnTitle', 'scnSubtitle', 'scnSystemPrompt', 'scnPersonaName', 'scnPersonaText', 'scnCoreRules', 'scnGenerationHints',
   'personaAvatarPreview', 'personaAvatarFile', 'btnPersonaAiAvatar', 'btnPersonaAvatarClear',
   'btnSaveScenario', 'btnResetCoreRules', 'btnExport', 'fileImport', 'btnLoadPreset2', 'btnNewStory2',
@@ -2971,6 +3006,9 @@ function loadIllustrations() {
 function loadCommunityPosts() {
   var sid = state.activeScenarioId;
   state.communityReplyBusy = {};
+  state.communityFollowupBusy = {};
+  state.communityFreshBadge = {};
+  state.communityReplyTarget = null;
   state.communityDrafts = {};
   state.communityError = '';
   state.communityLoading = false;
@@ -3832,6 +3870,7 @@ function fillSettingsForm() {
   dom.setLengthGuideText.value = state.settings.lengthGuideText || DEFAULT_LENGTH_GUIDE;
   dom.lengthGuideField.style.opacity = dom.setLengthGuideOn.checked ? '' : '0.55';
   updateFontSizeButtons();
+  if (dom.setCommunityMainSync) dom.setCommunityMainSync.checked = !(state.settings && state.settings.communityMainSync === false);
   updateViewModeButtons();
 
   var sc = state.scenario || {};
@@ -6995,34 +7034,98 @@ function onEbookClick(e) {
   if (illEl) { openLightbox(parseInt(illEl.getAttribute('data-ebook-illust'), 10)); return; }
 }
 
-/* ---------------- /상태 명령 ---------------- */
+/* ---------------- /상태 명령 (v1.9.5: 대화창 대신 팝업 모달 #statusModal) ---------------- */
 
-async function addStatusExchange() {
-  var text = buildStatusReport(state.scenario, state.memory);
-  var turn = maxTurn();
-  var ts = nowIso();
-  var activeSid = state.activeScenarioId;
-  var u = {
-    scenarioId: activeSid, turnNum: turn, role: 'user', content: '/상태', model: '/상태',
-    kind: 'status', createdAt: ts,
-    variants: [{ content: '/상태', model: '/상태', createdAt: ts }], activeVariant: 0
-  };
-  var a = {
-    scenarioId: activeSid, turnNum: turn, role: 'assistant', content: text, model: '/상태',
-    kind: 'status', createdAt: ts,
-    variants: [{ content: text, model: '/상태', createdAt: ts }], activeVariant: 0
-  };
-  try {
-    u.id = await dbAdd('messages', u);
-    a.id = await dbAdd('messages', a);
-  } catch (e) {
-    showToast('상태 메시지를 저장하지 못했어요.', 'error');
-    return;
+var STATUS_SECTION_ICONS = {
+  '주요 인물 관계': '👥', '소지품 · 금고': '🎒', '바꾼 과거와 결과': '🕰️',
+  '미스터리 단서': '🔍', '미회수 떡밥': '🧵'
+};
+
+/* buildStatusReport 텍스트를 〔섹션〕 단위로 나눠 모달 카드로 그리기 좋게 꾸린다 */
+function parseStatusReportSections(text) {
+  var lines = String(text == null ? '' : text).split(/\r?\n/);
+  var out = [];
+  var cur = null;
+  for (var i = 0; i < lines.length; i++) {
+    var raw = lines[i];
+    var t = raw.trim();
+    if (!t) continue;
+    if (/^\[상태 확인\]$/.test(t)) continue;
+    var m = /^〔(.+)〕$/.exec(t);
+    if (m) { cur = { title: m[1].trim(), lines: [] }; out.push(cur); continue; }
+    if (!cur) { cur = { title: '기본 정보', lines: [] }; out.push(cur); }
+    cur.lines.push(raw);
   }
-  state.messages.push(u);
-  state.messages.push(a);
-  renderMessages();
-  scrollToBottom(true);
+  return out;
+}
+
+function statusSectionHtml(sec) {
+  sec = sec || {};
+  var lines = sec.lines || [];
+  var icon = STATUS_SECTION_ICONS[sec.title] ? (STATUS_SECTION_ICONS[sec.title] + ' ') : '';
+  var html = '<section class="status-card"><h3 class="status-card-title">' + icon + esc(sec.title || '') + '</h3>';
+  if (sec.title === '기본 정보') {
+    html += '<dl class="status-kv">';
+    lines.forEach(function (l) {
+      var t = String(l).trim();
+      var idx = t.indexOf(': ');
+      if (idx < 0) { html += '<div class="status-row"><dd>' + esc(t) + '</dd></div>'; return; }
+      html += '<div class="status-row"><dt>' + esc(t.slice(0, idx)) + '</dt><dd>' + esc(t.slice(idx + 2)) + '</dd></div>';
+    });
+    html += '</dl>';
+  } else {
+    html += '<div class="status-lines">';
+    lines.forEach(function (l) {
+      var t = String(l).trim();
+      if (!t) return;
+      if (t.charAt(0) === '·' && /:$/.test(t)) {
+        html += '<div class="status-sub">' + esc(t.replace(/^·\s*/, '')) + '</div>';
+      } else if (t.charAt(0) === '·' || t.charAt(0) === '-') {
+        html += '<div class="status-li">' + esc(t.replace(/^[·\-]\s*/, '')) + '</div>';
+      } else {
+        html += '<div class="status-text">' + esc(t) + '</div>';
+      }
+    });
+    html += '</div>';
+  }
+  html += '</section>';
+  return html;
+}
+
+function renderStatusModalHtml(text) {
+  var sections = parseStatusReportSections(text);
+  if (!sections.length) return '<p class="status-empty">표시할 상태가 없어요.</p>';
+  return '<div class="status-cards">' + sections.map(statusSectionHtml).join('') + '</div>' +
+    '<p class="status-footnote">📋 지금 기억·세계 상태 기준이에요. 이 내용은 대화창에 메시지로 쌓이지 않고 팝업으로만 보여요.</p>';
+}
+
+function renderStatusModal() {
+  if (!dom.statusModal) return;
+  var text = buildStatusReport(state.scenario, state.memory);
+  if (dom.statusBody) dom.statusBody.innerHTML = renderStatusModalHtml(text);
+  if (dom.statusHeadBadge) {
+    var w = (state.scenario && state.scenario.world) || {};
+    dom.statusHeadBadge.textContent = 'T.' + maxTurn() + (w.date_str ? (' · ' + w.date_str) : '');
+  }
+}
+
+function openStatusModal() {
+  if (!state.scenario) { showToast('먼저 이야기를 열어 주세요.', ''); return false; }
+  renderStatusModal();
+  if (dom.statusModal) dom.statusModal.hidden = false;
+  if (document.documentElement && document.documentElement.classList) document.documentElement.classList.add('status-open');
+  return true;
+}
+
+function closeStatusModal() {
+  if (dom.statusModal) dom.statusModal.hidden = true;
+  if (document.documentElement && document.documentElement.classList) document.documentElement.classList.remove('status-open');
+  return true;
+}
+
+/* 기존 이름 호환 — 이제 /상태는 대화창에 메시지 2개를 쌓지 않고 팝업만 연다 */
+async function addStatusExchange() {
+  return openStatusModal();
 }
 
 /* ---------------- 💡 추천 대답 ---------------- */
@@ -10036,7 +10139,47 @@ function buildCommunityMessages(topic) {
   ];
 }
 
-function buildCommunityReplyPrompt(rec, postIndex, comment) {
+function buildCommunityReplyPrompt(rec, postIndex, comment, opts) {
+  var world = communityWorldByKey(rec && rec.worldKey) || detectCommunityWorld(state.scenario);
+  var post = rec && rec.posts && rec.posts[postIndex];
+  if (!post) return '';
+  opts = opts || {};
+  var lines = [];
+  lines.push('[게시판] ' + (rec.forumTitle || world.forumTitle));
+  lines.push('[세계관 안내] ' + world.guide);
+  lines.push('[익명 닉네임 예시] ' + world.nickExamples.join(' / '));
+  lines.push('[게시글] ' + (post.tag || '[소문]') + ' ' + (post.title || '') + ' — 작성자 ' + (post.author || '익명'));
+  lines.push(clip(post.body || '', 700));
+  lines.push('[기존 댓글 흐름]');
+  (post.comments || []).forEach(function (c, ci) {
+    if (!c || c === comment) return;
+    lines.push('- ' + (c.author || '익명') + (c.isMe ? ' (새 댓글 작성자)' : '') + ': ' + clip(c.text || '', 180));
+    (c.replies || []).forEach(function (r) {
+      lines.push('   ↳ ' + (r && r.author ? r.author : '익명') + ((r && r.replyToAuthor) ? (' → ' + r.replyToAuthor) : '') + (r && r.isMe ? ' (새 답글 작성자)' : '') + ': ' + clip((r && r.text) || '', 140));
+    });
+  });
+  if (opts.replyTo) {
+    /* v1.9.5: 기존 댓글(또는 대댓글)에 내가 ↳ 답글을 단 경우 — 그 댓글 작성자(또는 다른 익명 유저)의 반응 */
+    lines.push('[방금 달린 새 익명 답글 — 이 답글에 그 댓글 작성자(' + (opts.replyTo.targetAuthor || '익명') + ')의 말투로 반박·수긍·당황·놀림을 섞거나, 구경하던 다른 익명 유저가 대댓글로 반응해라]');
+    lines.push('- ' + ((comment && comment.author) || '익명') + ((comment && comment.replyToAuthor) ? (' → ' + comment.replyToAuthor) : '') + ': ' + ((comment && comment.text) || ''));
+    if (opts.replyTo.parentText) lines.push('[내가 답글을 단 원래 댓글] ' + (opts.replyTo.parentAuthor || '익명') + ': ' + clip(opts.replyTo.parentText, 200));
+  } else {
+    lines.push('[방금 달린 새 익명 댓글 — 이 댓글 작성자에게 대댓글로 반응해라]');
+    lines.push('- ' + ((comment && comment.author) || '익명') + ': ' + ((comment && comment.text) || ''));
+  }
+  lines.push('[출력] 반드시 {"replies":[{"author":"...","text":"..."}]} JSON 하나만. replies 1~2개, 짧은 커뮤니티 말투로.');
+  return lines.join('\n');
+}
+
+function buildCommunityReplyMessages(rec, postIndex, comment, opts) {
+  return [
+    { role: 'system', content: FICTION_CREATIVE_FRAMING + '\n\n' + COMMUNITY_REPLY_SYSTEM_PROMPT },
+    { role: 'user', content: buildCommunityReplyPrompt(rec, postIndex, comment, opts) }
+  ];
+}
+
+/* v1.9.5: 시간차 추가 반응 — 본편이 진행된 뒤 게시글에 새로 달리는 익명 댓글/대댓글 */
+function buildCommunityFollowupPrompt(rec, postIndex) {
   var world = communityWorldByKey(rec && rec.worldKey) || detectCommunityWorld(state.scenario);
   var post = rec && rec.posts && rec.posts[postIndex];
   if (!post) return '';
@@ -10045,26 +10188,144 @@ function buildCommunityReplyPrompt(rec, postIndex, comment) {
   lines.push('[세계관 안내] ' + world.guide);
   lines.push('[익명 닉네임 예시] ' + world.nickExamples.join(' / '));
   lines.push('[게시글] ' + (post.tag || '[소문]') + ' ' + (post.title || '') + ' — 작성자 ' + (post.author || '익명'));
-  lines.push(clip(post.body || '', 700));
-  lines.push('[기존 댓글 흐름]');
-  (post.comments || []).forEach(function (c) {
-    if (!c || c === comment) return;
-    lines.push('- ' + (c.author || '익명') + (c.isMe ? ' (새 댓글 작성자)' : '') + ': ' + clip(c.text || '', 180));
-    (c.replies || []).forEach(function (r) {
-      lines.push('   ↳ ' + (r && r.author ? r.author : '익명') + ': ' + clip((r && r.text) || '', 140));
+  lines.push(clip(post.body || '', 500));
+  lines.push('[기존 댓글 흐름 — 번호는 replyTo에 쓸 댓글 번호]');
+  (post.comments || []).forEach(function (c, ci) {
+    lines.push(ci + '. ' + ((c && c.author) || '익명') + (c && c.isMe ? ' (내가 익명으로 남긴 댓글)' : '') + ': ' + clip((c && c.text) || '', 180));
+    ((c && c.replies) || []).forEach(function (r) {
+      lines.push('   ↳ ' + (r && r.author ? r.author : '익명') + (r && r.isMe ? ' (내가 익명으로 남긴 답글)' : '') + ': ' + clip((r && r.text) || '', 130));
     });
   });
-  lines.push('[방금 달린 새 익명 댓글 — 이 댓글 작성자에게 대댓글로 반응해라]');
-  lines.push('- ' + ((comment && comment.author) || '익명') + ': ' + ((comment && comment.text) || ''));
-  lines.push('[출력] 반드시 {"replies":[{"author":"...","text":"..."}]} JSON 하나만. replies 1~2개, 짧은 커뮤니티 말투로.');
+  lines.push('[지금 시점] 본편 T.' + maxTurn() + ' — 글이 올라온 지 시간이 조금 흘렀다. 새로운 익명 반응 1~2개를 만들어라.');
+  lines.push('[출력] 반드시 {"comments":[{"author":"...","text":"...","replyTo":0}]} JSON 하나만. comments 1~2개, 새 댓글이면 replyTo는 null, 기존 댓글의 대댓글이면 그 댓글 번호를 적는다.');
   return lines.join('\n');
 }
 
-function buildCommunityReplyMessages(rec, postIndex, comment) {
+function buildCommunityFollowupMessages(rec, postIndex) {
   return [
-    { role: 'system', content: FICTION_CREATIVE_FRAMING + '\n\n' + COMMUNITY_REPLY_SYSTEM_PROMPT },
-    { role: 'user', content: buildCommunityReplyPrompt(rec, postIndex, comment) }
+    { role: 'system', content: FICTION_CREATIVE_FRAMING + '\n\n' + COMMUNITY_FOLLOWUP_SYSTEM_PROMPT },
+    { role: 'user', content: buildCommunityFollowupPrompt(rec, postIndex) }
   ];
+}
+
+/* 시간차 추가 반응 JSON 파서 — {comments:[{author,text,replyTo}]} · 배열 · 평문 폴백 */
+function parseCommunityFollowup(raw) {
+  var text = String(raw == null ? '' : raw).trim();
+  var parsed = extractJson(text);
+  var arr = null;
+  if (Array.isArray(parsed)) arr = parsed;
+  else if (parsed && typeof parsed === 'object') {
+    var keys = ['comments', 'replies', 'items', 'comment'];
+    for (var k = 0; k < keys.length; k++) {
+      if (Array.isArray(parsed[keys[k]])) { arr = parsed[keys[k]]; break; }
+      if (keys[k] === 'comment' && parsed.comment && typeof parsed.comment === 'object') { arr = [parsed.comment]; break; }
+    }
+  }
+  if (!arr && text && !parsed) {
+    var line = text.split(/\n+/).map(function (l) { return l.trim(); }).filter(Boolean)[0] || '';
+    if (line) arr = [{ author: '익명', text: clip(line, 240), replyTo: null }];
+  }
+  var out = [];
+  if (!arr) return out;
+  for (var i = 0; i < arr.length && out.length < COMMUNITY_FOLLOWUP_MAX_ITEMS; i++) {
+    var r = arr[i];
+    if (typeof r === 'string') { if (r.trim()) out.push({ author: '익명', text: clip(r, 240), replyTo: null, likes: 0 }); continue; }
+    if (!r || typeof r !== 'object') continue;
+    var rtext = String(r.text != null ? r.text : (r.content || r.reply || '')).trim();
+    if (!rtext) continue;
+    var rt = r.replyTo != null ? r.replyTo : (r.commentIndex != null ? r.commentIndex : r.target);
+    var ri = (rt === null || rt === undefined || rt === '' || rt === 'null' || rt === 'post' || rt === 'new') ? null : parseInt(rt, 10);
+    if (ri != null && !isFinite(ri)) ri = null;
+    out.push({
+      author: String(r.author || r.name || '익명').trim().slice(0, 30) || '익명',
+      text: clip(rtext, 240),
+      replyTo: ri,
+      likes: communityNum(r.likes != null ? r.likes : 0)
+    });
+  }
+  return out;
+}
+
+/* 글에 내가 남긴 댓글/답글이 있는지 */
+function communityPostHasMine(post) {
+  var comments = (post && post.comments) || [];
+  for (var i = 0; i < comments.length; i++) {
+    if (comments[i] && comments[i].isMe) return true;
+    var reps = (comments[i] && comments[i].replies) || [];
+    for (var j = 0; j < reps.length; j++) if (reps[j] && reps[j].isMe) return true;
+  }
+  return false;
+}
+
+function pickCommunityFollowupPostIndex(rec) {
+  var posts = (rec && rec.posts) || [];
+  for (var i = 0; i < posts.length; i++) {
+    if (communityPostHasMine(posts[i])) return i;
+  }
+  return posts.length ? 0 : -1;
+}
+
+function communityLastFollowupTurn(rec) {
+  if (!rec) return 0;
+  if (rec.lastFollowupTurn != null && isFinite(Number(rec.lastFollowupTurn))) return Number(rec.lastFollowupTurn);
+  return Number(rec.turnNum) || 0;
+}
+
+/* v1.9.5: 📖 본편 소문 연동 블록 — 최신 커뮤니티 글 1~2건 + 내 익명 댓글/반응, 정보 비대칭 규칙 포함 */
+function buildCommunityMainSyncBlock(settings) {
+  if (settings && settings.communityMainSync === false) return '';
+  var list = (typeof state !== 'undefined' && state && state.communityPosts) ? state.communityPosts.slice() : [];
+  if (!list.length) return '';
+  list.sort(function (a, b) {
+    var ca = (a && a.createdAt) || '', cb = (b && b.createdAt) || '';
+    return (ca < cb ? 1 : (ca > cb ? -1 : 0)) || (((b && b.id) || 0) - ((a && a.id) || 0));
+  });
+  var picked = [];
+  for (var r = 0; r < list.length && picked.length < COMMUNITY_MAIN_SYNC_MAX_POSTS; r++) {
+    var rec = list[r];
+    var posts = (rec && rec.posts) || [];
+    for (var pi = 0; pi < posts.length && picked.length < COMMUNITY_MAIN_SYNC_MAX_POSTS; pi++) {
+      picked.push({ rec: rec, post: posts[pi] });
+    }
+  }
+  if (!picked.length) return '';
+  var lines = [];
+  lines.push('══════════ [' + COMMUNITY_MAIN_SYNC_HEADER + '] ══════════');
+  lines.push('아래는 이 세계의 익명 게시판에 실제로 올라온 최신 소문 글이다. 게시판 유저들의 추측이라 과장·와전이 섞여 있을 수 있다.');
+  picked.forEach(function (item) {
+    var rec = item.rec, post = item.post || {};
+    lines.push('- ' + (post.tag || '[소문]') + ' ' + (post.title || '') + ' — ' + clip(post.body || '', 170) +
+      ' (T.' + (rec.turnNum || 0) + ' 시점 · ' + (rec.forumTitle || '익명 게시판') + ')');
+    var comments = Array.isArray(post.comments) ? post.comments : [];
+    var mineCount = 0;
+    comments.forEach(function (c) {
+      if (!c) return;
+      if (c.isMe) {
+        var reacts = (c.replies || []).filter(function (x) { return x && !x.isMe; }).slice(0, 2).map(function (x) {
+          return (x.author || '익명') + ': "' + clip(x.text || '', 70) + '"';
+        });
+        lines.push('  · 내가 익명으로 남긴 댓글: "' + clip(c.text || '', 120) + '"' + (reacts.length ? (' (반응 — ' + reacts.join(' / ') + ')') : ''));
+        mineCount++;
+      }
+      (c.replies || []).forEach(function (rr) {
+        if (rr && rr.isMe) {
+          lines.push('  · 내가 익명으로 남긴 답글: "' + clip(rr.text || '', 120) + '"' + (rr.replyToAuthor ? (' (→ ' + rr.replyToAuthor + ')') : ''));
+          mineCount++;
+        }
+      });
+    });
+    if (!mineCount) {
+      var hot = comments.slice().filter(function (c) { return c && c.text; }).sort(function (a, b) {
+        return (Number(b.likes) || 0) - (Number(a.likes) || 0);
+      }).slice(0, 2);
+      if (hot.length) lines.push('  · 눈에 띄는 반응 — ' + hot.map(function (c) { return (c.author || '익명') + ': "' + clip(c.text || '', 80) + '"'; }).join(' / '));
+    }
+  });
+  lines.push('[소문 반영 규칙 — 인물별 정보 비대칭 엄수]');
+  lines.push('- 익명 게시판 글은 누가 썼는지 아무도 모른다. 인물들은 주인공이 익명으로 댓글을 남겼다는 사실을 알지 못하며, "누가 대나무숲에 올렸던데…", "요즘 애들 사이에서 이런 소문이 돌더라" 같은 식으로 소문·뜬소문으로만 언급한다.');
+  lines.push('- 소문은 교내에서 직접 들었거나 다른 사람이 전해 준 인물만 자연스럽게 꺼내 쓸 수 있다. 사건 현장에 전혀 없던 인물이나 외부와 단절된 인물(예: 일기장·시계 속에 갇힌 톰 리들처럼 교내 익명 게시판을 볼 수 없는 존재)은 이 소문을 모르므로 알고 있는 척하지 마라.');
+  lines.push('- 소문이 본편의 실제 사실과 다르면 인물은 소문을 사실처럼 단정하지 말고 와전된 추측으로 다룬다.');
+  return lines.join('\n');
 }
 
 /* ---------------- 저장 · 조회 ---------------- */
@@ -10104,20 +10365,36 @@ function communityTextHtml(text) {
   return out || '<p>(내용 없음)</p>';
 }
 
-function renderCommunityCommentHtml(c, ci) {
+function communityFreshBadgeCount(rec, postIndex) {
+  var key = ((rec && rec.id != null) ? rec.id : 0) + ':' + postIndex;
+  return (state.communityFreshBadge && state.communityFreshBadge[key]) || 0;
+}
+
+function renderCommunityCommentHtml(c, ci, postIndex) {
   var isMe = !!(c && c.isMe);
   var replies = Array.isArray(c && c.replies) ? c.replies : [];
+  var pi = (postIndex != null ? postIndex : 0);
+  var target = state.communityReplyTarget;
+  var onComment = !!(target && target.postIndex === pi && target.commentIndex === ci && target.replyIndex == null);
   var html = '<div class="cp-comment' + (isMe ? ' is-me' : '') + '" data-cp-comment="' + ci + '">' +
     '<div class="cp-comment-head">' +
       '<span class="cp-comment-author">' + esc((c && c.author) || '익명') + '</span>' +
       (isMe ? '<span class="badge cp-me-badge">나</span>' : '') +
       (c && c.likes != null ? '<span class="cp-comment-likes">👍 ' + communityNum(c.likes) + '</span>' : '') +
+      '<button type="button" class="cp-reply-to-btn' + (onComment ? ' is-active' : '') + '" data-community-reply-to="' + pi + ':' + ci + '"' + (onComment ? ' aria-pressed="true"' : '') + ' aria-label="' + esc(((c && c.author) || '익명') + '에게 답글') + '">↳ 답글</button>' +
     '</div>' +
     '<p class="cp-comment-text">' + esc((c && c.text) || '') + '</p>';
   if (replies.length) {
-    html += '<div class="cp-replies">' + replies.map(function (r) {
-      return '<div class="cp-reply"><span class="cp-reply-author">↳ ' + esc((r && r.author) || '익명') + '</span> ' +
-        '<span class="cp-reply-text">' + esc((r && r.text) || '') + '</span></div>';
+    html += '<div class="cp-replies">' + replies.map(function (r, ri) {
+      var rMe = !!(r && r.isMe);
+      var activeR = !!(target && target.postIndex === pi && target.commentIndex === ci && target.replyIndex === ri);
+      return '<div class="cp-reply' + (rMe ? ' is-me' : '') + '" data-cp-reply="' + ri + '">' +
+        '<span class="cp-reply-author">↳ ' + esc((r && r.author) || '익명') + '</span>' +
+        ((r && r.replyToAuthor) ? '<span class="cp-reply-to-name">→ ' + esc(r.replyToAuthor) + '</span>' : '') +
+        (rMe ? '<span class="badge cp-me-badge">나</span>' : '') + ' ' +
+        '<span class="cp-reply-text">' + esc((r && r.text) || '') + '</span>' +
+        '<button type="button" class="cp-reply-to-btn cp-reply-inline' + (activeR ? ' is-active' : '') + '" data-community-reply-to="' + pi + ':' + ci + ':' + ri + '" aria-label="이 답글에 답글">↳ 답글</button>' +
+      '</div>';
     }).join('') + '</div>';
   }
   html += '</div>';
@@ -10130,7 +10407,12 @@ function renderCommunityPostHtml(post, rec, postIndex) {
   var comments = Array.isArray(post.comments) ? post.comments : [];
   var busyKey = (rec && rec.id != null ? rec.id : 0) + ':' + postIndex;
   var replyBusy = !!(state.communityReplyBusy && state.communityReplyBusy[busyKey]);
+  var followBusy = !!(state.communityFollowupBusy && state.communityFollowupBusy[busyKey]);
   var draft = (state.communityDrafts && state.communityDrafts[postIndex] != null) ? String(state.communityDrafts[postIndex]) : '';
+  var target = (state.communityReplyTarget && rec && state.communityReplyTarget.recId === rec.id && state.communityReplyTarget.postIndex === postIndex) ? state.communityReplyTarget : null;
+  var fresh = communityFreshBadgeCount(rec, postIndex);
+  var followCount = Number(post.followupCount) || 0;
+  var limitReached = followCount >= COMMUNITY_FOLLOWUP_MAX_ACCUM;
   var html = '<article class="cp-post" data-cp-post="' + postIndex + '">' +
     '<div class="cp-post-head">' +
       '<span class="cp-tag">' + esc(post.tag || '[소문]') + '</span>' +
@@ -10141,14 +10423,21 @@ function renderCommunityPostHtml(post, rec, postIndex) {
       '<span class="cp-stat">👍 ' + communityNum(post.upvotes) + '</span>' +
       '<span class="cp-stat">👀 ' + communityNum(post.views) + '</span>' +
       '<span class="cp-stat">💬 ' + totals.total + '</span>' +
+      (fresh ? '<span class="cp-new-badge" data-cp-new-badge="' + postIndex + '">💬 새 반응 +' + fresh + '</span>' : '') +
     '</div>' +
     '<div class="cp-body">' + communityTextHtml(post.body) + '</div>' +
     '<div class="cp-comments">' +
-      (comments.length ? comments.map(function (c, ci) { return renderCommunityCommentHtml(c, ci); }).join('') : '<p class="cp-nocomments">아직 댓글이 없어요. 첫 댓글을 달아 보세요!</p>') +
+      (comments.length ? comments.map(function (c, ci) { return renderCommunityCommentHtml(c, ci, postIndex); }).join('') : '<p class="cp-nocomments">아직 댓글이 없어요. 첫 댓글을 달아 보세요!</p>') +
     '</div>' +
+    '<div class="cp-more-row">' +
+      '<button type="button" class="btn tiny cp-more-btn" data-community-more="' + postIndex + '"' + ((followBusy || limitReached) ? ' disabled' : '') + '>' + (followBusy ? '반응 불러오는 중…' : '🔄 반응 더 보기') + '</button>' +
+      (followCount ? '<span class="cp-follow-count">추가 반응 ' + followCount + '/' + COMMUNITY_FOLLOWUP_MAX_ACCUM + '</span>' : '') +
+    '</div>' +
+    (followBusy ? '<div class="cp-reply-busy cp-follow-busy"><span class="spinner" aria-hidden="true"></span>시간이 흐른 뒤 달린 새 반응을 불러오고 있어요…</div>' : '') +
+    (target ? '<div class="cp-reply-target" data-cp-reply-target="' + postIndex + '"><span class="cp-reply-target-text">↳ <b>' + esc(target.author) + '</b>님에게 답글 작성 중…</span><button type="button" class="cp-reply-cancel" data-community-reply-cancel="1">✕ 취소</button></div>' : '') +
     '<div class="cp-write">' +
-      '<input class="cp-reply-input" type="text" data-community-input="' + postIndex + '" value="' + esc(draft) + '" placeholder="익명으로 한 줄 댓글 달기…" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="익명 댓글 달기">' +
-      '<button type="button" class="btn tiny primary cp-reply-btn" data-community-send="' + postIndex + '"' + (replyBusy ? ' disabled' : '') + '>' + (replyBusy ? '답글 쓰는 중…' : '댓글') + '</button>' +
+      '<input class="cp-reply-input" type="text" data-community-input="' + postIndex + '" value="' + esc(draft) + '" placeholder="' + esc(target ? (target.author + '님에게 답글 달기…') : '익명으로 한 줄 댓글 달기…') + '" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="' + (target ? '익명 답글 달기' : '익명 댓글 달기') + '">' +
+      '<button type="button" class="btn tiny primary cp-reply-btn" data-community-send="' + postIndex + '"' + (replyBusy ? ' disabled' : '') + '>' + (replyBusy ? '답글 쓰는 중…' : (target ? '↳ 답글' : '댓글')) + '</button>' +
     '</div>' +
     (replyBusy ? '<div class="cp-reply-busy"><span class="spinner" aria-hidden="true"></span>익명 유저들이 대댓글을 쓰고 있어요…</div>' : '') +
   '</article>';
@@ -10185,12 +10474,15 @@ function renderCommunityRecordHtml(rec) {
   if (rec.costUsd != null) html += '<span>' + esc(povCostText(rec.costUsd)) + '</span>';
   html += '</div></div>';
   html += '<div class="cp-posts">' + (rec.posts || []).map(function (p, i) { return renderCommunityPostHtml(p, rec, i); }).join('') + '</div>';
-  html += '<p class="cp-footnote">🗣️ 익명 게시판은 본편 대화·기억과 섞이지 않는 독립 콘텐츠예요. 여기서 오간 소문은 스토리 본편에 자동으로 반영되지 않습니다.</p>';
+  var syncOn = !(state.settings && state.settings.communityMainSync === false);
+  html += '<p class="cp-footnote">🗣️ 익명 게시판은 본편 대화·기억과 섞이지 않는 독립 저장소예요. ' +
+    (syncOn ? '📖 본편 소문 연동이 켜져 있어 최신 소문이 본편에 은근히 흘러가요.' : '📖 본편 소문 연동이 꺼져 있어 여기서 오간 소문은 본편에 반영되지 않아요.') + '</p>';
   return html;
 }
 
 function renderCommunityModal() {
   if (!dom.communityModal) return;
+  if (dom.communityMainSyncToggle) dom.communityMainSyncToggle.checked = !(state.settings && state.settings.communityMainSync === false);
   var rec = findCommunityPost(state.communityOpenId);
   if (dom.communityHeadTitle) dom.communityHeadTitle.textContent = rec ? (rec.forumTitle || '🗣️ 익명 커뮤니티') : '🗣️ 익명 커뮤니티';
   if (dom.communityHeadBadge) {
@@ -10223,30 +10515,80 @@ function openCommunityModal(id, opts) {
   renderCommunityModal();
   if (dom.communityModal) dom.communityModal.hidden = false;
   if (document.documentElement && document.documentElement.classList) document.documentElement.classList.add('community-open');
+  /* v1.9.5: 본편 2턴 이상 흘렀으면 시간차 새 반응을 백그라운드로 불러온다 */
+  if (!opts.loading && !opts.noFollowup) {
+    try { maybeAutoCommunityFollowup(findCommunityPost(state.communityOpenId)); } catch (eFu) {}
+  }
   return true;
 }
 
 function closeCommunityModal() {
   if (dom.communityModal) dom.communityModal.hidden = true;
   if (document.documentElement && document.documentElement.classList) document.documentElement.classList.remove('community-open');
+  state.communityReplyTarget = null;
+  state.communityFreshBadge = {};
   return true;
 }
 
 /* ---------------- 이벤트 ---------------- */
 
+function focusCommunityInput(postIndex) {
+  try {
+    var input = (dom.communityBody && dom.communityBody.querySelector) ? dom.communityBody.querySelector('[data-community-input="' + postIndex + '"]') : null;
+    if (input && input.focus) input.focus();
+  } catch (e) {}
+}
+
 function onCommunityClick(e) {
   var t = e && e.target;
   if (!t || !t.closest) return false;
+  var replyToBtn = t.closest('[data-community-reply-to]');
+  if (replyToBtn) {
+    var parts = String(replyToBtn.getAttribute('data-community-reply-to') || '').split(':');
+    var piR = parseInt(parts[0], 10), ciR = parseInt(parts[1], 10);
+    var riR = (parts.length > 2 && parts[2] !== '') ? parseInt(parts[2], 10) : null;
+    if (riR != null && !isFinite(riR)) riR = null;
+    var recR = findCommunityPost(state.communityOpenId);
+    var postR = recR && recR.posts ? recR.posts[piR] : null;
+    var cR = postR && postR.comments ? postR.comments[ciR] : null;
+    if (!recR || !postR || !cR || !isFinite(piR) || !isFinite(ciR)) return true;
+    var authorR = (riR != null && cR.replies && cR.replies[riR]) ? cR.replies[riR].author : cR.author;
+    state.communityReplyTarget = { recId: recR.id, postIndex: piR, commentIndex: ciR, replyIndex: riR, author: authorR || '익명' };
+    renderCommunityModal();
+    focusCommunityInput(piR);
+    return true;
+  }
+  var cancelBtn = t.closest('[data-community-reply-cancel]');
+  if (cancelBtn) {
+    var pt = state.communityReplyTarget ? state.communityReplyTarget.postIndex : 0;
+    state.communityReplyTarget = null;
+    renderCommunityModal();
+    focusCommunityInput(pt);
+    return true;
+  }
+  var moreBtn = t.closest('[data-community-more]');
+  if (moreBtn) {
+    var piM = parseInt(moreBtn.getAttribute('data-community-more'), 10);
+    var recM = findCommunityPost(state.communityOpenId);
+    if (!recM || !isFinite(piM)) return true;
+    generateCommunityFollowups(recM.id, { postIndex: piM, manual: true });
+    return true;
+  }
   var sendBtn = t.closest('[data-community-send]');
   if (sendBtn) {
     var pi = parseInt(sendBtn.getAttribute('data-community-send'), 10);
     var rec = findCommunityPost(state.communityOpenId);
     if (!rec || !isFinite(pi)) return false;
+    var target = state.communityReplyTarget;
     var input = (dom.communityBody && dom.communityBody.querySelector) ? dom.communityBody.querySelector('[data-community-input="' + pi + '"]') : null;
     var text = input ? String(input.value || '').trim() : String((state.communityDrafts && state.communityDrafts[pi]) || '').trim();
-    if (!text) { showToast('익명으로 달 댓글을 한 줄 적어 주세요.', '', 1600); return true; }
+    if (!text) { showToast(target ? '익명으로 달 답글을 한 줄 적어 주세요.' : '익명으로 달 댓글을 한 줄 적어 주세요.', '', 1600); return true; }
     if (input) input.value = '';
-    addCommunityUserComment(rec.id, pi, text);
+    if (target && target.recId === rec.id && target.postIndex === pi) {
+      addCommunityUserReply(rec.id, pi, target.commentIndex, text, { replyIndex: target.replyIndex });
+    } else {
+      addCommunityUserComment(rec.id, pi, text);
+    }
     return true;
   }
   var retry = t.closest('[data-community-retry]');
@@ -10284,7 +10626,12 @@ function onCommunityKeydown(e) {
   var text = String(t.value || '').trim();
   if (!text) { showToast('익명으로 달 댓글을 한 줄 적어 주세요.', '', 1600); return true; }
   t.value = '';
-  addCommunityUserComment(rec.id, parseInt(pi, 10), text);
+  var targetK = state.communityReplyTarget;
+  if (targetK && targetK.recId === rec.id && targetK.postIndex === parseInt(pi, 10)) {
+    addCommunityUserReply(rec.id, parseInt(pi, 10), targetK.commentIndex, text, { replyIndex: targetK.replyIndex });
+  } else {
+    addCommunityUserComment(rec.id, parseInt(pi, 10), text);
+  }
   return true;
 }
 
@@ -10296,7 +10643,9 @@ function onCommunityChange(e) {
   if (!isFinite(id)) return;
   state.communityOpenId = id;
   state.communityDrafts = {};
+  state.communityReplyTarget = null;
   renderCommunityModal();
+  try { maybeAutoCommunityFollowup(findCommunityPost(id)); } catch (eFu) {}
 }
 
 /* ---------------- 생성 · 댓글 반응 ---------------- */
@@ -10341,7 +10690,8 @@ async function generateCommunityPost(topic, opts) {
       scenarioId: sid, turnNum: maxTurn(), createdAt: ts,
       worldKey: world.key, forumTitle: world.forumTitle, topic: cleanTopic,
       posts: parsed.posts, model: model, costUsd: costUsd,
-      promptTokens: promptTokens, completionTokens: completionTokens
+      promptTokens: promptTokens, completionTokens: completionTokens,
+      lastFollowupTurn: maxTurn()
     };
     rec.id = await dbAdd('communityPosts', rec);
     if (state.activeScenarioId !== sid) {
@@ -10395,6 +10745,7 @@ async function addCommunityUserComment(recId, postIndex, text) {
     likes: 0, isMe: true, createdAt: nowIso(), replies: []
   };
   post.comments.push(comment);
+  rec.lastFollowupTurn = maxTurn();
   state.communityReplyBusy[busyKey] = true;
   if (state.communityDrafts) delete state.communityDrafts[idx];
   try { await dbPut('communityPosts', rec); } catch (eSave) {}
@@ -10409,6 +10760,7 @@ async function addCommunityUserComment(recId, postIndex, text) {
     var replies = parseCommunityReplies((res && res.content) || '');
     if (replies.length) {
       comment.replies = (Array.isArray(comment.replies) ? comment.replies : []).concat(replies);
+      rec.lastFollowupTurn = maxTurn();
       try { await dbPut('communityPosts', rec); } catch (eSave2) {}
     }
   } catch (err) {
@@ -10418,6 +10770,162 @@ async function addCommunityUserComment(recId, postIndex, text) {
     if (state.communityOpenId === rec.id && dom.communityModal && !dom.communityModal.hidden) renderCommunityModal();
   }
   return comment;
+}
+
+/* v1.9.5: 기존 댓글(또는 대댓글)에 내가 ↳ 답글 → 그 댓글 replies 스레드에 isMe 답글 + AI 익명 반응 1~2개 */
+async function addCommunityUserReply(recId, postIndex, commentIndex, text, opts) {
+  opts = opts || {};
+  var rec = findCommunityPost(recId);
+  if (!rec) return null;
+  var idx = parseInt(postIndex, 10);
+  var post = (rec.posts && rec.posts[idx]) ? rec.posts[idx] : null;
+  if (!post) return null;
+  var ci = parseInt(commentIndex, 10);
+  if (!Array.isArray(post.comments)) post.comments = [];
+  var comment = post.comments[ci];
+  if (!comment) return null;
+  var clean = String(text == null ? '' : text).trim();
+  if (!clean) { showToast('답글 내용을 적어 주세요.', '', 1600); return null; }
+  var busyKey = rec.id + ':' + idx;
+  if (!state.communityReplyBusy) state.communityReplyBusy = {};
+  if (state.communityReplyBusy[busyKey]) { showToast('익명들이 답글을 쓰고 있어요.', '', 1400); return null; }
+  if (!Array.isArray(comment.replies)) comment.replies = [];
+  var ri = (opts.replyIndex != null && opts.replyIndex !== '' && isFinite(parseInt(opts.replyIndex, 10))) ? parseInt(opts.replyIndex, 10) : null;
+  var parentReply = (ri != null && comment.replies[ri]) ? comment.replies[ri] : null;
+  var targetAuthor = parentReply ? (parentReply.author || '익명') : (comment.author || '익명');
+  var world = communityWorldByKey(rec.worldKey) || detectCommunityWorld(state.scenario);
+  var reply = {
+    id: 'ur' + Date.now(), author: communityUserNickname(world.key), text: clean.slice(0, 300),
+    isMe: true, createdAt: nowIso(), replyToAuthor: targetAuthor
+  };
+  comment.replies.push(reply);
+  rec.lastFollowupTurn = maxTurn();
+  state.communityReplyBusy[busyKey] = true;
+  state.communityReplyTarget = null;
+  if (state.communityDrafts) delete state.communityDrafts[idx];
+  try { await dbPut('communityPosts', rec); } catch (eSave) {}
+  if (state.communityOpenId === rec.id) renderCommunityModal();
+  try {
+    if (!state.settings.apiKey || !state.settings.apiKey.trim()) return reply;
+    var messages = buildCommunityReplyMessages(rec, idx, reply, {
+      replyTo: { targetAuthor: targetAuthor, parentAuthor: (parentReply ? parentReply.author : comment.author), parentText: (parentReply ? parentReply.text : comment.text) }
+    });
+    var res = await callOnce(messages, {
+      temperature: COMMUNITY_REPLY_TEMPERATURE, maxTokens: COMMUNITY_REPLY_MAX_TOKENS,
+      reasoningMode: 'minimal', reasoningExclude: true
+    });
+    var replies = parseCommunityReplies((res && res.content) || '');
+    if (replies.length) {
+      comment.replies = comment.replies.concat(replies);
+      rec.lastFollowupTurn = maxTurn();
+      try { await dbPut('communityPosts', rec); } catch (eSave2) {}
+    }
+  } catch (err) {
+    showToast('익명 대댓글을 받지 못했어요: ' + (err && err.message ? err.message : String(err)), 'error', 3600);
+  } finally {
+    delete state.communityReplyBusy[busyKey];
+    if (state.communityOpenId === rec.id && dom.communityModal && !dom.communityModal.hidden) renderCommunityModal();
+  }
+  return reply;
+}
+
+/* v1.9.5: 시간차 추가 반응 — 본편이 진행된 뒤(또는 🔄 반응 더 보기) 새 익명 댓글/대댓글 1~2개 추가 */
+async function generateCommunityFollowups(recId, opts) {
+  opts = opts || {};
+  var rec = findCommunityPost(recId);
+  if (!rec || !Array.isArray(rec.posts)) return { added: 0, skipped: 'no-rec' };
+  var idx = (opts.postIndex != null && isFinite(parseInt(opts.postIndex, 10))) ? parseInt(opts.postIndex, 10) : pickCommunityFollowupPostIndex(rec);
+  var post = rec.posts[idx];
+  if (!post) return { added: 0, skipped: 'no-post' };
+  var auto = !!opts.auto;
+  var busyKey = rec.id + ':' + idx;
+  if (!state.communityFollowupBusy) state.communityFollowupBusy = {};
+  if (state.communityFollowupBusy[busyKey]) return { added: 0, skipped: 'busy' };
+  if (state.communityBusy || state.busy || state.streaming) {
+    if (!auto) showToast('지금 생성 중이에요. 잠시 후 다시 시도해 주세요.', '', 2000);
+    return { added: 0, skipped: 'busy-main' };
+  }
+  var turnNow = maxTurn();
+  var lastTurn = communityLastFollowupTurn(rec);
+  if (auto && (turnNow - lastTurn) < COMMUNITY_FOLLOWUP_MIN_TURNS) return { added: 0, skipped: 'turn-gap' };
+  var followCount = Number(post.followupCount) || 0;
+  var remain = COMMUNITY_FOLLOWUP_MAX_ACCUM - followCount;
+  if (remain <= 0) {
+    if (!auto) showToast('이 글에는 더 이상 새 반응이 달리지 않아요.', '', 1800);
+    return { added: 0, skipped: 'limit', postIndex: idx };
+  }
+  if (!state.settings || !state.settings.apiKey || !state.settings.apiKey.trim()) {
+    if (!auto) ensureApiKey();
+    return { added: 0, skipped: 'no-key' };
+  }
+  state.communityFollowupBusy[busyKey] = true;
+  if (state.communityOpenId === rec.id) renderCommunityModal();
+  var added = 0;
+  try {
+    var messages = buildCommunityFollowupMessages(rec, idx);
+    var res = await callOnce(messages, {
+      temperature: COMMUNITY_FOLLOWUP_TEMPERATURE, maxTokens: COMMUNITY_FOLLOWUP_MAX_TOKENS,
+      reasoningMode: 'minimal', reasoningExclude: true
+    });
+    var items = parseCommunityFollowup((res && res.content) || '');
+    if (items.length) {
+      if (!Array.isArray(post.comments)) post.comments = [];
+      var ts = nowIso();
+      items.slice(0, remain).forEach(function (it) {
+        if (it.replyTo != null && post.comments[it.replyTo]) {
+          var target = post.comments[it.replyTo];
+          if (!Array.isArray(target.replies)) target.replies = [];
+          target.replies.push({ author: it.author, text: it.text, followup: true, createdAt: ts, replyToAuthor: target.author });
+        } else {
+          post.comments.push({
+            id: 'f' + Date.now() + '_' + added, author: it.author, text: it.text,
+            likes: communityNum(it.likes != null && it.likes ? it.likes : (1 + (it.text.length % 7))),
+            replies: [], followup: true, createdAt: ts
+          });
+        }
+        added++;
+      });
+    }
+    if (added) {
+      post.followupCount = followCount + added;
+      rec.lastFollowupTurn = turnNow;
+      rec.followupAt = nowIso();
+      var usage = (res && res.usage) || null;
+      if (usage && usage.cost != null && isFinite(Number(usage.cost))) rec.costUsd = (Number(rec.costUsd) || 0) + Number(usage.cost);
+      try { await dbPut('communityPosts', rec); } catch (eSave) {}
+      if (!state.communityFreshBadge) state.communityFreshBadge = {};
+      state.communityFreshBadge[busyKey] = (state.communityFreshBadge[busyKey] || 0) + added;
+    } else if (auto) {
+      /* 빈 응답이어도 같은 턴에 자동 요청을 반복하지 않게 시점만 갱신 */
+      rec.lastFollowupTurn = turnNow;
+      try { await dbPut('communityPosts', rec); } catch (eSave0) {}
+    }
+    if (!auto) showToast(added ? ('🔄 시간이 흐른 뒤 새 반응 ' + added + '개가 달렸어요') : '새로운 반응이 아직 없어요.', added ? 'ok' : '', 2400);
+    return { added: added, postIndex: idx };
+  } catch (err) {
+    if (!auto) showToast('새 반응을 불러오지 못했어요: ' + (err && err.message ? err.message : String(err)), 'error', 3600);
+    return { added: 0, error: err && err.message ? err.message : String(err) };
+  } finally {
+    delete state.communityFollowupBusy[busyKey];
+    if (state.communityOpenId === rec.id && dom.communityModal && !dom.communityModal.hidden) renderCommunityModal();
+    try { if (dom.archiveModal && !dom.archiveModal.hidden) renderArchive(); } catch (eArc) {}
+  }
+}
+
+/* 본편 2턴 이상 흘러 커뮤니티 모달을 열었을 때 백그라운드로 새 반응을 불러온다 */
+function maybeAutoCommunityFollowup(rec) {
+  if (!rec || !Array.isArray(rec.posts) || !rec.posts.length) return false;
+  if (state.communityBusy || state.communityLoading || state.busy || state.streaming) return false;
+  if (!state.settings || !state.settings.apiKey || !state.settings.apiKey.trim()) return false;
+  if ((maxTurn() - communityLastFollowupTurn(rec)) < COMMUNITY_FOLLOWUP_MIN_TURNS) return false;
+  var idx = pickCommunityFollowupPostIndex(rec);
+  if (idx < 0) return false;
+  var post = rec.posts[idx];
+  if ((Number(post.followupCount) || 0) >= COMMUNITY_FOLLOWUP_MAX_ACCUM) return false;
+  var busyKey = rec.id + ':' + idx;
+  if (state.communityFollowupBusy && state.communityFollowupBusy[busyKey]) return false;
+  generateCommunityFollowups(rec.id, { postIndex: idx, auto: true });
+  return true;
 }
 
 async function deleteCommunityPostFlow(id) {
@@ -13292,7 +13800,7 @@ async function applyBackup(data) {
   }
 
   var impSettings = data.settings || {};
-  var keys = ['model', 'temperature', 'maxTokens', 'reasoningMode', 'reasoningExclude', 'historyWindow', 'lengthGuideOn', 'lengthGuideText', 'theme', 'viewMode', 'fontSize', 'illustModel', 'illustMotion'];
+  var keys = ['model', 'temperature', 'maxTokens', 'reasoningMode', 'reasoningExclude', 'historyWindow', 'lengthGuideOn', 'lengthGuideText', 'theme', 'viewMode', 'fontSize', 'illustModel', 'illustMotion', 'communityMainSync'];
   for (var s = 0; s < keys.length; s++) {
     if (impSettings[keys[s]] !== undefined) await setSetting(keys[s], impSettings[keys[s]]);
   }
@@ -13634,6 +14142,21 @@ function bindGlobalEvents() {
     dom.communityBody.addEventListener('change', onCommunityChange);
   }
   if (dom.btnOpenCommunity) dom.btnOpenCommunity.addEventListener('click', function () { closeSheet('settingsSheet'); openCommunityModal(); });
+  /* v1.9.5: 📋 /상태 팝업 모달 · 📖 본편 소문 연동 스위치 */
+  if (dom.btnStatusClose) dom.btnStatusClose.addEventListener('click', closeStatusModal);
+  if (dom.statusModal) dom.statusModal.addEventListener('click', function (ev) {
+    if (ev.target === dom.statusModal) closeStatusModal();
+  });
+  if (dom.setCommunityMainSync) dom.setCommunityMainSync.addEventListener('change', function () {
+    setSetting('communityMainSync', dom.setCommunityMainSync.checked);
+    if (dom.communityMainSyncToggle) dom.communityMainSyncToggle.checked = dom.setCommunityMainSync.checked;
+    if (dom.communityModal && !dom.communityModal.hidden) renderCommunityModal();
+  });
+  if (dom.communityMainSyncToggle) dom.communityMainSyncToggle.addEventListener('change', function () {
+    setSetting('communityMainSync', dom.communityMainSyncToggle.checked);
+    if (dom.setCommunityMainSync) dom.setCommunityMainSync.checked = dom.communityMainSyncToggle.checked;
+    if (dom.communityModal && !dom.communityModal.hidden) renderCommunityModal();
+  });
   dom.btnEbookClose.addEventListener('click', closeEbook);
   dom.btnEbookTheme.addEventListener('click', cycleEbookTheme);
   if (dom.btnEbookEpub) dom.btnEbookEpub.addEventListener('click', function () { downloadEbookEpub(); });
@@ -13808,6 +14331,7 @@ function bindGlobalEvents() {
     if (dom.illustModal && !dom.illustModal.hidden) { closeIllustModal(); return; }
     if (dom.ebookModal && !dom.ebookModal.hidden) { closeEbook(); return; }
     if (dom.communityModal && !dom.communityModal.hidden) { closeCommunityModal(); return; }
+    if (dom.statusModal && !dom.statusModal.hidden) { closeStatusModal(); return; }
     if (dom.archiveModal && !dom.archiveModal.hidden) { closeArchive(); return; }
     if (expandOpen) {
       closeExpandEditor(true); // 작성 중인 글은 #input에 남긴다
@@ -14417,6 +14941,32 @@ if (typeof globalThis !== 'undefined') {
     generateCommunityPost: generateCommunityPost,
     runCommunityCommand: runCommunityCommand,
     addCommunityUserComment: addCommunityUserComment,
+    /* v1.9.5: ↳ 댓글 답글 · 시간차 추가 반응 · 📖 본편 소문 연동 · 📋 /상태 팝업 모달 */
+    COMMUNITY_FOLLOWUP_MIN_TURNS: COMMUNITY_FOLLOWUP_MIN_TURNS,
+    COMMUNITY_FOLLOWUP_MAX_ACCUM: COMMUNITY_FOLLOWUP_MAX_ACCUM,
+    COMMUNITY_FOLLOWUP_MAX_ITEMS: COMMUNITY_FOLLOWUP_MAX_ITEMS,
+    COMMUNITY_FOLLOWUP_SYSTEM_PROMPT: COMMUNITY_FOLLOWUP_SYSTEM_PROMPT,
+    COMMUNITY_MAIN_SYNC_HEADER: COMMUNITY_MAIN_SYNC_HEADER,
+    parseCommunityFollowup: parseCommunityFollowup,
+    buildCommunityFollowupPrompt: buildCommunityFollowupPrompt,
+    buildCommunityFollowupMessages: buildCommunityFollowupMessages,
+    buildCommunityMainSyncBlock: buildCommunityMainSyncBlock,
+    communityPostHasMine: communityPostHasMine,
+    pickCommunityFollowupPostIndex: pickCommunityFollowupPostIndex,
+    communityLastFollowupTurn: communityLastFollowupTurn,
+    communityFreshBadgeCount: communityFreshBadgeCount,
+    addCommunityUserReply: addCommunityUserReply,
+    generateCommunityFollowups: generateCommunityFollowups,
+    maybeAutoCommunityFollowup: maybeAutoCommunityFollowup,
+    focusCommunityInput: focusCommunityInput,
+    STATUS_SECTION_ICONS: STATUS_SECTION_ICONS,
+    parseStatusReportSections: parseStatusReportSections,
+    statusSectionHtml: statusSectionHtml,
+    renderStatusModalHtml: renderStatusModalHtml,
+    renderStatusModal: renderStatusModal,
+    openStatusModal: openStatusModal,
+    closeStatusModal: closeStatusModal,
+    addStatusExchange: addStatusExchange,
     deleteCommunityPostFlow: deleteCommunityPostFlow,
     archiveCommunityHtml: archiveCommunityHtml,
     loadCommunityPosts: loadCommunityPosts,
