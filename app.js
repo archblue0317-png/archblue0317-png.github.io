@@ -10,7 +10,7 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 4;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.9.6';
+var APP_VERSION = '1.9.7';
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
@@ -258,7 +258,8 @@ var DIARY_SYSTEM_PROMPT = `너는 장편 인터랙티브 소설의 '심층 심�
 /* ---------------- v1.9.1: 🗣️ 익명 커뮤니티 게시판 (/커뮤니티) ---------------- */
 var SLASH_COMMUNITY_COMMAND = '커뮤니티';
 var COMMUNITY_TEMPERATURE = 1.02;
-var COMMUNITY_MAX_TOKENS = 2400;
+/* v1.9.7: 게시글 1~2개 + 댓글·대댓글이 중간에 잘리지 않도록 생성 토큰을 넉넉히 확보(2400 → 4096) */
+var COMMUNITY_MAX_TOKENS = 4096;
 var COMMUNITY_REPLY_TEMPERATURE = 1.0;
 var COMMUNITY_REPLY_MAX_TOKENS = 700;
 var COMMUNITY_MAX_POSTS = 2;
@@ -387,6 +388,224 @@ function extractJson(raw) {
     try { return JSON.parse(t.slice(ai, aj + 1)); } catch (e3) {}
   }
   return null;
+}
+
+/* ---------------- v1.9.7: 잘린·깨진 JSON 복구 헬퍼 ---------------- */
+
+function stripJsonFence(text) {
+  return String(text == null ? '' : text).trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+}
+
+/* JSON 문자열 안에 날것으로 들어온 제어문자(실제 줄바꿈·탭 등)를 이스케이프로 바꾼다 */
+function sanitizeJsonControlChars(text) {
+  var s = String(text == null ? '' : text);
+  var out = '';
+  var inStr = false, esc = false;
+  for (var i = 0; i < s.length; i++) {
+    var ch = s.charAt(i);
+    if (inStr) {
+      if (esc) { esc = false; out += ch; continue; }
+      if (ch === '\\') { esc = true; out += ch; continue; }
+      if (ch === '"') { inStr = false; out += ch; continue; }
+      var code = s.charCodeAt(i);
+      if (code < 32) {
+        if (ch === '\n') out += '\\n';
+        else if (ch === '\r') out += '\\r';
+        else if (ch === '\t') out += '\\t';
+        else if (ch === '\b') out += '\\b';
+        else if (ch === '\f') out += '\\f';
+        else out += '\\u' + ('0000' + code.toString(16)).slice(-4);
+        continue;
+      }
+      out += ch;
+      continue;
+    }
+    if (ch === '"') inStr = true;
+    out += ch;
+  }
+  return out;
+}
+
+/* v1.9.7: 텍스트가 JSON 응답 형태인지 — 복구 불가 시 원문 JSON을 평문 게시글·댓글로 노출하지 않기 위한 판별 */
+function isJsonResponseLike(text) {
+  var t = stripJsonFence(text);
+  if (!t) return false;
+  if (/^\{/.test(t)) return true;                        /* {"posts":… · 여는 괄호만 남은 잘림 */
+  if (/^\[\s*[\{\"]/.test(t)) return true;              /* [{…}] · ["…"] */
+  if (/^\[\s*$/.test(t)) return true;
+  if (/"(?:posts|post|tag|title|body|author|upvotes|views|comments|comment|replies|reply|items)"\s*:/.test(t)) return true;
+  return false;
+}
+
+/* v1.9.7: 끝이 잘린 JSON(닫히지 않은 문자열·괄호·중간에 끊긴 멤버)을 보정해 JSON.parse를 시도한다. 실패하면 null */
+function repairTruncatedJson(raw) {
+  var t = stripJsonFence(raw);
+  var start = -1;
+  for (var si = 0; si < t.length; si++) {
+    var sc = t.charAt(si);
+    if (sc === '{' || sc === '[') { start = si; break; }
+  }
+  if (start < 0) return null;
+  t = sanitizeJsonControlChars(t.slice(start));
+
+  var stack = [];
+  var inStr = false, esc = false;
+  var closedAt = -1;
+  var i, ch;
+  for (i = 0; i < t.length; i++) {
+    ch = t.charAt(i);
+    if (inStr) {
+      if (esc) esc = false;
+      else if (ch === '\\') esc = true;
+      else if (ch === '"') inStr = false;
+      continue;
+    }
+    if (ch === '"') { inStr = true; continue; }
+    if (ch === '{' || ch === '[') { stack.push({ ch: ch, sep: i + 1 }); continue; }
+    if (ch === '}' || ch === ']') {
+      if (!stack.length) break;
+      stack.pop();
+      if (!stack.length) { closedAt = i + 1; break; }
+      continue;
+    }
+    if (ch === ',' && stack.length) stack[stack.length - 1].sep = i;
+  }
+
+  if (closedAt > 0) {
+    try { return JSON.parse(t.slice(0, closedAt)); } catch (eWhole) {}
+  }
+  if (!stack.length) return null;
+
+  var base = t;
+  if (inStr) {
+    if (esc) base = base.slice(0, base.length - 1);
+    base = base.replace(/\\u[0-9a-fA-F]{0,3}$/, '');
+    base += '"';
+  }
+  var st = stack.slice();
+  var cur = base;
+  for (var guard = 0; guard < 300; guard++) {
+    var closers = '';
+    for (var k = st.length - 1; k >= 0; k--) closers += (st[k].ch === '{' ? '}' : ']');
+    try { return JSON.parse(cur.replace(/[\s,]+$/, '') + closers); } catch (eTry) {}
+    if (!st.length) break;
+    var top = st[st.length - 1];
+    var cut = cur.slice(0, top.sep).replace(/[\s,]+$/, '');
+    var shrunk = cut.length < cur.length;
+    cur = cut;
+    if (!shrunk) st.pop();
+  }
+  return null;
+}
+
+/* v1.9.7: 깨진 JSON을 토큰 스캐너로 느슨하게 읽는다 — 쉼표 누락·잘린 괄호·군더더기를 견디고 구조를 최대한 살린다 */
+function parseLooseJson(raw) {
+  var s = sanitizeJsonControlChars(stripJsonFence(raw));
+  var start = -1;
+  for (var si = 0; si < s.length; si++) {
+    var sc = s.charAt(si);
+    if (sc === '{' || sc === '[') { start = si; break; }
+  }
+  if (start < 0) return null;
+  var toks = [];
+  var i = start, n = s.length;
+  while (i < n) {
+    var ch = s.charAt(i);
+    if (/\s/.test(ch)) { i++; continue; }
+    if (ch === '"') {
+      var out = '';
+      i++;
+      while (i < n) {
+        var c = s.charAt(i);
+        if (c === '\\') {
+          var nx = s.charAt(i + 1);
+          if (nx === 'n') out += '\n';
+          else if (nx === 'r') out += '\r';
+          else if (nx === 't') out += '\t';
+          else if (nx === 'b') out += '\b';
+          else if (nx === 'f') out += '\f';
+          else if (nx === 'u' && /^[0-9a-fA-F]{4}$/.test(s.slice(i + 2, i + 6))) { out += String.fromCharCode(parseInt(s.slice(i + 2, i + 6), 16)); i += 4; }
+          else if (nx !== '') out += nx;
+          i += 2;
+          continue;
+        }
+        if (c === '"') { i++; break; }
+        out += c;
+        i++;
+      }
+      toks.push({ t: 's', v: out });
+      continue;
+    }
+    if ('{}[]:,'.indexOf(ch) >= 0) { toks.push({ t: ch }); i++; continue; }
+    var rest = s.slice(i);
+    var mn = /^-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/.exec(rest);
+    if (mn) { toks.push({ t: 'n', v: Number(mn[0]) }); i += mn[0].length; continue; }
+    if (rest.slice(0, 4) === 'true') { toks.push({ t: 'n', v: true }); i += 4; continue; }
+    if (rest.slice(0, 5) === 'false') { toks.push({ t: 'n', v: false }); i += 5; continue; }
+    if (rest.slice(0, 4) === 'null') { toks.push({ t: 'n', v: null }); i += 4; continue; }
+    i++;
+  }
+  var pos = 0;
+  function peek() { return pos < toks.length ? toks[pos] : null; }
+  function parseValue() {
+    var tk = peek();
+    if (!tk) return undefined;
+    if (tk.t === '}' || tk.t === ']' || tk.t === ',' || tk.t === ':') return undefined;
+    if (tk.t === '{') {
+      pos++;
+      var obj = {};
+      while (pos < toks.length) {
+        var k = peek();
+        if (k.t === '}') { pos++; break; }
+        if (k.t === ',' || k.t === ':') { pos++; continue; }
+        var key = null;
+        if (k.t === 's' || k.t === 'n') { key = String(k.v); pos++; }
+        else { pos++; continue; }
+        if (peek() && peek().t === ':') pos++;
+        var before = pos;
+        var val = parseValue();
+        if (key != null) obj[key] = (val === undefined ? null : val);
+        if (pos === before && peek() && peek().t !== '}') pos++;
+      }
+      return obj;
+    }
+    if (tk.t === '[') {
+      pos++;
+      var arr = [];
+      while (pos < toks.length) {
+        var e = peek();
+        if (e.t === ']') { pos++; break; }
+        if (e.t === ',') { pos++; continue; }
+        var before2 = pos;
+        var v = parseValue();
+        if (v === undefined) {
+          if (pos === before2) pos++;
+          continue;
+        }
+        arr.push(v);
+      }
+      return arr;
+    }
+    if (tk.t === 's' || tk.t === 'n') { pos++; return tk.v; }
+    pos++;
+    return undefined;
+  }
+  var res = parseValue();
+  return res === undefined ? null : res;
+}
+
+/* v1.9.7: extractJson → 제어문자 정리 → 잘린 JSON 복구 → 느슨한 스캐너 순서로 JSON을 살려 낸다 */
+function parseJsonLoose(raw) {
+  var text = String(raw == null ? '' : raw).trim();
+  if (!text) return null;
+  var parsed = extractJson(text);
+  if (parsed != null) return parsed;
+  if (!isJsonResponseLike(text)) return null;
+  try { parsed = JSON.parse(sanitizeJsonControlChars(stripJsonFence(text))); if (parsed != null) return parsed; } catch (eClean) {}
+  parsed = repairTruncatedJson(text);
+  if (parsed != null) return parsed;
+  parsed = parseLooseJson(text);
+  return parsed;
 }
 
 function parseSuggestions(raw) {
@@ -9983,10 +10202,13 @@ function normalizeCommunityTag(tag) {
   return '[' + t.slice(0, 10) + ']';
 }
 
-/* 익명 커뮤니티 게시글 JSON 파서 — {posts:[...]} · 단일 객체 · 배열 · 평문 폴백까지 허용 */
+/* 익명 커뮤니티 게시글 JSON 파서 — {posts:[...]} · 단일 객체 · 배열 · 평문 폴백까지 허용
+   v1.9.7: 잘린 JSON·제어문자 깨진 JSON은 복구(parseJsonLoose)하고, JSON 형태인데 복구조차 불가능하면
+   날것의 JSON 원문을 평문 게시글로 저장하지 않는다(빈 배열 → 재시도 안내). */
 function parseCommunityContent(raw) {
   var text = String(raw == null ? '' : raw).trim();
-  var parsed = extractJson(text);
+  var jsonLike = isJsonResponseLike(text);
+  var parsed = parseJsonLoose(text);
   var arr = null;
   if (Array.isArray(parsed)) arr = parsed;
   else if (parsed && typeof parsed === 'object') {
@@ -10055,8 +10277,8 @@ function parseCommunityContent(raw) {
       });
     }
   }
-  if (!posts.length && text) {
-    /* JSON이 아니어도 평문을 게시글 하나로 살린다 */
+  if (!posts.length && text && !jsonLike) {
+    /* JSON이 아닌 평문만 게시글 하나로 살린다 — JSON 형태의 깨진 원문은 절대 내보내지 않는다 */
     var lines = text.split(/\n+/).map(function (l) { return l.trim(); }).filter(Boolean);
     var ft = lines.length ? clip(lines[0], 60) : '익명 게시판에 올라온 글';
     var fb = lines.length > 1 ? lines.slice(1).join('\n') : text;
@@ -10068,7 +10290,8 @@ function parseCommunityContent(raw) {
 /* 사용자 익명 댓글에 달리는 AI 대댓글 JSON 파서 — {replies:[...]} · 배열 · 문자열 허용 */
 function parseCommunityReplies(raw) {
   var text = String(raw == null ? '' : raw).trim();
-  var parsed = extractJson(text);
+  var jsonLike = isJsonResponseLike(text);
+  var parsed = parseJsonLoose(text);
   var arr = null;
   if (Array.isArray(parsed)) arr = parsed;
   else if (parsed && typeof parsed === 'object') {
@@ -10078,7 +10301,7 @@ function parseCommunityReplies(raw) {
     }
     if (!arr && typeof parsed.reply === 'string') arr = [{ author: parsed.author, text: parsed.reply }];
   }
-  if (!arr && text && !parsed) {
+  if (!arr && text && !parsed && !jsonLike) {
     /* 평문 폴백: 한 줄을 대댓글 하나로 */
     var line = text.split(/\n+/).map(function (l) { return l.trim(); }).filter(Boolean)[0] || '';
     if (line) arr = [{ author: '익명', text: clip(line, 240) }];
@@ -10266,10 +10489,12 @@ function buildCommunityFollowupMessages(rec, postIndex) {
   ];
 }
 
-/* 시간차 추가 반응 JSON 파서 — {comments:[{author,text,replyTo}]} · 배열 · 평문 폴백 */
+/* 시간차 추가 반응 JSON 파서 — {comments:[{author,text,replyTo}]} · 배열 · 평문 폴백
+   v1.9.7: 잘린·깨진 JSON은 parseJsonLoose로 복구하고, 복구 불가한 JSON 원문은 평문 폴백으로 노출하지 않는다 */
 function parseCommunityFollowup(raw) {
   var text = String(raw == null ? '' : raw).trim();
-  var parsed = extractJson(text);
+  var jsonLike = isJsonResponseLike(text);
+  var parsed = parseJsonLoose(text);
   var arr = null;
   if (Array.isArray(parsed)) arr = parsed;
   else if (parsed && typeof parsed === 'object') {
@@ -10279,7 +10504,7 @@ function parseCommunityFollowup(raw) {
       if (keys[k] === 'comment' && parsed.comment && typeof parsed.comment === 'object') { arr = [parsed.comment]; break; }
     }
   }
-  if (!arr && text && !parsed) {
+  if (!arr && text && !parsed && !jsonLike) {
     var line = text.split(/\n+/).map(function (l) { return l.trim(); }).filter(Boolean)[0] || '';
     if (line) arr = [{ author: '익명', text: clip(line, 240), replyTo: null }];
   }
@@ -10514,15 +10739,62 @@ function communityErrorHtml(msg) {
     '<button type="button" class="btn tiny primary" data-community-retry="1">다시 시도</button></div>';
 }
 
+/* v1.9.7: 이미 깨져 저장된 게시글인지 — 제목이 '{'이거나 본문에 "posts": […] JSON 원문이 들어간 레코드 */
+function brokenCommunityPostRaw(post) {
+  if (!post || typeof post !== 'object') return '';
+  var title = String(post.title || '').trim();
+  var body = String(post.body || '');
+  var bt = body.replace(/^\s+/, '');
+  /* 평문 폴백이 첫 줄 '{'를 제목으로 삼켜 버린 깨진 게시글 — 제목 '{'는 정상 게시글에는 나올 수 없다 */
+  if (title === '{') return '{\n' + body;
+  if (title === '[') return '[\n' + body;
+  if (/"posts"\s*:/.test(bt) && (/"title"\s*:/.test(bt) || /"body"\s*:/.test(bt))) return body;
+  if (/^\{?\s*"posts"\s*:/.test(title) && /"(?:title|body)"\s*:/.test(title + '\n' + body)) {
+    return title.replace(/…$/, '') + '\n' + body;
+  }
+  return '';
+}
+
+/* v1.9.7: 깨진 게시글을 표시 시점에 parseCommunityContent로 즉석 복구해 정상 게시글 목록으로 돌려준다 */
+function communityRecoveredPosts(rec) {
+  var src = rec && Array.isArray(rec.posts) ? rec.posts : [];
+  var out = [];
+  for (var i = 0; i < src.length; i++) {
+    var p = src[i];
+    if (!p || typeof p !== 'object') continue;
+    var raw = brokenCommunityPostRaw(p);
+    if (!raw) { out.push(p); continue; }
+    var rep = parseCommunityContent(raw);
+    if (rep && rep.posts && rep.posts.length) out = out.concat(rep.posts);
+  }
+  return out;
+}
+
+/* v1.9.7: 깨져 저장된 레코드를 제자리에서 복구한다 — 복구 불가한 원문 JSON은 버린다 */
+function repairCommunityRecordInPlace(rec) {
+  if (!rec || !Array.isArray(rec.posts)) return rec;
+  var broken = false;
+  for (var i = 0; i < rec.posts.length; i++) {
+    if (rec.posts[i] && brokenCommunityPostRaw(rec.posts[i])) { broken = true; break; }
+  }
+  if (!broken) return rec;
+  rec.posts = communityRecoveredPosts(rec);
+  return rec;
+}
+
 function renderCommunityRecordHtml(rec) {
   if (!rec) return '';
+  /* v1.9.7: 예전에 평문 폴백으로 깨져 저장된 글(제목 '{' · 본문 JSON 원문)을 렌더 시점에 자동 복구 */
+  repairCommunityRecordInPlace(rec);
+  var posts = Array.isArray(rec.posts) ? rec.posts : [];
   var list = (state.communityPosts || []).slice().sort(function (a, b) { return (b.id || 0) - (a.id || 0); });
   var html = '<div class="cp-toolbar">';
   if (list.length > 1) {
     html += '<label class="cp-select-wrap"><span>지난 글</span><select class="cp-select" data-community-select="1" aria-label="지난 커뮤니티 글 고르기">' +
       list.map(function (r) {
-        var first = (r.posts && r.posts[0]) || {};
-        var lbl = formatCommunityWhen(r.createdAt) + ' · ' + (r.topic ? ('🔎 ' + r.topic) : (first.title || '익명 게시판'));
+        var rPosts = (r === rec) ? posts : communityRecoveredPosts(r);
+        var first = rPosts[0] || {};
+        var lbl = formatCommunityWhen(r.createdAt) + ' · ' + (r.topic ? ('🔎 ' + r.topic) : (first.title || '복구하지 못한 글'));
         return '<option value="' + r.id + '"' + (r.id === rec.id ? ' selected' : '') + '>' + esc(clip(lbl, 52)) + '</option>';
       }).join('') + '</select></label>';
   }
@@ -10531,7 +10803,8 @@ function renderCommunityRecordHtml(rec) {
   html += '<span>T.' + (rec.turnNum || 0) + ' 시점</span><span>' + esc(formatCommunityWhen(rec.createdAt)) + '</span>';
   if (rec.costUsd != null) html += '<span>' + esc(povCostText(rec.costUsd)) + '</span>';
   html += '</div></div>';
-  html += '<div class="cp-posts">' + (rec.posts || []).map(function (p, i) { return renderCommunityPostHtml(p, rec, i); }).join('') + '</div>';
+  html += '<div class="cp-posts">' + posts.map(function (p, i) { return renderCommunityPostHtml(p, rec, i); }).join('') + '</div>';
+  if (!posts.length) html += communityErrorHtml('게시글 내용을 복구하지 못했어요. 다시 시도해 주세요.');
   var syncOn = !(state.settings && state.settings.communityMainSync === false);
   html += '<p class="cp-footnote">🗣️ 익명 게시판은 본편 대화·기억과 섞이지 않는 독립 저장소예요. ' +
     (syncOn ? '📖 본편 소문 연동이 켜져 있어 최신 소문이 본편에 은근히 흘러가요.' : '📖 본편 소문 연동이 꺼져 있어 여기서 오간 소문은 본편에 반영되지 않아요.') + '</p>';
@@ -10558,7 +10831,7 @@ function renderCommunityModal() {
       (state.communityError ? communityErrorHtml(state.communityError) : '') + '</div>';
     return;
   }
-  dom.communityBody.innerHTML = renderCommunityRecordHtml(rec);
+  dom.communityBody.innerHTML = renderCommunityRecordHtml(rec) + (state.communityError ? communityErrorHtml(state.communityError) : '');
 }
 
 function openCommunityModal(id, opts) {
@@ -11043,15 +11316,16 @@ function archiveCommunityHtml() {
   }
   html += '<div class="community-archive-list">';
   list.forEach(function (rec) {
-    var first = (rec.posts && rec.posts[0]) || {};
+    var recPosts = communityRecoveredPosts(rec);
+    var first = recPosts[0] || {};
     var totals = communityCommentTotals(first);
     html += '<div class="community-archive-card">' +
       '<button type="button" class="community-archive-main" data-community-open="' + rec.id + '">' +
         '<span class="community-archive-forum">' + esc(rec.forumTitle || '🗣️ 익명 커뮤니티') + '</span>' +
         '<span class="community-archive-when">' + esc(formatCommunityWhen(rec.createdAt)) + ' · T.' + (rec.turnNum || 0) + '</span>' +
         (rec.topic ? '<span class="community-archive-topic">🔎 ' + esc(rec.topic) + '</span>' : '') +
-        '<span class="community-archive-post">' + esc(((first.tag || '') ? (first.tag + ' ') : '') + (first.title || '')) + '</span>' +
-        '<span class="community-archive-meta">글 ' + ((rec.posts || []).length) + ' · 💬 ' + totals.total + (rec.costUsd != null ? (' · ' + povCostText(rec.costUsd)) : '') + '</span>' +
+        '<span class="community-archive-post">' + esc(recPosts.length ? (((first.tag || '') ? (first.tag + ' ') : '') + (first.title || '')) : '복구하지 못한 글') + '</span>' +
+        '<span class="community-archive-meta">글 ' + recPosts.length + ' · 💬 ' + totals.total + (rec.costUsd != null ? (' · ' + povCostText(rec.costUsd)) : '') + '</span>' +
       '</button>' +
       '<button type="button" class="btn tiny act-danger community-archive-del" data-community-delete="' + rec.id + '" title="이 커뮤니티 글 삭제" aria-label="커뮤니티 글 삭제">🗑</button>' +
     '</div>';
@@ -14998,6 +15272,15 @@ if (typeof globalThis !== 'undefined') {
     communityUserNickname: communityUserNickname,
     slashCommunityTopics: slashCommunityTopics,
     normalizeCommunityTag: normalizeCommunityTag,
+    /* v1.9.7: 대나무숲 잘린·깨진 JSON 복구 */
+    sanitizeJsonControlChars: sanitizeJsonControlChars,
+    isJsonResponseLike: isJsonResponseLike,
+    repairTruncatedJson: repairTruncatedJson,
+    parseLooseJson: parseLooseJson,
+    parseJsonLoose: parseJsonLoose,
+    brokenCommunityPostRaw: brokenCommunityPostRaw,
+    communityRecoveredPosts: communityRecoveredPosts,
+    repairCommunityRecordInPlace: repairCommunityRecordInPlace,
     parseCommunityContent: parseCommunityContent,
     parseCommunityReplies: parseCommunityReplies,
     communityCommentTotals: communityCommentTotals,
