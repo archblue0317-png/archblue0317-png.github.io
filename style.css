@@ -4855,3 +4855,41 @@ html.custom-shortcut-open, html.custom-shortcut-open body { overflow: hidden; }
   .slash-custom-chips { grid-template-columns: 1fr; }
   .custom-shortcut-item { flex-wrap: wrap; }
 }
+
+/* ============================================================
+   v1.9.4 — ⚡ 일회성 지시 ↔ 📖 본편에 반영 (나만의 단축키 반영 모드)
+   ============================================================ */
+.custom-shortcut-mode { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.custom-shortcut-mode-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  text-align: left;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-family: var(--font-ui);
+  white-space: normal;
+  cursor: pointer;
+}
+.custom-shortcut-mode-btn b { font-size: 12.5px; font-weight: 700; color: var(--text-strong); }
+.custom-shortcut-mode-btn small { font-size: 10.5px; line-height: 1.4; color: var(--muted); }
+.custom-shortcut-mode-btn.is-active {
+  border-color: var(--accent);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.custom-shortcut-mode-btn.is-active b { color: var(--accent); }
+.custom-shortcut-item.is-story { border-color: var(--accent); }
+.custom-shortcut-item-mode { font-size: 11px; }
+.slash-custom-chip.is-story { border-color: var(--accent); }
+.slash-custom-persist { margin-right: 3px; font-size: 11px; }
+.event-badge[data-event-persist="true"] { border-color: var(--accent); }
+.event-badge[data-event-persist="true"] .event-badge-main { color: var(--accent); }
+
+@media (max-width: 420px) {
+  .custom-shortcut-mode { grid-template-columns: 1fr; }
+}

@@ -16,7 +16,7 @@
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
   <title>스토리 스튜디오</title>
-  <link rel="stylesheet" href="style.css?v=38">
+  <link rel="stylesheet" href="style.css?v=39">
 </head>
 <body>
 <div id="app">
@@ -114,7 +114,7 @@
   </section>
 </div>
 
-<!-- ✨ 내 상황 단축키 모달 (v1.9.3): 이모지·이름·상황 설명으로 / 나만의 상황 단축키 추가·수정·삭제 -->
+<!-- ✨ 내 상황 단축키 모달 (v1.9.3 · v1.9.4 반영 모드): 이모지·이름·상황 설명 + ⚡ 일회성 지시 / 📖 본편에 반영 선택 -->
 <div id="customShortcutModal" hidden>
   <section id="customShortcutSheet" role="dialog" aria-modal="true" aria-label="내 상황 단축키">
     <header class="custom-shortcut-head">
@@ -123,7 +123,7 @@
       <button id="btnCustomShortcutClose" class="icon-btn sheet-close" type="button" aria-label="닫기">✕</button>
     </header>
     <div class="custom-shortcut-body">
-      <p class="hint custom-shortcut-hint"><b>/</b> 바에서 <b>➕ 내 상황 추가</b>로 만든 나만의 상황 단축키예요. 이름으로 <b>/단독면담</b>처럼 직접 입력하거나 칩을 탭하면 <b>⚡ 돌발 이벤트</b>처럼 한 번만 발동하고, 본편 기록은 더럽히지 않아요.</p>
+      <p class="hint custom-shortcut-hint"><b>/</b> 바에서 <b>➕ 내 상황 추가</b>로 만든 나만의 상황 단축키예요. 이름으로 <b>/단독면담</b>처럼 직접 입력하거나 칩을 탭하면 바로 발동합니다. <b>⚡ 일회성 지시</b>는 이번 한 번만 쓰이고 지시문을 본편 기록에 남기지 않아요. <b>📖 본편에 반영</b>은 지시한 상황·설정이 본편 문맥과 기억 정리에 계속 남아요(예: <b>/이어서</b>, <b>/꿈</b>).</p>
       <h3 id="customShortcutFormTitle" class="custom-shortcut-form-title">새 상황 단축키 만들기</h3>
       <div class="custom-shortcut-form">
         <label class="custom-shortcut-field custom-shortcut-field-emoji"><span>이모지 (선택)</span>
@@ -136,6 +136,14 @@
       <label class="custom-shortcut-field"><span>어떤 상황인지 설명</span>
         <textarea id="customShortcutPrompt" rows="3" maxlength="400" placeholder="주변에 아무도 없는 곳에서 단둘이 남아 긴장감 있는 대화" aria-label="상황 설명" spellcheck="false"></textarea>
       </label>
+      <div id="customShortcutModeGroup" class="custom-shortcut-mode" role="radiogroup" aria-label="반영 모드">
+        <button class="custom-shortcut-mode-btn is-active" type="button" role="radio" aria-checked="true" data-custom-shortcut-persist="0">
+          <b>⚡ 일회성 지시</b><small>이번 턴 연출에만 쓰고 지시문은 기록에 남기지 않음</small>
+        </button>
+        <button class="custom-shortcut-mode-btn" type="button" role="radio" aria-checked="false" data-custom-shortcut-persist="1">
+          <b>📖 본편에 반영</b><small>지시한 상황·설정이 본편 문맥과 기억 정리에 계속 남음 · /이어서, /꿈 등</small>
+        </button>
+      </div>
       <p class="hint custom-shortcut-tip">이름 앞에는 자동으로 <b>/</b>가 붙어요. 예: <b>✨ /단독면담</b></p>
       <div class="custom-shortcut-form-actions">
         <button id="btnCustomShortcutCancelEdit" class="btn" type="button" hidden>수정 취소</button>
@@ -517,10 +525,10 @@
     <div class="reload-section">
       <button id="btnForceReload" class="btn" type="button">🔄 최신 버전 새로고침</button>
       <p class="hint reload-hint">업데이트가 있을 때 눌러 주세요. 홈 화면 아이콘을 지우지 않아도 서버의 최신 버전을 다시 불러오고, 대화·기억·API 키는 그대로 남아 있어요.</p>
-      <p id="appVersion" class="hint version-caption">버전 v1.9.3</p>
+      <p id="appVersion" class="hint version-caption">버전 v1.9.4</p>
     </div>
 
-    <p class="hint app-info">스토리 스튜디오 v1.9.3 · 정적 GitHub Pages · 외부 CDN 없음<br>API 키·대화·기억은 이 브라우저의 IndexedDB에만 저장됩니다.</p>
+    <p class="hint app-info">스토리 스튜디오 v1.9.4 · 정적 GitHub Pages · 외부 CDN 없음<br>API 키·대화·기억은 이 브라우저의 IndexedDB에만 저장됩니다.</p>
   </div>
 </section>
 
@@ -608,6 +616,6 @@
 
 <div id="toastWrap" aria-live="polite"></div>
 
-<script src="app.js?v=45"></script>
+<script src="app.js?v=46"></script>
 </body>
 </html>

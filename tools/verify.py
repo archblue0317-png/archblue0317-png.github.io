@@ -641,11 +641,11 @@ def main():
     check("no other SCENARIO_ID identifier references",
           "SCENARIO_ID" not in app_src.replace("LEGACY_SCENARIO_ID", "S").replace("ACTIVE_SCENARIO_KEY", "A"),
           str(re.findall(r"[A-Za-z_]*SCENARIO_ID", app_src)))
-    check("cache buster style.css?v=38", bool(re.search(r'href="style\.css\?v=38"', html)))
+    check("cache buster style.css?v=39", bool(re.search(r'href="style\.css\?v=39"', html)))
     check("topbar is opaque with no backdrop blur",
           "backdrop-filter" not in css
           and "--header-bg: #141518;" in css and "--header-bg: #f7f4ee;" in css)
-    check("cache buster app.js?v=45", bool(re.search(r'src="app\.js\?v=45"', html)))
+    check("cache buster app.js?v=46", bool(re.search(r'src="app\.js\?v=46"', html)))
     # --- iOS 26 홈 화면 PWA 상단 흐림 근본 수정: 문서 스크롤 + 불투명 sticky 헤더/푸터 ---
     m_htmlbody = re.search(r"html,\s*body\s*\{([^}]*)\}", css, re.S)
     check("html, body rule has no overflow lock / fixed height",
@@ -933,9 +933,9 @@ def main():
     section("10. 최신 버전 새로고침 버튼 (v1.2.0)")
     check("html has btnForceReload with label 🔄 최신 버전 새로고침",
           'id="btnForceReload"' in html and "🔄 최신 버전 새로고침" in html)
-    check("html has version caption 버전 v1.9.3 (#appVersion)",
-          'id="appVersion"' in html and "버전 v1.9.3" in html)
-    check("app.js APP_VERSION bumped to 1.4.1", "var APP_VERSION = '1.9.3';" in app_src)
+    check("html has version caption 버전 v1.9.4 (#appVersion)",
+          'id="appVersion"' in html and "버전 v1.9.4" in html)
+    check("app.js APP_VERSION bumped to 1.4.1", "var APP_VERSION = '1.9.4';" in app_src)
     check("app.js binds btnForceReload click → forceReload",
           "dom.btnForceReload.addEventListener('click', function () { forceReload(); })" in app_src)
     check("forceReload clears CacheStorage and updates service workers",
@@ -2613,13 +2613,13 @@ def main():
     # ------------------------------------------------------------------
     section("22. v1.3.8 — 일회성 인물 사실 방지 · 알려진 사실 AI 압축")
 
-    check("v1.3.8: README has facts-compact bullet + current version line (style.css?v=38 · app.js?v=45)",
+    check("v1.3.8: README has facts-compact bullet + current version line (style.css?v=39 · app.js?v=46)",
           "v1.3.8" in readme and "인물 사실 압축" in readme
-          and "style.css?v=38" in readme and "app.js?v=45" in readme)
-    check("v1.3.8: index.html cache busters style.css?v=38 · app.js?v=45 + caption 버전 v1.9.3",
-          'href="style.css?v=38"' in html and 'src="app.js?v=45"' in html
-          and 'id="appVersion"' in html and "버전 v1.9.3" in html)
-    check("v1.3.8: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.9.3';" in app_src)
+          and "style.css?v=39" in readme and "app.js?v=46" in readme)
+    check("v1.3.8: index.html cache busters style.css?v=39 · app.js?v=46 + caption 버전 v1.9.4",
+          'href="style.css?v=39"' in html and 'src="app.js?v=46"' in html
+          and 'id="appVersion"' in html and "버전 v1.9.4" in html)
+    check("v1.3.8: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.9.4';" in app_src)
 
     prompt_rule_138 = ("`entity_updates`의 `new_facts`에는 '간식을 먹어봄', '인사를 나눔', '잠깐 대화를 함' 같은 "
                        "일회성 자잘한 행동이나 이미 지나간 소소한 장면은 절대 적지 마라. "
@@ -2817,13 +2817,13 @@ def main():
     section("23. v1.3.9 — 입력 툴바 상단 배치 (iOS 키보드 보조 바 대응)")
 
     readme_v139 = open(os.path.join(WEB, "README.md"), encoding="utf-8").read()
-    check("v1.3.9: README has toolbar-top bullet + current version line (style.css?v=38 · app.js?v=45)",
+    check("v1.3.9: README has toolbar-top bullet + current version line (style.css?v=39 · app.js?v=46)",
           "v1.3.9" in readme_v139 and "입력 툴바 상단 배치" in readme_v139
-          and "style.css?v=38" in readme_v139 and "app.js?v=45" in readme_v139)
-    check("v1.3.9: index.html cache busters style.css?v=38 · app.js?v=45 + caption 버전 v1.9.3",
-          'href="style.css?v=38"' in html and 'src="app.js?v=45"' in html
-          and 'id="appVersion"' in html and "버전 v1.9.3" in html)
-    check("v1.3.9: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.9.3';" in app_src)
+          and "style.css?v=39" in readme_v139 and "app.js?v=46" in readme_v139)
+    check("v1.3.9: index.html cache busters style.css?v=39 · app.js?v=46 + caption 버전 v1.9.4",
+          'href="style.css?v=39"' in html and 'src="app.js?v=46"' in html
+          and 'id="appVersion"' in html and "버전 v1.9.4" in html)
+    check("v1.3.9: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.9.4';" in app_src)
 
     m_composer_v139 = re.search(r'<footer id="composer">(.*?)</footer>', html, re.S)
     composer_v139 = m_composer_v139.group(1) if m_composer_v139 else ""
@@ -2869,13 +2869,13 @@ def main():
     # ------------------------------------------------------------------
     section("24. v1.3.10 — 입력창 높이·위치 개선 (하단 여백 24px · 기본 2줄 52px)")
 
-    check("v1.3.10: README has input height/position bullet + current version line (style.css?v=38 · app.js?v=45)",
+    check("v1.3.10: README has input height/position bullet + current version line (style.css?v=39 · app.js?v=46)",
           "v1.3.10" in readme and "입력창 높이·위치 개선" in readme
-          and "style.css?v=38" in readme and "app.js?v=45" in readme)
-    check("v1.3.10: index.html cache busters style.css?v=38 · app.js?v=45 + caption 버전 v1.9.3",
-          'href="style.css?v=38"' in html and 'src="app.js?v=45"' in html
-          and 'id="appVersion"' in html and "버전 v1.9.3" in html)
-    check("v1.3.10: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.9.3';" in app_src)
+          and "style.css?v=39" in readme and "app.js?v=46" in readme)
+    check("v1.3.10: index.html cache busters style.css?v=39 · app.js?v=46 + caption 버전 v1.9.4",
+          'href="style.css?v=39"' in html and 'src="app.js?v=46"' in html
+          and 'id="appVersion"' in html and "버전 v1.9.4" in html)
+    check("v1.3.10: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.9.4';" in app_src)
 
     # (1) #composer 하단 여백 24px
     m_composer_css_v1310 = re.search(r"\n#composer\s*\{([^}]*)\}", css, re.S)
@@ -2918,13 +2918,13 @@ def main():
     # ------------------------------------------------------------------
     section("25. v1.3.11 — 제미나이 안전 필터 완화 (safety_settings BLOCK_NONE) · 필터 중단 안내")
 
-    check("v1.3.11: README has 제미나이 안전 필터 완화 bullet + current version line (style.css?v=38 · app.js?v=45)",
+    check("v1.3.11: README has 제미나이 안전 필터 완화 bullet + current version line (style.css?v=39 · app.js?v=46)",
           "v1.3.11" in readme and "제미나이 안전 필터 완화" in readme
-          and "style.css?v=38" in readme and "app.js?v=45" in readme)
-    check("v1.3.11: index.html cache busters style.css?v=38 · app.js?v=45 + caption 버전 v1.9.3",
-          'href="style.css?v=38"' in html and 'src="app.js?v=45"' in html
-          and 'id="appVersion"' in html and "버전 v1.9.3" in html)
-    check("v1.3.11: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.9.3';" in app_src)
+          and "style.css?v=39" in readme and "app.js?v=46" in readme)
+    check("v1.3.11: index.html cache busters style.css?v=39 · app.js?v=46 + caption 버전 v1.9.4",
+          'href="style.css?v=39"' in html and 'src="app.js?v=46"' in html
+          and 'id="appVersion"' in html and "버전 v1.9.4" in html)
+    check("v1.3.11: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.9.4';" in app_src)
 
     # (1) 헬퍼: isGoogleModel / safetySettingsFor
     g_models = ["google/gemini-3.8-flash", "google/gemini-3-flash-preview", "google/gemini-4-hydrogen",
@@ -3138,13 +3138,13 @@ def main():
     # ------------------------------------------------------------------
     section("26. v1.3.12 — 허구 문학 창작 지침 추가 (모든 시나리오 공통 [창작 맥락] · 메타 거절 방지)")
 
-    check("v1.3.12: README has 허구 문학 창작 지침 bullet + current version line (style.css?v=38 · app.js?v=45)",
+    check("v1.3.12: README has 허구 문학 창작 지침 bullet + current version line (style.css?v=39 · app.js?v=46)",
           "v1.3.12" in readme and "허구 문학 창작 지침 추가" in readme
-          and "style.css?v=38" in readme and "app.js?v=45" in readme)
-    check("v1.3.12: index.html cache busters style.css?v=38 · app.js?v=45 + caption 버전 v1.9.3",
-          'href="style.css?v=38"' in html and 'src="app.js?v=45"' in html
-          and 'id="appVersion"' in html and "버전 v1.9.3" in html)
-    check("v1.3.12: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.9.3';" in app_src)
+          and "style.css?v=39" in readme and "app.js?v=46" in readme)
+    check("v1.3.12: index.html cache busters style.css?v=39 · app.js?v=46 + caption 버전 v1.9.4",
+          'href="style.css?v=39"' in html and 'src="app.js?v=46"' in html
+          and 'id="appVersion"' in html and "버전 v1.9.4" in html)
+    check("v1.3.12: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.9.4';" in app_src)
 
     # (1) 공통 창작 맥락 상수 내용
     framing = js("__StoryWeb.FICTION_CREATIVE_FRAMING")
@@ -3254,13 +3254,13 @@ def main():
         ("google/gemini-2.5-flash-lite", "플래시 2.5 라이트"),
     ]
 
-    check("v1.3.13: README has 프로 2.5 모델 ID 수정 bullet + current version line (style.css?v=38 · app.js?v=45)",
+    check("v1.3.13: README has 프로 2.5 모델 ID 수정 bullet + current version line (style.css?v=39 · app.js?v=46)",
           "v1.3.13" in readme and "프로 2.5 모델 ID 수정" in readme
-          and "style.css?v=38" in readme and "app.js?v=45" in readme)
-    check("v1.3.13: index.html cache busters style.css?v=38 · app.js?v=45 + caption 버전 v1.9.3",
-          'href="style.css?v=38"' in html and 'src="app.js?v=45"' in html
-          and 'id="appVersion"' in html and "버전 v1.9.3" in html)
-    check("v1.3.13: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.9.3';" in app_src)
+          and "style.css?v=39" in readme and "app.js?v=46" in readme)
+    check("v1.3.13: index.html cache busters style.css?v=39 · app.js?v=46 + caption 버전 v1.9.4",
+          'href="style.css?v=39"' in html and 'src="app.js?v=46"' in html
+          and 'id="appVersion"' in html and "버전 v1.9.4" in html)
+    check("v1.3.13: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.9.4';" in app_src)
 
     # (1) MODELS 배열: 8개 모델, 프로 2.5 제거 · 딥시크 V4 프로 추가 (v1.3.15)
     models_v1313 = jsjson("__StoryWeb.MODELS")
@@ -3449,15 +3449,15 @@ def main():
     # ------------------------------------------------------------------
     section("28. v1.3.14 — 장면 건너뛰기 방지 문구 다듬기 (프로 2.5 필수 추론 분기는 v1.3.15에서 정리)")
 
-    check("v1.3.14: README has 프로 2.5 필수 추론 처리 · 장면 건너뛰기 방지 bullet + current version line (style.css?v=38 · app.js?v=45)",
+    check("v1.3.14: README has 프로 2.5 필수 추론 처리 · 장면 건너뛰기 방지 bullet + current version line (style.css?v=39 · app.js?v=46)",
           "v1.3.14" in readme and "프로 2.5 필수 추론 처리" in readme
           and "장면 건너뛰기 방지 문구 다듬기" in readme
-          and "`APP_VERSION = 1.9.3`" in readme
-          and "style.css?v=38" in readme and "app.js?v=45" in readme)
-    check("v1.3.14: index.html cache busters style.css?v=38 · app.js?v=45 + caption 버전 v1.9.3",
-          'href="style.css?v=38"' in html and 'src="app.js?v=45"' in html
-          and 'id="appVersion"' in html and "버전 v1.9.3" in html)
-    check("v1.3.14: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.9.3';" in app_src)
+          and "`APP_VERSION = 1.9.4`" in readme
+          and "style.css?v=39" in readme and "app.js?v=46" in readme)
+    check("v1.3.14: index.html cache busters style.css?v=39 · app.js?v=46 + caption 버전 v1.9.4",
+          'href="style.css?v=39"' in html and 'src="app.js?v=46"' in html
+          and 'id="appVersion"' in html and "버전 v1.9.4" in html)
+    check("v1.3.14: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.9.4';" in app_src)
 
     # (1) 설정 시트 Reasoning(추론) 자동 안내 문구: v1.3.15에서 원래 문구로 원복
     check("v1.3.14/1.3.15: index.html auto option is back to '자동 (Gemini 3/3.8/4 → minimal · 그 외 → none)'",
@@ -3667,16 +3667,16 @@ def main():
           "v1.3.15" in readme
           and "딥시크 V4 프로 추가" in readme and "프로 2.5 제거" in readme
           and "구 프로 2.5 설정 자동 보정" in readme)
-    check("v1.3.15: README version line is `APP_VERSION = 1.9.3` with style.css?v=38 · app.js?v=45",
-          "`APP_VERSION = 1.9.3`" in readme
-          and "style.css?v=38" in readme and "app.js?v=45" in readme)
+    check("v1.3.15: README version line is `APP_VERSION = 1.9.4` with style.css?v=39 · app.js?v=46",
+          "`APP_VERSION = 1.9.4`" in readme
+          and "style.css?v=39" in readme and "app.js?v=46" in readme)
     check("v1.3.15: README feature list names 딥시크 V4 프로 and no longer lists 프로 2.5 in the model switcher",
           "딥시크 V4 프로 · 딥시크 V4 플래시" in readme
           and "프로 2.5/3.1" not in readme)
-    check("v1.3.15: index.html cache busters style.css?v=38 · app.js?v=45 + caption 버전 v1.9.3",
-          'href="style.css?v=38"' in html and 'src="app.js?v=45"' in html
-          and 'id="appVersion"' in html and "버전 v1.9.3" in html)
-    check("v1.3.15: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.9.3';" in app_src)
+    check("v1.3.15: index.html cache busters style.css?v=39 · app.js?v=46 + caption 버전 v1.9.4",
+          'href="style.css?v=39"' in html and 'src="app.js?v=46"' in html
+          and 'id="appVersion"' in html and "버전 v1.9.4" in html)
+    check("v1.3.15: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.9.4';" in app_src)
 
     # (2) MODELS 목록: 딥시크 V4 프로 포함 · gemini-2.5-pro* 미포함 · 총 8개
     models_v1315 = jsjson("__StoryWeb.MODELS")
@@ -3832,15 +3832,15 @@ def main():
     # (1) README · 버전 · 캐시 버스터
     check("v1.3.16: README has 모델 목록 활용순 정렬 bullet",
           "v1.3.16" in readme and "모델 목록 활용순 정렬" in readme)
-    check("v1.3.16: README version line is `APP_VERSION = 1.9.3` with style.css?v=38 · app.js?v=45",
-          "`APP_VERSION = 1.9.3`" in readme
-          and "style.css?v=38" in readme and "app.js?v=45" in readme)
+    check("v1.3.16: README version line is `APP_VERSION = 1.9.4` with style.css?v=39 · app.js?v=46",
+          "`APP_VERSION = 1.9.4`" in readme
+          and "style.css?v=39" in readme and "app.js?v=46" in readme)
     check("v1.3.16: README model switcher feature line follows the new order",
           "플래시 3.8 · 딥시크 V4 프로 · 딥시크 V4 플래시 · 하이드로젠 4 · 프로 3.1 · 클로드 소넷 5 · 플래시 3 · 플래시 2.5 라이트 + 직접 입력" in readme)
-    check("v1.3.16: index.html cache busters style.css?v=38 · app.js?v=45 + caption 버전 v1.9.3",
-          'href="style.css?v=38"' in html and 'src="app.js?v=45"' in html
-          and 'id="appVersion"' in html and "버전 v1.9.3" in html)
-    check("v1.3.16: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.9.3';" in app_src)
+    check("v1.3.16: index.html cache busters style.css?v=39 · app.js?v=46 + caption 버전 v1.9.4",
+          'href="style.css?v=39"' in html and 'src="app.js?v=46"' in html
+          and 'id="appVersion"' in html and "버전 v1.9.4" in html)
+    check("v1.3.16: app.js APP_VERSION = 1.3.16", "var APP_VERSION = '1.9.4';" in app_src)
 
     # (2) MODELS 배열: 정확한 순서(id·label·tag) · 개수·유일성
     models_v1316 = jsjson("__StoryWeb.MODELS")
@@ -3874,13 +3874,13 @@ def main():
           "v1.4.0" in readme and "🎨 장면 그리기 (v1.4.0)" in readme
           and "🖼️ 앨범 · 스토리 회고 아카이브 (v1.4.0)" in readme
           and "📖 전자책(eBook) 보기 · 저장 (v1.4.0)" in readme)
-    check("v1.4.0: README version line is `APP_VERSION = 1.9.3` with style.css?v=38 · app.js?v=45 · DB_VERSION 4 (v1.5.0)",
-          "`APP_VERSION = 1.9.3`" in readme and "style.css?v=38" in readme and "app.js?v=45" in readme
+    check("v1.4.0: README version line is `APP_VERSION = 1.9.4` with style.css?v=39 · app.js?v=46 · DB_VERSION 4 (v1.5.0)",
+          "`APP_VERSION = 1.9.4`" in readme and "style.css?v=39" in readme and "app.js?v=46" in readme
           and "DB_VERSION = 4" in readme and "var DB_VERSION = 4;" in app_src)
-    check("v1.4.0: index.html cache busters style.css?v=38 · app.js?v=45 + caption 버전 v1.9.3",
-          'href="style.css?v=38"' in html and 'src="app.js?v=45"' in html
-          and 'id="appVersion"' in html and "버전 v1.9.3" in html)
-    check("v1.4.0: app.js APP_VERSION = 1.9.3", "var APP_VERSION = '1.9.3';" in app_src)
+    check("v1.4.0: index.html cache busters style.css?v=39 · app.js?v=46 + caption 버전 v1.9.4",
+          'href="style.css?v=39"' in html and 'src="app.js?v=46"' in html
+          and 'id="appVersion"' in html and "버전 v1.9.4" in html)
+    check("v1.4.0: app.js APP_VERSION = 1.9.4", "var APP_VERSION = '1.9.4';" in app_src)
     check("v1.4.0: openDB opens DB_VERSION and adds illustrations·povLogs to the scenario-scoped stores",
           "indexedDB.open(DB_NAME, DB_VERSION)" in app_src
           and "'chronicles', 'illustrations', 'povLogs', 'communityPosts']" in app_src)
@@ -4646,16 +4646,16 @@ def main():
     check("v1.4.1: README has background generation / model default / prompt bullets and version line",
           "백그라운드 그림 생성" in readme and "v1.4.1" in readme
           and "제미나이 3.1 Flash Lite Image" in readme and "약 630원대" in readme
-          and "distinct faces" in readme and "`APP_VERSION = 1.9.3`" in readme
-          and "style.css?v=38" in readme and "app.js?v=45" in readme)
-    check("v1.4.1: index.html cache busters style.css?v=38 · app.js?v=45 + caption 버전 v1.9.3 + 모델 옵션 속도·가격 표기",
-          'href="style.css?v=38"' in html and 'src="app.js?v=45"' in html
-          and 'id="appVersion"' in html and "버전 v1.9.3" in html
+          and "distinct faces" in readme and "`APP_VERSION = 1.9.4`" in readme
+          and "style.css?v=39" in readme and "app.js?v=46" in readme)
+    check("v1.4.1: index.html cache busters style.css?v=39 · app.js?v=46 + caption 버전 v1.9.4 + 모델 옵션 속도·가격 표기",
+          'href="style.css?v=39"' in html and 'src="app.js?v=46"' in html
+          and 'id="appVersion"' in html and "버전 v1.9.4" in html
           and 'value="google/gemini-3.1-flash-lite-image" selected' in html
           and "빠름 · 약 50원대" in html and "고화질 · 약 100원대" in html
           and "느림(약 4분) · 약 630원대" in html
           and 'id="illustModelHint"' in html and "백그라운드에서 그려져요" in html)
-    check("v1.4.1: app.js APP_VERSION = 1.4.1", "var APP_VERSION = '1.9.3';" in app_src)
+    check("v1.4.1: app.js APP_VERSION = 1.4.1", "var APP_VERSION = '1.9.4';" in app_src)
 
     # ---------- (2) 모델 기본값 · 가격/속도 안내 · 설정 이전 ----------
     v141mods = jsjson("__StoryWeb.ILLUST_MODELS")
@@ -5040,17 +5040,17 @@ def main():
     # ---------- (1) 버전 · README · 캐시 버스터 ----------
     check("v1.4.2: README has chat view / avatar bullets and version line",
           "채팅·나레이션 보기" in readme and "v1.4.2" in readme
-          and "`APP_VERSION = 1.9.3`" in readme and "style.css?v=38" in readme and "app.js?v=45" in readme
+          and "`APP_VERSION = 1.9.4`" in readme and "style.css?v=39" in readme and "app.js?v=46" in readme
           and "inferSpeaker" in readme and "chat-turn-bubble" in readme and "cropSquareImageDataUrl" in readme
           and "제미나이 3.1 Flash Lite Image" in readme and "entity.avatar" in readme)
-    check("v1.4.2: index.html cache busters style.css?v=38 · app.js?v=45 + caption 버전 v1.9.3",
-          'href="style.css?v=38"' in html and 'src="app.js?v=45"' in html
-          and 'id="appVersion"' in html and "버전 v1.9.3" in html
-          and "스토리 스튜디오 v1.9.3" in html)
-    check("v1.4.2: app.js APP_VERSION = 1.9.3 and DEFAULT_SETTINGS.viewMode = 'novel'",
-          "var APP_VERSION = '1.9.3';" in app_src
+    check("v1.4.2: index.html cache busters style.css?v=39 · app.js?v=46 + caption 버전 v1.9.4",
+          'href="style.css?v=39"' in html and 'src="app.js?v=46"' in html
+          and 'id="appVersion"' in html and "버전 v1.9.4" in html
+          and "스토리 스튜디오 v1.9.4" in html)
+    check("v1.4.2: app.js APP_VERSION = 1.9.4 and DEFAULT_SETTINGS.viewMode = 'novel'",
+          "var APP_VERSION = '1.9.4';" in app_src
           and jsjson("__StoryWeb.DEFAULT_SETTINGS").get("viewMode") == "novel"
-          and js("__StoryWeb.APP_VERSION") == "1.9.3")
+          and js("__StoryWeb.APP_VERSION") == "1.9.4")
 
     # ---------- (2) HTML · CSS 정적 ----------
     check("v1.4.2 HTML: view mode control in settings (📖 소설형 / 💬 채팅·나레이션형 seg group #viewModeGroup) + quick toggle #btnViewMode",
@@ -5603,14 +5603,14 @@ def main():
 
     # ---------- (1) 버전 · README · 캐시 버스터 ----------
     check("v1.4.3: README has v1.4.3 fix bullet (isPlayerSpeakerCandidate · isNarrationDominantParagraph · 사용자 말풍선 아이콘 제거) and version line",
-          "v1.4.3" in readme and "`APP_VERSION = 1.9.3`" in readme
-          and "style.css?v=38" in readme and "app.js?v=45" in readme
+          "v1.4.3" in readme and "`APP_VERSION = 1.9.4`" in readme
+          and "style.css?v=39" in readme and "app.js?v=46" in readme
           and "isPlayerSpeakerCandidate" in readme and "isNarrationDominantParagraph" in readme
           and "직전 절의 주어" in readme and "프로필 아이콘" in readme)
-    check("v1.4.3: index.html style.css?v=38 · app.js?v=45 + caption 버전 v1.9.3 / 스토리 스튜디오 v1.9.3",
-          'href="style.css?v=38"' in html and 'src="app.js?v=45"' in html
-          and "버전 v1.9.3" in html and "스토리 스튜디오 v1.9.3" in html)
-    check("v1.4.3: APP_VERSION = '1.5.0'", "var APP_VERSION = '1.9.3';" in app_src)
+    check("v1.4.3: index.html style.css?v=39 · app.js?v=46 + caption 버전 v1.9.4 / 스토리 스튜디오 v1.9.4",
+          'href="style.css?v=39"' in html and 'src="app.js?v=46"' in html
+          and "버전 v1.9.4" in html and "스토리 스튜디오 v1.9.4" in html)
+    check("v1.4.3: APP_VERSION = '1.5.0'", "var APP_VERSION = '1.9.4';" in app_src)
 
     # ---------- (2) 플레이어(페르소나) 판별 · AI 답변 화자 추론 ----------
     rctx = make_story_ctx(app_src)
@@ -5709,15 +5709,15 @@ def main():
     # ---------- (1) 버전 · README · 캐시 버스터 · DB 스키마 ----------
     check("v1.5.0: README has relation graph + POV bullets and version line (DB_VERSION 4 · povLogs)",
           "나 중심 인물 관계도 망" in readme and "상대방 시선(POV) 속마음" in readme
-          and "`APP_VERSION = 1.9.3`" in readme and "style.css?v=38" in readme and "app.js?v=45" in readme
+          and "`APP_VERSION = 1.9.4`" in readme and "style.css?v=39" in readme and "app.js?v=46" in readme
           and "DB_VERSION = 4" in readme and "povLogs" in readme
           and "buildRelationGraphLayout" in readme and "POV_SYSTEM_PROMPT" in readme
           and "selectPovContext" in readme and "💭 한 줄 속마음" in readme and "relationshipTone" in readme)
-    check("v1.5.0: index.html cache busters style.css?v=38 · app.js?v=45 + caption 버전 v1.9.3 / 스토리 스튜디오 v1.9.3",
-          'href="style.css?v=38"' in html and 'src="app.js?v=45"' in html
-          and "버전 v1.9.3" in html and "스토리 스튜디오 v1.9.3" in html)
-    check("v1.5.0: app.js APP_VERSION = 1.9.3 · DB_VERSION = 4 · povLogs store in openDB & wipeScenarioData",
-          "var APP_VERSION = '1.9.3';" in app_src and "var DB_VERSION = 4;" in app_src
+    check("v1.5.0: index.html cache busters style.css?v=39 · app.js?v=46 + caption 버전 v1.9.4 / 스토리 스튜디오 v1.9.4",
+          'href="style.css?v=39"' in html and 'src="app.js?v=46"' in html
+          and "버전 v1.9.4" in html and "스토리 스튜디오 v1.9.4" in html)
+    check("v1.5.0: app.js APP_VERSION = 1.9.4 · DB_VERSION = 4 · povLogs store in openDB & wipeScenarioData",
+          "var APP_VERSION = '1.9.4';" in app_src and "var DB_VERSION = 4;" in app_src
           and "'chronicles', 'illustrations', 'povLogs', 'communityPosts']" in app_src
           and "'summaries', 'chronicles', 'illustrations', 'povLogs', 'communityPosts'];" in app_src)
 
@@ -6186,11 +6186,11 @@ def main():
     section("36. v1.5.1 — 👁️ 인물별 시점·정보 비대칭 (마지막 등장 턴 기준)")
 
     # ---------- (1) 버전 · 문서 ----------
-    check("v1.5.1: APP_VERSION = 1.9.3 · index.html style.css?v=38 · app.js?v=45 + caption 버전 v1.9.3 / 스토리 스튜디오 v1.9.3 · README version line",
-          "var APP_VERSION = '1.9.3';" in app_src
-          and 'href="style.css?v=38"' in html and 'src="app.js?v=45"' in html
-          and "버전 v1.9.3" in html and "스토리 스튜디오 v1.9.3" in html
-          and "`APP_VERSION = 1.9.3`" in readme and "style.css?v=38" in readme and "app.js?v=45" in readme
+    check("v1.5.1: APP_VERSION = 1.9.4 · index.html style.css?v=39 · app.js?v=46 + caption 버전 v1.9.4 / 스토리 스튜디오 v1.9.4 · README version line",
+          "var APP_VERSION = '1.9.4';" in app_src
+          and 'href="style.css?v=39"' in html and 'src="app.js?v=46"' in html
+          and "버전 v1.9.4" in html and "스토리 스튜디오 v1.9.4" in html
+          and "`APP_VERSION = 1.9.4`" in readme and "style.css?v=39" in readme and "app.js?v=46" in readme
           and "인물별 시점·정보 비대칭" in readme and "anchorTurn" in readme and "인물별 정보 제한" in readme)
     check("v1.5.1: POV_SYSTEM_PROMPT has information-asymmetry rules (only what was directly witnessed/heard · never narrate unseen daily life · last shared event)",
           "자신이 직접 그 자리에 있었거나 주인공에게 직접 들은 사건만 압니다" in app_src
@@ -6377,11 +6377,11 @@ def main():
     section("37. v1.6.0 — 🖼️ 15인 기본 초상화 · 🛏️ 나만의 방(마이룸) · 🎭 화자 변경/반응 묘사 제외")
 
     # ---------- (1) 버전 · 문서 ----------
-    check("v1.6.0: APP_VERSION = 1.9.3 · index.html style.css?v=38 · app.js?v=45 + caption 버전 v1.9.3 / 스토리 스튜디오 v1.9.3 · README version line",
-          "var APP_VERSION = '1.9.3';" in app_src
-          and 'href="style.css?v=38"' in html and 'src="app.js?v=45"' in html
-          and "버전 v1.9.3" in html and "스토리 스튜디오 v1.9.3" in html
-          and "`APP_VERSION = 1.9.3`" in readme and "style.css?v=38" in readme and "app.js?v=45" in readme
+    check("v1.6.0: APP_VERSION = 1.9.4 · index.html style.css?v=39 · app.js?v=46 + caption 버전 v1.9.4 / 스토리 스튜디오 v1.9.4 · README version line",
+          "var APP_VERSION = '1.9.4';" in app_src
+          and 'href="style.css?v=39"' in html and 'src="app.js?v=46"' in html
+          and "버전 v1.9.4" in html and "스토리 스튜디오 v1.9.4" in html
+          and "`APP_VERSION = 1.9.4`" in readme and "style.css?v=39" in readme and "app.js?v=46" in readme
           and "15인 반실사" in readme and "나만의 방" in readme and "speakerOverrides" in readme
           and "isReactionOnlySentence" in readme and "room_items_add" in readme)
 
@@ -6951,11 +6951,11 @@ def main():
     section("38. v1.6.1 — 🎭 상징 SVG 기본 아바타 · ✂️ 원형 크롭 조절기 · 👤 크게 보기 · 🕸️ 관계도 여백·주인공 제외·밀착도 순위")
 
     # ---------- (1) 버전 · 문서 · 캐시 버스터 ----------
-    check("v1.6.1: APP_VERSION = 1.9.3 · index.html style.css?v=38 · app.js?v=45 · caption 버전 v1.9.3 / 스토리 스튜디오 v1.9.3 · README v1.6.1 항목",
-          "var APP_VERSION = '1.9.3';" in app_src
-          and 'href="style.css?v=38"' in html and 'src="app.js?v=45"' in html
-          and "버전 v1.9.3" in html and "스토리 스튜디오 v1.9.3" in html
-          and "`APP_VERSION = 1.9.3`" in readme and "style.css?v=38" in readme and "app.js?v=45" in readme
+    check("v1.6.1: APP_VERSION = 1.9.4 · index.html style.css?v=39 · app.js?v=46 · caption 버전 v1.9.4 / 스토리 스튜디오 v1.9.4 · README v1.6.1 항목",
+          "var APP_VERSION = '1.9.4';" in app_src
+          and 'href="style.css?v=39"' in html and 'src="app.js?v=46"' in html
+          and "버전 v1.9.4" in html and "스토리 스튜디오 v1.9.4" in html
+          and "`APP_VERSION = 1.9.4`" in readme and "style.css?v=39" in readme and "app.js?v=46" in readme
           and "상징 SVG 기본 아바타" in readme and "avatarCropModal" in readme and "avatarLightbox" in readme
           and "avatarSymbolKeyFor" in readme and "avatarOriginal" in readme and "scrollRelDetailIntoView" in readme
           and 'viewBox="0 -16 392 412"' in readme)
@@ -7345,11 +7345,11 @@ def main():
     section("39. v1.7.0 — 🏡 프린세스 메이커 5 감성 나만의 방 스테이지 · 방 테마 5종")
 
     # ---------- (1) 버전 · 문서 ----------
-    check("v1.8.1: APP_VERSION = 1.9.3 · index.html style.css?v=38 · app.js?v=45 · caption 버전 v1.9.3 / 스토리 스튜디오 v1.9.3 · README v1.8.1 항목 + 방 테마·HUD·핫스팟 설명",
-          "var APP_VERSION = '1.9.3';" in app_src
-          and 'href="style.css?v=38"' in html and 'src="app.js?v=45"' in html
-          and "버전 v1.9.3" in html and "스토리 스튜디오 v1.9.3" in html
-          and "`APP_VERSION = 1.9.3`" in readme and "style.css?v=38" in readme and "app.js?v=45" in readme
+    check("v1.8.1: APP_VERSION = 1.9.4 · index.html style.css?v=39 · app.js?v=46 · caption 버전 v1.9.4 / 스토리 스튜디오 v1.9.4 · README v1.8.1 항목 + 방 테마·HUD·핫스팟 설명",
+          "var APP_VERSION = '1.9.4';" in app_src
+          and 'href="style.css?v=39"' in html and 'src="app.js?v=46"' in html
+          and "버전 v1.9.4" in html and "스토리 스튜디오 v1.9.4" in html
+          and "`APP_VERSION = 1.9.4`" in readme and "style.css?v=39" in readme and "app.js?v=46" in readme
           and "프린세스 메이커 5 감성 나만의 방" in readme and "ROOM_THEMES" in readme
           and "assets/rooms/*.webp" in readme and "roomState.theme" in readme
           and "room-hud-date" in readme and "room-window-fx" in readme and "room-item-spot" in readme)
@@ -7704,11 +7704,11 @@ def main():
     section("40. v1.8.1 — 📱 내 방 풀스크린 확장 · 현대 방 벽 액자·테마 칩 · 관계도 토큰·6시 여백 · 1글자 화자 추론")
 
     # ---------- (1) 버전 · 문서 ----------
-    check("v1.8.1: APP_VERSION = 1.9.3 · index.html style.css?v=38 · app.js?v=45 · caption 버전 v1.9.3 / 스토리 스튜디오 v1.9.3 · README v1.8.1 항목 + 풀스크린·현대 방 HUD·테마 칩 설명",
-          "var APP_VERSION = '1.9.3';" in app_src
-          and 'href="style.css?v=38"' in html and 'src="app.js?v=45"' in html
-          and "버전 v1.9.3" in html and "스토리 스튜디오 v1.9.3" in html
-          and "`APP_VERSION = 1.9.3`" in readme and "style.css?v=38" in readme and "app.js?v=45" in readme
+    check("v1.8.1: APP_VERSION = 1.9.4 · index.html style.css?v=39 · app.js?v=46 · caption 버전 v1.9.4 / 스토리 스튜디오 v1.9.4 · README v1.8.1 항목 + 풀스크린·현대 방 HUD·테마 칩 설명",
+          "var APP_VERSION = '1.9.4';" in app_src
+          and 'href="style.css?v=39"' in html and 'src="app.js?v=46"' in html
+          and "버전 v1.9.4" in html and "스토리 스튜디오 v1.9.4" in html
+          and "`APP_VERSION = 1.9.4`" in readme and "style.css?v=39" in readme and "app.js?v=46" in readme
           and "내 방 풀스크린 확장" in readme and "100dvh" in readme and "safe-area-inset-top" in readme
           and "room-hud-status" in readme and "room-frame" in readme and "roomThemeBar" in readme)
 
@@ -8047,11 +8047,11 @@ def main():
     section("41. v1.8.1 — 🏰 풀블리드 방 5종 리뉴얼 · 창문/액자/선반 정밀 맞춤 · 별칭 충돌 화자 우선순위")
 
     # ---------- (1) 버전 · 문서 ----------
-    check("v1.8.1: APP_VERSION = 1.9.3 · index.html style.css?v=38 · app.js?v=45 · caption 버전 v1.9.3 / 스토리 스튜디오 v1.9.3 · README v1.8.1 항목(풀블리드 방 5종·정밀 핫스팟·컴팩트 HUD·별칭 충돌 우선순위)",
-          "var APP_VERSION = '1.9.3';" in app_src
-          and 'href="style.css?v=38"' in html and 'src="app.js?v=45"' in html
-          and "버전 v1.9.3" in html and "스토리 스튜디오 v1.9.3" in html
-          and "`APP_VERSION = 1.9.3`" in readme and "style.css?v=38" in readme and "app.js?v=45" in readme
+    check("v1.8.1: APP_VERSION = 1.9.4 · index.html style.css?v=39 · app.js?v=46 · caption 버전 v1.9.4 / 스토리 스튜디오 v1.9.4 · README v1.8.1 항목(풀블리드 방 5종·정밀 핫스팟·컴팩트 HUD·별칭 충돌 우선순위)",
+          "var APP_VERSION = '1.9.4';" in app_src
+          and 'href="style.css?v=39"' in html and 'src="app.js?v=46"' in html
+          and "버전 v1.9.4" in html and "스토리 스튜디오 v1.9.4" in html
+          and "`APP_VERSION = 1.9.4`" in readme and "style.css?v=39" in readme and "app.js?v=46" in readme
           and "풀블리드 방 5종 정밀 리뉴얼" in readme and "room-window-fx" in readme
           and "subjectEntityPriorityCmp" in readme and "16:9" in readme)
 
@@ -8289,11 +8289,11 @@ def main():
     section("42. v1.8.1 — 📅 작중 날짜 요일 자동 계산 · 월간 달력 · 요일/약속 AI 연동 · 방 하단 겹침/네빌 색 보정")
 
     # ---------- (1) 버전 · 문서 ----------
-    check("v1.8.1: APP_VERSION = 1.9.3 · index.html style.css?v=38 · app.js?v=45 · caption 버전 v1.9.3 / 스토리 스튜디오 v1.9.3 · README v1.8.1 항목(요일 계산·월간 달력·AI 연동·하단 겹침·네빌 보정)",
-          "var APP_VERSION = '1.9.3';" in app_src
-          and 'href="style.css?v=38"' in html and 'src="app.js?v=45"' in html
-          and "버전 v1.9.3" in html and "스토리 스튜디오 v1.9.3" in html
-          and "`APP_VERSION = 1.9.3`" in readme and "style.css?v=38" in readme and "app.js?v=45" in readme
+    check("v1.8.1: APP_VERSION = 1.9.4 · index.html style.css?v=39 · app.js?v=46 · caption 버전 v1.9.4 / 스토리 스튜디오 v1.9.4 · README v1.8.1 항목(요일 계산·월간 달력·AI 연동·하단 겹침·네빌 보정)",
+          "var APP_VERSION = '1.9.4';" in app_src
+          and 'href="style.css?v=39"' in html and 'src="app.js?v=46"' in html
+          and "버전 v1.9.4" in html and "스토리 스튜디오 v1.9.4" in html
+          and "`APP_VERSION = 1.9.4`" in readme and "style.css?v=39" in readme and "app.js?v=46" in readme
           and "작중 날짜 요일 자동 계산 · 월간 달력" in readme and "weekdayForStoryDate" in readme
           and "roomCalendarGridHtml" in readme and "roomSchedule" in readme and "room-cal-wk" in readme
           and "relationshipTone" in readme and "네빌 롱바텀" in readme)
@@ -8587,11 +8587,11 @@ def main():
     section("43. v1.8.2 — ⚡ 화면·스트리밍 성능 최적화 · ⬇️ 최신 대화로 퀵 스크롤 · 🕒 사건 작중 시각")
 
     # ---------- (1) 버전 · 문서 ----------
-    check("v1.8.2: APP_VERSION = 1.9.3 · index.html style.css?v=38 · app.js?v=45 · caption 버전 v1.9.3 / 스토리 스튜디오 v1.9.3 · README v1.8.2 항목(부분 DOM·메시지 캐시·content-visibility·퀵 스크롤·사건 시각)",
-          "var APP_VERSION = '1.9.3';" in app_src
-          and 'href="style.css?v=38"' in html and 'src="app.js?v=45"' in html
-          and "버전 v1.9.3" in html and "스토리 스튜디오 v1.9.3" in html
-          and "`APP_VERSION = 1.9.3`" in readme and "style.css?v=38" in readme and "app.js?v=45" in readme
+    check("v1.8.2: APP_VERSION = 1.9.4 · index.html style.css?v=39 · app.js?v=46 · caption 버전 v1.9.4 / 스토리 스튜디오 v1.9.4 · README v1.8.2 항목(부분 DOM·메시지 캐시·content-visibility·퀵 스크롤·사건 시각)",
+          "var APP_VERSION = '1.9.4';" in app_src
+          and 'href="style.css?v=39"' in html and 'src="app.js?v=46"' in html
+          and "버전 v1.9.4" in html and "스토리 스튜디오 v1.9.4" in html
+          and "`APP_VERSION = 1.9.4`" in readme and "style.css?v=39" in readme and "app.js?v=46" in readme
           and "updateStreamingMessageDom" in readme and "_msgHtmlCache" in readme and "content-visibility" in readme
           and "#btnScrollBottom" in readme and "SCROLL_BOTTOM_SHOW_PX" in readme
           and "event.timeStr" in readme and "extractStoryTimeTextFromText" in readme and "room-cal-time" in readme)
@@ -9009,11 +9009,11 @@ def main():
     section("44. v1.8.3 — 🍎 iOS 전송 후 스크롤 튐 수정 (content-visibility 제거 · 전송 직후 하단 고정 보강)")
 
     # ---------- (1) 버전 · 문서 ----------
-    check("v1.8.3: APP_VERSION = 1.9.3 · index.html style.css?v=38 · app.js?v=45 · caption 버전 v1.9.3 / 스토리 스튜디오 v1.9.3 · README v1.8.3 항목(iOS 전송 후 스크롤 튐 수정·content-visibility 제거·scheduleBottomPin·BOTTOM_PIN_DELAY_MS)",
-          "var APP_VERSION = '1.9.3';" in app_src
-          and 'href="style.css?v=38"' in html and 'src="app.js?v=45"' in html
-          and "버전 v1.9.3" in html and "스토리 스튜디오 v1.9.3" in html
-          and "`APP_VERSION = 1.9.3`" in readme and "style.css?v=38" in readme and "app.js?v=45" in readme
+    check("v1.8.3: APP_VERSION = 1.9.4 · index.html style.css?v=39 · app.js?v=46 · caption 버전 v1.9.4 / 스토리 스튜디오 v1.9.4 · README v1.8.3 항목(iOS 전송 후 스크롤 튐 수정·content-visibility 제거·scheduleBottomPin·BOTTOM_PIN_DELAY_MS)",
+          "var APP_VERSION = '1.9.4';" in app_src
+          and 'href="style.css?v=39"' in html and 'src="app.js?v=46"' in html
+          and "버전 v1.9.4" in html and "스토리 스튜디오 v1.9.4" in html
+          and "`APP_VERSION = 1.9.4`" in readme and "style.css?v=39" in readme and "app.js?v=46" in readme
           and "iOS 전송 후 스크롤 튐 수정" in readme and "scheduleBottomPin" in readme
           and "BOTTOM_PIN_DELAY_MS" in readme and "content-visibility" in readme)
 
@@ -9252,11 +9252,11 @@ def main():
     section("45. v1.9.0 — 📔 /속마음일기 심층 심리 일기 & ⚡ /이벤트 돌발 국면 · 슬래시 자동완성")
 
     # ---------- (1) 버전 · 문서 ----------
-    check("v1.9.0: APP_VERSION = 1.9.3 · index.html style.css?v=38 · app.js?v=45 · caption 버전 v1.9.3 / 스토리 스튜디오 v1.9.3 · README v1.9.0 항목(/속마음일기 · /이벤트 · DIARY_SYSTEM_PROMPT · innerPsyche · EVENT_PRESETS)",
-          "var APP_VERSION = '1.9.3';" in app_src
-          and 'href="style.css?v=38"' in html and 'src="app.js?v=45"' in html
-          and "버전 v1.9.3" in html and "스토리 스튜디오 v1.9.3" in html
-          and "`APP_VERSION = 1.9.3`" in readme and "style.css?v=38" in readme and "app.js?v=45" in readme
+    check("v1.9.0: APP_VERSION = 1.9.4 · index.html style.css?v=39 · app.js?v=46 · caption 버전 v1.9.4 / 스토리 스튜디오 v1.9.4 · README v1.9.0 항목(/속마음일기 · /이벤트 · DIARY_SYSTEM_PROMPT · innerPsyche · EVENT_PRESETS)",
+          "var APP_VERSION = '1.9.4';" in app_src
+          and 'href="style.css?v=39"' in html and 'src="app.js?v=46"' in html
+          and "버전 v1.9.4" in html and "스토리 스튜디오 v1.9.4" in html
+          and "`APP_VERSION = 1.9.4`" in readme and "style.css?v=39" in readme and "app.js?v=46" in readme
           and "/속마음일기" in readme and "/이벤트" in readme
           and "DIARY_SYSTEM_PROMPT" in readme and "parseDiaryContent" in readme
           and "innerPsyche" in readme and "psycheSummary" in readme
@@ -9285,7 +9285,8 @@ def main():
     osc45 = _block(app_src, "function onSlashSuggestClick(e)", "function formatDiaryWhen(iso)")
     check("v1.9.0 buildContext 정적: kind === 'diary' 제외 · eventTag user 메시지는 기록에서 빼고 현재 이벤트만 마지막 system 지시로 주입(msgs.push({ role: 'system', content: eventDirective })) · 이벤트 종류·내용을 관련 기억 키워드에 포함",
           "if (m.kind === 'diary') continue;" in bc45
-          and "if (m.role === 'user' && m.eventTag) continue;" in bc45
+          and "if (m.role === 'user' && m.eventTag) {" in bc45
+          and "if (isPersistShortcutTag(m.eventTag)) history.push({ role: 'user', content: shortcutStoryBlockText(m.eventTag) });" in bc45
           and "var eventDirective = eventTrigger ? buildEventDirective(eventTrigger.eventTag) : '';" in bc45
           and "msgs.push({ role: 'system', content: eventDirective });" in bc45
           and "eventTrigger.rawCommand || eventBadgeText(eventTrigger.eventTag)" in bc45,
@@ -9297,8 +9298,8 @@ def main():
           and "var INNER_PSYCHE_HEADER = '[인물별 숨은 내면 심리 — 정보 비대칭 엄수]';" in app_src,
           bsp45[:200])
     check("v1.9.0 정보 비대칭 유지 정적: selectPovContext가 kind === 'diary' 메시지를 제외 · summarizePending/buildSuggestPrompt/graphEntityMessageMentions/turnDateKeyMap 등에도 diary 누출 차단 · sendMessage가 parseSlashCommand(eventTag·rawCommand) 처리",
-          "m.kind !== 'diary'" in spc45
-          and "&& m.kind !== 'diary'" in _block(app_src, "async function summarizePending(manual)", "async function summarizeChunk(")
+          "m.kind === 'diary') return false;" in spc45
+          and "m.kind === 'diary') return false;" in _block(app_src, "async function summarizePending(manual)", "async function summarizeChunk(")
           and "m.kind === 'diary') return false;" in _block(app_src, "function graphEntityMessageMentions(entity, m)", "function graphEntityMentionCount")
           and "parseSlashCommand(rawText)" in sm45 and "userMsg.eventTag = eventTag;" in sm45 and "userMsg.rawCommand = rawText;" in sm45
           and "if (slash && slash.type === 'diary')" in sm45
@@ -9750,11 +9751,11 @@ def main():
     section("46. v1.9.1 — 🗣️ 익명 커뮤니티 게시판 (/커뮤니티) & 📜 답변 시작점 스크롤")
 
     # ---------- (1) 버전 · 문서 ----------
-    check("v1.9.1: APP_VERSION = 1.9.3 · index.html style.css?v=38 · app.js?v=45 · caption 버전 v1.9.3 / 스토리 스튜디오 v1.9.3 · README v1.9.1 항목(/커뮤니티 · COMMUNITY_SYSTEM_PROMPT · parseCommunityContent · communityPosts · buildCommunityMessages · scrollToMessageStart · scrollToAnswerStart · keepAnswerStartVisible · finishAnswerScroll · answerFollow · DB_VERSION = 4)",
-          "var APP_VERSION = '1.9.3';" in app_src
-          and 'href="style.css?v=38"' in html and 'src="app.js?v=45"' in html
-          and "버전 v1.9.3" in html and "스토리 스튜디오 v1.9.3" in html
-          and "`APP_VERSION = 1.9.3`" in readme and "style.css?v=38" in readme and "app.js?v=45" in readme
+    check("v1.9.1: APP_VERSION = 1.9.4 · index.html style.css?v=39 · app.js?v=46 · caption 버전 v1.9.4 / 스토리 스튜디오 v1.9.4 · README v1.9.1 항목(/커뮤니티 · COMMUNITY_SYSTEM_PROMPT · parseCommunityContent · communityPosts · buildCommunityMessages · scrollToMessageStart · scrollToAnswerStart · keepAnswerStartVisible · finishAnswerScroll · answerFollow · DB_VERSION = 4)",
+          "var APP_VERSION = '1.9.4';" in app_src
+          and 'href="style.css?v=39"' in html and 'src="app.js?v=46"' in html
+          and "버전 v1.9.4" in html and "스토리 스튜디오 v1.9.4" in html
+          and "`APP_VERSION = 1.9.4`" in readme and "style.css?v=39" in readme and "app.js?v=46" in readme
           and "/커뮤니티" in readme and "COMMUNITY_SYSTEM_PROMPT" in readme and "parseCommunityContent" in readme
           and "communityPosts" in readme and "buildCommunityMessages" in readme
           and "scrollToMessageStart" in readme and "scrollToAnswerStart" in readme and "keepAnswerStartVisible" in readme
@@ -10155,11 +10156,11 @@ def main():
           arch46[:240])
 
     backup46 = js_async(r46b, "__StoryWeb.collectBackupData()")
-    check("v1.9.1 JSON 백업: collectBackupData()에 communityPosts가 포함(1편 · 게시글 2개 · forumTitle) · 앱 버전 '스토리 스튜디오 1.9.3'",
+    check("v1.9.1 JSON 백업: collectBackupData()에 communityPosts가 포함(1편 · 게시글 2개 · forumTitle) · 앱 버전 '스토리 스튜디오 1.9.4'",
           isinstance(backup46.get("communityPosts"), list) and len(backup46["communityPosts"]) == 1
           and backup46["communityPosts"][0]["posts"][0]["title"] == "방금 슬리데린 휴게실 앞에서 본 거 실화냐"
           and backup46["communityPosts"][0]["forumTitle"] == "🦉 호그와트 대나무숲 · 익명게시판"
-          and backup46.get("app") == "스토리 스튜디오 1.9.3",
+          and backup46.get("app") == "스토리 스튜디오 1.9.4",
           str(backup46.get("app")))
 
     # 슬래시 탭 → 즉시 생성(/커뮤니티 명령 · 주제 칩)
@@ -10460,11 +10461,11 @@ def main():
     section("47. v1.9.2 — ⚡ 입력 툴바 `/` 단축어 버튼 (#btnSlashTool)")
 
     # ---------- (1) 버전 · 문서 ----------
-    check("v1.9.2: APP_VERSION = 1.9.3 · index.html style.css?v=38 · app.js?v=45 · caption 버전 v1.9.3 / 스토리 스튜디오 v1.9.3 · README v1.9.2 항목(btnSlashTool · insertSlashTool · slash-tool-btn · updateSlashSuggest)",
-          "var APP_VERSION = '1.9.3';" in app_src
-          and 'href="style.css?v=38"' in html and 'src="app.js?v=45"' in html
-          and "버전 v1.9.3" in html and "스토리 스튜디오 v1.9.3" in html
-          and "`APP_VERSION = 1.9.3`" in readme and "style.css?v=38" in readme and "app.js?v=45" in readme
+    check("v1.9.2: APP_VERSION = 1.9.4 · index.html style.css?v=39 · app.js?v=46 · caption 버전 v1.9.4 / 스토리 스튜디오 v1.9.4 · README v1.9.2 항목(btnSlashTool · insertSlashTool · slash-tool-btn · updateSlashSuggest)",
+          "var APP_VERSION = '1.9.4';" in app_src
+          and 'href="style.css?v=39"' in html and 'src="app.js?v=46"' in html
+          and "버전 v1.9.4" in html and "스토리 스튜디오 v1.9.4" in html
+          and "`APP_VERSION = 1.9.4`" in readme and "style.css?v=39" in readme and "app.js?v=46" in readme
           and "btnSlashTool" in readme and "insertSlashTool" in readme and "slash-tool-btn" in readme
           and "updateSlashSuggest" in readme and "v1.9.2" in readme,
           "readme v1.9.2=%s" % ("v1.9.2" in readme))
@@ -10595,11 +10596,11 @@ def main():
     section("48. v1.9.3 — ✨ 나만의 상황 단축키 (/ 바 커스텀 칩 · ➕ 내 상황 추가 · #customShortcutModal)")
 
     # ---------- (1) 버전 · 문서 ----------
-    check("v1.9.3: APP_VERSION = 1.9.3 · index.html style.css?v=38 · app.js?v=45 · caption 버전 v1.9.3 / 스토리 스튜디오 v1.9.3 · README v1.9.3 항목(customShortcuts · customShortcutModal · buildEventDirective · filterCustomShortcutsForQuery)",
-          "var APP_VERSION = '1.9.3';" in app_src
-          and 'href="style.css?v=38"' in html and 'src="app.js?v=45"' in html
-          and "버전 v1.9.3" in html and "스토리 스튜디오 v1.9.3" in html
-          and "`APP_VERSION = 1.9.3`" in readme and "style.css?v=38" in readme and "app.js?v=45" in readme
+    check("v1.9.3: APP_VERSION = 1.9.4 · index.html style.css?v=39 · app.js?v=46 · caption 버전 v1.9.4 / 스토리 스튜디오 v1.9.4 · README v1.9.3 항목(customShortcuts · customShortcutModal · buildEventDirective · filterCustomShortcutsForQuery)",
+          "var APP_VERSION = '1.9.4';" in app_src
+          and 'href="style.css?v=39"' in html and 'src="app.js?v=46"' in html
+          and "버전 v1.9.4" in html and "스토리 스튜디오 v1.9.4" in html
+          and "`APP_VERSION = 1.9.4`" in readme and "style.css?v=39" in readme and "app.js?v=46" in readme
           and "customShortcuts" in readme and "customShortcutModal" in readme and "내 상황 추가" in readme
           and "buildEventDirective" in readme and "filterCustomShortcutsForQuery" in readme
           and "v1.9.3" in readme,
@@ -10669,7 +10670,7 @@ def main():
       return { n1: n1, n2: n2, n3: n3 };
     })()""")
     check("v1.9.3 normalizeCustomShortcutList: 빈 이모지 → 기본 '✨' · 이름 앞 '/'·공백 제거('/단독 면담'→'단독면담') · prompt trim · 배열 아니면 [] · 빈 이름·잘못된 항목 제외 · 중복 id면 다음 id로 재부여",
-          norm48["n1"] == [{"id": 1, "emoji": "✨", "name": "단독면담", "prompt": "주변에 아무도 없는 곳"}]
+          norm48["n1"] == [{"id": 1, "emoji": "✨", "name": "단독면담", "prompt": "주변에 아무도 없는 곳", "persist": False}]
           and norm48["n2"] == []
           and [c["id"] for c in norm48["n3"]] == [5, 6]
           and [c["name"] for c in norm48["n3"]] == ["복도소동", "질투각"],
@@ -10687,7 +10688,7 @@ def main():
       };
     })()""")
     check("v1.9.3 validateCustomShortcutInput: 정상 입력 → {ok:true, emoji '✨', name, prompt} · 빈 이름·빈 설명·기본 명령 이름(이벤트·상태)·16자 초과 이름 거부",
-          val48["ok"].get("ok") is True and val48["ok"]["value"] == {"emoji": "✨", "name": "단독면담", "prompt": "상황 설명"}
+          val48["ok"].get("ok") is True and val48["ok"]["value"] == {"emoji": "✨", "name": "단독면담", "prompt": "상황 설명", "persist": False}
           and val48["noName"].get("ok") is False and val48["noPrompt"].get("ok") is False
           and val48["reservedEvent"].get("ok") is False and val48["reservedStatus"].get("ok") is False
           and val48["longName"].get("ok") is False,
@@ -10700,7 +10701,7 @@ def main():
     add48dup = js_async(r48, "__StoryWeb.addCustomShortcut({name:'단독면담', prompt:'다른 설명'})")
     add48res = js_async(r48, "__StoryWeb.addCustomShortcut({name:'커뮤니티', prompt:'p'})")
     check("v1.9.3 상황 단축키 추가: addCustomShortcut — '/단독면담' → name '단독면담' · emoji 기본 '✨' · id 1 / '복도소동' 🎭 id 2 · 중복 이름·기본 명령어 이름은 ok:false 오류 · state.settings.customShortcuts에 저장",
-          add48a.get("ok") is True and add48a["shortcut"] == {"id": 1, "emoji": "✨", "name": "단독면담", "prompt": "주변에 아무도 없는 곳에서 단둘이 남아 긴장감 있는 대화"}
+          add48a.get("ok") is True and add48a["shortcut"] == {"id": 1, "emoji": "✨", "name": "단독면담", "prompt": "주변에 아무도 없는 곳에서 단둘이 남아 긴장감 있는 대화", "persist": False}
           and add48b.get("ok") is True and add48b["shortcut"]["id"] == 2 and add48b["shortcut"]["emoji"] == "🎭" and add48b["shortcut"]["name"] == "복도소동"
           and add48dup.get("ok") is False and "이미 있어요" in add48dup.get("error", "")
           and add48res.get("ok") is False and "기본 명령어" in add48res.get("error", "")
@@ -11056,12 +11057,12 @@ def main():
     # ---------- (6) JSON 백업 내보내기 / 불러오기 ----------
     backup48 = js_async(r48b, "__StoryWeb.collectBackupData()")
     bk_cs48 = (backup48.get("settings") or {}).get("customShortcuts")
-    check("v1.9.3 JSON 백업 내보내기: collectBackupData().settings.customShortcuts에 [{id:1, emoji:'✨', name:'단독면담', prompt:'주변에 아무도 없는…'}] 포함 · apiKey 없음 · app '스토리 스튜디오 1.9.3'",
+    check("v1.9.3 JSON 백업 내보내기: collectBackupData().settings.customShortcuts에 [{id:1, emoji:'✨', name:'단독면담', prompt:'주변에 아무도 없는…'}] 포함 · apiKey 없음 · app '스토리 스튜디오 1.9.4'",
           isinstance(bk_cs48, list) and len(bk_cs48) == 1
           and bk_cs48[0].get("id") == 1 and bk_cs48[0].get("emoji") == "✨" and bk_cs48[0].get("name") == "단독면담"
           and bk_cs48[0].get("prompt") == "주변에 아무도 없는 곳에서 단둘이 남아 긴장감 있는 대화"
           and "apiKey" not in (backup48.get("settings") or {})
-          and backup48.get("app") == "스토리 스튜디오 1.9.3",
+          and backup48.get("app") == "스토리 스튜디오 1.9.4",
           json.dumps(bk_cs48, ensure_ascii=False)[:300])
 
     js_async(r48b, "__StoryWeb.deleteCustomShortcut(1)")
@@ -11073,6 +11074,581 @@ def main():
           and len(restored48) == 1 and restored48[0]["name"] == "단독면담" and restored48[0]["emoji"] == "✨"
           and restored48[0]["prompt"] == "주변에 아무도 없는 곳에서 단둘이 남아 긴장감 있는 대화",
           json.dumps({"cleared": cleared48, "restored": restored48, "sid": imp48_sid}, ensure_ascii=False)[:300])
+
+    # ==================================================================
+    section("49. v1.9.4 — 📖 나만의 단축키 「본편에 반영 vs ⚡ 일회성 지시」 모드")
+
+    # ---------- (1) 버전 · 문서 ----------
+    check("v1.9.4: APP_VERSION = 1.9.4 · index.html style.css?v=39 · app.js?v=46 · caption 버전 v1.9.4 / 스토리 스튜디오 v1.9.4 · README v1.9.4 항목(persist · 본편에 반영 · 일회성 지시 · customShortcutModeGroup · data-custom-shortcut-persist · shortcutStoryBlockText · messageSceneText · summarizePending · selectPovContext · data-event-persist)",
+          "var APP_VERSION = '1.9.4';" in app_src
+          and 'href="style.css?v=39"' in html and 'src="app.js?v=46"' in html
+          and "버전 v1.9.4" in html and "스토리 스튜디오 v1.9.4" in html
+          and "`APP_VERSION = 1.9.4`" in readme and "style.css?v=39" in readme and "app.js?v=46" in readme
+          and "persist" in readme and "본편에 반영" in readme and "일회성 지시" in readme
+          and "customShortcutModeGroup" in readme and "data-custom-shortcut-persist" in readme
+          and "shortcutStoryBlockText" in readme and "data-event-persist" in readme
+          and "v1.9.4" in readme,
+          "readme v1.9.4=%s" % ("v1.9.4" in readme))
+
+    dom_ids49 = re.findall(r"'([A-Za-z0-9_]+)'", re.findall(r"var DOM_IDS = \[(.*?)\];", app_src, re.S)[0])
+    pos_cm49 = html.find('id="customShortcutModal"')
+    cs49_html = html[pos_cm49 - 120: pos_cm49 + 4600] if pos_cm49 >= 0 else ""
+    check("v1.9.4 HTML: #customShortcutModeGroup(role=radiogroup · aria-label 반영 모드) · ⚡ 일회성 지시 버튼(data-custom-shortcut-persist=0 · is-active · aria-checked true · '이번 턴 연출에만 쓰고 지시문은 기록에 남기지 않음') · 📖 본편에 반영 버튼(data-custom-shortcut-persist=1 · aria-checked false · '지시한 상황·설정이 본편 문맥과 기억 정리에 계속 남음 · /이어서, /꿈 등') · DOM_IDS 등록 · 모달 안내 문구 갱신",
+          pos_cm49 >= 0 and 'id="customShortcutModeGroup"' in cs49_html and 'role="radiogroup"' in cs49_html
+          and 'aria-label="반영 모드"' in cs49_html
+          and 'data-custom-shortcut-persist="0"' in cs49_html and 'data-custom-shortcut-persist="1"' in cs49_html
+          and '⚡ 일회성 지시' in cs49_html and '이번 턴 연출에만 쓰고 지시문은 기록에 남기지 않음' in cs49_html
+          and '📖 본편에 반영' in cs49_html and '지시한 상황·설정이 본편 문맥과 기억 정리에 계속 남음 · /이어서, /꿈 등' in cs49_html
+          and 'aria-checked="true"' in cs49_html and 'aria-checked="false"' in cs49_html
+          and 'is-active' in cs49_html
+          and "customShortcutModeGroup" in dom_ids49
+          and "본편에 반영</b>은 지시한 상황" in cs49_html,
+          "pos_cm49=%s" % pos_cm49)
+
+    check("v1.9.4 CSS: .custom-shortcut-mode(grid) · .custom-shortcut-mode-btn · .custom-shortcut-mode-btn.is-active · .custom-shortcut-item.is-story · .custom-shortcut-item-mode · .slash-custom-chip.is-story · .slash-custom-persist · .event-badge[data-event-persist=\"true\"] · 420px 1열",
+          all(s in css for s in [".custom-shortcut-mode {", ".custom-shortcut-mode-btn {", ".custom-shortcut-mode-btn.is-active {",
+                                  ".custom-shortcut-item.is-story {", ".custom-shortcut-item-mode {", ".slash-custom-chip.is-story {",
+                                  ".slash-custom-persist {", ".event-badge[data-event-persist=\"true\"] {"])
+          and ".custom-shortcut-mode { grid-template-columns: 1fr; }" in css)
+
+    bc49 = _block(app_src, "function buildContext(targetMsg, opts)", "/* ---------------- 전송 · 스트리밍")
+    sp49 = _block(app_src, "async function summarizePending(manual)", "var SUMMARY_FALLBACK_MODEL")
+    sc49 = _block(app_src, "function summarizeChunk(chunkMsgs, chunkTurns)", "async function applySummaryResult")
+    pv49 = _block(app_src, "function selectPovContext(entity, opts)", "function povLineForMessage(m)")
+    bd49 = _block(app_src, "function buildEventDirective(tag)", "function slashCommandQuery(text)")
+    check("v1.9.4 app.js 정적: normalizeCustomShortcutPersist/isPersistShortcutTag/isStoryShortcutMessage/shortcutStoryBlockText/messageSceneText · normalize/validate/add/update가 persist 보존 · parseCustomShortcutCommand tag.persist · eventBadgeText 📖/⚡ · renderEventBadgeHtml data-event-persist · buildEventDirective persist 분기([본편 장면/상황 발동: · 이 상황은 본편 기록에 남는다) · buildContext가 story 블록을 history에 편입 · summarizePending/summarizeChunk oneshot 제외·story 포함 · selectPovContext story 포함·oneshot 제외 · #customShortcutModeGroup click 연결 · __StoryWeb 노출",
+          "function normalizeCustomShortcutPersist(v)" in app_src
+          and "function isPersistShortcutTag(tag)" in app_src
+          and "function isStoryShortcutMessage(m)" in app_src
+          and "function shortcutStoryBlockText(tag)" in app_src
+          and "function messageSceneText(m)" in app_src
+          and "persist: normalizeCustomShortcutPersist(sc.mode === 'story' ? true : (sc.mode === 'oneshot' ? false : sc.persist))" in app_src
+          and "var persist = normalizeCustomShortcutPersist(input.mode === 'story' ? true : (input.mode === 'oneshot' ? false : input.persist));" in app_src
+          and "persist: v.value.persist" in app_src
+          and "persist: !!sc.persist," in app_src
+          and "if (tag.shortcut) return (tag.persist ? '📖 ' : '⚡ ') + (tag.label || '상황');" in app_src
+          and "var persistAttr = tag.shortcut ? (' data-event-persist=\"' + (tag.persist ? 'true' : 'false') + '\"') : '';" in app_src
+          and "if (tag.shortcut && tag.persist) {" in bd49
+          and "[본편 장면/상황 발동: " in bd49 and "이 상황은 본편 기록에 남는다" in bd49
+          and "if (isPersistShortcutTag(m.eventTag)) history.push({ role: 'user', content: shortcutStoryBlockText(m.eventTag) });" in bc49
+          and "if (m.role === 'user' && m.eventTag && !isPersistShortcutTag(m.eventTag)) return false;" in sp49
+          and "String(messageSceneText(m) || '').trim()" in sp49
+          and "'플레이어 · 본편 장면/상황'" in sc49
+          and "if (m.role === 'user' && m.eventTag && !isPersistShortcutTag(m.eventTag)) return false;" in pv49
+          and "if (isStory) return 'T.' + turn + ' 본편 장면/상황: ' + text;" in app_src
+          and "dom.customShortcutModeGroup.addEventListener('click', onCustomShortcutModeClick)" in app_src
+          and all(x in app_src for x in ["isPersistShortcutTag: isPersistShortcutTag,", "isStoryShortcutMessage: isStoryShortcutMessage,",
+                                          "shortcutStoryBlockText: shortcutStoryBlockText,", "messageSceneText: messageSceneText,",
+                                          "setCustomShortcutPersist: setCustomShortcutPersist,", "onCustomShortcutModeClick: onCustomShortcutModeClick,"]),
+          "len(bc49)=%d len(sp49)=%d len(pv49)=%d" % (len(bc49), len(sp49), len(pv49)))
+
+    # ---------- (2) QuickJS 기능 테스트: 저장 · 수정 · 모드 변환 ----------
+    r49 = make_story_ctx(app_src)
+
+    def r49j(expr):
+        return json.loads(r49.eval("JSON.stringify(" + expr + ")"))
+
+    norm49 = r49j("""(function(){
+      var n = __StoryWeb.normalizeCustomShortcutList([
+        {id:1, name:'꿈', prompt:'꿈 내용', persist:true},
+        {id:2, name:'이어서', prompt:'이어서 전개', mode:'story'},
+        {id:3, name:'단독면담', prompt:'일회성'},
+        {id:4, name:'메모', prompt:'x', persist:1},
+        {id:5, name:'테스트', prompt:'y', persist:'true'},
+        {id:6, name:'거절', prompt:'z', mode:'oneshot', persist:true}
+      ]);
+      return { list: n, persist: n.map(function(c){ return c.persist; }) };
+    })()""")
+    check("v1.9.4 normalizeCustomShortcutList persist: persist:true → true · mode:'story' → true · 기본값 → false · persist:1 → true · persist:'true' → true · mode:'oneshot'은 persist:true여도 false · 기존 필드(id·emoji·name·prompt) 유지",
+          norm49["persist"] == [True, True, False, True, True, False]
+          and [c["name"] for c in norm49["list"]] == ["꿈", "이어서", "단독면담", "메모", "테스트", "거절"]
+          and norm49["list"][0]["emoji"] == "✨" and norm49["list"][1]["prompt"] == "이어서 전개",
+          json.dumps(norm49["persist"]))
+
+    val49 = r49j("""(function(){
+      var v = __StoryWeb.validateCustomShortcutInput;
+      return { story: v({name:'꿈', prompt:'꿈 내용', persist:true}, 0), def: v({name:'일회성', prompt:'p'}, 0), modeStory: v({name:'모드', prompt:'p', mode:'story'}, 0), modeOne: v({name:'모드2', prompt:'p', mode:'oneshot', persist:true}, 0) };
+    })()""")
+    check("v1.9.4 validateCustomShortcutInput persist: persist:true → value.persist true · 기본 false · mode:'story' → true · mode:'oneshot' → false · emoji/name/prompt 값 유지",
+          val49["story"]["value"] == {"emoji": "✨", "name": "꿈", "prompt": "꿈 내용", "persist": True}
+          and val49["def"]["value"]["persist"] is False
+          and val49["modeStory"]["value"]["persist"] is True
+          and val49["modeOne"]["value"]["persist"] is False,
+          json.dumps(val49, ensure_ascii=False)[:400])
+
+    js_async(r49, "__StoryWeb.openDB()")
+    js_async(r49, "__StoryWeb.loadSettings()")
+    add49a = js_async(r49, "__StoryWeb.addCustomShortcut({emoji:'🌙', name:'꿈', prompt:'톰 리들이 꿈을 꾼다. 꿈속에서 본 일이 다음 날까지 생생하게 이어지고, 다음 날 아침 핼쑥한 얼굴로 등장한다', persist:true})")
+    add49b = js_async(r49, "__StoryWeb.addCustomShortcut({emoji:'⏭️', name:'이어서', prompt:'별도 대사 없이 지금 장면의 다음 흐름을 자연스럽게 이어서 전개한다', mode:'story'})")
+    add49c = js_async(r49, "__StoryWeb.addCustomShortcut({emoji:'✨', name:'단독면담', prompt:'주변에 아무도 없는 곳에서 단둘이 남아 긴장감 있는 대화'})")
+    add49d = js_async(r49, "__StoryWeb.addCustomShortcut({emoji:'📝', name:'임시', prompt:'수정 테스트', persist:true})")
+    check("v1.9.4 상황 단축키 추가(persist): /꿈 🌙 persist true · /이어서 ⏭️ mode:'story' → persist true · /단독면담 ✨ 기본 persist false · /임시 📝 persist true · state.settings.customShortcuts 저장",
+          add49a.get("ok") is True and add49a["shortcut"]["persist"] is True and add49a["shortcut"]["id"] == 1
+          and add49b.get("ok") is True and add49b["shortcut"]["persist"] is True and add49b["shortcut"]["id"] == 2
+          and add49c.get("ok") is True and add49c["shortcut"]["persist"] is False and add49c["shortcut"]["id"] == 3
+          and add49d.get("ok") is True and add49d["shortcut"]["persist"] is True and add49d["shortcut"]["id"] == 4,
+          json.dumps([add49a.get("shortcut"), add49b.get("shortcut"), add49c.get("shortcut"), add49d.get("shortcut")], ensure_ascii=False)[:400])
+
+    js_async(r49, "__StoryWeb.loadSettings()")
+    reload49 = r49j("__StoryWeb.state.settings.customShortcuts")
+    check("v1.9.4 새로고침 유지: IndexedDB settings에 저장되어 loadSettings() 뒤에도 customShortcuts 4개의 persist(🌙 true · ⏭️ true · ✨ false · 📝 true) 그대로",
+          len(reload49) == 4 and [c["persist"] for c in reload49] == [True, True, False, True]
+          and [c["name"] for c in reload49] == ["꿈", "이어서", "단독면담", "임시"],
+          json.dumps(reload49, ensure_ascii=False)[:400])
+
+    upd49 = js_async(r49, "__StoryWeb.updateCustomShortcut(4, {emoji:'📝', name:'임시', prompt:'수정 테스트', persist:false})")
+    upd49b = js_async(r49, "__StoryWeb.updateCustomShortcut(3, {emoji:'✨', name:'단독면담', prompt:'주변에 아무도 없는 곳에서 단둘이 남아 긴장감 있는 대화', persist:true})")
+    check("v1.9.4 상황 단축키 수정(persist): updateCustomShortcut(4, persist:false) → true→false 전환 · updateCustomShortcut(3, persist:true) → false→true 전환 · id 유지 · 다른 필드 유지",
+          upd49.get("ok") is True and upd49["shortcut"]["persist"] is False and upd49["shortcut"]["id"] == 4 and upd49["shortcut"]["prompt"] == "수정 테스트"
+          and upd49b.get("ok") is True and upd49b["shortcut"]["persist"] is True and upd49b["shortcut"]["id"] == 3,
+          json.dumps({"upd49": upd49.get("shortcut"), "upd49b": upd49b.get("shortcut")}, ensure_ascii=False)[:300])
+
+    js_async(r49, "__StoryWeb.updateCustomShortcut(3, {emoji:'✨', name:'단독면담', prompt:'주변에 아무도 없는 곳에서 단둘이 남아 긴장감 있는 대화', persist:false})")
+
+    ps49 = r49j("""(function(){
+      var a = __StoryWeb.parseSlashCommand('/꿈');
+      var b = __StoryWeb.parseSlashCommand('/꿈 눈이 내린다');
+      var c = __StoryWeb.parseSlashCommand('/단독면담');
+      return { a: a, b: b, c: c,
+        badgeA: __StoryWeb.eventBadgeText(a.tag), badgeC: __StoryWeb.eventBadgeText(c.tag),
+        htmlA: __StoryWeb.renderEventBadgeHtml(a.tag), htmlC: __StoryWeb.renderEventBadgeHtml(c.tag),
+        dirA: __StoryWeb.buildEventDirective(a.tag), dirB: __StoryWeb.buildEventDirective(b.tag), dirC: __StoryWeb.buildEventDirective(c.tag),
+        blockB: __StoryWeb.shortcutStoryBlockText(b.tag),
+        storyA: __StoryWeb.isStoryShortcutMessage({role:'user', eventTag:a.tag}),
+        storyC: __StoryWeb.isStoryShortcutMessage({role:'user', eventTag:c.tag}) };
+    })()""")
+    check("v1.9.4 parseSlashCommand·배지·디렉션(persist): '/꿈' → tag.persist true · '/단독면담' → false · eventBadgeText '📖 꿈' vs '⚡ 단독면담' · 배지 HTML data-event-kind='shortcut' + data-event-persist='true'/'false' · buildEventDirective(story) '[본편 장면/상황 발동: 🌙 꿈]' + '- 상황 지시문: …' + '이 상황은 본편 기록에 남는다' + innerPsyche·세계 상태·'이후 대화 기록에는 이 명령을 남기지 마라' 없음 · 추가 내용 '- 사용자 추가 내용: 눈이 내린다' · oneshot은 기존 '[돌발 이벤트 발동: ✨ 단독면담]' + 일회성 지시 유지 · shortcutStoryBlockText '[장면/상황: prompt — detail]' · isStoryShortcutMessage true/false",
+          ps49["a"] and ps49["a"]["tag"].get("persist") is True and ps49["a"]["tag"].get("shortcut") is True
+          and ps49["c"]["tag"].get("persist") is False
+          and ps49["badgeA"] == "📖 꿈" and ps49["badgeC"] == "⚡ 단독면담"
+          and 'data-event-kind="shortcut"' in ps49["htmlA"] and 'data-event-persist="true"' in ps49["htmlA"] and '📖 꿈' in ps49["htmlA"]
+          and 'data-event-persist="false"' in ps49["htmlC"] and 'data-event-persist="true"' not in ps49["htmlC"] and '⚡ 단독면담' in ps49["htmlC"]
+          and "[본편 장면/상황 발동: 🌙 꿈]" in ps49["dirA"]
+          and "- 상황 지시문: 톰 리들이 꿈을 꾼다. 꿈속에서 본 일이 다음 날까지 생생하게 이어지고, 다음 날 아침 핼쑥한 얼굴로 등장한다" in ps49["dirA"]
+          and "이 상황은 본편 기록에 남는다" in ps49["dirA"] and "innerPsyche" in ps49["dirA"] and "현재 세계 상태" in ps49["dirA"]
+          and "이후 대화 기록에는 이 명령을 남기지 마라" not in ps49["dirA"]
+          and "[본편 장면/상황 발동: 🌙 꿈 — 눈이 내린다]" in ps49["dirB"] and "- 사용자 추가 내용: 눈이 내린다" in ps49["dirB"]
+          and "[돌발 이벤트 발동: ✨ 단독면담]" in ps49["dirC"] and "일회성" in ps49["dirC"]
+          and "이후 대화 기록에는 이 명령을 남기지 마라" in ps49["dirC"] and "[본편 장면/상황 발동:" not in ps49["dirC"]
+          and ps49["blockB"].startswith("[장면/상황: 톰 리들이 꿈을 꾼다.") and ps49["blockB"].endswith(" — 눈이 내린다]")
+          and ps49["storyA"] is True and ps49["storyC"] is False,
+          json.dumps({"badgeA": ps49["badgeA"], "badgeC": ps49["badgeC"], "dirA": ps49["dirA"][:160]}, ensure_ascii=False))
+
+    sug49full = r49.eval("__StoryWeb.renderSlashSuggestHtml({mode:'commands', query:''})")
+    sug49short = r49.eval("__StoryWeb.renderSlashSuggestHtml({mode:'shortcut', id:1, query:''})")
+    sug49shortC = r49.eval("__StoryWeb.renderSlashSuggestHtml({mode:'shortcut', id:3, query:''})")
+    check("v1.9.4 / 바 칩 배지: 전체 칩에 📖 배지(.slash-custom-persist · .is-story · data-custom-persist='true')가 붙은 📖 /꿈·📖 /이어서와 일회성 /단독면담(data-custom-persist='false' · 📖 없음) 구분 · shortcut 모드 헤더 '📖 본편에 반영' / '⚡ 일회성' 표시",
+          'data-slash-custom="1" data-custom-persist="true"' in sug49full and 'slash-custom-chip is-story' in sug49full
+          and 'slash-custom-persist' in sug49full and '📖' in sug49full
+          and 'data-slash-custom="2" data-custom-persist="true"' in sug49full
+          and 'data-slash-custom="3" data-custom-persist="false"' in sug49full
+          and '· 📖 본편에 반영' in sug49short and 'slash-custom-persist' in sug49short and '📖' in sug49short
+          and '· ⚡ 일회성' in sug49shortC and 'slash-custom-persist' not in sug49shortC,
+          "full=%d short=%d" % (len(sug49full), len(sug49short)))
+
+    # ---------- (3) 모달 UI: 반영 모드 토글 · 저장 · 수정 시 모드 유지 ----------
+    r49.eval(r"""(function(){
+      function mkBtn(val){
+        var b = { attrs: { 'data-custom-shortcut-persist': val, 'aria-checked': val === '0' ? 'true' : 'false' }, _cls: val === '0' ? ['is-active'] : [] };
+        b.getAttribute = function(k){ return b.attrs[k]; };
+        b.setAttribute = function(k, v){ b.attrs[k] = v; };
+        b.classList = { add: function(c){ if (b._cls.indexOf(c) < 0) b._cls.push(c); }, remove: function(c){ b._cls = b._cls.filter(function(x){ return x !== c; }); }, contains: function(c){ return b._cls.indexOf(c) >= 0; } };
+        b.closest = function(sel){ return sel === '[data-custom-shortcut-persist]' ? b : null; };
+        return b;
+      }
+      var btns = [mkBtn('0'), mkBtn('1')];
+      __StoryWeb.dom.customShortcutModal = { hidden: true };
+      __StoryWeb.dom.customShortcutEmoji = { value: '' };
+      __StoryWeb.dom.customShortcutName = { value: '', focus: function(){} };
+      __StoryWeb.dom.customShortcutPrompt = { value: '' };
+      __StoryWeb.dom.customShortcutModeGroup = { querySelectorAll: function(){ return btns; } };
+      globalThis.__modeBtns49 = btns;
+      __StoryWeb.dom.btnCustomShortcutSave = { textContent: '' };
+      __StoryWeb.dom.btnCustomShortcutCancelEdit = { hidden: true };
+      __StoryWeb.dom.customShortcutFormTitle = { textContent: '' };
+      __StoryWeb.dom.customShortcutList = { innerHTML: '' };
+      __StoryWeb.dom.input = { value: '' };
+      globalThis.__toasts49a = [];
+      __StoryWeb.dom.toastWrap = { appendChild: function(el){ __toasts49a.push(String(el.textContent || '')); } };
+      return 1;
+    })()""")
+    open49 = r49j("""(function(){
+      var ok = __StoryWeb.openCustomShortcutModal(0);
+      var b = __StoryWeb.dom.customShortcutModeGroup.querySelectorAll('[data-custom-shortcut-persist]');
+      return { ok: ok, hidden: __StoryWeb.dom.customShortcutModal.hidden, form: __StoryWeb.state.customShortcutFormPersist,
+               b0: b[0].getAttribute('aria-checked'), b1: b[1].getAttribute('aria-checked'),
+               active0: b[0].classList.contains('is-active'), active1: b[1].classList.contains('is-active'),
+               list: __StoryWeb.dom.customShortcutList.innerHTML };
+    })()""")
+    click49 = r49j("""(function(){
+      var b = __StoryWeb.dom.customShortcutModeGroup.querySelectorAll('[data-custom-shortcut-persist]');
+      var r = __StoryWeb.onCustomShortcutModeClick({ target: b[1] });
+      return { r: r, form: __StoryWeb.state.customShortcutFormPersist, b0: b[0].getAttribute('aria-checked'), b1: b[1].getAttribute('aria-checked'),
+               active0: b[0].classList.contains('is-active'), active1: b[1].classList.contains('is-active') };
+    })()""")
+    r49.eval("__StoryWeb.dom.customShortcutEmoji.value = '🌊'; __StoryWeb.dom.customShortcutName.value = '파도'; __StoryWeb.dom.customShortcutPrompt.value = '파도 소리가 들리는 밤 해변 장면이 다음 날까지 이어진다';")
+    save49 = js_async(r49, "__StoryWeb.onCustomShortcutSave()")
+    after49 = r49j("""(function(){
+      var sc = __StoryWeb.findCustomShortcutByName('파도');
+      return { sc: sc, form: __StoryWeb.state.customShortcutFormPersist, list: __StoryWeb.dom.customShortcutList.innerHTML };
+    })()""")
+    edit49 = r49j("""(function(){
+      __StoryWeb.fillCustomShortcutForm(1);
+      var b = __StoryWeb.dom.customShortcutModeGroup.querySelectorAll('[data-custom-shortcut-persist]');
+      return { editing: __StoryWeb.state.customShortcutEditingId, form: __StoryWeb.state.customShortcutFormPersist,
+               emoji: __StoryWeb.dom.customShortcutEmoji.value, name: __StoryWeb.dom.customShortcutName.value,
+               b0: b[0].getAttribute('aria-checked'), b1: b[1].getAttribute('aria-checked'), active1: b[1].classList.contains('is-active') };
+    })()""")
+    editC49 = r49j("""(function(){
+      __StoryWeb.fillCustomShortcutForm(3);
+      var b = __StoryWeb.dom.customShortcutModeGroup.querySelectorAll('[data-custom-shortcut-persist]');
+      return { editing: __StoryWeb.state.customShortcutEditingId, form: __StoryWeb.state.customShortcutFormPersist,
+               b0: b[0].getAttribute('aria-checked'), b1: b[1].getAttribute('aria-checked'), active0: b[0].classList.contains('is-active') };
+    })()""")
+    check("v1.9.4 모달 UI: openCustomShortcutModal(0) → 기본 ⚡ 일회성(form 0 · b0 aria-checked true · is-active) · 목록에 📖 /꿈·📖 /이어서(data-custom-shortcut-persist='true' · .custom-shortcut-item-mode)와 ⚡ /단독면담(false) 구분 · 📖 본편에 반영 버튼 클릭(onCustomShortcutModeClick) → form 1 · b1 aria-checked true · is-active 이동 · 저장 → /파도 persist true · 목록에 📖 배지 · 수정 시 fillCustomShortcutForm(1) → form 1·b1 active · 일회성 /단독면담 수정 시 form 0·b0 active",
+          open49["ok"] is True and open49["hidden"] is False and open49["form"] == 0 and open49["b0"] == "true" and open49["b1"] == "false"
+          and open49["active0"] is True and open49["active1"] is False
+          and 'data-custom-shortcut-persist="true"' in open49["list"] and 'data-custom-shortcut-persist="false"' in open49["list"]
+          and 'custom-shortcut-item-mode' in open49["list"] and '📖</span> /꿈' in open49["list"]
+          and click49["r"] is True and click49["form"] == 1 and click49["b0"] == "false" and click49["b1"] == "true"
+          and click49["active0"] is False and click49["active1"] is True
+          and save49 is True and after49["sc"] and after49["sc"]["persist"] is True and after49["sc"]["name"] == "파도"
+          and after49["form"] == 0 and 'data-custom-shortcut-persist="true"' in after49["list"] and '📖</span> /파도' in after49["list"]
+          and edit49["editing"] == 1 and edit49["form"] == 1 and edit49["emoji"] == "🌙" and edit49["name"] == "꿈"
+          and edit49["b0"] == "false" and edit49["b1"] == "true" and edit49["active1"] is True
+          and editC49["editing"] == 3 and editC49["form"] == 0 and editC49["b0"] == "true" and editC49["active0"] is True,
+          json.dumps({"open": {k: v for k, v in open49.items() if k != "list"}, "click": click49,
+                      "edit": {k: v for k, v in edit49.items() if k != "list"}, "editC": editC49,
+                      "save": save49, "afterSc": after49.get("sc")}, ensure_ascii=False)[:1200])
+
+    # ---------- (4) E2E: buildContext · 다음 턴 유지 · summarizePending · selectPovContext ----------
+    r49b = make_story_ctx(app_src)
+
+    def rb49(expr):
+        return json.loads(r49b.eval("JSON.stringify(" + expr + ")"))
+
+    js_async(r49b, "__StoryWeb.openDB()")
+    js_async(r49b, "__StoryWeb.loadSettings()")
+    js_async(r49b, "__StoryWeb.dbPut('settings', {key:'apiKey', value:'sk-or-test'})")
+    js_async(r49b, "__StoryWeb.loadSettings()")
+    sid49 = js_async(r49b, "__StoryWeb.createScenario({title:'v1.9.4 본편 반영 단축키 테스트', subtitle:'shortcut-persist', systemPrompt:'세계관 테스트', personaName:'헤일리 송', personaText:'11살 여자아이, 래번클로', opening:''})")
+
+    def add49(store, rec):
+        return js_async(r49b, "__StoryWeb.dbAdd(%s, %s)" % (json.dumps(store), json.dumps(rec, ensure_ascii=False)))
+
+    add49("entities", {"scenarioId": sid49, "name": "톰 리들", "category": "current", "traits": "냉철하고 계산적이다", "attitude": "호감과 경계 사이", "facts": ["슬리데린 1학년", "헤일리에게 은근한 관심을 보인다"], "innerPsyche": "인정받고 싶은 자존심", "firstTurn": 1, "active": 1})
+    msgs49 = [
+        (1, "user", "*인사를 건넸다.* \"안녕, 톰.\""),
+        (1, "assistant", "1991년 9월 4일 · 저녁 · 복도\n\n*톰 리들이 고개를 끄덕였다.* \"흥. 재미있군.\""),
+        (2, "user", "복도로 나갔다."),
+        (2, "assistant", "*톰 리들이 차갑게 웃었다.* \"좋지. 앞장서라.\""),
+    ]
+    for mt49, mrole49, mtext49 in msgs49:
+        add49("messages", {"scenarioId": sid49, "turnNum": mt49, "role": mrole49, "content": mtext49, "kind": "chat",
+                           "createdAt": "2026-12-25T00:00:00Z", "completedAt": "2026-12-25T00:00:00Z",
+                           "variants": [{"content": mtext49}]})
+    js_async(r49b, "__StoryWeb.activateScenario(%d)" % sid49)
+    js_async(r49b, "__StoryWeb.addCustomShortcut({emoji:'🌙', name:'꿈', prompt:'톰 리들이 꿈을 꾼다. 꿈속에서 본 일이 다음 날까지 생생하게 이어지고, 다음 날 아침 핼쑥한 얼굴로 등장한다', persist:true})")
+    js_async(r49b, "__StoryWeb.addCustomShortcut({emoji:'⏭️', name:'이어서', prompt:'별도 대사 없이 지금 장면의 다음 흐름을 자연스럽게 이어서 전개한다', persist:true})")
+    js_async(r49b, "__StoryWeb.addCustomShortcut({emoji:'✨', name:'단독면담', prompt:'주변에 아무도 없는 곳에서 톰 리들과 단둘이 남아 긴장감 있는 대화', persist:false})")
+
+    r49b.eval(r"""
+    (function(){
+      __StoryWeb.state.scenario.world = { date_str: '1991년 9월 4일', time_str: '저녁 8:40', location: '슬리데린 휴게실 앞 복도', dormitory: '래번클로', inventory: '회중시계', vault_contents: '—', changed_past: '없음', mystery_clues: '지도' };
+      __StoryWeb.state.settings.model = 'google/gemini-3.8-flash';
+      globalThis.__to49 = []; globalThis.__id49 = 0;
+      globalThis.setTimeout = function(fn, ms){ __id49++; __to49.push({ id: __id49, fn: fn, ms: ms, cancelled: false }); return __id49; };
+      globalThis.clearTimeout = function(id){ __to49.forEach(function(t){ if (t.id === id) t.cancelled = true; }); };
+      globalThis.requestAnimationFrame = function(){ return 0; };
+      globalThis.scrollTo = function(){};
+      globalThis.innerHeight = 800; globalThis.scrollY = 0;
+      document.scrollingElement = { scrollHeight: 2000, clientHeight: 800 };
+      document.createElement = function(){ return { style:{}, className:'', textContent:'', parentNode:null }; };
+      __StoryWeb.dom.story = {};
+      globalThis.__toasts49 = [];
+      __StoryWeb.dom.toastWrap = { appendChild: function(el){ __toasts49.push(String(el.textContent || '')); } };
+      __StoryWeb.dom.roomModal = { hidden: true };
+      var mem = { _html: '', _sets: 0 };
+      Object.defineProperty(mem, 'innerHTML', { get: function(){ return this._html; }, set: function(v){ this._html = v; this._sets++; } });
+      mem.querySelector = function(){ return null; };
+      __StoryWeb.dom.messages = mem; globalThis.__mem49 = mem;
+      __StoryWeb.dom.memBody = { innerHTML: '', scrollTop: 0, scrollHeight: 0 };
+      __StoryWeb.dom.input = { value: '', clientWidth: 0, style: {}, focus: function(){}, setSelectionRange: function(){} };
+      __StoryWeb.dom.slashSuggestBar = { hidden: true, innerHTML: '' };
+      __StoryWeb.dom.btnSend = { hidden: false, disabled: false };
+      __StoryWeb.dom.btnStop = { hidden: true };
+      __StoryWeb.dom.btnSuggest = { disabled: false };
+      __StoryWeb.dom.btnSummarize = { disabled: false };
+      __StoryWeb.state.settings.viewMode = 'novel';
+      globalThis.TextDecoder = function(){ this.decode = function(v){ return v ? String(v.__str || '') : ''; }; };
+      globalThis.__payloads49 = [];
+      globalThis.__replySeq49 = 0;
+      globalThis.fetch = function(url, opts){
+        var p = null;
+        try { p = JSON.parse(opts.body); __payloads49.push(p); } catch (e) {}
+        if (p && p.stream) {
+          __replySeq49++;
+          var reply = __replySeq49 === 1
+            ? '*꿈속에서 톰 리들이 낯선 복도를 걷는다.* "이건… 꿈인가." 톰 리들이 눈을 떴다.'
+            : (__replySeq49 === 2
+              ? '*톰 리들이 핼쑥한 얼굴로 걸어왔다.* "어젯밤 꿈 때문인가…"'
+              : '*복도가 조용해졌다.* 아무도 말하지 않았다.');
+          var chunks = [
+            { __str: 'data: ' + JSON.stringify({ choices: [{ delta: { content: reply }, finish_reason: null }] }) + '\n\n' },
+            { __str: 'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\n' },
+            { __str: 'data: [DONE]\n\n' }
+          ];
+          var i = 0;
+          return Promise.resolve({ ok: true, body: { getReader: function(){ return { read: function(){ return Promise.resolve(i < chunks.length ? { done: false, value: chunks[i++] } : { done: true }); } }; } } });
+        }
+        var parsed = { world_state: { date_str: '1991년 9월 5일', time_str: '아침 7시', location: '래번클로 휴게실' }, new_events: [{ title: '꿈의 여운', detail: '톰 리들이 꿈에서 본 일이 다음 날까지 이어진다', location: '침실', importance: '높음', turn_num: 3 }], entity_updates: [], foreshadowing_add: [], foreshadowing_resolve: [], room_items_add: [], summary: '꿈의 여운이 다음 날까지 이어진 핵심 요약', chronicle: null };
+        var content = JSON.stringify(parsed);
+        return Promise.resolve({ ok: true, json: function(){ return Promise.resolve({ choices: [{ message: { content: content }, finish_reason: 'stop' }], usage: { prompt_tokens: 600, completion_tokens: 200 } }); } });
+      };
+    })();
+    """)
+
+    # (A) / 바 칩 탭으로 📖 /꿈 발동
+    tap49 = rb49(r"""(function(){
+      var inp = __StoryWeb.dom.input, bar = __StoryWeb.dom.slashSuggestBar;
+      inp.value = '/';
+      __StoryWeb.updateSlashSuggest();
+      var barHtml = bar.innerHTML;
+      var chip = { getAttribute: function(k){ return k === 'data-slash-custom' ? '1' : null; } };
+      var before = __StoryWeb.state.messages.length;
+      var r = __StoryWeb.onSlashSuggestClick({ target: { closest: function(sel){ return sel === '[data-slash-custom]' ? chip : null; } } });
+      return { r: r, barHtml: barHtml, cleared: inp.value === '', hidden: bar.hidden, before: before };
+    })()""")
+    pump(r49b)
+    ev49 = rb49(r"""(function(){
+      var msgs = __StoryWeb.state.messages;
+      var ev = null, lastAsst = null;
+      for (var i = msgs.length - 1; i >= 0; i--) {
+        if (!lastAsst && msgs[i].role === 'assistant' && msgs[i].kind === 'chat' && msgs[i].content) lastAsst = msgs[i];
+        if (!ev && msgs[i].role === 'user' && msgs[i].eventTag) ev = msgs[i];
+      }
+      var p = __payloads49[__payloads49.length - 1];
+      return { evTag: ev ? ev.eventTag : null, evContent: ev ? ev.content : null, evRaw: ev ? ev.rawCommand : null, evTurn: ev ? ev.turnNum : null,
+               evHtml: ev ? __StoryWeb.buildMessageHtml(ev, null) : '',
+               asstContent: lastAsst ? lastAsst.content : null, asstTurn: lastAsst ? lastAsst.turnNum : null,
+               payload: { messages: p.messages, stream: p.stream },
+               busy: __StoryWeb.state.busy, streaming: __StoryWeb.state.streaming };
+    })()""")
+    ev_msgs49 = (ev49.get("payload") or {}).get("messages") or []
+    ev_last49 = ev_msgs49[-1] if ev_msgs49 else {}
+    ev_sys49 = ev_msgs49[0]["content"] if ev_msgs49 else ""
+    story_msg49 = [m for m in ev_msgs49 if (m.get("content") or "").startswith("[장면/상황: 톰 리들이 꿈을 꾼다")]
+    check("v1.9.4 E2E 📖 /꿈 칩 탭: / 바에 📖 /꿈(data-custom-persist='true' · is-story) 칩 → 탭하면 입력 비움·바 닫힘·즉시 스트리밍 · user eventTag{key:'shortcut', shortcut:true, persist:true, label:'꿈', emoji:'🌙', desc:'톰 리들이 꿈을 꾼다…'} · content '📖 꿈' · rawCommand '/꿈' · T.3 · 대화창 .event-badge(data-event-kind='shortcut' data-event-persist='true' · '📖 꿈') · 말풍선 아님",
+          tap49["r"] is True and tap49["cleared"] is True and tap49["hidden"] is True
+          and 'data-slash-custom="1" data-custom-persist="true"' in tap49["barHtml"] and 'is-story' in tap49["barHtml"] and '📖' in tap49["barHtml"]
+          and ev49["evTag"] and ev49["evTag"].get("key") == "shortcut" and ev49["evTag"].get("shortcut") is True
+          and ev49["evTag"].get("persist") is True and ev49["evTag"].get("label") == "꿈" and ev49["evTag"].get("emoji") == "🌙"
+          and "톰 리들이 꿈을 꾼다" in ev49["evTag"].get("desc", "") and ev49["evTag"].get("detail") == ""
+          and ev49["evContent"] == "📖 꿈" and ev49["evRaw"] == "/꿈" and ev49["evTurn"] == 3
+          and 'msg-event' in ev49["evHtml"] and 'event-badge' in ev49["evHtml"]
+          and 'data-event-kind="shortcut"' in ev49["evHtml"] and 'data-event-persist="true"' in ev49["evHtml"]
+          and '📖 꿈' in ev49["evHtml"] and 'class="bubble"' not in ev49["evHtml"],
+          json.dumps({k: v for k, v in ev49.items() if k not in ("payload", "evHtml")}, ensure_ascii=False))
+
+    check("v1.9.4 E2E buildContext 📖 story: payload stream=true · 마지막 system '[본편 장면/상황 발동: 🌙 꿈]' + '- 상황 지시문: …핼쑥한 얼굴로 등장한다' + '이 상황은 본편 기록에 남는다' + innerPsyche·세계 상태 · '이후 대화 기록에는 이 명령을 남기지 마라' 없음 · history에 본편 지문 블록 '[장면/상황: 톰 리들이 꿈을 꾼다. …]' user 메시지 포함 · '/꿈' 원문·'📖 꿈' 배지 없음 · system에 현재 세계 상태(슬리데린 휴게실 앞 복도·저녁 8:40) · 스트리밍 응답 저장 · busy/streaming 해제",
+          (ev49.get("payload") or {}).get("stream") is True
+          and ev_last49.get("role") == "system"
+          and "[본편 장면/상황 발동: 🌙 꿈]" in ev_last49.get("content", "")
+          and "- 상황 지시문: 톰 리들이 꿈을 꾼다. 꿈속에서 본 일이 다음 날까지 생생하게 이어지고, 다음 날 아침 핼쑥한 얼굴로 등장한다" in ev_last49.get("content", "")
+          and "이 상황은 본편 기록에 남는다" in ev_last49.get("content", "")
+          and "innerPsyche" in ev_last49.get("content", "") and "현재 세계 상태" in ev_last49.get("content", "")
+          and "이후 대화 기록에는 이 명령을 남기지 마라" not in ev_last49.get("content", "")
+          and len(story_msg49) == 1 and story_msg49[0].get("role") == "user"
+          and story_msg49[0].get("content") == "[장면/상황: 톰 리들이 꿈을 꾼다. 꿈속에서 본 일이 다음 날까지 생생하게 이어지고, 다음 날 아침 핼쑥한 얼굴로 등장한다]"
+          and all("/꿈" not in (m.get("content") or "") for m in ev_msgs49)
+          and all("📖 꿈" not in (m.get("content") or "") for m in ev_msgs49)
+          and "[현재 세계 상태" in ev_sys49 and "슬리데린 휴게실 앞 복도" in ev_sys49 and "저녁 8:40" in ev_sys49
+          and (ev49.get("asstContent") or "").find("꿈속에서 톰 리들이 낯선 복도를 걷는다") >= 0
+          and ev49.get("asstTurn") == 3 and ev49.get("busy") is False and ev49.get("streaming") is False,
+          json.dumps({"lastRole": ev_last49.get("role"), "storyMsg": [m.get("content") for m in story_msg49]}, ensure_ascii=False)[:400])
+
+    # (B) 다음 일반 턴: 📖 꿈 지문이 기록에 계속 남는다
+    r49b.eval("__payloads49 = [];")
+    js_async(r49b, "__StoryWeb.sendMessage('아침에 깼다.')")
+    nxt49 = rb49(r"""(function(){
+      var p = __payloads49[__payloads49.length - 1];
+      var msgs = p.messages;
+      return { stream: p.stream,
+               hasStoryBlock: msgs.some(function(m){ return (m.content || '').indexOf('[장면/상황: 톰 리들이 꿈을 꾼다') === 0; }),
+               hasStoryReply: msgs.some(function(m){ return (m.content || '').indexOf('꿈속에서 톰 리들이 낯선 복도를 걷는다') >= 0; }),
+               anyBadge: msgs.some(function(m){ return (m.content || '').indexOf('📖 꿈') >= 0; }),
+               anyRawCmd: msgs.some(function(m){ return (m.content || '').indexOf('/꿈') >= 0; }),
+               anyDirective: msgs.some(function(m){ return (m.content || '').indexOf('[본편 장면/상황 발동:') >= 0; }),
+               lastRole: msgs[msgs.length - 1].role, lastContent: (msgs[msgs.length - 1].content || '').slice(0, 60),
+               busy: __StoryWeb.state.busy, streaming: __StoryWeb.state.streaming };
+    })()""")
+    check("v1.9.4 E2E 다음 일반 턴: payload history에 '[장면/상황: 톰 리들이 꿈을 꾼다' 블록과 꿈 응답이 계속 남음 · '📖 꿈' 배지·'/꿈' 원문·'[본편 장면/상황 발동:' 디렉션은 없음 · 마지막은 이번 user 입력 '아침에 깼다.' · T.4 꿈 응답 저장",
+          nxt49.get("stream") is True and nxt49.get("hasStoryBlock") is True and nxt49.get("hasStoryReply") is True
+          and nxt49.get("anyBadge") is False and nxt49.get("anyRawCmd") is False and nxt49.get("anyDirective") is False
+          and nxt49.get("lastRole") == "user" and "아침에 깼다" in nxt49.get("lastContent", "")
+          and nxt49.get("busy") is False and nxt49.get("streaming") is False,
+          json.dumps(nxt49, ensure_ascii=False))
+
+    # (C) ⚡ 일회성 단축키는 history에서 빠지고 다음 턴에도 남지 않는다
+    r49b.eval("__payloads49 = [];")
+    js_async(r49b, "__StoryWeb.sendMessage('/단독면담 불빛이 모두 꺼진다')")
+    one49 = rb49(r"""(function(){
+      var msgs = __StoryWeb.state.messages;
+      var ev = null, lastAsst = null;
+      for (var i = msgs.length - 1; i >= 0; i--) {
+        if (!lastAsst && msgs[i].role === 'assistant' && msgs[i].kind === 'chat' && msgs[i].content) lastAsst = msgs[i];
+        if (!ev && msgs[i].role === 'user' && msgs[i].eventTag) ev = msgs[i];
+      }
+      var p = __payloads49[__payloads49.length - 1];
+      var pm = p.messages;
+      return { evTag: ev ? ev.eventTag : null, evContent: ev ? ev.content : null, evTurn: ev ? ev.turnNum : null,
+               evHtml: ev ? __StoryWeb.buildMessageHtml(ev, null) : '',
+               lastSys: pm[pm.length - 1],
+               hasOneShotBlock: pm.some(function(m){ return (m.content || '').indexOf('[장면/상황: 주변에 아무도 없는 곳에서 톰 리들과') >= 0; }),
+               hasDreamBlock: pm.some(function(m){ return (m.content || '').indexOf('[장면/상황: 톰 리들이 꿈을 꾼다') === 0; }),
+               hasBadge: pm.some(function(m){ return (m.content || '').indexOf('⚡ 단독면담') >= 0; }),
+               asstContent: lastAsst ? lastAsst.content : null, asstTurn: lastAsst ? lastAsst.turnNum : null,
+               busy: __StoryWeb.state.busy, streaming: __StoryWeb.state.streaming };
+    })()""")
+    check("v1.9.4 E2E ⚡ 일회성 '/단독면담 불빛이 모두 꺼진다': tag.persist false · content '⚡ 단독면담 — 불빛이 모두 꺼진다' · 배지 data-event-persist='false' · 마지막 system '[돌발 이벤트 발동: ✨ 단독면담 — 불빛이 모두 꺼진다]' + 일회성 지시 · history에 일회성 지문 블록 없음('⚡ 단독면담' 배지도 없음) · 📖 꿈 블록은 그대로 유지 · T.5",
+          one49["evTag"] and one49["evTag"].get("persist") is False and one49["evTag"].get("detail") == "불빛이 모두 꺼진다"
+          and one49["evContent"] == "⚡ 단독면담 — 불빛이 모두 꺼진다" and one49["evTurn"] == 5
+          and 'data-event-persist="false"' in one49["evHtml"] and 'data-event-persist="true"' not in one49["evHtml"] and '⚡ 단독면담' in one49["evHtml"]
+          and one49["lastSys"].get("role") == "system"
+          and "[돌발 이벤트 발동: ✨ 단독면담 — 불빛이 모두 꺼진다]" in one49["lastSys"].get("content", "")
+          and "이후 대화 기록에는 이 명령을 남기지 마라" in one49["lastSys"].get("content", "")
+          and one49["hasOneShotBlock"] is False and one49["hasDreamBlock"] is True and one49["hasBadge"] is False
+          and one49["asstTurn"] == 5 and one49["busy"] is False and one49["streaming"] is False,
+          json.dumps({k: v for k, v in one49.items() if k not in ("evHtml", "lastSys")}, ensure_ascii=False))
+
+    r49b.eval("__payloads49 = [];")
+    js_async(r49b, "__StoryWeb.sendMessage('그 자리를 떠났다.')")
+    nxt2_49 = rb49(r"""(function(){
+      var p = __payloads49[__payloads49.length - 1];
+      var msgs = p.messages;
+      return { hasOneShotBlock: msgs.some(function(m){ return (m.content || '').indexOf('[장면/상황: 주변에 아무도 없는 곳에서 톰 리들과') >= 0; }),
+               anyDirective: msgs.some(function(m){ return (m.content || '').indexOf('[돌발 이벤트 발동:') >= 0; }),
+               anyOneBadge: msgs.some(function(m){ return (m.content || '').indexOf('⚡ 단독면담') >= 0; }),
+               hasDreamBlock: msgs.some(function(m){ return (m.content || '').indexOf('[장면/상황: 톰 리들이 꿈을 꾼다') === 0; }),
+               lastRole: msgs[msgs.length - 1].role, lastContent: (msgs[msgs.length - 1].content || '').slice(0, 60),
+               busy: __StoryWeb.state.busy, streaming: __StoryWeb.state.streaming };
+    })()""")
+    check("v1.9.4 E2E 일회성 다음 턴: '/단독면담' 지문 블록·'[돌발 이벤트 발동:' 디렉션·'⚡ 단독면담' 배지 모두 남지 않음 · 📖 꿈 블록은 계속 유지 · 마지막은 이번 user 입력 '그 자리를 떠났다.'",
+          nxt2_49.get("hasOneShotBlock") is False and nxt2_49.get("anyDirective") is False and nxt2_49.get("anyOneBadge") is False
+          and nxt2_49.get("hasDreamBlock") is True
+          and nxt2_49.get("lastRole") == "user" and "그 자리를 떠났다" in nxt2_49.get("lastContent", "")
+          and nxt2_49.get("busy") is False and nxt2_49.get("streaming") is False,
+          json.dumps(nxt2_49, ensure_ascii=False))
+
+    # (D) 📖 /이어서 — 별도 대사 없이 칩만 탭하면 바로 다음 장면
+    r49b.eval("__payloads49 = [];")
+    tap2_49 = rb49(r"""(function(){
+      var inp = __StoryWeb.dom.input, bar = __StoryWeb.dom.slashSuggestBar;
+      inp.value = '/';
+      __StoryWeb.updateSlashSuggest();
+      var barHtml = bar.innerHTML;
+      var chip = { getAttribute: function(k){ return k === 'data-slash-custom' ? '2' : null; } };
+      var r = __StoryWeb.onSlashSuggestClick({ target: { closest: function(sel){ return sel === '[data-slash-custom]' ? chip : null; } } });
+      return { r: r, barHtml: barHtml, cleared: inp.value === '', hidden: bar.hidden };
+    })()""")
+    pump(r49b)
+    cont49 = rb49(r"""(function(){
+      var msgs = __StoryWeb.state.messages;
+      var ev = null;
+      for (var i = msgs.length - 1; i >= 0; i--) { if (msgs[i].role === 'user' && msgs[i].eventTag) { ev = msgs[i]; break; } }
+      var p = __payloads49[__payloads49.length - 1];
+      var pm = p.messages;
+      return { evTag: ev ? ev.eventTag : null, evContent: ev ? ev.content : null, evTurn: ev ? ev.turnNum : null,
+               evHtml: ev ? __StoryWeb.buildMessageHtml(ev, null) : '',
+               lastSys: pm[pm.length - 1],
+               hasContinueBlock: pm.some(function(m){ return (m.content || '').indexOf('[장면/상황: 별도 대사 없이 지금 장면의 다음 흐름을 자연스럽게 이어서 전개한다]') === 0; }),
+               hasDreamBlock: pm.some(function(m){ return (m.content || '').indexOf('[장면/상황: 톰 리들이 꿈을 꾼다') === 0; }),
+               busy: __StoryWeb.state.busy, streaming: __StoryWeb.state.streaming };
+    })()""")
+    check("v1.9.4 E2E 📖 /이어서 빈 칩 탭: 별도 대사 없이 바로 스트리밍 · tag{persist:true, label:'이어서', emoji:'⏭️'} · content '📖 이어서' · 배지 data-event-persist='true' · T.7 · 마지막 system '[본편 장면/상황 발동: ⏭️ 이어서]' + '- 상황 지시문: 별도 대사 없이 지금 장면의 다음 흐름을 자연스럽게 이어서 전개한다' · history에 '[장면/상황: 별도 대사 없이 …]' 블록 · 📖 꿈 블록 유지 · busy/streaming 해제",
+          tap2_49["r"] is True and tap2_49["cleared"] is True and tap2_49["hidden"] is True
+          and 'data-slash-custom="2" data-custom-persist="true"' in tap2_49["barHtml"] and 'is-story' in tap2_49["barHtml"] and '📖' in tap2_49["barHtml"]
+          and cont49["evTag"] and cont49["evTag"].get("persist") is True and cont49["evTag"].get("label") == "이어서" and cont49["evTag"].get("emoji") == "⏭️"
+          and cont49["evContent"] == "📖 이어서" and cont49["evTurn"] == 7
+          and 'data-event-persist="true"' in cont49["evHtml"] and '📖 이어서' in cont49["evHtml"]
+          and cont49["lastSys"].get("role") == "system"
+          and "[본편 장면/상황 발동: ⏭️ 이어서]" in cont49["lastSys"].get("content", "")
+          and "- 상황 지시문: 별도 대사 없이 지금 장면의 다음 흐름을 자연스럽게 이어서 전개한다" in cont49["lastSys"].get("content", "")
+          and cont49["hasContinueBlock"] is True and cont49["hasDreamBlock"] is True
+          and cont49["busy"] is False and cont49["streaming"] is False,
+          json.dumps({k: v for k, v in cont49.items() if k not in ("evHtml", "lastSys")}, ensure_ascii=False))
+
+    # (E) selectPovContext: 📖 story는 본편 장면으로 포함, ⚡ oneshot은 제외
+    pov49 = rb49(r"""(function(){
+      var ent = __StoryWeb.state.memory.entities[0];
+      var ctx = __StoryWeb.selectPovContext(ent);
+      var recent = (ctx.recent || []).map(function(m){ return { turn: m.turnNum, role: m.role, isEvent: !!m.eventTag, line: __StoryWeb.povLineForMessage(m) }; });
+      var prompt = __StoryWeb.buildPovPrompt(ent, ctx);
+      return { anchorTurn: ctx.anchorTurn, maxTurn: ctx.maxTurn, absentTurns: ctx.absentTurns, recent: recent, prompt: prompt };
+    })()""")
+    pov_recent49 = pov49.get("recent") or []
+    check("v1.9.4 E2E selectPovContext: 마지막 등장 기준 유지 · recent에 T.3 📖 꿈 단축키 메시지가 'T.3 본편 장면/상황: [장면/상황: 톰 리들이 꿈을 꾼다…'로 포함 · ⚡ /단독면담 단축키 메시지(T.5 · '주변에 아무도 없는 곳에서 톰 리들과')는 recent·prompt에 없음 · buildPovPrompt에 '[장면/상황: 톰 리들이 꿈을 꾼다' 포함 · '[돌발 이벤트 발동:' 없음",
+          pov49.get("anchorTurn") == 4 and pov49.get("maxTurn") == 7
+          and any((r.get("line") or "").startswith("T.3 본편 장면/상황: [장면/상황: 톰 리들이 꿈을 꾼다") for r in pov_recent49)
+          and not any("주변에 아무도 없는 곳에서 톰 리들과" in (r.get("line") or "") for r in pov_recent49)
+          and not any(r.get("turn") == 5 and r.get("isEvent") for r in pov_recent49)
+          and "[장면/상황: 톰 리들이 꿈을 꾼다" in pov49.get("prompt", "")
+          and "주변에 아무도 없는 곳에서 톰 리들과" not in pov49.get("prompt", "")
+          and "[돌발 이벤트 발동:" not in pov49.get("prompt", ""),
+          json.dumps({"anchor": pov49.get("anchorTurn"), "maxTurn": pov49.get("maxTurn"), "recent": pov_recent49}, ensure_ascii=False)[:700])
+
+    # (F) summarizePending: 📖 story는 요약 transcript에 본편 장면/상황으로 포함, ⚡ oneshot은 제외
+    r49b.eval("__payloads49 = [];")
+    js_async(r49b, "__StoryWeb.summarizePending(true)")
+    sum49 = rb49(r"""(function(){
+      var sumPayloads = __payloads49.filter(function(p){ return !p.stream && p.messages && p.messages[1] && (p.messages[0].content || '').indexOf('기억 관리자') >= 0; });
+      var joined = sumPayloads.map(function(p){ return p.messages[1].content; }).join('\n\n=====\n\n');
+      var st = __StoryWeb.state;
+      return { count: sumPayloads.length, joined: joined,
+               hasStoryTranscript: joined.indexOf('[플레이어 · 본편 장면/상황]\n[장면/상황: 톰 리들이 꿈을 꾼다') >= 0,
+               hasContinueTranscript: joined.indexOf('[플레이어 · 본편 장면/상황]\n[장면/상황: 별도 대사 없이 지금 장면의 다음 흐름') >= 0,
+               hasOneShotPrompt: joined.indexOf('주변에 아무도 없는 곳에서 톰 리들과 단둘이') >= 0,
+               hasOneShotBadge: joined.indexOf('⚡ 단독면담') >= 0,
+               hasStoryBadge: joined.indexOf('📖 꿈') >= 0 || joined.indexOf('📖 이어서') >= 0,
+               hasDreamReply: joined.indexOf('꿈속에서 톰 리들이 낯선 복도를 걷는다') >= 0,
+               summaries: (st.memory.summaries || []).length,
+               lastSum: st.scenario.lastSummarizedTurn || 0,
+               summarizing: !!st.summarizing,
+               toasts: __toasts49.slice(-8) };
+    })()""")
+    check("v1.9.4 E2E summarizePending: 요약 transcript에 '[플레이어 · 본편 장면/상황]\\n[장면/상황: 톰 리들이 꿈을 꾼다…'와 '[플레이어 · 본편 장면/상황]\\n[장면/상황: 별도 대사 없이 …]' 줄 포함 · 꿈 응답 포함 · ⚡ /단독면담 지시문('주변에 아무도 없는 곳에서 톰 리들과 단둘이')·'⚡ 단독면담' 배지·'📖 꿈'/'📖 이어서' 배지 없음 · 요약 저장 · lastSummarizedTurn 7 · summarizing 해제 · 실패 토스트 없음",
+          sum49.get("count") == 2
+          and sum49.get("hasStoryTranscript") is True and sum49.get("hasContinueTranscript") is True
+          and sum49.get("hasOneShotPrompt") is False and sum49.get("hasOneShotBadge") is False
+          and sum49.get("hasStoryBadge") is False and sum49.get("hasDreamReply") is True
+          and sum49.get("summaries", 0) >= 1 and sum49.get("lastSum") == 7 and sum49.get("summarizing") is False
+          and all("기억 정리 실패" not in t for t in (sum49.get("toasts") or [])),
+          json.dumps({"count": sum49.get("count"), "hasStory": sum49.get("hasStoryTranscript"), "hasCont": sum49.get("hasContinueTranscript"),
+                      "onePrompt": sum49.get("hasOneShotPrompt"), "oneBadge": sum49.get("hasOneShotBadge"), "storyBadge": sum49.get("hasStoryBadge"),
+                      "summaries": sum49.get("summaries"), "lastSum": sum49.get("lastSum"), "toasts": sum49.get("toasts")}, ensure_ascii=False)[:700])
+
+    # (G) JSON 백업 내보내기 / 불러오기: persist 보존
+    backup49 = js_async(r49b, "__StoryWeb.collectBackupData()")
+    bk_cs49 = (backup49.get("settings") or {}).get("customShortcuts")
+    check("v1.9.4 JSON 백업 내보내기: collectBackupData().settings.customShortcuts에 [{name:'꿈', persist:true}, {name:'이어서', persist:true}, {name:'단독면담', persist:false}] 포함 · apiKey 없음 · app '스토리 스튜디오 1.9.4'",
+          isinstance(bk_cs49, list) and len(bk_cs49) == 3
+          and [c.get("name") for c in bk_cs49] == ["꿈", "이어서", "단독면담"]
+          and [c.get("persist") for c in bk_cs49] == [True, True, False]
+          and "apiKey" not in (backup49.get("settings") or {})
+          and backup49.get("app") == "스토리 스튜디오 1.9.4",
+          json.dumps(bk_cs49, ensure_ascii=False)[:400])
+
+    js_async(r49b, "__StoryWeb.deleteCustomShortcut(1)")
+    cleared49 = rb49("__StoryWeb.state.settings.customShortcuts")
+    imp49_sid = js_async(r49b, "__StoryWeb.applyBackup(" + json.dumps(backup49, ensure_ascii=False) + ")")
+    restored49 = rb49("__StoryWeb.state.settings.customShortcuts")
+    check("v1.9.4 JSON 백업 불러오기: 꿈 단축키를 지운 뒤 applyBackup(백업) → 새 이야기 슬롯 생성 · state.settings.customShortcuts에 3개 복원 · persist true/true/false 보존",
+          len(cleared49) == 2 and all(c["name"] != "꿈" for c in cleared49)
+          and isinstance(imp49_sid, int) and imp49_sid > sid49
+          and len(restored49) == 3 and [c["name"] for c in restored49] == ["꿈", "이어서", "단독면담"]
+          and [c["persist"] for c in restored49] == [True, True, False],
+          json.dumps({"cleared": [c["name"] for c in cleared49], "restored": [(c["name"], c["persist"]) for c in restored49], "sid": imp49_sid}, ensure_ascii=False)[:400])
+
 
 
     # ------------------------------------------------------------------

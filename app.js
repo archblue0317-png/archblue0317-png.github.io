@@ -10,7 +10,7 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 4;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.9.3';
+var APP_VERSION = '1.9.4';
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
@@ -2561,6 +2561,8 @@ var state = {
   slashSuggest: null,
   /* v1.9.3: ✨ 나만의 상황 단축키 모달 — 0이면 새로 추가, 값이 있으면 그 id를 수정 중 */
   customShortcutEditingId: 0,
+  /* v1.9.4: 단축키 반영 모드 — 0 = ⚡ 일회성 지시, 1 = 📖 본편에 반영 */
+  customShortcutFormPersist: 0,
   /* v1.9.1: 🗣️ 익명 커뮤니티 게시판 · 답변 시작점 스크롤 추적 */
   communityPosts: [],
   communityBusy: false,
@@ -2598,7 +2600,7 @@ var DOM_IDS = [
   'suggestBar', 'slashSuggestBar', 'btnExpandInput', 'btnAction', 'btnSlashTool', 'btnViewMode', 'input', 'btnSuggest', 'btnSend', 'btnStop',
   'expandModal', 'expandComposerSheet', 'expandInput', 'btnExpandAction', 'btnExpandClose', 'btnExpandSend',
   'regenModal', 'regenSheet', 'regenUserInput', 'regenDirectionInput', 'btnRegenClose', 'btnRegenSubmit', 'btnRegenAction',
-  'customShortcutModal', 'customShortcutSheet', 'btnCustomShortcutClose', 'customShortcutFormTitle', 'customShortcutEmoji', 'customShortcutName', 'customShortcutPrompt', 'btnCustomShortcutCancelEdit', 'btnCustomShortcutSave', 'customShortcutList',
+  'customShortcutModal', 'customShortcutSheet', 'btnCustomShortcutClose', 'customShortcutFormTitle', 'customShortcutEmoji', 'customShortcutName', 'customShortcutPrompt', 'customShortcutModeGroup', 'btnCustomShortcutCancelEdit', 'btnCustomShortcutSave', 'customShortcutList',
   'branchModal', 'branchSheet', 'branchTitleInput', 'branchOlderNote', 'btnBranchClose', 'btnBranchSubmit',
   'illustModal', 'illustSheet', 'btnIllustClose', 'illustModel', 'illustModelHint', 'illustStyleChips', 'illustPrompt', 'illustMotion', 'illustStatus', 'btnIllustCancel', 'btnIllustGenerate',
   'povModal', 'povSheet', 'povTargetBadge', 'povBody', 'btnPovClose', 'btnPovGenerate', 'povStatus',
@@ -3220,7 +3222,7 @@ function msgHtmlCacheKey(m, lastRegenId) {
   /* v1.9.0: 심층 일기 카드 · 돌발 이벤트 배지도 캐시 키에 반영 */
   var diarySig = (m.kind === 'diary') ? [m.entityId != null ? m.entityId : '', m.entityName || '', m.diaryPending ? 1 : 0,
     (m.psycheSummary || '').length + ':' + cacheContentHash(m.psycheSummary || ''), m.costUsd != null ? m.costUsd : '', m.createdAt || ''].join(',') : '';
-  var eventSig = m.eventTag ? [m.eventTag.key || '', m.eventTag.label || '', m.eventTag.emoji || '', m.eventTag.detail || ''].join(',') : '';
+  var eventSig = m.eventTag ? [m.eventTag.key || '', m.eventTag.label || '', m.eventTag.emoji || '', m.eventTag.detail || '', m.eventTag.persist ? '1' : '0'].join(',') : '';
   return [
     'id=' + m.id,
     'content=' + content.length + ':' + cacheContentHash(content),
@@ -4058,8 +4060,12 @@ function buildContext(targetMsg, opts) {
     if (!c || !c.trim()) continue;
     if (m.kind === 'intro') { introParts.push(c); continue; }
     if (m.role !== 'user' && m.role !== 'assistant') continue;
-    /* v1.9.0: 돌발 이벤트 메시지의 일회성 메타 명령은 기록에 남기지 않는다 (현재 이벤트만 아래 system 지시로) */
-    if (m.role === 'user' && m.eventTag) continue;
+    /* v1.9.0: 돌발 이벤트 메시지의 일회성 메타 명령은 기록에 남기지 않는다 (현재 이벤트만 아래 system 지시로)
+       v1.9.4: 📖 본편에 반영 단축키는 본편 지문/상황 블록으로 기록에 남겨 이후 턴에서도 계속 참조한다 */
+    if (m.role === 'user' && m.eventTag) {
+      if (isPersistShortcutTag(m.eventTag)) history.push({ role: 'user', content: shortcutStoryBlockText(m.eventTag) });
+      continue;
+    }
     history.push({ role: m.role, content: c });
   }
   var win = Math.max(4, parseInt(settings.historyWindow, 10) || 32);
@@ -7160,7 +7166,10 @@ async function summarizePending(manual) {
       var all = await getAllMessages(state.activeScenarioId);
       var lastSum = state.scenario.lastSummarizedTurn || 0;
       var fresh = all.filter(function (m) {
-        return m.kind !== 'status' && m.kind !== 'intro' && m.kind !== 'diary' && (m.turnNum || 0) > lastSum && (m.turnNum || 0) > 0 && currentContent(m).trim();
+        if (m.kind === 'status' || m.kind === 'intro' || m.kind === 'diary') return false;
+        /* v1.9.4: ⚡ 일회성 지시 단축키는 기억 정리에서도 제외 · 📖 본편에 반영 단축키는 본편 장면으로 포함 */
+        if (m.role === 'user' && m.eventTag && !isPersistShortcutTag(m.eventTag)) return false;
+        return (m.turnNum || 0) > lastSum && (m.turnNum || 0) > 0 && String(messageSceneText(m) || '').trim();
       });
       var turns = [];
       fresh.forEach(function (m) { if (turns.indexOf(m.turnNum) === -1) turns.push(m.turnNum); });
@@ -7216,11 +7225,12 @@ async function summarizeChunk(chunkMsgs, chunkTurns) {
   var turnRange = (minTurn === maxTurnChunk) ? (minTurn + '턴') : (minTurn + '–' + maxTurnChunk + '턴');
 
   var transcriptLines = chunkMsgs.slice(-24).map(function (m) {
-    var who = m.role === 'user' ? '플레이어' : '진행자';
-    var body = currentContent(m).trim();
+    var who = m.role === 'user' ? ((m.eventTag && isPersistShortcutTag(m.eventTag)) ? '플레이어 · 본편 장면/상황' : '플레이어') : '진행자';
+    var body = String(messageSceneText(m) || '').trim();
+    if (!body) return '';
     if (body.length > 900) body = body.slice(0, 900) + '…';
     return '[' + who + ']\n' + body;
-  });
+  }).filter(function (x) { return !!x; });
   var transcript = transcriptLines.join('\n\n');
 
   var prior = summariesRecent.map(function (s) { return '[' + (s.turnRange || '') + '] ' + (s.content || ''); }).join('\n\n') || '(없음)';
@@ -8328,7 +8338,7 @@ function povEntityTokens(entity) {
 }
 
 function povMessageMentions(m, tokens) {
-  var low = String(currentContent(m) || '').toLowerCase();
+  var low = String(messageSceneText(m) || '').toLowerCase();
   if (!low) return false;
   for (var i = 0; i < tokens.length; i++) {
     if (tokens[i] && low.indexOf(tokens[i]) !== -1) return true;
@@ -8346,7 +8356,12 @@ function selectPovContext(entity, opts) {
   var around = parseInt(opts.aroundTurn, 10);
   if (!isFinite(around) || around <= 0) around = 0;
   var msgs = (state.messages || []).slice().sort(function (a, b) { return (a.id || 0) - (b.id || 0); })
-    .filter(function (m) { return m && m.kind !== 'status' && m.kind !== 'intro' && m.kind !== 'diary' && String(currentContent(m) || '').trim(); });
+    .filter(function (m) {
+      if (!m || m.kind === 'status' || m.kind === 'intro' || m.kind === 'diary') return false;
+      /* v1.9.4: ⚡ 일회성 지시 단축키는 제외 · 📖 본편에 반영 단축키는 장면/상황으로 포함 */
+      if (m.role === 'user' && m.eventTag && !isPersistShortcutTag(m.eventTag)) return false;
+      return String(messageSceneText(m) || '').trim();
+    });
   var maxT = maxTurn();
   var tokens = povEntityTokens(entity);
   var appearances = [];
@@ -8404,7 +8419,9 @@ function selectPovContext(entity, opts) {
 
 function povLineForMessage(m) {
   var turn = m.turnNum || 0;
-  var text = clip(String(currentContent(m) || '').replace(/\s+/g, ' ').trim(), 480);
+  var isStory = !!(m && m.role === 'user' && m.eventTag && isPersistShortcutTag(m.eventTag));
+  var text = clip(String(messageSceneText(m) || '').replace(/\s+/g, ' ').trim(), 480);
+  if (isStory) return 'T.' + turn + ' 본편 장면/상황: ' + text;
   if (m.role === 'user') return 'T.' + turn + ' 주인공(' + personaDisplayName() + '): ' + text;
   return 'T.' + turn + ' 장면: ' + text;
 }
@@ -8889,6 +8906,34 @@ function normalizeCustomShortcutEmoji(emoji) {
   return e.slice(0, 12);
 }
 
+/* v1.9.4: 단축키 반영 모드 — persist true = 📖 본편에 반영, false(기본) = ⚡ 일회성 지시 */
+function normalizeCustomShortcutPersist(v) {
+  return !!(v === true || v === 1 || v === '1' || v === 'true' || v === 'story');
+}
+
+function isPersistShortcutTag(tag) {
+  return !!(tag && tag.shortcut && tag.persist);
+}
+
+function isStoryShortcutMessage(m) {
+  return !!(m && m.role === 'user' && m.eventTag && isPersistShortcutTag(m.eventTag));
+}
+
+/* v1.9.4: 📖 본편에 반영 단축키가 대화 기록·요약·POV에서 본편 지문으로 읽히는 블록 */
+function shortcutStoryBlockText(tag) {
+  var desc = String((tag && (tag.desc || tag.label)) || '').trim();
+  var detail = String((tag && tag.detail) || '').trim();
+  return '[장면/상황: ' + desc + (detail ? ' — ' + detail : '') + ']';
+}
+
+/* v1.9.4: 본편 흐름을 읽는 곳에서 메시지를 어떤 문장으로 읽을지 — 일회성 지시는 빈 문자열 */
+function messageSceneText(m) {
+  if (m && m.role === 'user' && m.eventTag) {
+    return isPersistShortcutTag(m.eventTag) ? shortcutStoryBlockText(m.eventTag) : '';
+  }
+  return currentContent(m);
+}
+
 function normalizeCustomShortcutList(raw) {
   var out = [];
   if (!Array.isArray(raw)) return out;
@@ -8908,7 +8953,8 @@ function normalizeCustomShortcutList(raw) {
       id: id,
       emoji: normalizeCustomShortcutEmoji(sc.emoji),
       name: nm.slice(0, CUSTOM_SHORTCUT_NAME_MAX),
-      prompt: String(sc.prompt == null ? '' : sc.prompt).trim().slice(0, CUSTOM_SHORTCUT_PROMPT_MAX)
+      prompt: String(sc.prompt == null ? '' : sc.prompt).trim().slice(0, CUSTOM_SHORTCUT_PROMPT_MAX),
+      persist: normalizeCustomShortcutPersist(sc.mode === 'story' ? true : (sc.mode === 'oneshot' ? false : sc.persist))
     });
   }
   return out;
@@ -8941,6 +8987,7 @@ function validateCustomShortcutInput(input, excludeId) {
   var emoji = normalizeCustomShortcutEmoji(input.emoji);
   var name = normalizeCustomShortcutName(input.name);
   var prompt = String(input.prompt == null ? '' : input.prompt).trim();
+  var persist = normalizeCustomShortcutPersist(input.mode === 'story' ? true : (input.mode === 'oneshot' ? false : input.persist));
   if (!name) return { ok: false, error: '단축키 이름을 입력해 주세요. (예: 단독면담)' };
   if (name.length > CUSTOM_SHORTCUT_NAME_MAX) return { ok: false, error: '단축키 이름은 ' + CUSTOM_SHORTCUT_NAME_MAX + '자 이내로 적어 주세요.' };
   if (customShortcutReservedNames().indexOf(name) !== -1) return { ok: false, error: '기본 명령어와 같은 이름은 쓸 수 없어요: /' + name };
@@ -8953,7 +9000,7 @@ function validateCustomShortcutInput(input, excludeId) {
   var editing = false;
   for (var i = 0; i < list.length; i++) if (list[i].id === exId) { editing = true; break; }
   if (!editing && list.length >= CUSTOM_SHORTCUT_MAX) return { ok: false, error: '상황 단축키는 최대 ' + CUSTOM_SHORTCUT_MAX + '개까지 저장할 수 있어요.' };
-  return { ok: true, value: { emoji: emoji, name: name, prompt: prompt } };
+  return { ok: true, value: { emoji: emoji, name: name, prompt: prompt, persist: persist } };
 }
 
 function customShortcutNextId(list) {
@@ -8973,7 +9020,7 @@ async function addCustomShortcut(input) {
   var v = validateCustomShortcutInput(input, 0);
   if (!v.ok) return v;
   var list = customShortcutsList();
-  var rec = { id: customShortcutNextId(list), emoji: v.value.emoji, name: v.value.name, prompt: v.value.prompt };
+  var rec = { id: customShortcutNextId(list), emoji: v.value.emoji, name: v.value.name, prompt: v.value.prompt, persist: v.value.persist };
   list.push(rec);
   await saveCustomShortcuts(list);
   return { ok: true, shortcut: rec, list: customShortcutsList() };
@@ -8987,7 +9034,7 @@ async function updateCustomShortcut(id, input) {
   if (idx < 0) return { ok: false, error: '수정할 단축키를 찾지 못했어요.' };
   var v = validateCustomShortcutInput(input, nid);
   if (!v.ok) return v;
-  list[idx] = { id: nid, emoji: v.value.emoji, name: v.value.name, prompt: v.value.prompt };
+  list[idx] = { id: nid, emoji: v.value.emoji, name: v.value.name, prompt: v.value.prompt, persist: v.value.persist };
   await saveCustomShortcuts(list);
   return { ok: true, shortcut: list[idx], list: customShortcutsList() };
 }
@@ -9005,6 +9052,7 @@ function parseCustomShortcutCommand(sc, args, raw) {
   var detail = String(args == null ? '' : args).trim();
   var tag = {
     key: 'shortcut', shortcut: true, shortcutId: sc.id,
+    persist: !!sc.persist,
     label: sc.name, emoji: sc.emoji || CUSTOM_SHORTCUT_DEFAULT_EMOJI,
     desc: sc.prompt || '', trigger: '/' + sc.name, detail: detail,
     raw: String(raw == null ? ('/' + sc.name + (detail ? ' ' + detail : '')) : raw)
@@ -9034,8 +9082,8 @@ function parseSlashCommand(text) {
 
 function eventBadgeText(tag) {
   if (!tag) return '';
-  /* v1.9.3: 내 상황 단축키는 '⚡ 단독면담'처럼 깔끔한 배지로 */
-  if (tag.shortcut) return '⚡ ' + (tag.label || '상황');
+  /* v1.9.3: 내 상황 단축키는 '⚡ 단독면담'처럼 깔끔한 배지로 · v1.9.4: 📖 본편에 반영은 '📖 꿈' */
+  if (tag.shortcut) return (tag.persist ? '📖 ' : '⚡ ') + (tag.label || '상황');
   return '⚡ 돌발 이벤트 · ' + (tag.emoji || '⚡') + ' ' + (tag.label || '돌발');
 }
 
@@ -9048,6 +9096,17 @@ function buildEventDirective(tag) {
   var detail = String(tag.detail || '').trim();
   var lines = [];
   /* v1.9.3: 내가 만든 상황 단축키 — prompt(상황 지시문)를 이번 장면의 전제로 전달 */
+  if (tag.shortcut && tag.persist) {
+    /* v1.9.4: 📖 본편에 반영 — 지시한 상황·설정이 본편 문맥과 기억 정리에 계속 남는다 */
+    lines.push('[본편 장면/상황 발동: ' + emoji + ' ' + label + (detail ? (' — ' + detail) : '') + ']');
+    lines.push('사용자가 직접 만들어 둔 \'나만의 상황\' 단축키다. 이번 장면부터 본편 줄거리에 계속 이어지는 상황이며, 일회성 연출이 아니라 앞으로의 전개·다음 날·기억 요약에도 남는다.');
+    lines.push('- 상황 지시문: ' + (desc || label));
+    if (detail) lines.push('- 사용자 추가 내용: ' + detail);
+    lines.push('- 이 상황이 이후 장면·대사·인물들의 반응에 계속 영향을 주도록 개연성 있게 전개하라. 예를 들어 누군가의 꿈이라면 깨어난 뒤에도 여운과 다음 날의 핼쑥한 기색처럼 본편에 이어져야 한다.');
+    lines.push('- 이미 축적된 인물들의 innerPsyche(숨은 내면 심리)와 현재 세계 상태(장소·날짜·시각·소지품)를 적극 활용해, 왜 지금 이 상황이 벌어지는지 납득되게 엮어라.');
+    lines.push('- 대사·서술에 "이벤트"·"지시" 같은 메타 표현을 쓰지 말고 소설 본문으로만 보여 주라. 이 상황은 본편 기록에 남는다.');
+    return lines.join('\n');
+  }
   if (tag.shortcut) {
     lines.push('[돌발 이벤트 발동: ' + emoji + ' ' + label + (detail ? (' — ' + detail) : '') + ']');
     lines.push('사용자가 직접 만들어 둔 \'나만의 상황\' 단축키다. 일상적이거나 루즈해진 분위기를 단번에 바꾸기 위해 발동한 일회성 돌발 상황이며, 이번 답변에서 아래 상황 지시문을 이번 장면의 전제로 그대로 반영해 개연성 있는 새 국면(사건·대사·행동)을 즉시 전개하라.');
@@ -9209,11 +9268,11 @@ function renderSlashSuggestHtml(info) {
     var html = head + (items.length ? '<div class="slash-list">' + items.join('') + '</div>' : '');
     if (customs.length) {
       html += '<div class="slash-head slash-custom-head">✨ 나만의 상황' +
-        (q ? '<span>“' + esc(q) + '” 검색 결과 ' + customs.length + '개</span>' : '<span>탭하면 바로 발동 · 내 상황 추가로 편집</span>') +
+        (q ? '<span>“' + esc(q) + '” 검색 결과 ' + customs.length + '개</span>' : '<span>탭하면 바로 발동 · 📖 본편에 반영은 계속 기억 · 내 상황 추가로 편집</span>') +
         '</div>';
       html += '<div class="slash-chips slash-custom-chips">' + customs.map(function (c) {
-        return '<button class="slash-chip slash-custom-chip" type="button" data-slash-custom="' + c.id + '" title="' + esc(c.prompt || '') + '">' +
-          '<span class="slash-custom-top"><span class="event-emoji">' + esc(c.emoji || CUSTOM_SHORTCUT_DEFAULT_EMOJI) + '</span> /' + esc(c.name) + '</span>' +
+        return '<button class="slash-chip slash-custom-chip' + (c.persist ? ' is-story' : '') + '" type="button" data-slash-custom="' + c.id + '" data-custom-persist="' + (c.persist ? 'true' : 'false') + '" title="' + esc(c.prompt || '') + '">' +
+          '<span class="slash-custom-top">' + (c.persist ? '<span class="slash-custom-persist" title="본편에 반영">📖</span>' : '') + '<span class="event-emoji">' + esc(c.emoji || CUSTOM_SHORTCUT_DEFAULT_EMOJI) + '</span> /' + esc(c.name) + '</span>' +
           '<small>' + esc(clip(String(c.prompt || '').replace(/\s+/g, ' '), 54)) + '</small></button>';
       }).join('') + '</div>';
     }
@@ -9222,9 +9281,9 @@ function renderSlashSuggestHtml(info) {
   if (info.mode === 'shortcut') {
     var sc = findCustomShortcutById(info.id);
     if (!sc) return '';
-    var sh = '<div class="slash-head">' + esc(sc.emoji || CUSTOM_SHORTCUT_DEFAULT_EMOJI) + ' /' + esc(sc.name) + ' — 나만의 상황<span>탭하면 바로 발동 · 뒤에 덧붙인 말은 추가 지시로 함께 전달돼요</span></div>';
-    sh += '<div class="slash-chips slash-custom-chips"><button class="slash-chip slash-custom-chip" type="button" data-slash-custom="' + sc.id + '" data-slash-custom-args="' + esc(info.query || '') + '" title="' + esc(sc.prompt || '') + '">' +
-      '<span class="slash-custom-top"><span class="event-emoji">' + esc(sc.emoji || CUSTOM_SHORTCUT_DEFAULT_EMOJI) + '</span> /' + esc(sc.name) + ' 바로 발동</span>' +
+    var sh = '<div class="slash-head">' + esc(sc.emoji || CUSTOM_SHORTCUT_DEFAULT_EMOJI) + ' /' + esc(sc.name) + ' — 나만의 상황' + (sc.persist ? ' · 📖 본편에 반영' : ' · ⚡ 일회성') + '<span>탭하면 바로 발동 · 뒤에 덧붙인 말은 추가 지시로 함께 전달돼요</span></div>';
+    sh += '<div class="slash-chips slash-custom-chips"><button class="slash-chip slash-custom-chip' + (sc.persist ? ' is-story' : '') + '" type="button" data-slash-custom="' + sc.id + '" data-custom-persist="' + (sc.persist ? 'true' : 'false') + '" data-slash-custom-args="' + esc(info.query || '') + '" title="' + esc(sc.prompt || '') + '">' +
+      '<span class="slash-custom-top">' + (sc.persist ? '<span class="slash-custom-persist" title="본편에 반영">📖</span>' : '') + '<span class="event-emoji">' + esc(sc.emoji || CUSTOM_SHORTCUT_DEFAULT_EMOJI) + '</span> /' + esc(sc.name) + ' 바로 발동</span>' +
       '<small>' + esc(clip(String(sc.prompt || '').replace(/\s+/g, ' '), 70)) + '</small></button></div>';
     if (info.query) sh += '<div class="slash-community-hint">추가로 전달할 말: “' + esc(clip(info.query, 40)) + '”</div>';
     return sh;
@@ -9381,9 +9440,9 @@ function renderCustomShortcutModalList() {
     html += '<div class="custom-shortcut-empty">아직 만든 상황 단축키가 없어요. 위에서 이모지·이름·상황 설명을 넣고 저장해 보세요.</div>';
   } else {
     html += '<div class="custom-shortcut-items">' + list.map(function (c) {
-      return '<div class="custom-shortcut-item' + (c.id === editingId ? ' is-editing' : '') + '" data-custom-shortcut-id="' + c.id + '">' +
+      return '<div class="custom-shortcut-item' + (c.id === editingId ? ' is-editing' : '') + (c.persist ? ' is-story' : '') + '" data-custom-shortcut-id="' + c.id + '" data-custom-shortcut-persist="' + (c.persist ? 'true' : 'false') + '">' +
         '<span class="custom-shortcut-item-emoji">' + esc(c.emoji || CUSTOM_SHORTCUT_DEFAULT_EMOJI) + '</span>' +
-        '<span class="custom-shortcut-item-text"><b>/' + esc(c.name) + '</b><small>' + esc(clip(String(c.prompt || '').replace(/\s+/g, ' '), 70)) + '</small></span>' +
+        '<span class="custom-shortcut-item-text"><b>' + (c.persist ? '<span class="custom-shortcut-item-mode" title="본편에 반영">📖</span> ' : '') + '/' + esc(c.name) + '</b><small>' + esc(clip(String(c.prompt || '').replace(/\s+/g, ' '), 70)) + '</small></span>' +
         '<button class="btn tiny" type="button" data-custom-shortcut-edit="' + c.id + '">✏️ 수정</button>' +
         '<button class="btn tiny danger-ghost" type="button" data-custom-shortcut-delete="' + c.id + '">🗑 삭제</button>' +
       '</div>';
@@ -9392,12 +9451,37 @@ function renderCustomShortcutModalList() {
   dom.customShortcutList.innerHTML = html;
 }
 
+/* v1.9.4: 반영 모드 선택 UI (⚡ 일회성 지시 ↔ 📖 본편에 반영) */
+function setCustomShortcutPersist(value) {
+  state.customShortcutFormPersist = normalizeCustomShortcutPersist(value) ? 1 : 0;
+  var group = dom.customShortcutModeGroup;
+  var btns = (group && group.querySelectorAll) ? group.querySelectorAll('[data-custom-shortcut-persist]') : [];
+  for (var i = 0; i < btns.length; i++) {
+    var b = btns[i];
+    var want = b.getAttribute('data-custom-shortcut-persist') === '1';
+    var on = (!!state.customShortcutFormPersist) === want;
+    if (b.setAttribute) b.setAttribute('aria-checked', on ? 'true' : 'false');
+    if (b.classList) { if (on) b.classList.add('is-active'); else b.classList.remove('is-active'); }
+  }
+  return state.customShortcutFormPersist;
+}
+
+function onCustomShortcutModeClick(e) {
+  var t = e && e.target;
+  if (!t || !t.closest) return false;
+  var btn = t.closest('[data-custom-shortcut-persist]');
+  if (!btn) return false;
+  setCustomShortcutPersist(btn.getAttribute('data-custom-shortcut-persist') === '1');
+  return true;
+}
+
 function fillCustomShortcutForm(id) {
   var sc = id ? findCustomShortcutById(id) : null;
   state.customShortcutEditingId = sc ? sc.id : 0;
   if (dom.customShortcutEmoji) dom.customShortcutEmoji.value = sc ? (sc.emoji || CUSTOM_SHORTCUT_DEFAULT_EMOJI) : CUSTOM_SHORTCUT_DEFAULT_EMOJI;
   if (dom.customShortcutName) dom.customShortcutName.value = sc ? sc.name : '';
   if (dom.customShortcutPrompt) dom.customShortcutPrompt.value = sc ? (sc.prompt || '') : '';
+  setCustomShortcutPersist(sc ? !!sc.persist : false);
   if (dom.btnCustomShortcutCancelEdit) dom.btnCustomShortcutCancelEdit.hidden = !sc;
   if (dom.btnCustomShortcutSave) dom.btnCustomShortcutSave.textContent = sc ? '💾 수정 저장' : '💾 저장';
   if (dom.customShortcutFormTitle) dom.customShortcutFormTitle.textContent = sc ? ('✏️ /' + sc.name + ' 수정') : '새 상황 단축키 만들기';
@@ -9431,7 +9515,8 @@ async function onCustomShortcutSave() {
   var input = {
     emoji: dom.customShortcutEmoji ? dom.customShortcutEmoji.value : '',
     name: dom.customShortcutName ? dom.customShortcutName.value : '',
-    prompt: dom.customShortcutPrompt ? dom.customShortcutPrompt.value : ''
+    prompt: dom.customShortcutPrompt ? dom.customShortcutPrompt.value : '',
+    persist: !!state.customShortcutFormPersist
   };
   var editId = state.customShortcutEditingId || 0;
   var res = editId ? await updateCustomShortcut(editId, input) : await addCustomShortcut(input);
@@ -9532,7 +9617,8 @@ function renderDiaryCardInner(m) {
 function renderEventBadgeHtml(tag) {
   if (!tag) return '';
   var detail = String(tag.detail || '').trim();
-  return '<div class="event-badge" data-event-kind="' + esc(tag.key || '') + '">' +
+  var persistAttr = tag.shortcut ? (' data-event-persist="' + (tag.persist ? 'true' : 'false') + '"') : '';
+  return '<div class="event-badge" data-event-kind="' + esc(tag.key || '') + '"' + persistAttr + '>' +
     '<span class="event-badge-main">' + esc(eventBadgeText(tag)) + '</span>' +
     (detail ? '<span class="event-badge-detail">' + esc(detail) + '</span>' : '') +
   '</div>';
@@ -9922,7 +10008,10 @@ function buildCommunityPrompt(topic) {
     if (!m) return;
     if (m.kind === 'status' || m.kind === 'diary' || m.kind === 'intro') return;
     if (m.role !== 'user' && m.role !== 'assistant') return;
-    if (m.role === 'user' && m.eventTag) return;
+    if (m.role === 'user' && m.eventTag) {
+      if (isPersistShortcutTag(m.eventTag)) recent.push('본편 장면/상황: ' + clip(shortcutStoryBlockText(m.eventTag), 420));
+      return;
+    }
     var c = currentContent(m);
     if (!c || !c.trim()) return;
     recent.push((m.role === 'user' ? '주인공: ' : '장면: ') + clip(c, 420));
@@ -11337,7 +11426,11 @@ function roomConditionByLabel(label) {
 }
 
 function inferRoomCondition() {
-  var msgs = (state.messages || []).filter(function (m) { return m && m.kind !== 'status' && m.kind !== 'intro' && m.kind !== 'diary' && String(currentContent(m) || '').trim(); });
+  var msgs = (state.messages || []).filter(function (m) {
+    if (!m || m.kind === 'status' || m.kind === 'intro' || m.kind === 'diary') return false;
+    if (m.role === 'user' && m.eventTag && !isPersistShortcutTag(m.eventTag)) return false;
+    return String(messageSceneText(m) || '').trim();
+  });
   if (msgs.length > 8) msgs = msgs.slice(-8);
   for (var i = msgs.length - 1; i >= 0; i--) {
     var text = String(currentContent(msgs[i]) || '');
@@ -11766,7 +11859,11 @@ function buildRoomItemsFindPrompt() {
     lines.push('[주요 사건]');
     evs.forEach(function (e) { lines.push('- T.' + (e.turnNum || 0) + ' ' + (e.title || '') + ': ' + clip(String(e.detail || ''), 120)); });
   }
-  var msgs = (state.messages || []).filter(function (m) { return m && m.kind !== 'status' && m.kind !== 'intro' && m.kind !== 'diary' && String(currentContent(m) || '').trim(); });
+  var msgs = (state.messages || []).filter(function (m) {
+    if (!m || m.kind === 'status' || m.kind === 'intro' || m.kind === 'diary') return false;
+    if (m.role === 'user' && m.eventTag && !isPersistShortcutTag(m.eventTag)) return false;
+    return String(messageSceneText(m) || '').trim();
+  });
   if (msgs.length > 20) msgs = msgs.slice(-20);
   if (msgs.length) {
     lines.push('');
@@ -13482,6 +13579,7 @@ function bindGlobalEvents() {
   if (dom.btnCustomShortcutSave) dom.btnCustomShortcutSave.addEventListener('click', function () { onCustomShortcutSave(); });
   if (dom.btnCustomShortcutCancelEdit) dom.btnCustomShortcutCancelEdit.addEventListener('click', function () { fillCustomShortcutForm(0); });
   if (dom.customShortcutList) dom.customShortcutList.addEventListener('click', onCustomShortcutListClick);
+  if (dom.customShortcutModeGroup) dom.customShortcutModeGroup.addEventListener('click', onCustomShortcutModeClick);
   if (dom.customShortcutModal) dom.customShortcutModal.addEventListener('click', function (ev) {
     if (ev.target === dom.customShortcutModal) closeCustomShortcutModal();
   });
@@ -14048,6 +14146,8 @@ if (typeof globalThis !== 'undefined') {
     regenerateMessage: regenerateMessage,
     onMessagesClick: onMessagesClick,
     buildContext: buildContext,
+    summarizePending: summarizePending,
+    summarizeChunk: summarizeChunk,
     /* v1.4.0: 장면 그리기 · 아카이브 · 전자책 */
     ILLUST_MODELS: ILLUST_MODELS,
     DEFAULT_ILLUST_MODEL: DEFAULT_ILLUST_MODEL,
@@ -14192,6 +14292,7 @@ if (typeof globalThis !== 'undefined') {
     relDetailHtml: relDetailHtml,
     parsePovContent: parsePovContent,
     selectPovContext: selectPovContext,
+    povLineForMessage: povLineForMessage,
     buildPovPrompt: buildPovPrompt,
     buildPovMessages: buildPovMessages,
     povCostText: povCostText,
@@ -14250,6 +14351,15 @@ if (typeof globalThis !== 'undefined') {
     onCustomShortcutSave: onCustomShortcutSave,
     deleteCustomShortcutFlow: deleteCustomShortcutFlow,
     onCustomShortcutListClick: onCustomShortcutListClick,
+    /* v1.9.4: 단축키 반영 모드 */
+    CUSTOM_SHORTCUT_PERSIST_DEFAULT: false,
+    normalizeCustomShortcutPersist: normalizeCustomShortcutPersist,
+    isPersistShortcutTag: isPersistShortcutTag,
+    isStoryShortcutMessage: isStoryShortcutMessage,
+    shortcutStoryBlockText: shortcutStoryBlockText,
+    messageSceneText: messageSceneText,
+    setCustomShortcutPersist: setCustomShortcutPersist,
+    onCustomShortcutModeClick: onCustomShortcutModeClick,
     buildPovContextBase: buildPovContextBase,
     buildDiaryPrompt: buildDiaryPrompt,
     buildDiaryMessages: buildDiaryMessages,
