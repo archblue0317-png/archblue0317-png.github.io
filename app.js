@@ -10,7 +10,7 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 4;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.10.8';
+var APP_VERSION = '1.10.9';
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
@@ -250,7 +250,8 @@ var DIARY_SYSTEM_PROMPT = `너는 장편 인터랙티브 소설의 '심층 심�
 
 규칙:
 - 반드시 그 인물의 1인칭 시점("나")으로 쓴다. 서술자나 주인공 시점으로 돌아가지 마라.
-- 표면 감정(고마움·호감·설렘 같은 무난한 느낌)에 머물지 마라. 부끄러움, 두려움, 열등감, 자존심의 상처, 무의식 저편에 억눌러 온 질투·집착·욕망까지 — 본인도 차마 입 밖에 못 내는 솔직한 내면을 고백하듯 파고들어 적어라.
+- 표면 감정·대사(고마움·호감·설렘 같은 무난한 느낌)에 머물지 마라. 부끄러움, 두려움, 열등감, 자존심의 상처, 경쟁심, 동경, 풋풋한 호기심 — 또는 작품 설정과 인물의 나이에 걸맞은 깊은 내면까지, 본인도 차마 입 밖에 못 내는 솔직한 속내를 고백하듯 파고들어 적어라.
+- [작품 설정·시나리오 지침]에 인물의 나이나 감정선 수위(예: 어린 시절의 우정·라이벌·풋풋한 호기심 위주, 성숙한 연애·질투·집착 자제)에 관한 규칙이 있으면 그것을 최우선으로 따르며, 지침에 어긋나는 과도한 집착·소유욕·욕망·성인식 연애 감정으로 급발진하지 마라.
 - 그 인물의 성격·특징(traits)과 주인공과의 관계·태도(attitude), 알려진 사실(facts)에 담긴 본질은 절대 무너뜨리지 마라. 오만한 인물은 끝까지 오만하고, 순박한 인물은 순박한 채로 아프다.
 - 그 인물의 말투·어휘·생각 버릇을 살려, 일기장에 혼자 적어 내려가는 듯 생생하게 쓴다.
 - 당신은 자신이 직접 그 자리에 있었거나 주인공에게 직접 들은 사건만 압니다. 당신이 없는 곳에서 주인공이 겪은 일상·다른 사람과 나눈 대화는 절대 알 수 없으며, 지켜본 것처럼 쓰지 마세요.
@@ -10409,6 +10410,16 @@ function povLineForMessage(m) {
   return 'T.' + turn + ' 장면: ' + text;
 }
 
+/* v1.10.9: 긴 지침은 앞·뒤를 함께 남겨(가운데 중략) 나이·감정선 규칙이 처음에 적혀 있든 끝에 덧붙여졌든 읽히게 한다. */
+function scenarioGuideExcerpt(text, max) {
+  var t = String(text == null ? '' : text).trim();
+  var limit = Math.max(40, Number(max) || 1000);
+  if (t.length <= limit) return t;
+  var head = Math.ceil(limit * 0.55);
+  var tail = Math.max(0, limit - head - 8);
+  return t.slice(0, head).replace(/\s+$/, '') + '\n…(중략)…\n' + (tail > 0 ? t.slice(t.length - tail).replace(/^\s+/, '') : '');
+}
+
 /* v1.9.0: buildPovPrompt·buildDiaryPrompt가 함께 쓰는 정보 비대칭 컨텍스트 블록.
    selectPovContext가 고른 ‘이 인물이 마지막으로 마주친 시점(anchorTurn)’까지만 넘긴다. */
 function buildPovContextBase(entity, ctx) {
@@ -10421,6 +10432,21 @@ function buildPovContextBase(entity, ctx) {
   var lines = [];
   lines.push('[작품] ' + (sc.title || '이야기'));
   lines.push('[주인공(플레이어)] ' + personaDisplayName() + (persona.text ? ' — ' + clip(persona.text, 220) : ''));
+  /* v1.10.9: 사용자가 적은 시나리오 지침(세계관·시나리오 프롬프트 · 진행 지침 · 플레이어 고정 메모)을
+     /속마음일기와 POV 속마음도 함께 읽는다. 인물의 나이·감정선 수위 규칙이 여기 있으면 최우선으로 따른다. */
+  var scPrompt = String(sc.systemPrompt == null ? '' : sc.systemPrompt).trim();
+  var scHints = String(sc.generationHints == null ? '' : sc.generationHints).trim();
+  var scNote = String(sc.userNote == null ? '' : sc.userNote).trim();
+  var guideParts = [];
+  if (scPrompt) guideParts.push(scenarioGuideExcerpt(scPrompt, 1000));
+  if (scHints) guideParts.push('[진행 지침] ' + scenarioGuideExcerpt(scHints, 350));
+  if (scNote) guideParts.push('[플레이어 고정 메모] ' + scenarioGuideExcerpt(scNote, 400));
+  if (guideParts.length) {
+    lines.push('');
+    lines.push('[작품 설정·시나리오 지침 — 최우선 준수]');
+    lines.push('아래 지침은 인물의 나이·감정선 수위·관계 표현에 관해 다른 어떤 묘사보다 우선한다.');
+    guideParts.forEach(function (g) { lines.push(g); });
+  }
   var bits = [];
   if (w.date_str) bits.push(w.date_str);
   if (w.time_str) bits.push(w.time_str);
@@ -10508,7 +10534,7 @@ function buildDiaryPrompt(entity, ctx) {
   var basis = anchorTurn > 0
     ? ('T.' + anchorTurn + '에 ' + name + '이(가) 주인공과 마지막으로 함께했던 장면')
     : ('지금 이 순간');
-  lines.push(basis + '을 기준으로, ' + name + '이(가) 차마 입 밖에 내지 못하는 가장 깊은 속마음을 써라. 반드시 ' + name + ' 본인의 1인칭 시점("나") 고백 일기로, ' + name + '의 성격과 태도·말투를 유지한 채, 자신이 직접 그 자리에 있었거나 주인공에게 직접 들은 일만 바탕으로 — 표면 감정(고마움·호감)에 머물지 말고 부끄러움·두려움·열등감·자존심의 상처·무의식 저편에 억눌러 온 질투·집착·욕망까지 솔직하게 파고들어 적어라. 그리고 이 인물의 행동을 움직이는 핵심 내면 동인을 1~2줄 psycheSummary로 압축해, 아래 JSON 형식 하나로만 출력하라: {"diaryText": "...", "psycheSummary": "..."}');
+  lines.push(basis + '을 기준으로, ' + name + '이(가) 차마 입 밖에 내지 못하는 가장 깊은 속마음을 써라. 반드시 ' + name + ' 본인의 1인칭 시점("나") 고백 일기로, ' + name + '의 성격과 태도·말투를 유지한 채, 자신이 직접 그 자리에 있었거나 주인공에게 직접 들은 일만 바탕으로 — 표면 대사 너머의 진짜 속내(부끄러움·두려움·자존심·경쟁심·동경·풋풋한 호기심, 또는 작품 설정과 인물의 나이에 걸맞은 깊은 내면)를 솔직하게 적어라. [작품 설정·시나리오 지침]에 인물의 나이나 감정선 수위(예: 어린 시절의 우정·라이벌·풋풋한 호기심 위주, 성숙한 연애·질투·집착 자제)에 관한 규칙이 있으면 그것을 최우선으로 따르며, 지침에 어긋나는 과도한 집착·소유욕·욕망·성인식 연애 감정으로 급발진하지 마라. 그리고 이 인물의 행동을 움직이는 핵심 내면 동인을 1~2줄 psycheSummary로 압축해, 아래 JSON 형식 하나로만 출력하라: {"diaryText": "...", "psycheSummary": "..."}');
   return lines.join('\n');
 }
 
@@ -17484,6 +17510,7 @@ if (typeof globalThis !== 'undefined') {
     setCustomShortcutPersist: setCustomShortcutPersist,
     onCustomShortcutModeClick: onCustomShortcutModeClick,
     buildPovContextBase: buildPovContextBase,
+    scenarioGuideExcerpt: scenarioGuideExcerpt,
     buildDiaryPrompt: buildDiaryPrompt,
     buildDiaryMessages: buildDiaryMessages,
     parseDiaryContent: parseDiaryContent,
