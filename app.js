@@ -10,7 +10,7 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 4;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.10.11';
+var APP_VERSION = '1.10.12';
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
@@ -2947,7 +2947,10 @@ var state = {
   roomCalShowUndated: false,
   roomCalAdding: false,
   modal: null,
-  loadingOlderBusy: false
+  loadingOlderBusy: false,
+  /* v1.10.12: 🔍 전체 찾기·바꾸기 — 마지막 미리보기 결과와 늦게 도착한 미리보기 무시용 순번 */
+  bulkPreview: null,
+  bulkPreviewSeq: 0
 };
 
 var DOM_IDS = [
@@ -2982,6 +2985,10 @@ var DOM_IDS = [
   'newStorySheet', 'nsTitle', 'nsSubtitle', 'nsSystemPrompt', 'nsPersonaName', 'nsPersonaText', 'nsOpening',
   'nsCoreRules', 'nsGenerationHints', 'btnCreateStory', 'btnCancelNewStory',
   'memorySheet', 'btnSummarize', 'memPending', 'memTabs', 'memBody',
+  /* v1.10.12: 🔍 전체 찾기·바꾸기 (#bulkReplaceModal) */
+  'bulkReplaceModal', 'bulkReplaceSheet', 'btnOpenBulkReplace', 'btnBulkReplaceClose',
+  'bulkFindInput', 'bulkReplaceInput', 'bulkScopeMessages', 'bulkScopeSummaries', 'bulkScopeEntities', 'bulkScopePov',
+  'btnBulkPreview', 'btnBulkReplaceApply', 'bulkPreviewSummary', 'bulkPreviewList',
   'modal', 'modalTitle', 'modalMsg', 'modalInputRow', 'modalInput', 'modalCancel', 'modalOk',
   'toastWrap'
 ];
@@ -9314,6 +9321,406 @@ function closeStatusModal() {
 /* 기존 이름 호환 — 이제 /상태는 대화창에 메시지 2개를 쌓지 않고 팝업만 연다 */
 async function addStatusExchange() {
   return openStatusModal();
+}
+
+/* ============================================================
+   v1.10.12 — 🔍 전체 찾기·바꾸기 (#bulkReplaceModal)
+   지금 보고 있는 이야기(활성 시나리오)의
+   - 대화 본문 (IndexedDB messages 전체 — content · variants[].content · 일기 psycheSummary)
+   - 기억 요약 (state.memory.summaries[].content)
+   - 인물 카드·관계도 (state.memory.entities[] — 이름·별칭·특징·태도·관계·사실·고정 설정·숨은 내면 동인)
+   - 속마음·대나무숲 (povLogs · communityPosts 의 모든 글 텍스트)
+   에서 '찾을 말'을 한 번에 바꾼다. 미리보기에서 영역별 일치 횟수와 문맥 스니펫(최대 5개)을
+   먼저 보여 주고, 실행하면 IndexedDB에 모두 저장한 뒤 본편·기억 UI를 즉시 다시 그린다.
+   ============================================================ */
+
+var BULK_REPLACE_SECTIONS = [
+  { key: 'messages', short: '대화', label: '대화 본문', inputId: 'bulkScopeMessages' },
+  { key: 'summaries', short: '기억 요약', label: '기억 요약', inputId: 'bulkScopeSummaries' },
+  { key: 'entities', short: '인물 카드', label: '인물 카드·관계도', inputId: 'bulkScopeEntities' },
+  { key: 'pov', short: '속마음·대나무숲', label: '속마음·대나무숲', inputId: 'bulkScopePov' }
+];
+var BULK_SNIPPET_TAGS = { messages: '대화', summaries: '기억 요약', entities: '인물 카드', povLogs: '속마음', communityPosts: '대나무숲' };
+var BULK_SNIPPET_MAX = 5;
+var BULK_SNIPPET_RADIUS = 26;
+var BULK_STORES = ['messages', 'summaries', 'entities', 'povLogs', 'communityPosts'];
+
+/* 찾을 말이 문자열 안에 겹치지 않게 몇 번 나오는지 */
+function bulkCountOccurrences(text, find) {
+  if (typeof text !== 'string' || !text || !find) return 0;
+  var n = 0, idx = 0;
+  while ((idx = text.indexOf(find, idx)) !== -1) { n++; idx += find.length; }
+  return n;
+}
+
+/* 정규식 특수문자를 쓰지 않고 split/join으로 안전하게 전체 치환 */
+function bulkReplaceString(text, find, replace) {
+  if (typeof text !== 'string' || !text || !find) return text;
+  if (text.indexOf(find) === -1) return text;
+  return text.split(find).join(replace == null ? '' : String(replace));
+}
+
+/* 매칭 주변 짧은 문맥 스니펫 */
+function bulkSnippetAround(text, find, radius) {
+  if (typeof text !== 'string' || !text || !find) return '';
+  var idx = text.indexOf(find);
+  if (idx < 0) return '';
+  var r = radius == null ? BULK_SNIPPET_RADIUS : radius;
+  var start = Math.max(0, idx - r);
+  var end = Math.min(text.length, idx + find.length + r);
+  var s = text.slice(start, end).replace(/\s+/g, ' ').trim();
+  return (start > 0 ? '…' : '') + s + (end < text.length ? '…' : '');
+}
+
+function bulkMessageWhere(m) {
+  m = m || {};
+  var bits = [];
+  if (m.turnNum != null && m.turnNum !== '') bits.push('T.' + m.turnNum);
+  if (m.kind === 'diary') bits.push('속마음 일기');
+  else if (m.role === 'user') bits.push('내 메시지');
+  else if (m.role === 'assistant') bits.push('답변');
+  return bits.join(' · ') || '메시지';
+}
+
+function bulkSummaryWhere(sm, i) {
+  sm = sm || {};
+  if (sm.fromTurn != null || sm.toTurn != null) {
+    return 'T.' + (sm.fromTurn != null ? sm.fromTurn : '?') + '–' + (sm.toTurn != null ? sm.toTurn : '?');
+  }
+  if (sm.turnRange) return String(sm.turnRange);
+  return '요약 ' + (i + 1);
+}
+
+/* 범위(scope) 안의 모든 텍스트 칸을 모은다 — 미리보기와 실제 치환이 같은 목록을 쓴다 */
+function bulkBuildTargets(data, scope) {
+  data = data || {};
+  scope = scope || {};
+  var out = [];
+  function add(section, where, text, set, owner) {
+    if (typeof text !== 'string' || !text) return;
+    out.push({ section: section, where: where || '', text: text, set: set, owner: owner });
+  }
+
+  if (scope.messages) {
+    (data.messages || []).forEach(function (m) {
+      if (!m || typeof m !== 'object') return;
+      var base = bulkMessageWhere(m);
+      add('messages', base + ' · 본문', m.content, function (v) { m.content = v; }, m);
+      if (Array.isArray(m.variants)) {
+        m.variants.forEach(function (v, i) {
+          if (!v || typeof v.content !== 'string' || !v.content) return;
+          add('messages', base + ' · 다시 생성본' + (i > 0 ? ' ' + (i + 1) : ''), v.content, function (nv) { v.content = nv; }, m);
+        });
+      }
+      add('messages', base + ' · 핵심 내면 동인', m.psycheSummary, function (v) { m.psycheSummary = v; }, m);
+    });
+  }
+
+  if (scope.summaries) {
+    (data.summaries || []).forEach(function (sm, i) {
+      if (!sm || typeof sm !== 'object') return;
+      add('summaries', bulkSummaryWhere(sm, i), sm.content, function (v) { sm.content = v; }, sm);
+    });
+  }
+
+  if (scope.entities) {
+    (data.entities || []).forEach(function (e) {
+      if (!e || typeof e !== 'object') return;
+      var who = String(e.name || '').trim() || '이름 없음';
+      add('entities', who + ' · 이름', e.name, function (v) { e.name = v; }, e);
+      if (Array.isArray(e.aliases)) {
+        e.aliases.forEach(function (a, i) {
+          if (typeof a !== 'string' || !a) return;
+          add('entities', who + ' · 별칭', a, function (v) { e.aliases[i] = v; }, e);
+        });
+      } else if (typeof e.aliases === 'string' && e.aliases) {
+        add('entities', who + ' · 별칭', e.aliases, function (v) { e.aliases = v; }, e);
+      }
+      add('entities', who + ' · 성격·특징', e.traits, function (v) { e.traits = v; }, e);
+      add('entities', who + ' · 관계·태도', e.attitude, function (v) { e.attitude = v; }, e);
+      add('entities', who + ' · 관계', e.relationship, function (v) { e.relationship = v; }, e);
+      if (Array.isArray(e.facts)) {
+        e.facts.forEach(function (f, fi) {
+          if (typeof f !== 'string' || !f) return;
+          add('entities', who + ' · 알려진 사실', f, function (v) { e.facts[fi] = v; }, e);
+        });
+      }
+      add('entities', who + ' · 고정 설정', e.fixedNote, function (v) { e.fixedNote = v; }, e);
+      add('entities', who + ' · 숨은 내면 동인', e.innerPsyche, function (v) { e.innerPsyche = v; }, e);
+    });
+  }
+
+  if (scope.pov) {
+    (data.povLogs || []).forEach(function (rec) {
+      if (!rec || typeof rec !== 'object') return;
+      var who = String(rec.entityName || '').trim() || '인물';
+      if (rec.turn != null && rec.turn !== '') who += ' T.' + rec.turn;
+      add('povLogs', who + ' · 제목', rec.title, function (v) { rec.title = v; }, rec);
+      add('povLogs', who + ' · 본문', rec.content, function (v) { rec.content = v; }, rec);
+      add('povLogs', who + ' · 한 줄 요약', rec.oneLine, function (v) { rec.oneLine = v; }, rec);
+      add('povLogs', who + ' · 핵심 내면 동인', rec.psycheSummary, function (v) { rec.psycheSummary = v; }, rec);
+      add('povLogs', who + ' · 장면', rec.sceneSnippet, function (v) { rec.sceneSnippet = v; }, rec);
+      add('povLogs', who + ' · 소품', rec.itemName, function (v) { rec.itemName = v; }, rec);
+      add('povLogs', who + ' · 인물 이름', rec.entityName, function (v) { rec.entityName = v; }, rec);
+    });
+    (data.communityPosts || []).forEach(function (rec) {
+      if (!rec || typeof rec !== 'object') return;
+      var forum = rec.forumTitle ? String(rec.forumTitle) : '익명 게시판';
+      add('communityPosts', forum + ' · 주제', rec.topic, function (v) { rec.topic = v; }, rec);
+      (rec.posts || []).forEach(function (p, pi) {
+        if (!p || typeof p !== 'object') return;
+        var title = String(p.title || '').trim();
+        var where = '글 ' + (pi + 1) + (title ? ' ' + clip(title, 20) : '');
+        add('communityPosts', where + ' · 제목', p.title, function (v) { p.title = v; }, rec);
+        add('communityPosts', where + ' · 본문', p.body, function (v) { p.body = v; }, rec);
+        (p.comments || []).forEach(function (c, ci) {
+          if (!c || typeof c !== 'object') return;
+          add('communityPosts', where + ' · 댓글 ' + (ci + 1), c.text, function (v) { c.text = v; }, rec);
+          (c.replies || []).forEach(function (r, ri) {
+            if (!r || typeof r !== 'object') return;
+            add('communityPosts', where + ' · 답글 ' + (ci + 1) + '-' + (ri + 1), r.text, function (v) { r.text = v; }, rec);
+          });
+        });
+      });
+    });
+  }
+  return out;
+}
+
+function bulkEmptyCounts() {
+  return { messages: 0, summaries: 0, entities: 0, povLogs: 0, communityPosts: 0, pov: 0 };
+}
+
+/* 미리보기 계획 — 영역별 일치 횟수(counts) · 총 횟수(total) · 문맥 스니펫 최대 5개(snippets) */
+function bulkReplacePreviewPlan(find, data, scope) {
+  find = String(find == null ? '' : find);
+  var res = { find: find, counts: bulkEmptyCounts(), total: 0, snippets: [] };
+  if (!find) return res;
+  var targets = bulkBuildTargets(data, scope);
+  targets.forEach(function (t) {
+    var c = bulkCountOccurrences(t.text, find);
+    if (!c) return;
+    res.counts[t.section] += c;
+    res.total += c;
+    if (res.snippets.length < BULK_SNIPPET_MAX) {
+      res.snippets.push({ section: t.section, where: t.where, text: bulkSnippetAround(t.text, find) });
+    }
+  });
+  res.counts.pov = res.counts.povLogs + res.counts.communityPosts;
+  return res;
+}
+
+/* 실제 치환 — 데이터를 직접 바꾸고, 바뀐 레코드를 DB 저장용 dirty 목록으로 돌려준다 */
+function bulkReplaceApplyToData(find, replace, data, scope) {
+  find = String(find == null ? '' : find);
+  replace = replace == null ? '' : String(replace);
+  var result = bulkReplacePreviewPlan(find, data, scope);
+  var dirty = { messages: [], summaries: [], entities: [], povLogs: [], communityPosts: [] };
+  if (!find || !result.total) return { result: result, dirty: dirty };
+  var targets = bulkBuildTargets(data, scope);
+  targets.forEach(function (t) {
+    if (t.text.indexOf(find) === -1) return;
+    t.set(t.text.split(find).join(replace));
+    var list = dirty[t.section];
+    if (list.indexOf(t.owner) === -1) list.push(t.owner);
+  });
+  return { result: result, dirty: dirty };
+}
+
+function bulkReplaceScopeFromInputs() {
+  var scope = {};
+  BULK_REPLACE_SECTIONS.forEach(function (sec) {
+    var el = dom[sec.inputId];
+    scope[sec.key] = el ? !!el.checked : true;
+  });
+  return scope;
+}
+
+function bulkReplaceScopeAll() {
+  return { messages: true, summaries: true, entities: true, pov: true };
+}
+
+function bulkReplaceDataFromState(messages) {
+  var mem = state.memory || {};
+  return {
+    messages: messages || state.messages || [],
+    summaries: mem.summaries || [],
+    entities: mem.entities || [],
+    povLogs: mem.povLogs || [],
+    communityPosts: state.communityPosts || []
+  };
+}
+
+/* IndexedDB의 이 이야기 전체 메시지 — 화면에 아직 안 불러온 옛 대화까지 포함하고, 화면에만 있는 메시지도 합친다 */
+async function bulkReplaceLoadMessages(sid) {
+  var rows = [];
+  try { rows = (await getAllMessages(sid)) || []; } catch (e) { rows = []; }
+  var seen = {};
+  rows.forEach(function (m) { if (m && m.id != null) seen[m.id] = 1; });
+  (state.messages || []).forEach(function (m) {
+    if (!m) return;
+    if (m.id == null) { rows.push(m); return; }
+    if (!seen[m.id]) { seen[m.id] = 1; rows.push(m); }
+  });
+  return rows;
+}
+
+function bulkPreviewSummaryText(result) {
+  if (!result || !result.find) return '찾을 말을 입력하면 어디에 몇 곳 있는지 먼저 보여 줘요.';
+  var f = clip(result.find, 30);
+  if (!result.total) return '‘' + f + '’와(과) 일치하는 곳이 없어요.';
+  var bits = [];
+  var c = result.counts || {};
+  if (c.messages) bits.push('대화 ' + c.messages + '곳');
+  if (c.summaries) bits.push('기억 요약 ' + c.summaries + '곳');
+  if (c.entities) bits.push('인물 카드 ' + c.entities + '곳');
+  if (c.pov) bits.push('속마음·대나무숲 ' + c.pov + '곳');
+  return bits.join(' · ') + ' (총 ' + result.total + '곳)';
+}
+
+function bulkHighlightSnippetHtml(text, find) {
+  var s = String(text == null ? '' : text);
+  if (!find) return esc(s);
+  return s.split(find).map(function (p) { return esc(p); }).join('<mark>' + esc(find) + '</mark>');
+}
+
+function renderBulkPreview(result) {
+  result = result || { find: '', total: 0, counts: bulkEmptyCounts(), snippets: [] };
+  if (dom.bulkPreviewSummary) dom.bulkPreviewSummary.textContent = bulkPreviewSummaryText(result);
+  if (!dom.bulkPreviewList) return;
+  if (!result.find || !result.total) { dom.bulkPreviewList.innerHTML = ''; return; }
+  var html = '';
+  (result.snippets || []).forEach(function (sn) {
+    html += '<li class="bulk-snippet">' +
+      '<span class="bulk-snippet-tag">' + esc(BULK_SNIPPET_TAGS[sn.section] || '') + '</span>' +
+      (sn.where ? '<span class="bulk-snippet-where">' + esc(sn.where) + '</span>' : '') +
+      '<span class="bulk-snippet-text">' + bulkHighlightSnippetHtml(sn.text, result.find) + '</span></li>';
+  });
+  if (result.total > (result.snippets || []).length) {
+    html += '<li class="bulk-snippet-note">문맥은 최대 ' + BULK_SNIPPET_MAX + '곳까지 보여 줘요. 나머지도 함께 바뀌어요.</li>';
+  }
+  dom.bulkPreviewList.innerHTML = html;
+}
+
+async function bulkReplacePreview(find, opts) {
+  opts = opts || {};
+  find = String(find == null ? '' : find);
+  var seq = (state.bulkPreviewSeq || 0) + 1;
+  state.bulkPreviewSeq = seq;
+  var empty = { find: find, counts: bulkEmptyCounts(), total: 0, snippets: [] };
+  if (!find) {
+    state.bulkPreview = null;
+    if (opts.render !== false) renderBulkPreview(empty);
+    return empty;
+  }
+  var sid = state.activeScenarioId;
+  if (sid == null || !isFinite(Number(sid))) {
+    state.bulkPreview = empty;
+    if (opts.render !== false) renderBulkPreview(empty);
+    return empty;
+  }
+  var scope = opts.scope || bulkReplaceScopeFromInputs();
+  var messages = opts.messages || await bulkReplaceLoadMessages(sid);
+  if (state.bulkPreviewSeq !== seq) return null;   /* 그사이 다른 검색어로 바뀌어 이 결과는 버린다 */
+  var data = bulkReplaceDataFromState(messages);
+  var res = bulkReplacePreviewPlan(find, data, scope);
+  state.bulkPreview = res;
+  if (opts.render !== false) renderBulkPreview(res);
+  return res;
+}
+
+async function bulkReplaceApply(find, replace, opts) {
+  opts = opts || {};
+  find = String(find == null ? '' : find);
+  replace = replace == null ? '' : String(replace);
+  if (!find) { showToast('찾을 말을 입력해 주세요.', '', 2000); return null; }
+  var sid = state.activeScenarioId;
+  if (sid == null || !isFinite(Number(sid))) { showToast('먼저 이야기를 열어 주세요.', ''); return null; }
+  var scope = opts.scope || bulkReplaceScopeFromInputs();
+  var messages = opts.messages || await bulkReplaceLoadMessages(sid);
+  var data = bulkReplaceDataFromState(messages);
+  var out = bulkReplaceApplyToData(find, replace, data, scope);
+  var total = out.result.total;
+  if (!total) {
+    showToast('🔍 ‘' + clip(find, 24) + '’와(과) 일치하는 곳이 없어요.', '', 2600);
+    return out.result;
+  }
+  /* 1) 바뀐 레코드를 IndexedDB에 저장 */
+  for (var s = 0; s < BULK_STORES.length; s++) {
+    var store = BULK_STORES[s];
+    var list = out.dirty[store] || [];
+    for (var i = 0; i < list.length; i++) {
+      try { await dbPut(store, list[i]); } catch (eSave) { console.error('bulk replace 저장 실패', store, eSave); }
+    }
+  }
+  /* 2) 화면 창(state.messages)에도 같은 내용 반영 (DB에서 읽은 사본과 화면 객체가 다를 수 있음) */
+  var changedById = {};
+  (out.dirty.messages || []).forEach(function (m) { if (m && m.id != null) changedById[m.id] = m; });
+  function bulkSyncMsg(target) {
+    if (!target || target.id == null) return;
+    var f = changedById[target.id];
+    if (!f || f === target) return;
+    target.content = f.content;
+    if (f.variants) target.variants = f.variants;
+    if (f.psycheSummary != null) target.psycheSummary = f.psycheSummary;
+  }
+  (state.messages || []).forEach(bulkSyncMsg);
+  if (Array.isArray(state.bookmarks)) state.bookmarks.forEach(bulkSyncMsg);
+  /* 3) 본편·기억·아카이브·대나무숲 UI 즉시 다시 그리기 */
+  bumpRenderCacheEpoch();
+  try { renderMessages(); } catch (eR1) {}
+  try { updateMemBadge(); } catch (eR2) {}
+  try { if (dom.memorySheet && dom.memorySheet.classList && dom.memorySheet.classList.contains('open')) renderMemoryTab(); } catch (eR3) {}
+  try { if (dom.communityModal && !dom.communityModal.hidden) renderCommunityModal(); } catch (eR4) {}
+  try { if (dom.archiveModal && !dom.archiveModal.hidden) renderArchive(); } catch (eR5) {}
+  state.bulkPreview = null;
+  showToast('🔍 ‘' + clip(find, 20) + '’ → ‘' + clip(replace || '삭제', 20) + '’ · 총 ' + total + '곳을 바꿨어요', 'ok', 3600);
+  return out.result;
+}
+
+function openBulkReplaceModal() {
+  if (state.activeScenarioId == null && !state.scenario) { showToast('먼저 이야기를 열어 주세요.', ''); return false; }
+  if (dom.bulkFindInput) dom.bulkFindInput.value = '';
+  if (dom.bulkReplaceInput) dom.bulkReplaceInput.value = '';
+  BULK_REPLACE_SECTIONS.forEach(function (sec) { if (dom[sec.inputId]) dom[sec.inputId].checked = true; });
+  state.bulkPreview = null;
+  state.bulkPreviewSeq = (state.bulkPreviewSeq || 0) + 1;
+  if (dom.bulkPreviewSummary) dom.bulkPreviewSummary.textContent = bulkPreviewSummaryText(null);
+  if (dom.bulkPreviewList) dom.bulkPreviewList.innerHTML = '';
+  closeSheet('settingsSheet');
+  if (dom.bulkReplaceModal) dom.bulkReplaceModal.hidden = false;
+  try { if (dom.bulkFindInput && dom.bulkFindInput.focus) dom.bulkFindInput.focus(); } catch (e) {}
+  return true;
+}
+
+function closeBulkReplaceModal() {
+  if (dom.bulkReplaceModal) dom.bulkReplaceModal.hidden = true;
+  state.bulkPreviewSeq = (state.bulkPreviewSeq || 0) + 1;
+  return true;
+}
+
+var _bulkPreviewTimer = null;
+function scheduleBulkPreview() {
+  if (_bulkPreviewTimer) { try { clearTimeout(_bulkPreviewTimer); } catch (e) {} }
+  _bulkPreviewTimer = setTimeout(function () {
+    _bulkPreviewTimer = null;
+    bulkReplacePreview(dom.bulkFindInput ? dom.bulkFindInput.value : '', { render: true });
+  }, 220);
+}
+
+async function onBulkReplaceApplyClick() {
+  var find = dom.bulkFindInput ? dom.bulkFindInput.value : '';
+  var replace = dom.bulkReplaceInput ? dom.bulkReplaceInput.value : '';
+  if (!find) { showToast('찾을 말을 입력해 주세요.', '', 2000); return null; }
+  var result = await bulkReplaceApply(find, replace);
+  if (result && result.total > 0) {
+    closeBulkReplaceModal();
+    if (dom.bulkFindInput) dom.bulkFindInput.value = '';
+    if (dom.bulkReplaceInput) dom.bulkReplaceInput.value = '';
+    if (dom.bulkPreviewSummary) dom.bulkPreviewSummary.textContent = '';
+    if (dom.bulkPreviewList) dom.bulkPreviewList.innerHTML = '';
+  }
+  return result;
 }
 
 /* ---------------- 💡 추천 대답 ---------------- */
@@ -17339,6 +17746,21 @@ function bindGlobalEvents() {
   if (dom.statusModal) dom.statusModal.addEventListener('click', function (ev) {
     if (ev.target === dom.statusModal) closeStatusModal();
   });
+  /* v1.10.12: 🔍 전체 찾기·바꾸기 — ☰ 설정의 버튼으로 열고, 입력하면 자동 미리보기 */
+  if (dom.btnOpenBulkReplace) dom.btnOpenBulkReplace.addEventListener('click', openBulkReplaceModal);
+  if (dom.btnBulkReplaceClose) dom.btnBulkReplaceClose.addEventListener('click', closeBulkReplaceModal);
+  if (dom.btnBulkPreview) dom.btnBulkPreview.addEventListener('click', function () {
+    bulkReplacePreview(dom.bulkFindInput ? dom.bulkFindInput.value : '', { render: true });
+  });
+  if (dom.btnBulkReplaceApply) dom.btnBulkReplaceApply.addEventListener('click', function () { onBulkReplaceApplyClick(); });
+  if (dom.bulkFindInput) dom.bulkFindInput.addEventListener('input', scheduleBulkPreview);
+  BULK_REPLACE_SECTIONS.forEach(function (sec) {
+    if (dom[sec.inputId]) dom[sec.inputId].addEventListener('change', scheduleBulkPreview);
+  });
+  if (dom.bulkReplaceModal) dom.bulkReplaceModal.addEventListener('click', function (ev) {
+    /* 글을 쓰는 모달 — 배경 탭으로 닫지 않는다(✕·ESC로 닫기) */
+    guardWriteModalBackdrop(ev, dom.bulkReplaceModal);
+  });
   if (dom.setCommunityMainSync) dom.setCommunityMainSync.addEventListener('change', function () {
     setSetting('communityMainSync', dom.setCommunityMainSync.checked);
     if (dom.communityMainSyncToggle) dom.communityMainSyncToggle.checked = dom.setCommunityMainSync.checked;
@@ -17535,6 +17957,7 @@ function bindGlobalEvents() {
     if (dom.ebookModal && !dom.ebookModal.hidden) { closeEbook(); return; }
     if (dom.communityModal && !dom.communityModal.hidden) { closeCommunityModal(); return; }
     if (dom.statusModal && !dom.statusModal.hidden) { closeStatusModal(); return; }
+    if (dom.bulkReplaceModal && !dom.bulkReplaceModal.hidden) { closeBulkReplaceModal(); return; }
     if (dom.archiveModal && !dom.archiveModal.hidden) { closeArchive(); return; }
     if (expandOpen) {
       closeExpandEditor(true); // 작성 중인 글은 #input에 남긴다
@@ -18329,6 +18752,32 @@ if (typeof globalThis !== 'undefined') {
     openStatusModal: openStatusModal,
     closeStatusModal: closeStatusModal,
     addStatusExchange: addStatusExchange,
+    /* v1.10.12: 🔍 전체 찾기·바꾸기 (#bulkReplaceModal) */
+    BULK_REPLACE_SECTIONS: BULK_REPLACE_SECTIONS,
+    BULK_SNIPPET_TAGS: BULK_SNIPPET_TAGS,
+    BULK_SNIPPET_MAX: BULK_SNIPPET_MAX,
+    BULK_STORES: BULK_STORES,
+    bulkCountOccurrences: bulkCountOccurrences,
+    bulkReplaceString: bulkReplaceString,
+    bulkSnippetAround: bulkSnippetAround,
+    bulkMessageWhere: bulkMessageWhere,
+    bulkSummaryWhere: bulkSummaryWhere,
+    bulkBuildTargets: bulkBuildTargets,
+    bulkReplacePreviewPlan: bulkReplacePreviewPlan,
+    bulkReplaceApplyToData: bulkReplaceApplyToData,
+    bulkReplaceScopeFromInputs: bulkReplaceScopeFromInputs,
+    bulkReplaceScopeAll: bulkReplaceScopeAll,
+    bulkReplaceDataFromState: bulkReplaceDataFromState,
+    bulkReplaceLoadMessages: bulkReplaceLoadMessages,
+    bulkPreviewSummaryText: bulkPreviewSummaryText,
+    bulkHighlightSnippetHtml: bulkHighlightSnippetHtml,
+    renderBulkPreview: renderBulkPreview,
+    bulkReplacePreview: bulkReplacePreview,
+    bulkReplaceApply: bulkReplaceApply,
+    openBulkReplaceModal: openBulkReplaceModal,
+    closeBulkReplaceModal: closeBulkReplaceModal,
+    scheduleBulkPreview: scheduleBulkPreview,
+    onBulkReplaceApplyClick: onBulkReplaceApplyClick,
     deleteCommunityPostFlow: deleteCommunityPostFlow,
     archiveCommunityHtml: archiveCommunityHtml,
     loadCommunityPosts: loadCommunityPosts,

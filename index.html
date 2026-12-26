@@ -16,7 +16,7 @@
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
   <title>스토리 스튜디오</title>
-  <link rel="stylesheet" href="style.css?v=50">
+  <link rel="stylesheet" href="style.css?v=51">
 </head>
 <body>
 <div id="app">
@@ -578,13 +578,19 @@
       </div>
     </details>
 
+    <!-- v1.10.12: 🔍 전체 찾기·바꾸기 — 대화·기억 요약·인물 카드·속마음·대나무숲 일괄 치환 -->
+    <div class="bulk-replace-entry">
+      <button id="btnOpenBulkReplace" class="btn" type="button">🔍 전체 찾기·바꾸기</button>
+      <p class="hint">이야기 속 이름·설정 오류를 대화 본문·기억 요약·인물 카드·속마음·대나무숲에서 한 번에 찾아 바꿔요. 바꾸기 전에 미리보기로 어디에 몇 곳 있는지 먼저 확인해요.</p>
+    </div>
+
     <div class="reload-section">
       <button id="btnForceReload" class="btn" type="button">🔄 최신 버전 새로고침</button>
       <p class="hint reload-hint">업데이트가 있을 때 눌러 주세요. 홈 화면 아이콘을 지우지 않아도 서버의 최신 버전을 다시 불러오고, 대화·기억·API 키는 그대로 남아 있어요.</p>
-      <p id="appVersion" class="hint version-caption">버전 v1.10.11</p>
+      <p id="appVersion" class="hint version-caption">버전 v1.10.12</p>
     </div>
 
-    <p class="hint app-info">스토리 스튜디오 v1.10.11 · 정적 GitHub Pages · 외부 CDN 없음<br>API 키·대화·기억은 이 브라우저의 IndexedDB에만 저장됩니다.</p>
+    <p class="hint app-info">스토리 스튜디오 v1.10.12 · 정적 GitHub Pages · 외부 CDN 없음<br>API 키·대화·기억은 이 브라우저의 IndexedDB에만 저장됩니다.</p>
   </div>
 </section>
 
@@ -670,8 +676,39 @@
   </div>
 </div>
 
+<!-- 🔍 전체 찾기·바꾸기 모달 (v1.10.12): 대화·기억 요약·인물 카드·속마음·대나무숲 일괄 치환 -->
+<div id="bulkReplaceModal" hidden>
+  <section id="bulkReplaceSheet" role="dialog" aria-modal="true" aria-label="전체 찾기·바꾸기">
+    <header class="bulk-head">
+      <h2>🔍 전체 찾기·바꾸기</h2>
+      <span class="sheet-spacer"></span>
+      <button id="btnBulkReplaceClose" class="icon-btn sheet-close" type="button" aria-label="닫기">✕</button>
+    </header>
+    <div class="bulk-body">
+      <p class="hint">지금 보고 있는 이야기의 대화 본문·기억 요약·인물 카드·속마음·대나무숲에서 찾을 말을 한 번에 바꿔요. 바꾸기 전에 <b>👀 미리보기</b>로 어디에 몇 곳 있는지 꼭 확인해 주세요.</p>
+      <label class="field"><span>찾을 말</span>
+        <input id="bulkFindInput" type="text" placeholder="예: 님부스 1700" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+      <label class="field"><span>바꿀 말</span>
+        <input id="bulkReplaceInput" type="text" placeholder="예: 코멧 260 (비우면 지워요)" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+      <div class="bulk-scope" role="group" aria-label="대상 범위">
+        <span class="field-label">대상 범위 (지금 이야기 기준)</span>
+        <label class="check-field"><input id="bulkScopeMessages" type="checkbox" checked><span>대화 본문 <em>전체 대화 · 다시 생성본 포함</em></span></label>
+        <label class="check-field"><input id="bulkScopeSummaries" type="checkbox" checked><span>기억 요약 <em>요약 내용</em></span></label>
+        <label class="check-field"><input id="bulkScopeEntities" type="checkbox" checked><span>인물 카드·관계도 <em>이름·별칭·특징·태도·사실·내면</em></span></label>
+        <label class="check-field"><input id="bulkScopePov" type="checkbox" checked><span>속마음·대나무숲 <em>속마음 일기·POV · 익명 게시판</em></span></label>
+      </div>
+      <div class="row bulk-actions">
+        <button id="btnBulkPreview" class="btn" type="button">👀 미리보기</button>
+        <button id="btnBulkReplaceApply" class="btn primary" type="button">🔁 모두 바꾸기</button>
+      </div>
+      <div id="bulkPreviewSummary" class="bulk-preview-summary" aria-live="polite"></div>
+      <ul id="bulkPreviewList" class="bulk-snippet-list"></ul>
+    </div>
+  </section>
+</div>
+
 <div id="toastWrap" aria-live="polite"></div>
 
-<script src="app.js?v=63"></script>
+<script src="app.js?v=64"></script>
 </body>
 </html>
