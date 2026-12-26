@@ -10,7 +10,7 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 4;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.10.1';
+var APP_VERSION = '1.10.2';
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
@@ -5721,7 +5721,13 @@ function parseIllustResponse(data) {
     var m = msg.content.match(/data:image\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+/=]+/);
     if (m) dataUrl = m[0];
   }
-  if (!dataUrl) throw new Error('응답에서 이미지를 찾지 못했어요. 모델이 그림 대신 글만 보냈을 수 있어요. 다시 시도하거나 다른 이미지 모델을 골라 보세요.');
+  if (!dataUrl) {
+    /* v1.10.2: 모델이 거절 사유나 다른 글을 보냈으면 앞부분을 그대로 붙여 원인을 바로 보게 한다 */
+    var notice = '응답에서 이미지를 찾지 못했어요. 모델이 그림 대신 글만 보냈을 수 있어요. 다시 시도하거나 다른 이미지 모델을 골라 보세요.';
+    var reply = String(text || '').replace(/\s+/g, ' ').trim();
+    if (reply) notice += ' 모델 응답: "' + clip(reply, 150) + '"';
+    throw new Error(notice);
+  }
   var usage = data.usage || null;
   return { dataUrl: dataUrl, usage: usage, text: text, finishReason: finishReason };
 }
@@ -5763,10 +5769,14 @@ var HOUSE_HINTS = [
 ];
 
 /* 인물 외모가 드러나는 문장만 남기는 데 쓰는 키워드와, 그림에 넣지 않을 성인 신체 묘사 */
-var ILLUST_LOOK_RE = /(머리|피부|눈매|눈빛|눈동자|눈썹|입술|키가|키는|체구|체형|나이|학년|\d+\s*(?:세|살)|소년|소녀|여자아이|남자아이|여성|남성|여자|남자|얼굴|안경|주근깨|흉터|금발|적발|빨간 머리|갈색 머리|검은 머리|흰 머리|은발|백발|단발|장발|생머리|곱슬|미소|웃는|표정|분위기)/;
+var ILLUST_LOOK_RE = /(머리|피부|눈|이목구비|입술|키|체구|체형|나이|학년|\d+\s*(?:세|살)|소년|소녀|여자아이|남자아이|여성|남성|여자|남자|얼굴|안경|주근깨|흉터|금발|적발|빨간 머리|갈색 머리|검은 머리|흰 머리|은발|백발|단발|장발|생머리|곱슬|미소|웃는|표정|분위기)/;
 var ILLUST_UNSAFE_BODY_RE = /(가슴은|가슴이|가슴 사이즈|엉덩이|허벅지|음모|항문|출렁|살집|알몸|나체|성인 체형|잔털|유두|애무|성관계|볼륨은)/;
 /* v1.4.1: 아동 캐릭터의 그림 프롬프트에서는 성인 시절의 신체 치수·성인 표현 문장을 더 걸러 낸다 */
 var ILLUST_ADULT_SIZE_RE = /(성인|어른|원래\s*만|\d{2,3}\s*cm|\d\s*kg)/;
+/* v1.10.2: 그림에 쓸모없는 비시각 정보(생일·성격·취미·가족·목표 등)는 장면 그림 프롬프트에서 뺀다 */
+var ILLUST_NONVISUAL_RE = /(생일|별자리|혈액형|MBTI|성격|기질|취미|특기|좋아하는|싫어하는|존경하는|가족|부모|형제|자매|목표|비밀|말투|버릇|습관|종교|국적|출신|호칭|역할|임무|지위|서열)/i;
+/* 기숙사·학년·소속만 적은 조각(외모 단어가 없는 것)을 걸러 낼 때 쓰는 외모 키워드 */
+var ILLUST_VISUAL_ONLY_RE = /(머리|피부|눈|이목구비|입술|키|체구|체형|얼굴|안경|주근깨|흉터|금발|적발|단발|장발|생머리|곱슬|미소|웃는|표정|소년|소녀|여자아이|남자아이|여성|남성|여자|남자|\d+\s*(?:세|살))/;
 
 function detectIllustHouses(text) {
   var src = String(text || '');
@@ -5841,6 +5851,7 @@ function condenseIllustScene(answer, maxLen) {
 }
 
 /* 인물 설명(persona·entity traits)을 외모·나이·분위기 문장만 남겨 짧게 압축한다.
+   v1.10.2: 쉼표로 나열된 항목까지 쪼개 생일·성격·취미·가족·목표 같은 비시각 정보와 기숙사·학년만 적은 조각을 뺀다.
    아동이나 어린 학생에게 성인 신체 묘사가 그림 프롬프트로 넘어가지 않도록 걸러 낸다. */
 function condenseIllustCharacter(text, maxLen, opts) {
   opts = opts || {};
@@ -5850,17 +5861,19 @@ function condenseIllustCharacter(text, maxLen, opts) {
   var lines = raw.split(/\n+/);
   var parts = [];
   for (var i = 0; i < lines.length; i++) {
-    var segs = lines[i].split(/\.\s+/);
+    var segs = lines[i].split(/\.\s+|[,，、;；]+/);
     for (var j = 0; j < segs.length; j++) parts.push(segs[j]);
   }
   var out = [];
   var total = 0;
   for (var k = 0; k < parts.length; k++) {
-    var seg = String(parts[k] || '').replace(/^[-•*·\s]+/, '').replace(/\s+/g, ' ').trim().replace(/\.+$/, '');
+    var seg = String(parts[k] || '').replace(/^[-•*·\s]+/, '').replace(/\s+/g, ' ').trim().replace(/[.。]+$/, '');
     if (!seg || seg.length < 2) continue;
     if (ILLUST_UNSAFE_BODY_RE.test(seg)) continue;
     if (opts.dropAdultSize && ILLUST_ADULT_SIZE_RE.test(seg)) continue;
     if (/\d+\s*(?:세|살)/.test(seg) && /(원래|현실|성인|이전)/.test(seg)) continue;
+    if (ILLUST_NONVISUAL_RE.test(seg)) continue;
+    if (/(기숙사|학년|소속)/.test(seg) && !ILLUST_VISUAL_ONLY_RE.test(seg)) continue;
     if (!ILLUST_LOOK_RE.test(seg)) continue;
     if (total + seg.length > limit) {
       var rest = limit - total;
@@ -5870,8 +5883,7 @@ function condenseIllustCharacter(text, maxLen, opts) {
     out.push(seg);
     total += seg.length + 2;
   }
-  var joined = out.join('. ').replace(/\s+/g, ' ').trim();
-  if (!joined) joined = raw.replace(/\s+/g, ' ').trim();
+  var joined = out.join(', ').replace(/\s+/g, ' ').trim();
   return clip(joined, limit);
 }
 
@@ -5889,7 +5901,9 @@ function hayHasEntityName(hay, name) {
   return false;
 }
 
-/* 장면 프롬프트 = 핵심 장면(압축) + 직전 사용자 행동 + 등장인물별 다른 외모 + 나이·기숙사 색 지시 + 화풍 */
+/* 장면 프롬프트 = 핵심 장면(압축) + 등장인물 외모 + 짧은 그림 지침 + 화풍
+   v1.10.2: 직전 플레이어 행동·요약 시차가 있는 world.location·플롯 메모·생일 같은 비시각 정보·긴 영문 부정 규칙을 빼고 간결하게 만든다.
+   (직전 사용자 메시지 prevUserMsg는 받기만 하고 그림 프롬프트에 넣지 않는다) */
 function buildIllustPrompt(msg, prevUserMsg, opts) {
   opts = opts || {};
   var entities = opts.entities || (state.memory && state.memory.entities) || [];
@@ -5897,8 +5911,8 @@ function buildIllustPrompt(msg, prevUserMsg, opts) {
   var world = opts.world || (state.scenario && state.scenario.world) || {};
   var summaries = opts.summaries || (state.memory && state.memory.summaries) || [];
   var answer = String(currentContent(msg || '') || '').trim();
-  var prev = String(prevUserMsg ? currentContent(prevUserMsg) : '').trim();
-  var hay = answer + '\n' + prev;
+  /* v1.10.2: 본문 장면(answer)만 쓴다. 직전 대사·메타 요약이 그림 프롬프트에 섞이지 않게 한다. */
+  var hay = answer;
   var found = [];
   for (var i = 0; i < entities.length; i++) {
     var e = entities[i];
@@ -5918,7 +5932,9 @@ function buildIllustPrompt(msg, prevUserMsg, opts) {
     chars.push(ent);
   });
 
-  /* 최근 요약 2개와 세계 상태(기숙사·장소)도 기숙사 색·나이 단서로만 쓴다 */
+  /* 최근 요약 2개는 기숙사 색·나이 단서로만 쓰고(본문에 출력하지 않음)
+     v1.10.2: world.location은 요약 시차로 현재 장면과 어긋날 수 있어(옛 장소) 그림 프롬프트에 넣지 않는다.
+     장소는 본문 장면 묘사를 그대로 따른다. */
   var recentSummaries = '';
   var sarr = Array.isArray(summaries) ? summaries.slice().sort(function (a, b) { return (a.toTurn || a.id || 0) - (b.toTurn || b.id || 0); }) : [];
   for (var si = Math.max(0, sarr.length - 2); si < sarr.length; si++) recentSummaries += ' ' + String(sarr[si].content || '');
@@ -5927,7 +5943,6 @@ function buildIllustPrompt(msg, prevUserMsg, opts) {
     return [ent.traits || '', Array.isArray(ent.facts) ? ent.facts.join(' ') : ''].join(' ');
   }).join(' ');
   var dormitory = String(world.dormitory || '').trim();
-  var location = String(world.location || '').trim();
 
   /* 기숙사: 플레이어의 기숙사(세계 상태 '기숙사' · 페르소나)는 플레이어에게만, 장면·인물·요약의 기숙사는 인물별로 따로 단서를 붙인다.
      v1.4.0처럼 모든 학생에게 한 기숙사 색을 강제하지 않는다(톰이 슬리데린이라는 이유로 헤일리에게 초록 넥타이를 입히지 않게). */
@@ -5947,21 +5962,12 @@ function buildIllustPrompt(msg, prevUserMsg, opts) {
   var personaHouseNote = playerHouse ? (' · ' + playerHouse.name + ' [' + playerHouse.colorsKo + ']') : '';
 
   var lines = [];
-  lines.push('[장면 일러스트 — 소설 속 한 장면을 그림 한 장으로]');
-  lines.push('아래 장면을 영화 같은 한 컷의 서사 일러스트(그림 한 장)로 그려 주세요. 글자·말풍선·워터마크·테두리는 넣지 마세요. 대사의 내용이 아니라 인물의 행동·표정·자세, 배경·소품, 조명·분위기를 그립니다.');
+  /* 머리말: 긴 문서형 대신 바로 그림 생성을 유도하는 짧은 지시문 (v1.10.2) */
+  lines.push('아래 장면을 그림 한 장으로 그려 주세요. 영화 같은 한 컷의 서사 일러스트로, 글자·말풍선·워터마크 없이 인물의 행동·표정과 배경·소품·조명을 담아 주세요.');
   lines.push('');
 
-  lines.push('[장면 — 핵심 행동·장소·소품]');
+  lines.push('[장면]');
   lines.push(condenseIllustScene(answer, 560) || '(장면 설명 없음)');
-  if (prev) {
-    lines.push('');
-    lines.push('[직전 행동 — 플레이어]');
-    lines.push(condenseIllustScene(prev, 220));
-  }
-  if (location || (dormitory && dormitory !== '미배정')) {
-    lines.push('');
-    lines.push('[배경 단서] ' + [location ? '장소: ' + location : '', dormitory && dormitory !== '미배정' ? '기숙사: ' + dormitory : ''].filter(Boolean).join(' · '));
-  }
 
   if (chars.length || (persona && (persona.name || persona.text))) {
     lines.push('');
@@ -5971,35 +5977,35 @@ function buildIllustPrompt(msg, prevUserMsg, opts) {
       lines.push('- ' + (persona.name || '플레이어') + ' (플레이어' + personaAgeNote + personaHouseNote + '): ' + pDesc);
     }
     chars.forEach(function (ent) {
+      /* facts는 나이·기숙사 단서로만 쓰고 플롯 메모로는 출력하지 않는다 (v1.10.2) */
       var facts = Array.isArray(ent.facts) ? ent.facts.slice(0, 2).join(' / ') : '';
       var entAges = detectIllustAges([ent.traits || '', facts].join(' '));
       var entMinor = entAges.length > 0 && entAges[0] < 18;
       var entHouse = detectIllustHouses([ent.name || '', ent.traits || '', facts].join(' '))[0] || null;
-      var desc = condenseIllustCharacter(ent.traits || '', 220, { dropAdultSize: entMinor }) || clip(String(ent.traits || ''), 220);
-      lines.push('- ' + ent.name + (entHouse ? ' (' + entHouse.name + ' [' + entHouse.colorsKo + '])' : '') + ': ' + (desc || '외모 설명 없음') + (facts ? ' · 메모: ' + clip(String(facts).replace(/\s+/g, ' '), 80) : ''));
+      var desc = condenseIllustCharacter(ent.traits || '', 220, { dropAdultSize: entMinor }) || '외모 설명 없음';
+      lines.push('- ' + ent.name + (entHouse ? ' (' + entHouse.name + ' [' + entHouse.colorsKo + '])' : '') + ': ' + desc);
     });
   }
 
   lines.push('');
-  lines.push('[얼굴·나이·교복 색 — 반드시 지켜요]');
-  lines.push('- 등장인물마다 얼굴형·눈매·코·입술·머리색과 머리 모양·피부톤·체형·나이가 뚜렷하게 달라야 해요. 한 사람의 얼굴을 다른 사람에게 복사하거나 모두 같은 얼굴·같은 머리·같은 옷으로 그리지 마세요. (distinct faces — no clone faces, no copy-pasted face)');
+  lines.push('[그림 지침]');
+  lines.push('- 인물마다 얼굴형·머리·눈·피부톤·체형이 뚜렷하게 달라 보이게 그려 주세요.');
   if (studentAges.length) {
-    lines.push('- 이 장면의 학생 캐릭터는 약 ' + studentAges.join('·') + '세 어린이(초기 청소년)예요. 얼굴·체형·키·옷차림을 그 나이에 맞게 그리세요. 성인(어른) 얼굴·체형으로 그리지 마세요. (children about ' + studentAges.join('/') + ' years old — NOT adults)');
+    lines.push('- 학생들은 약 ' + studentAges.join('·') + '세의 앳된 얼굴과 체형으로 그려 주세요.');
   }
   if (houses.length) {
     var houseLine = houses.map(function (h) { return h.name + '(' + h.en + ') = ' + h.colorsKo + ' [' + h.colorsEn + ']'; }).join(' / ');
-    lines.push('- 기숙사 색: ' + houseLine + '. 각 학생은 자기 기숙사의 넥타이·안감·휘장 색을 입어요.');
+    lines.push('- 기숙사 색: ' + houseLine + '. 각 학생은 자기 기숙사 넥타이·안감 색을 입어요.');
     if (houses.length === 1) {
-      var otherHouse = HOUSE_HINTS.filter(function (h) { return h.name === (houses[0].name !== '슬리데린' ? '슬리데린' : '래번클로'); })[0] || HOUSE_HINTS[0];
-      lines.push('- ' + houses[0].name + ' 학생은 ' + houses[0].colorsKo + '(' + houses[0].colorsEn + ') 넥타이·안감·휘장을 써야 해요. 다른 기숙사 색(예: ' + otherHouse.name + '의 ' + otherHouse.colorsKo + ')으로 바꾸지 마세요.');
+      lines.push('- ' + houses[0].name + ' 학생은 ' + houses[0].colorsKo + ' 넥타이·안감을 써요.');
     } else {
-      lines.push('- 학생마다 자기 기숙사 넥타이 색을 따로 그리세요. 모든 학생에게 같은 색(예: 전부 초록) 넥타이를 입히지 마세요.');
+      lines.push('- 학생마다 자기 기숙사 넥타이 색을 따로 입혀 주세요.');
     }
     if (!playerHouse) {
-      lines.push('- 플레이어의 기숙사는 아직 정해지지 않았어요. 플레이어에게 다른 기숙사 색 넥타이를 단정해 입히지 말고, 플레이어의 옷은 중립적으로 그리세요.');
+      lines.push('- 플레이어의 기숙사는 아직 정해지지 않았어요. 플레이어 옷은 중립적으로 그려 주세요.');
     }
   } else {
-    lines.push('- 모든 학생에게 같은 색 넥타이·같은 교복 색을 똑같이 입히지 말고, 인물마다 외모와 옷차림을 구분해 주세요.');
+    lines.push('- 학생마다 외모와 옷차림·넥타이 색을 다르게 구분해 주세요.');
   }
 
   lines.push('');
