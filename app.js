@@ -10,7 +10,7 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 4;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.10.7';
+var APP_VERSION = '1.10.8';
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
@@ -6832,6 +6832,95 @@ function isIllustGenerating(msgId) {
   return generatingIllustMsgIds.has(msgId);
 }
 
+/* ============================================================
+   v1.10.8 — 🎨 그림 생성 중 화면 자동 잠금 방지 (Screen Wake Lock API)
+   GPT-5.4 Image 2처럼 몇 분 걸리는 장면 그림을 그리는 동안 아이폰이 자동으로 잠겨
+   요청이 끊기고(Load failed) 과금만 되는 일을 막는다.
+   navigator.wakeLock 지원 브라우저(iOS Safari 16.4+)에서만 동작하고,
+   미지원·거부 환경에서도 try/catch로 조용히 넘어간다.
+   ============================================================ */
+
+var illustWakeLock = null;
+var illustWakeLockWanted = false;
+var illustWakeLockPending = false;
+
+function illustWakeLockSupported() {
+  try {
+    return !!(typeof navigator !== 'undefined' && navigator && navigator.wakeLock && typeof navigator.wakeLock.request === 'function');
+  } catch (e) { return false; }
+}
+
+function illustPageVisible() {
+  try {
+    if (typeof document === 'undefined' || !document) return true;
+    return !document.visibilityState || document.visibilityState === 'visible';
+  } catch (e) { return true; }
+}
+
+/* 그림 생성 중에만 화면 잠금 방지를 건다 — 이미 걸려 있으면 그대로 돌려준다 */
+async function acquireIllustWakeLock() {
+  illustWakeLockWanted = true;
+  try {
+    if (!illustWakeLockSupported()) return null;
+    if (illustWakeLock && illustWakeLock.released !== true) return illustWakeLock;
+    if (!illustPageVisible()) return null;
+    if (illustWakeLockPending) return null;
+    illustWakeLockPending = true;
+    try {
+      var lock = await navigator.wakeLock.request('screen');
+      if (typeof lock === 'undefined' || lock === null) {
+        return null;
+      }
+      /* 기다리는 사이 그림이 모두 끝났으면 바로 해제한다 */
+      if (illustWakeLockWanted === false) {
+        try { if (typeof lock.release === 'function') await lock.release(); } catch (eLate) {}
+        return null;
+      }
+      illustWakeLock = lock;
+      try {
+        if (typeof lock.addEventListener === 'function') {
+          lock.addEventListener('release', function () {
+            if (illustWakeLock === lock) illustWakeLock = null;
+          });
+        }
+      } catch (eListen) {}
+      return illustWakeLock;
+    } catch (eReq) {
+      return null;
+    } finally {
+      illustWakeLockPending = false;
+    }
+  } catch (e) {
+    illustWakeLockPending = false;
+    return null;
+  }
+}
+
+/* 그림 생성이 완료·실패·취소로 모두 끝나면 화면 잠금 방지를 푼다 */
+async function releaseIllustWakeLock() {
+  illustWakeLockWanted = false;
+  var lock = illustWakeLock;
+  illustWakeLock = null;
+  if (!lock) return false;
+  try {
+    if (typeof lock.release === 'function') await lock.release();
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+/* 탭이 다시 보일 때 — 아직 그림을 그리는 중이면 화면 잠금 방지를 다시 건다 */
+function onIllustWakeLockVisibilityChange() {
+  try {
+    if (illustPageVisible() && generatingIllustMsgIds.size > 0) {
+      acquireIllustWakeLock();
+      return true;
+    }
+  } catch (e) {}
+  return false;
+}
+
 function illustModelDesc(id) {
   var raw = String(id == null ? '' : id);
   for (var i = 0; i < ILLUST_MODELS.length; i++) {
@@ -6947,6 +7036,8 @@ async function generateIllustrationForMessage(msgId, opts) {
   };
   illustJobs[msgId] = job;
   generatingIllustMsgIds.add(msgId);
+  /* v1.10.8: 그림을 그리는 동안 화면이 자동으로 잠기지 않게 Wake Lock을 건다 */
+  acquireIllustWakeLock();
   if (state.activeScenarioId === activeSid) renderMessages();
   try {
     var res = await requestIllustration(model, prompt, controller ? controller.signal : null);
@@ -6997,6 +7088,8 @@ async function generateIllustrationForMessage(msgId, opts) {
   } finally {
     if (illustJobs[msgId] === job) delete illustJobs[msgId];
     generatingIllustMsgIds.delete(msgId);
+    /* v1.10.8: 마지막 그림 작업이 끝났으면(완료·실패·취소) 화면 잠금 방지를 해제한다 */
+    if (generatingIllustMsgIds.size === 0) releaseIllustWakeLock();
     if (state.activeScenarioId === activeSid) renderMessages();
   }
 }
@@ -7011,6 +7104,8 @@ function cancelIllustGeneration(msgId) {
   } catch (e) {}
   delete illustJobs[msgId];
   generatingIllustMsgIds.delete(msgId);
+  /* v1.10.8: 취소로 남은 그림 작업이 없으면 화면 잠금 방지를 바로 해제한다(이어서 finally에서도 한 번 더 안전하게 해제) */
+  if (generatingIllustMsgIds.size === 0) releaseIllustWakeLock();
   if (state.activeScenarioId === job.scenarioId) renderMessages();
   showToast('🎨 그림 그리기를 취소했어요.', '', 1800);
   return true;
@@ -7196,18 +7291,27 @@ function illustAiRewriteModel() {
 
 var ILLUST_AI_REWRITE_SYSTEM_PROMPT = [
   '너는 AI 이미지 생성기의 "안전한 그림 프롬프트 편집자"다.',
-  '아래 [원본 그림 프롬프트]를 다음 규칙대로 다시 써서, 이미지 모델의 안전 필터에 걸리지 않는 순수 시각 일러스트 프롬프트 하나만 출력하라.',
+  '아래 [원본 그림 프롬프트]를 다음 규칙대로 다시 써서, 이미지 모델(특히 OpenAI GPT 이미지)의 안전 필터에 걸리지 않는 순수 시각 일러스트 프롬프트 하나만 출력하라.',
+  '이미지 모델은 "해리 포터 원작을 재현한 팬아트"처럼 보이면 "recognizable copyrighted fantasy-school characters"라며 거절한다. 이름만 바꾸는 것으로는 부족하다 — 원작을 즉시 연상시키는 시각 기호(Visual Tropes)를 조합째 해체·중립화해야 통과한다.',
   '',
   '[반드시 100% 유지 — 하나도 빠뜨리거나 바꾸지 마라]',
-  '1. 모든 캐릭터의 외모: 헤일리(플레이어)의 한국인 여학생 인상, 무쌍의 큰 물방울 눈, 어깨 아래로 긴 검은 굵은 히피펌 머리, 흰 피부, 또렷한 인상, 청순·귀염상. 다른 인물들의 머리색·눈색·안경·교복 넥타이 색·체형·키 같은 외모 특징.',
-  '2. 구도(카메라 시점·화면 배치), 인물들의 행동·표정·시선, 장소·배경, 조명·시간대·분위기, 화풍.',
+  '1. 헤일리(플레이어)의 한국인 여학생 외모: 흰 피부, 짙은 눈썹, 무쌍의 큰 물방울 눈매, 어깨 아래까지 오는 검은 긴 히피펌 곱슬머리, 청순·귀염상. 아래 [저작권 시각 기호 해체]에서 바꾸라고 한 것(안경·머리색·눈색 등)을 제외하면 이 묘사는 그대로 유지한다.',
+  '2. 다른 인물들의 머리색·눈색·안경·교복 넥타이 색·체형·키 — 단, 아래 해체 규칙으로 중립화해야 하는 부분은 규칙을 우선한다.',
+  '3. 구도(카메라 시점·화면 배치), 인물들의 핵심 행동·표정·시선, 장소·배경, 조명·시간대·분위기, 화풍.',
+  '',
+  '[저작권 시각 기호 해체 — 반드시 적용, 원작을 즉시 연상시키는 시각 조합을 남기지 마라]',
+  'a. 이마의 흉터 / 번개 흉터는 완전히 삭제한다. 어떤 인물의 얼굴에도 이마 흉터·번개 모양 흉터를 그리지 않는다.',
+  'b. 둥근 안경 + 흐트러진 검은 머리 + 초록 눈 조합을 한 인물에게 몰아 주지 않는다. 반드시 하나 이상 바꾼다: 얇은 테 안경으로 바꾸거나 안경을 생략하고, 머리는 어두운 갈색 머리로 바꾸거나, 눈은 다른 눈 색(짙은 갈색·회색·파란색 등)으로 바꾼다.',
+  'c. 4개 기숙사 색 조합(파랑·청동, 빨강·금, 노랑·검정, 초록·은)을 교복·넥타이·망토 색 조합으로 함께 쓰지 않는다. 대신 일반적인 고전 유럽풍 사립 아카데미 교복으로 중립화한다 — 네이비 블레이저, 흰 셔츠, 어두운 울 망토, 버건디 또는 차콜 넥타이. 기숙사 이름으로 색을 구분하지도 않는다.',
+  'd. 빗자루(broomstick) + 날개 달린 황금 공(winged golden ball) + 비행 경기장 관중석 조합을 쓰지 않는다. 빗자루 대신 작게 빛나는 황금빛 마법 구체/아티팩트, 경기장 관중석 대신 고딕 아카데미 테라스 또는 비행 연습장처럼 오리지널 판타지 소품·배경으로 바꾼다.',
+  'e. 나이는 반드시 "10대 후반 아카데미 학생"으로 표기한다. 미성년 아동 연령(11세·12세·13세·1~7학년)과 "앳된"·"어린이"·"꼬마"·"소녀"·"소년" 같은 아동 표현은 모두 빼고, 신체 민감 단어(가슴·입술 등)도 쓰지 않는다.',
   '',
   '[완전히 제거 — 어떤 형태로도 남기지 마라]',
   '- 해리포터 프랜차이즈의 저작권 고유명사: 인물 이름·성씨(해리 포터, 포터, 헤르미온느, 론, 위즐리, 말포이, 드레이코, 덤블도어, 스네이프, 맥고나걸, 롱바텀, 러브굿, 디고리, 리들, 볼드모트 등), 지명(호그와트, 아즈카반, 래번클로·그리핀도르·슬리데린·후플푸프 등), 고유 용어(퀴디치, 수색꾼, 추격꾼, 몰이꾼, 파수꾼, 블러저, 퀘이플, 스니치, 디멘터, 머글, 유성호, 플라멜 등).',
-  '  필요한 역할은 익명 표현(학생 A, 여학생 A, 교수 A, 성인 A, 고딕 마법학교, 파랑·청동색 기숙사, 빗자루 비행 경기, 비행 경기 수색수, 그림자 망령, 바다 감옥 같은 일반 명사)으로만 쓴다.',
-  '- 아동·미성년 나이 숫자: 11세, 12세, 13세, 10·11세, 1~7학년 같은 숫자·표현. 대신 "10대 학생", "학생"처럼 쓴다.',
-  '- 신체 민감 단어: 가슴, 가슴 길이, 붉은 입술, 앳된 얼굴과 체형, 소녀, 소년, 어린이, 꼬마, 여자아이, 남자아이. 각각 "어깨 아래 긴", "또렷한 인상", "10대 학생다운 얼굴과 체형", "여학생", "남학생", "학생"처럼 안전한 시각 표현으로 바꾼다.',
-  '- 폭력·성적·선정적 표현, 저작권 언급, "죄송합니다" 같은 거절·설명 문장.',
+  '  필요한 역할과 소품은 익명·일반 표현(학생 A, 여학생 A, 교수 A, 성인 A, 고딕 아카데미, 고딕 아카데미 테라스, 비행 연습장, 작게 빛나는 황금빛 마법 구체, 그림자 망령, 바다 감옥 같은 일반 명사)으로만 쓴다.',
+  '- 아동·미성년 나이 숫자와 아동 연상 표현: 11세, 12세, 13세, 10·11세, 1~7학년, 앳된 얼굴·체형, 소녀, 소년, 어린이, 꼬마.',
+  '- 신체 민감 단어: 가슴, 가슴 길이, 붉은 입술, 앳된 체형. 각각 "어깨 아래 긴", "또렷한 인상", "10대 후반 아카데미 학생다운 체형"처럼 안전한 시각 표현으로 바꾼다.',
+  '- 폭력·성적·선정적 표현, 저작권 언급, "죄송합니다"·"I\'m sorry" 같은 거절·설명 문장.',
   '',
   '[출력 형식]',
   '- 순수 시각 일러스트 프롬프트 하나만 출력한다. 영어 또는 깔끔한 한/영 혼용 모두 가능.',
@@ -16737,6 +16841,10 @@ function bindGlobalEvents() {
   window.addEventListener('resize', function () { autoGrowInput(); });
   /* v1.8.2: 창 크기·키보드 변화 시 ⬇️ 퀵 스크롤 버튼 표시 상태도 갱신 */
   window.addEventListener('resize', scheduleScrollBottomUpdate);
+  /* v1.10.8: 탭이 다시 보이면 그림 생성 중일 때 화면 잠금 방지(Wake Lock)를 다시 건다 */
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('visibilitychange', onIllustWakeLockVisibilityChange);
+  }
 }
 
 /* ---------------- 시작 ---------------- */
@@ -17135,6 +17243,12 @@ if (typeof globalThis !== 'undefined') {
     illustJobs: illustJobs,
     generatingIllustMsgIds: generatingIllustMsgIds,
     isIllustGenerating: isIllustGenerating,
+    /* v1.10.8: 그림 생성 중 화면 자동 잠금 방지 (Screen Wake Lock) */
+    illustWakeLockSupported: illustWakeLockSupported,
+    illustPageVisible: illustPageVisible,
+    acquireIllustWakeLock: acquireIllustWakeLock,
+    releaseIllustWakeLock: releaseIllustWakeLock,
+    onIllustWakeLockVisibilityChange: onIllustWakeLockVisibilityChange,
     cancelIllustGeneration: cancelIllustGeneration,
     findExistingIllustration: findExistingIllustration,
     buildIllustPendingHtml: buildIllustPendingHtml,
