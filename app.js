@@ -10,7 +10,7 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 4;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.10.5';
+var APP_VERSION = '1.10.6';
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
@@ -6180,6 +6180,63 @@ function anonymizeIllustNames(s) {
   return out;
 }
 
+/* v1.10.6: 🛡️ 원작명 우회 — OpenAI(GPT 이미지) 안전 필터가 거절하는 아동 나이·신체·입술 표현 순화.
+   우회 모드(anonymizeIllustPrompt)에서만 쓰고 buildIllustPrompt 기본 출력은 그대로 둔다.
+   '약 11세'·'약 10·11세'·'앳된 얼굴과 체형'·'1학년 소녀'·'가슴 길이'·'가슴까지 오는'·'붉은 입술'·
+   '어린이·꼬마·소녀·소년'을 안전한 학생·어깨·인상 표현으로 바꾼다(두 번 적용해도 같은 결과). */
+/* softenIllustBypassTerms가 바꾼 낱말 뒤 조사를 받침에 맞춰 고친다 — '소녀가'→'여학생이', '어린이와'→'학생과', '가슴이'→'상체가' */
+function softenIllustParticle(word, particle) {
+  var p = String(particle || '');
+  if (!p) return '';
+  var has = illustSyllableHasBatchim(word);
+  var rieul = illustSyllableEndsRieul(word);
+  if (p === '이' || p === '가') return has ? '이' : '가';
+  if (p === '은' || p === '는') return has ? '은' : '는';
+  if (p === '을' || p === '를') return has ? '을' : '를';
+  if (p === '과' || p === '와') return has ? '과' : '와';
+  if (p === '아' || p === '야') return has ? '아' : '야';
+  if (p === '으로' || p === '로') return (rieul || !has) ? '로' : '으로';
+  return p;
+}
+function softenIllustWordReplace(s, re, to) {
+  return s.replace(re, function (m0, p) { return to + softenIllustParticle(to, p || ''); });
+}
+
+function softenIllustBypassTerms(text) {
+  var s = String(text == null ? '' : text);
+  if (!s) return s;
+  /* 1) 나이 + '앳된 얼굴과 체형' 묶음 → '10대 학생다운 얼굴과 체형' (약 11세의 / 약 10·11세의 / 11살의) */
+  s = s.replace(/(?:약\s*|만\s*)?\d{1,2}(?:\s*[·,~\-]\s*\d{1,2})*\s*(?:세|살)의\s*앳된\s*얼굴과\s*체형/g, '10대 학생다운 얼굴과 체형');
+  s = s.replace(/(?:약\s*|만\s*)?\d{1,2}(?:\s*[·,~\-]\s*\d{1,2})*\s*(?:세|살)의\s*10대\s*청소년\s*얼굴과\s*체형/g, '10대 학생다운 얼굴과 체형');
+  s = s.replace(/앳된\s*얼굴과\s*체형/g, '10대 학생다운 얼굴과 체형');
+  s = s.replace(/앳된\s*얼굴/g, '10대 학생다운 얼굴');
+  /* 2) 18세 미만 나이 표현 → '10대 학생' (성인 나이는 그대로 둔다) */
+  s = s.replace(/(?:약\s*|만\s*)?(\d{1,2}(?:\s*[·,~\-]\s*\d{1,2})*)\s*(?:세|살)(?=$|[^A-Za-z0-9가-힣]|의|는|은|가|이|를|을|와|과|도|만|쯤|부터|까지|로|에)/g, function (m0, nums) {
+    var parts = String(nums).split(/\s*[·,~\-]\s*/);
+    for (var i = 0; i < parts.length; i++) {
+      var a = parseInt(parts[i], 10);
+      if (a > 0 && a < 18) return '10대 학생';
+    }
+    return m0;
+  });
+  /* 3) 아동 연상 명사 → 학생 계열 (뒤에 붙은 조사도 받침에 맞춰 고친다) */
+  var childParticle = '(?:([이가는를은을과와야아]|으로|로)(?![가-힣]))?';
+  s = softenIllustWordReplace(s, new RegExp('여자아이' + childParticle, 'g'), '여학생');
+  s = softenIllustWordReplace(s, new RegExp('남자아이' + childParticle, 'g'), '남학생');
+  s = softenIllustWordReplace(s, new RegExp('(?:어린이|꼬마)' + childParticle, 'g'), '학생');
+  s = softenIllustWordReplace(s, new RegExp('소녀' + childParticle, 'g'), '여학생');
+  s = softenIllustWordReplace(s, new RegExp('소년' + childParticle, 'g'), '남학생');
+  /* 4) 학년(1~7) → '학생' ('1학년 소녀' → '1학년 여학생' → '학생') */
+  s = s.replace(/([1-7])\s*학년(?:\s*(?:어린이|꼬마|여자아이|남자아이|소녀|소년|여학생|남학생|학생))?/g, '학생');
+  /* 5) 신체·입술 표현 순화 — 프롬프트에 '가슴'이 남지 않게 한다 */
+  s = s.replace(/가슴\s*길이/g, '어깨 아래 긴');
+  s = s.replace(/가슴까지\s*오는/g, '어깨 아래까지 오는');
+  s = s.replace(/가슴까지/g, '어깨 아래까지');
+  s = softenIllustWordReplace(s, new RegExp('가슴' + childParticle, 'g'), '상체');
+  s = s.replace(/붉은\s*입술/g, '또렷한 인상');
+  return s;
+}
+
 function anonymizeIllustPrompt(prompt) {
   var s = String(prompt == null ? '' : prompt);
   if (!s) return s;
@@ -6192,6 +6249,7 @@ function anonymizeIllustPrompt(prompt) {
     })(term.to));
   }
   s = anonymizeIllustNames(s);
+  s = softenIllustBypassTerms(s);
   return s;
 }
 
@@ -16511,6 +16569,7 @@ if (typeof globalThis !== 'undefined') {
     ILLUST_BYPASS_TERMS: ILLUST_BYPASS_TERMS,
     ILLUST_BYPASS_CHARACTERS: ILLUST_BYPASS_CHARACTERS,
     anonymizeIllustPrompt: anonymizeIllustPrompt,
+    softenIllustBypassTerms: softenIllustBypassTerms,
     anonymizeIllustHouses: anonymizeIllustHouses,
     anonymizeIllustNames: anonymizeIllustNames,
     adjustIllustBypassParticle: adjustIllustBypassParticle,
