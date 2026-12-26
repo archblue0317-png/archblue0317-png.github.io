@@ -10,7 +10,7 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 4;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.10.10';
+var APP_VERSION = '1.10.11';
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
@@ -256,7 +256,8 @@ var DIARY_SYSTEM_PROMPT = `너는 장편 인터랙티브 소설의 '심층 심�
 - 그 인물의 말투·어휘·생각 버릇을 살려, 일기장에 혼자 적어 내려가는 듯 생생하게 쓴다.
 - 당신은 자신이 직접 그 자리에 있었거나 주인공에게 직접 들은 사건만 압니다. 당신이 없는 곳에서 주인공이 겪은 일상·다른 사람과 나눈 대화는 절대 알 수 없으며, 지켜본 것처럼 쓰지 마세요.
 - 4~6문단의 깊이 있는 분량. 문단 사이는 빈 줄로 구분한다.
-- 출력은 반드시 아래 JSON 객체 하나만: {"diaryText": "(심층 일기 본문)", "psycheSummary": "(이 인물의 행동을 움직이는 핵심 내면 동인 1~2줄 요약)"}
+- 일기 날짜(diaryDate)는 [일기 날짜] 안내를 따른다. 다른 시대에 사는 인물이면 본편 연도가 아니라 그 인물 자신의 시간대 연도로 적는다. 일기장에 적는 작중 날짜를 "YYYY.MM.DD" 형식으로 적는다.
+- 출력은 반드시 아래 JSON 객체 하나만: {"diaryText": "(심층 일기 본문)", "psycheSummary": "(이 인물의 행동을 움직이는 핵심 내면 동인 1~2줄 요약)", "diaryDate": "(이 일기장에 적는 작중 날짜, 예: 1992.04.26)"}
 - psycheSummary는 본편에서 이 인물의 행동·대사·미묘한 반응 밑바닥에 흐를 가장 핵심적인 내면 동인을 1~2줄로 압축한다.
 - 코드 펜스·설명·인사 없이 JSON만 출력한다.`;
 
@@ -8278,10 +8279,12 @@ function openArchive(tab, opts) {
       if (state.archiveTab === 'bookmarks' && dom.archiveModal && !dom.archiveModal.hidden) renderArchive();
     });
   }
-  /* v1.10.10: 🖼️ 장면 앨범은 전체 대화의 날짜 캐시를 채워 옛 그림도 학년을 매긴다 */
-  if (state.archiveTab === 'album') {
+  /* v1.10.10: 🖼️ 장면 앨범은 전체 대화의 날짜 캐시를 채워 옛 그림도 학년을 매긴다
+     v1.10.11: 👁️ 속마음 탭도 같은 캐시로 옛 일기·속마음의 작중 날짜를 찾는다 */
+  if (state.archiveTab === 'album' || state.archiveTab === 'pov') {
+    var archiveDateTab = state.archiveTab;
     loadAlbumMessageDates().then(function (cache) {
-      if (cache && state.archiveTab === 'album' && dom.archiveModal && !dom.archiveModal.hidden) renderArchive();
+      if (cache && (state.archiveTab === 'album' || state.archiveTab === 'pov') && state.archiveTab === archiveDateTab && dom.archiveModal && !dom.archiveModal.hidden) renderArchive();
     });
   }
   return true;
@@ -8388,10 +8391,12 @@ function onArchiveClick(e) {
         if (state.archiveTab === 'bookmarks' && dom.archiveModal && !dom.archiveModal.hidden) renderArchive();
       });
     }
-    /* v1.10.10: 🖼️ 장면 앨범 탭은 전체 대화의 날짜 캐시를 채워 옛 그림도 학년을 매긴다 */
-    if (state.archiveTab === 'album') {
+    /* v1.10.10: 🖼️ 장면 앨범 탭은 전체 대화의 날짜 캐시를 채워 옛 그림도 학년을 매긴다
+       v1.10.11: 👁️ 속마음 탭도 같은 캐시로 옛 일기·속마음의 작중 날짜를 찾는다 */
+    if (state.archiveTab === 'album' || state.archiveTab === 'pov') {
+      var tabDateKind = state.archiveTab;
       loadAlbumMessageDates().then(function (cache) {
-        if (cache && state.archiveTab === 'album' && dom.archiveModal && !dom.archiveModal.hidden) renderArchive();
+        if (cache && state.archiveTab === tabDateKind && dom.archiveModal && !dom.archiveModal.hidden) renderArchive();
       });
     }
     return;
@@ -10836,8 +10841,31 @@ function buildDiaryPrompt(entity, ctx) {
   var basis = anchorTurn > 0
     ? ('T.' + anchorTurn + '에 ' + name + '이(가) 주인공과 마지막으로 함께했던 장면')
     : ('지금 이 순간');
-  lines.push(basis + '을 기준으로, ' + name + '이(가) 차마 입 밖에 내지 못하는 가장 깊은 속마음을 써라. 반드시 ' + name + ' 본인의 1인칭 시점("나") 고백 일기로, ' + name + '의 성격과 태도·말투를 유지한 채, 자신이 직접 그 자리에 있었거나 주인공에게 직접 들은 일만 바탕으로 — 표면 대사 너머의 진짜 속내(부끄러움·두려움·자존심·경쟁심·동경·풋풋한 호기심, 또는 작품 설정과 인물의 나이에 걸맞은 깊은 내면)를 솔직하게 적어라. [작품 설정·시나리오 지침]에 인물의 나이나 감정선 수위(예: 어린 시절의 우정·라이벌·풋풋한 호기심 위주, 성숙한 연애·질투·집착 자제)에 관한 규칙이 있으면 그것을 최우선으로 따르며, 지침에 어긋나는 과도한 집착·소유욕·욕망·성인식 연애 감정으로 급발진하지 마라. 그리고 이 인물의 행동을 움직이는 핵심 내면 동인을 1~2줄 psycheSummary로 압축해, 아래 JSON 형식 하나로만 출력하라: {"diaryText": "...", "psycheSummary": "..."}');
+  lines.push(basis + '을 기준으로, ' + name + '이(가) 차마 입 밖에 내지 못하는 가장 깊은 속마음을 써라. 반드시 ' + name + ' 본인의 1인칭 시점("나") 고백 일기로, ' + name + '의 성격과 태도·말투를 유지한 채, 자신이 직접 그 자리에 있었거나 주인공에게 직접 들은 일만 바탕으로 — 표면 대사 너머의 진짜 속내(부끄러움·두려움·자존심·경쟁심·동경·풋풋한 호기심, 또는 작품 설정과 인물의 나이에 걸맞은 깊은 내면)를 솔직하게 적어라. [작품 설정·시나리오 지침]에 인물의 나이나 감정선 수위(예: 어린 시절의 우정·라이벌·풋풋한 호기심 위주, 성숙한 연애·질투·집착 자제)에 관한 규칙이 있으면 그것을 최우선으로 따르며, 지침에 어긋나는 과도한 집착·소유욕·욕망·성인식 연애 감정으로 급발진하지 마라. 그리고 이 인물의 행동을 움직이는 핵심 내면 동인을 1~2줄 psycheSummary로 압축해, 아래 JSON 형식 하나로만 출력하라: {"diaryText": "...", "psycheSummary": "...", "diaryDate": "YYYY.MM.DD"}');
+  /* v1.10.11: 일기 날짜 — 이 인물 자신의 시간대 연도로 적게 안내(톰 리들처럼 다른 시대의 인물) */
+  var dateGuide = diaryPromptDateLine(entity, anchorTurn);
+  if (dateGuide) {
+    lines.push('');
+    lines.push(dateGuide);
+  }
   return lines.join('\n');
+}
+
+/* v1.10.11: /속마음일기 프롬프트에 넣는 [일기 날짜] 안내 — 인물의 고유 시간대(연도 오프셋)를 계산해 diaryDate로 적게 한다 */
+function diaryPromptDateLine(entity, anchorTurn) {
+  var baseYear = STORY_DEFAULT_YEAR;
+  try { baseYear = illustGradeBaseYear(); } catch (e) {}
+  var era = entityStoryEraInfo(entity, baseYear);
+  var turnDate = storyDatePartsFromMessageTurn(anchorTurn);
+  if (!turnDate) turnDate = storyDatePartsFromWorldDate();
+  if (!turnDate) return '';
+  var mainText = storyDateDotText(turnDate);
+  if (era && era.offset) {
+    var moved = adjustStoryDateToEntityEra(turnDate, era);
+    var eraBaseYear = era.baseYear + era.offset;
+    return '[일기 날짜 — 이 인물 자신의 시간대] 이 인물은 본편 시간대(' + era.baseYear + '년)와 다른 시대, ' + era.eraYear + '년 무렵의 인물이다(연도 오프셋 ' + (era.offset > 0 ? '+' : '') + era.offset + '년 · 단서: ' + era.marker + '). 일기장에 적는 날짜(diaryDate)는 본편 날짜 ' + mainText + '가 아니라 이 인물의 시간대 날짜 ' + storyDateDotText(moved) + '로 적어라(현재 이야기 연도 ' + moved.year + '년 · 저 연도 ' + eraBaseYear + '년). 본편 연도(' + turnDate.year + '년)를 그대로 쓰지 마라. 예: "diaryDate": "' + storyDateDotText(moved) + '"';
+  }
+  return '[일기 날짜] 일기장에 적는 날짜(diaryDate)는 이 장면의 작중 날짜 ' + mainText + '로 적어라. 예: "diaryDate": "' + mainText + '"';
 }
 
 function buildPovMessages(entity, ctx) {
@@ -10917,8 +10945,9 @@ function salvageDiaryJson(raw) {
   if (!s || s.indexOf('"diaryText"') === -1) return null;
   var d = extractDiaryJsonField(s, 'diaryText');
   var p = extractDiaryJsonField(s, 'psycheSummary');
+  var dd = extractDiaryJsonField(s, 'diaryDate');
   if (!d && !p) return null;
-  return { diaryText: normalizeDiaryText(d), psycheSummary: normalizeDiaryText(p).replace(/\n+/g, ' ').trim() };
+  return { diaryText: normalizeDiaryText(d), psycheSummary: normalizeDiaryText(p).replace(/\n+/g, ' ').trim(), diaryDate: dd };
 }
 
 /* DB에 이미 저장된 속마음일기 원문(깨진 {"diaryText": ...} JSON · 리터럴 \n\n)을 화면 표시용으로 정리 */
@@ -10967,21 +10996,23 @@ function cleanStoredDiaryPsyche(raw, fallback) {
    반환: { diaryText, psycheSummary } */
 function parseDiaryContent(raw) {
   var text = String(raw == null ? '' : raw).replace(/\r\n?/g, '\n').trim();
-  if (!text) return { diaryText: '', psycheSummary: '' };
+  if (!text) return { diaryText: '', psycheSummary: '', diaryDate: '' };
   /* ① JSON 형식 */
   var j = extractJson(text);
   if (j && typeof j === 'object' && !Array.isArray(j)) {
     var dRaw = j.diaryText != null ? j.diaryText : (j.diary != null ? j.diary : (j.text != null ? j.text : (j.body != null ? j.body : j.content)));
     var pRaw = j.psycheSummary != null ? j.psycheSummary : (j.psyche != null ? j.psyche : (j.summary != null ? j.summary : (j.coreDriver != null ? j.coreDriver : j.innerPsyche)));
+    var ddRaw = j.diaryDate != null ? j.diaryDate : (j.storyDate != null ? j.storyDate : (j.date != null ? j.date : ''));
     var d = String(dRaw == null ? '' : dRaw).trim();
     var p = String(pRaw == null ? '' : pRaw).trim();
-    if (d || p) return { diaryText: normalizeDiaryText(d || text), psycheSummary: clip(normalizeDiaryText(p).replace(/\n+/g, ' '), 320) };
+    var dd = String(ddRaw == null ? '' : ddRaw).trim();
+    if (d || p) return { diaryText: normalizeDiaryText(d || text), psycheSummary: clip(normalizeDiaryText(p).replace(/\n+/g, ' '), 320), diaryDate: dd };
   }
   /* ①-b v1.10.7: JSON이 잘리거나 내부 따옴표 때문에 extractJson이 실패해도 "diaryText" 문자열만 안전하게 추출 · 리터럴 \n → 실제 줄바꿈 */
   if (text.indexOf('"diaryText"') !== -1) {
     var salvaged = salvageDiaryJson(text);
     if (salvaged && (salvaged.diaryText || salvaged.psycheSummary)) {
-      return { diaryText: salvaged.diaryText || normalizeDiaryText(text), psycheSummary: clip(salvaged.psycheSummary || '', 320) };
+      return { diaryText: salvaged.diaryText || normalizeDiaryText(text), psycheSummary: clip(salvaged.psycheSummary || '', 320), diaryDate: String(salvaged.diaryDate || '').trim() };
     }
   }
   /* ② 구분자·라벨 폴백 (예: '🧠 핵심 내면 동인: ...' / '[심리 요약] ...') */
@@ -11003,7 +11034,7 @@ function parseDiaryContent(raw) {
     }
     if (val) {
       var before = lines.slice(0, i).join('\n').trim();
-      return { diaryText: normalizeDiaryText(before || text), psycheSummary: clip(val, 320) };
+      return { diaryText: normalizeDiaryText(before || text), psycheSummary: clip(val, 320), diaryDate: '' };
     }
   }
   /* ③ '---' 구분선 폴백 */
@@ -11011,14 +11042,14 @@ function parseDiaryContent(raw) {
     if (/^\s*(?:---+|===+|___+)\s*$/.test(lines[s])) {
       var body2 = lines.slice(0, s).join('\n').trim();
       var tail = lines.slice(s + 1).join(' ').replace(/\s+/g, ' ').trim();
-      if (body2 && tail) return { diaryText: normalizeDiaryText(body2), psycheSummary: clip(tail, 320) };
+      if (body2 && tail) return { diaryText: normalizeDiaryText(body2), psycheSummary: clip(tail, 320), diaryDate: '' };
       break;
     }
   }
   /* ④ 평문 폴백: 본문 전체 + 마지막 줄을 요약으로 */
   var lastLine = '';
   for (var q = lines.length - 1; q >= 0; q--) { if (lines[q].trim()) { lastLine = lines[q].trim(); break; } }
-  return { diaryText: normalizeDiaryText(text), psycheSummary: clip(lastLine, 300) };
+  return { diaryText: normalizeDiaryText(text), psycheSummary: clip(lastLine, 300), diaryDate: '' };
 }
 
 /* v1.9.0: 인물의 현재 숨은 내면 동인(문자열 또는 객체) */
@@ -11140,7 +11171,7 @@ function renderPovDrawerHtml(log, entity, open, opts) {
     : (log.title || (name + '의 속마음 · T.' + (log.turn || 0)));
   var refNote = (log.currentTurn && log.currentTurn > (log.turn || 0))
     ? '<span class="pov-ref">현재 T.' + log.currentTurn + ' · 마지막 대면 T.' + (log.turn || 0) + ' 기준</span>' : '';
-  var when = formatStoryDate(log.createdAt);
+  var when = povDisplayWhen(log, entity);
   var preview = povLogPreviewLine(log, 72);
   var bodyId = scope + '-pov-body-' + log.id;
   var act = scope === 'archive' ? 'archive-pov-toggle' : 'toggle';
@@ -11228,7 +11259,7 @@ function renderPovCardHtml(log, entity) {
     return '<p' + (i === 0 ? ' class="pov-first"' : '') + '>' + safe + '</p>';
   }).join('');
   var tone = relationshipTone(entity);
-  var when = formatStoryDate(log.createdAt);
+  var when = povDisplayWhen(log, entity);
   var cost = povCostText(log.costUsd);
   var meta = [modelLabel(log.model), cost].filter(Boolean).join(' · ');
   var refNote = (log.currentTurn && log.currentTurn > (log.turn || 0))
@@ -11336,6 +11367,13 @@ function openPovModal(entityId, opts) {
   if (dom.povModal) dom.povModal.hidden = false;
   if (document.documentElement && document.documentElement.classList) document.documentElement.classList.add('pov-open');
   renderPovModal();
+  /* v1.10.11: 전체 대화 날짜 캐시가 아직 없으면 채운 뒤 속마음 카드의 작중 날짜를 다시 그린다 */
+  if (!(state.albumDateCache && state.albumDateCache.sid === state.activeScenarioId && state.albumDateCache.loaded)) {
+    var povCacheSid = state.activeScenarioId;
+    loadAlbumMessageDates().then(function (cache) {
+      if (cache && state.activeScenarioId === povCacheSid && state.povEntityId === eid && dom.povModal && !dom.povModal.hidden) renderPovModal();
+    });
+  }
   return true;
 }
 
@@ -11392,11 +11430,15 @@ async function generatePovForEntity(entityId, opts) {
     /* v1.5.1: 기록의 기준 턴은 전체 최신 턴이 아니라 이 인물과 마지막으로 마주친 턴 */
     var turn = (ctx && ctx.anchorTurn) ? ctx.anchorTurn : currentTurn;
     var name = entityDisplayName(entity) || entity.name || '인물';
+    /* v1.10.11: 속마음 기록에도 작중 날짜(인물 시간대 보정 포함)를 저장 */
+    var povStoryDate = null;
+    try { povStoryDate = resolveGeneratedDiaryStoryDate(turn, parsed.body || raw, '', entity); } catch (eSd) {}
     var rec = {
       scenarioId: state.activeScenarioId,
       entityId: entity.id,
       entityName: name,
       turn: turn,
+      anchorTurn: turn,
       currentTurn: currentTurn,
       createdAt: nowIso(),
       model: state.settings.model,
@@ -11409,7 +11451,9 @@ async function generatePovForEntity(entityId, opts) {
       itemId: (around && state.povContextItemId != null) ? state.povContextItemId : null,
       sceneSnippet: ctx.snippet || '',
       content: parsed.body || raw,
-      oneLine: parsed.oneLine || ''
+      oneLine: parsed.oneLine || '',
+      storyDate: povStoryDate ? povStoryDate.korean : '',
+      storyDateKey: povStoryDate ? povStoryDate.key : ''
     };
     rec.id = await dbAdd('povLogs', rec);
     if (!Array.isArray(state.memory.povLogs)) state.memory.povLogs = [];
@@ -12292,6 +12336,321 @@ function formatDiaryWhen(iso) {
   return d.getFullYear() + '.' + p(d.getMonth() + 1) + '.' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
 }
 
+/* ============================================================
+   v1.10.11 — 📅 속마음일기·속마음 카드 작중 날짜 자동 표시 · 인물별 시간대(연도 오프셋)
+   · 새 일기는 diaryDate/storyDate/storyDateKey를 저장하고, 옛 일기는 턴 → 대화 메시지 날짜 캐시에서 찾는다.
+   · 인물 카드·일기 본문·시나리오 설정에 본편과 뚜렷이 다른 고유 시대 연도(예: 1938년 · 53년 전)가 있으면
+     월·일은 유지하고 연도만 그 인물의 시간대로 평행 이동한다(1992.04.26 → 1939.04.26).
+   ============================================================ */
+var STORY_ERA_MIN_OFFSET = 10;    /* 본편 기준 연도와 이만큼 이상 차이 나면 다른 시대 연도로 본다 */
+var STORY_ERA_MAX_OFFSET = 2000;  /* 너무 먼 연도(예: 1000년)는 무시 */
+
+function storyDateDotText(parts) {
+  if (!parts || !parts.year || !parts.month || !parts.day) return '';
+  return String(parts.year) + '.' + storyDatePad2(parts.month) + '.' + storyDatePad2(parts.day);
+}
+
+function storyDateKoreanText(parts) {
+  if (!parts || !parts.year || !parts.month || !parts.day) return '';
+  return parts.year + '년 ' + parts.month + '월 ' + parts.day + '일';
+}
+
+function storyDateWithYear(parts, fallbackYear) {
+  if (!parts) return null;
+  var y = parseInt(parts.year, 10);
+  if (!(y >= 1000 && y <= 2999)) y = parseInt(fallbackYear, 10);
+  if (!(y >= 1000 && y <= 2999)) return null;
+  var mo = parseInt(parts.month, 10), d = parseInt(parts.day, 10);
+  if (!(mo >= 1 && mo <= 12) || !(d >= 1 && d <= 31)) return null;
+  return { year: y, month: mo, day: d };
+}
+
+/* 글에서 본편과 뚜렷이 다른 고유 시대 연도(1938년 · 53년 전)를 찾는다.
+   여러 해가 있으면 가장 이른 고유 연도를 본편 기준 연도에 대응시킨다(1938 입학 ↔ 1991 시작 → -53년). */
+function storyEraFromText(text, baseYear) {
+  var s = String(text == null ? '' : text);
+  if (!s.trim()) return null;
+  var base = parseInt(baseYear, 10);
+  if (!(base >= 1000 && base <= 2999)) base = STORY_DEFAULT_YEAR;
+  var years = [];
+  var reY = /(?:^|[^\d])(\d{4})\s*년/g, m;
+  while ((m = reY.exec(s))) {
+    var y = parseInt(m[1], 10);
+    if (!(y >= 1000 && y <= 2999)) continue;
+    var after = s.slice(reY.lastIndex, reY.lastIndex + 8);
+    if (/^\s*(?:생|출생)|^\s*(?:에\s*)?태어/.test(after)) continue;  /* 출생 연도는 시대 기준에서 제외 */
+    if (years.indexOf(y) === -1) years.push(y);
+  }
+  /* '1938.09' · '1938-09' 같은 점·하이픈 표기도 연도 단서로 본다 */
+  var reDot = /(?:^|[^\d])(\d{4})[.\-]\d{1,2}(?:[.\-]\d{1,2})?(?!\d)/g;
+  while ((m = reDot.exec(s))) {
+    var yd = parseInt(m[1], 10);
+    if (yd >= 1000 && yd <= 2999 && years.indexOf(yd) === -1) years.push(yd);
+  }
+  var eraYears = years.filter(function (v) { return Math.abs(v - base) >= STORY_ERA_MIN_OFFSET; });
+  if (eraYears.length) {
+    eraYears.sort(function (a, b) { return a - b; });
+    var eraYear = eraYears[0];
+    var off = eraYear - base;
+    if (Math.abs(off) >= STORY_ERA_MIN_OFFSET && Math.abs(off) <= STORY_ERA_MAX_OFFSET) {
+      return { offset: off, eraYear: eraYear, baseYear: base, source: 'era-year', marker: eraYear + '년' };
+    }
+  }
+  var reAgo = /(?:^|[^\d])(\d{1,3})\s*년\s*(전|뒤|후)/g;
+  var ago = null;
+  while ((m = reAgo.exec(s))) {
+    var n = parseInt(m[1], 10);
+    if (!(n >= STORY_ERA_MIN_OFFSET && n <= STORY_ERA_MAX_OFFSET)) continue;
+    var o2 = (m[2] === '전') ? -n : n;
+    if (!ago) ago = { offset: o2, eraYear: base + o2, baseYear: base, source: 'years-ago', marker: n + '년 ' + m[2] };
+  }
+  return ago;
+}
+
+/* 인물의 고유 시간대 단서가 담긴 인물 카드 글 (traits·attitude·facts·직접 입력한 연도 필드) */
+function storyEraTextOfEntity(entity) {
+  if (!entity) return '';
+  var parts = [];
+  [entity.eraYear, entity.storyYear, entity.era, entity.timeEra].forEach(function (v) {
+    if (v != null && String(v).trim()) parts.push(String(v));
+  });
+  parts.push(entity.name, entity.traits, entity.attitude);
+  if (Array.isArray(entity.facts)) parts = parts.concat(entity.facts);
+  return parts.filter(function (x) { return x != null && String(x).trim(); }).join('\n');
+}
+
+/* 시나리오 설정 글 중 이 인물 이름이 나오는 줄만 모은다 */
+function storyEraScenarioTextForEntity(entity) {
+  var sc = (typeof state !== 'undefined' && state && state.scenario) || null;
+  if (!sc || !entity) return '';
+  var names = [];
+  var full = '';
+  try { full = entityDisplayName(entity) || ''; } catch (e) {}
+  if (full) names.push(full);
+  var rawName = String(entity.name || '').trim();
+  if (rawName && names.indexOf(rawName) === -1) names.push(rawName);
+  var shortName = rawName.split(/\s+/)[0];
+  if (shortName && shortName.length >= 2 && names.indexOf(shortName) === -1) names.push(shortName);
+  if (!names.length) return '';
+  var w = sc.world || {};
+  var hay = [sc.title, sc.subtitle, sc.systemPrompt, sc.generationHints, sc.userNote,
+    w.location, w.dormitory, w.mystery_clues, w.changed_past].filter(function (x) { return x != null && String(x).trim(); }).join('\n');
+  if (!hay) return '';
+  var out = [];
+  hay.split(/[\n。;]+/).forEach(function (ln) {
+    var line = String(ln || '').trim();
+    if (!line) return;
+    for (var i = 0; i < names.length; i++) {
+      if (names[i] && line.indexOf(names[i]) !== -1) { out.push(line); return; }
+    }
+  });
+  return out.join('\n');
+}
+
+/* 인물의 고유 시간대(연도 오프셋) — 인물 카드 → 시나리오 설정의 인물 언급 줄 순으로 찾는다 */
+function entityStoryEraInfo(entity, baseYear) {
+  if (!entity) return null;
+  var base = parseInt(baseYear, 10);
+  if (!(base >= 1000 && base <= 2999)) {
+    try { base = illustGradeBaseYear(); } catch (e) { base = STORY_DEFAULT_YEAR; }
+  }
+  var info = storyEraFromText(storyEraTextOfEntity(entity), base);
+  if (info) return info;
+  return storyEraFromText(storyEraScenarioTextForEntity(entity), base);
+}
+
+/* 본편 시간대 날짜를 인물의 시간대로 평행 이동 — 이미 인물 시대 연도권이면 그대로 둔다 */
+function adjustStoryDateToEntityEra(parts, era) {
+  if (!parts || !era || !era.offset) return parts;
+  var base = era.baseYear || STORY_DEFAULT_YEAR;
+  var eraStart = base + era.offset;
+  if (parts.year >= eraStart - 2 && parts.year <= eraStart + 20) return parts;
+  var shifted = parts.year + era.offset;
+  if (!(shifted >= 1000 && shifted <= 2999)) return parts;
+  return { year: shifted, month: parts.month, day: parts.day };
+}
+
+function storyDatePartsFromRecordFields(rec) {
+  if (!rec) return null;
+  var fb = STORY_DEFAULT_YEAR;
+  try { fb = storyBaseYear((state && state.scenario) || null, (state && state.messages) || []); } catch (e) { fb = STORY_DEFAULT_YEAR; }
+  var cands = [rec.storyDateKey, rec.storyDate, rec.diaryDate];
+  for (var i = 0; i < cands.length; i++) {
+    var raw = cands[i];
+    if (raw == null || !String(raw).trim()) continue;
+    var p = parseStoryDateKey(raw) || parseStoryDateParts(raw);
+    p = storyDateWithYear(p, fb);
+    if (p) return p;
+  }
+  return null;
+}
+
+/* 턴 번호 → 그 턴 또는 직전 가장 가까운 턴의 작중 날짜 (전체 대화 날짜 캐시 우선) */
+function storyDatePartsFromMessageTurn(turn) {
+  var t = parseInt(turn, 10);
+  if (!(t > 0)) return null;
+  try {
+    var ctx = illustAlbumDateContext();
+    if (ctx && ctx.turnDates) {
+      var d = nearestTurnStoryDate(ctx.turnDates, t);
+      if (d) return { year: d.year, month: d.month, day: d.day };
+    }
+  } catch (e) {}
+  try {
+    var msgs = (state && state.messages) || [];
+    var key = nearestTurnDateKey(turnDateKeyMap(msgs, state.scenario), t);
+    if (key) return parseStoryDateKey(key);
+  } catch (e2) {}
+  return null;
+}
+
+function storyDatePartsFromWorldDate() {
+  var sc = (state && state.scenario) || null;
+  var w = (sc && sc.world) || {};
+  var s = w.date_str != null ? String(w.date_str) : '';
+  if (!s.trim()) return null;
+  var p = parseStoryDateParts(s);
+  return storyDateWithYear(p, storyBaseYear(sc, (state && state.messages) || []));
+}
+
+/* 글 속에 적힌 전체 날짜들 (예: '1938년 12월 25일' · '1939.04.26') */
+function storyDatesInText(text) {
+  var s = String(text == null ? '' : text);
+  var out = [];
+  var re1 = /(\d{4})\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일/g, m;
+  while ((m = re1.exec(s))) {
+    var p1 = storyDateWithYear({ year: m[1], month: m[2], day: m[3] }, 0);
+    if (p1) out.push({ year: p1.year, month: p1.month, day: p1.day, index: m.index, head: m.index < 80 });
+  }
+  var re2 = /(?:^|[^\d])(\d{4})[.\-/](\d{1,2})[.\-/](\d{1,2})(?!\d)/g;
+  while ((m = re2.exec(s))) {
+    var p2 = storyDateWithYear({ year: m[1], month: m[2], day: m[3] }, 0);
+    if (p2 && !out.some(function (d) { return d.year === p2.year && d.month === p2.month && d.day === p2.day && Math.abs(d.index - m.index) <= 2; })) {
+      out.push({ year: p2.year, month: p2.month, day: p2.day, index: m.index, head: m.index < 80 });
+    }
+  }
+  out.sort(function (a, b) { return a.index - b.index; });
+  return out;
+}
+
+function storyDateEraZoneFromText(text, era) {
+  if (!era || !era.offset) return null;
+  var list = storyDatesInText(text);
+  var eraStart = (era.baseYear || STORY_DEFAULT_YEAR) + era.offset;
+  for (var i = 0; i < list.length; i++) {
+    if (list[i].year >= eraStart - 2 && list[i].year <= eraStart + 20) return list[i];
+  }
+  return null;
+}
+
+function storyDateFirstFromText(text) {
+  var list = storyDatesInText(text);
+  if (!list.length) return null;
+  for (var i = 0; i < list.length; i++) if (list[i].head) return list[i];
+  return list[0];
+}
+
+/* 일기·속마음 기록의 작중 날짜:
+   저장 메타(storyDate/storyDateKey/diaryDate) → (인물 시대 날짜면) 일기 본문 날짜 → 턴/메시지 날짜 캐시
+   → 본문의 첫 전체 날짜 → 세계관 date_str 순. 인물 시간대가 다르면 연도만 평행 이동한다. */
+function diaryStoryDateInfo(rec, entity) {
+  if (!rec) return null;
+  var ent = entity || null;
+  if (!ent && rec.entityId != null) {
+    var recEid = parseInt(rec.entityId, 10);
+    if (isFinite(recEid)) { try { ent = findEntityById(recEid); } catch (e) {} }
+  }
+  if (!ent && rec.entityName) { try { ent = findEntityByName(rec.entityName); } catch (e2) {} }
+  var baseYear = STORY_DEFAULT_YEAR;
+  try { baseYear = illustGradeBaseYear(); } catch (e3) { baseYear = STORY_DEFAULT_YEAR; }
+  var content = String(rec.content == null ? '' : rec.content);
+  if (rec.kind === 'diary' || rec.deep || looksLikeDiaryJson(content)) {
+    try { content = cleanStoredDiaryText(content).diaryText || content; } catch (e4) {}
+  }
+  var era = entityStoryEraInfo(ent, baseYear) || storyEraFromText(content, baseYear);
+  var parts = storyDatePartsFromRecordFields(rec);
+  var source = parts ? 'stored' : '';
+  if (!parts && era) {
+    var bodyEra = storyDateEraZoneFromText(content, era);
+    if (bodyEra) { parts = bodyEra; source = 'diary-text'; }
+  }
+  if (!parts) {
+    var turn = (rec.anchorTurn != null && rec.anchorTurn !== '') ? rec.anchorTurn
+      : ((rec.turnNum != null && rec.turnNum !== '') ? rec.turnNum
+      : ((rec.turn != null && rec.turn !== '') ? rec.turn : rec.aroundTurn));
+    var tparts = storyDatePartsFromMessageTurn(turn);
+    if (tparts) { parts = tparts; source = 'turn'; }
+  }
+  if (!parts) {
+    var bodyDate = storyDateFirstFromText(content);
+    if (bodyDate) { parts = bodyDate; source = 'diary-text'; }
+  }
+  if (!parts) {
+    var wparts = storyDatePartsFromWorldDate();
+    if (wparts) { parts = wparts; source = 'world'; }
+  }
+  if (!parts) return null;
+  parts = adjustStoryDateToEntityEra(parts, era);
+  if (!(parts.year >= 1000 && parts.year <= 2999)) return null;
+  return {
+    year: parts.year, month: parts.month, day: parts.day,
+    key: storyDateKeyOf(parts.year, parts.month, parts.day),
+    text: storyDateDotText(parts), korean: storyDateKoreanText(parts),
+    source: source, era: era || null
+  };
+}
+
+/* 대화창 심층 일기 카드 날짜 — 작중 날짜 우선, 정말 찾을 수 없을 때만 현실 작성 시각(createdAt) 폴백 */
+function diaryDisplayWhen(rec, entity) {
+  var info = diaryStoryDateInfo(rec, entity);
+  if (info && info.text) return info.text;
+  return formatDiaryWhen(rec && rec.createdAt);
+}
+
+/* POV 서랍·속마음 카드 날짜 — 작중 날짜 우선, 정말 찾을 수 없을 때만 현실 작성 날짜(YYYY.MM.DD) 폴백 */
+function povDisplayWhen(log, entity) {
+  var info = diaryStoryDateInfo(log, entity);
+  if (info && info.text) return info.text;
+  return formatStoryDate(log && log.createdAt);
+}
+
+/* 새로 만든 일기·속마음 기록에 저장할 작중 날짜 — AI diaryDate(검증) → 인물 시간대 → 턴/세계관 날짜 */
+function resolveGeneratedDiaryStoryDate(anchorTurn, diaryText, diaryDateRaw, entity) {
+  var baseYear = STORY_DEFAULT_YEAR;
+  try { baseYear = illustGradeBaseYear(); } catch (e) { baseYear = STORY_DEFAULT_YEAR; }
+  var era = entityStoryEraInfo(entity, baseYear) || storyEraFromText(diaryText || '', baseYear);
+  var base = (era && era.baseYear) ? era.baseYear : baseYear;
+  var nowYear = (new Date()).getFullYear();
+  var dd = null, valid = false;
+  if (diaryDateRaw) {
+    dd = storyDateWithYear(parseStoryDateParts(String(diaryDateRaw)), 0);
+    if (dd) {
+      /* 현실 날짜(예: 2026년)를 작중 날짜로 착각하지 않게 거른다 */
+      var looksRealNow = Math.abs(dd.year - nowYear) <= 1 && Math.abs(dd.year - base) >= STORY_ERA_MIN_OFFSET;
+      if (looksRealNow) dd = null;
+    }
+  }
+  if (dd) {
+    if (era && era.offset) {
+      var eraStart = base + era.offset;
+      var inEra = dd.year >= eraStart - 2 && dd.year <= eraStart + 20;
+      var nearMain = Math.abs(dd.year - base) <= 12;
+      if (inEra || nearMain) { dd = adjustStoryDateToEntityEra(dd, era); valid = true; }
+    } else if (Math.abs(dd.year - base) <= 12) {
+      valid = true;
+    } else if (Math.abs(dd.year - base) >= STORY_ERA_MIN_OFFSET && Math.abs(dd.year - nowYear) > 1) {
+      valid = true;
+    }
+  }
+  if (!valid) {
+    var info = diaryStoryDateInfo({ content: diaryText || '', anchorTurn: anchorTurn, turnNum: anchorTurn, kind: 'diary' }, entity);
+    if (info) { dd = { year: info.year, month: info.month, day: info.day }; valid = true; }
+  }
+  if (!valid || !dd) return null;
+  var out = adjustStoryDateToEntityEra(dd, era);
+  return { year: out.year, month: out.month, day: out.day, key: storyDateKeyOf(out.year, out.month, out.day), korean: storyDateKoreanText(out), text: storyDateDotText(out), era: era || null };
+}
+
 function diaryAvatarHtml(ent, name) {
   var h = avatarBadgeHtml((ent && ent.name) || name || '', { entity: ent || null, extraClass: 'diary-avatar' });
   return String(h).replace(/ role="button" tabindex="0"/g, '').replace(/ data-avatar-view="[^"]*"/g, '');
@@ -12302,7 +12661,7 @@ function renderDiaryCardInner(m) {
   var ent = (m && m.entityId != null) ? findEntityById(m.entityId) : null;
   if (!ent && m && m.entityName) { try { ent = findEntityByName(m.entityName); } catch (e) {} }
   var name = (ent && (entityDisplayName(ent) || ent.name)) || (m && m.entityName) || '인물';
-  var when = formatDiaryWhen(m && m.createdAt);
+  var when = diaryDisplayWhen(m, ent);
   var av = activeVariant(m);
   var costUsd = (m && m.costUsd != null) ? m.costUsd : (av && av.costUsd != null ? av.costUsd : null);
   var model = (m && m.model) || (av && av.model) || '';
@@ -12372,7 +12731,7 @@ async function generateDeepDiaryForEntity(entityId, opts) {
   var anchorTurn = (ctx && ctx.anchorTurn) ? ctx.anchorTurn : maxTurn();
 
   var dmsg = {
-    scenarioId: sid, turnNum: anchorTurn, role: 'system', kind: 'diary',
+    scenarioId: sid, turnNum: anchorTurn, anchorTurn: anchorTurn, role: 'system', kind: 'diary',
     entityId: entity.id, entityName: name,
     content: '', diaryPending: true, psycheSummary: '',
     createdAt: ts, model: model,
@@ -12408,11 +12767,19 @@ async function generateDeepDiaryForEntity(entityId, opts) {
     var promptTokens = (usage && usage.prompt_tokens != null && isFinite(Number(usage.prompt_tokens))) ? Number(usage.prompt_tokens) : null;
     var completionTokens = (usage && usage.completion_tokens != null && isFinite(Number(usage.completion_tokens))) ? Number(usage.completion_tokens) : null;
     var currentTurn = maxTurn();
+    /* v1.10.11: 일기 카드에 표시할 작중 날짜 — AI diaryDate(인물 자신의 시간대) 우선, 없으면 턴/세계관 날짜 + 인물 시간대 보정 */
+    var diaryDateInfo = resolveGeneratedDiaryStoryDate(anchorTurn, diaryText, parsed.diaryDate || '', entity);
 
     dmsg.content = diaryText;
     dmsg.psycheSummary = psycheSummary;
     dmsg.diaryPending = false;
     dmsg.currentTurn = currentTurn;
+    dmsg.anchorTurn = anchorTurn;
+    if (diaryDateInfo) {
+      dmsg.storyDate = diaryDateInfo.korean;
+      dmsg.storyDateKey = diaryDateInfo.key;
+      if (parsed.diaryDate) dmsg.diaryDate = String(parsed.diaryDate).trim().slice(0, 40);
+    }
     dmsg.costUsd = costUsd;
     dmsg.promptTokens = promptTokens;
     dmsg.completionTokens = completionTokens;
@@ -12422,12 +12789,14 @@ async function generateDeepDiaryForEntity(entityId, opts) {
 
     var rec = {
       scenarioId: sid, entityId: entity.id, entityName: name,
-      turn: anchorTurn, currentTurn: currentTurn, createdAt: nowIso(),
+      turn: anchorTurn, anchorTurn: anchorTurn, currentTurn: currentTurn, createdAt: nowIso(),
       model: model, costUsd: costUsd, promptTokens: promptTokens, completionTokens: completionTokens,
       title: '📔 ' + name + '의 심층 속마음 일기 · T.' + anchorTurn,
       aroundTurn: 0, itemName: '', sceneSnippet: ctx.snippet || '',
-      content: diaryText, oneLine: '', psycheSummary: psycheSummary, deep: true, source: 'slash-diary', messageId: dmsg.id
+      content: diaryText, oneLine: '', psycheSummary: psycheSummary, deep: true, source: 'slash-diary', messageId: dmsg.id,
+      storyDate: diaryDateInfo ? diaryDateInfo.korean : '', storyDateKey: diaryDateInfo ? diaryDateInfo.key : ''
     };
+    if (diaryDateInfo && parsed.diaryDate) rec.diaryDate = String(parsed.diaryDate).trim().slice(0, 40);
     rec.id = await dbAdd('povLogs', rec);
     if (!Array.isArray(state.memory.povLogs)) state.memory.povLogs = [];
     state.memory.povLogs.push(rec);
@@ -17856,6 +18225,24 @@ if (typeof globalThis !== 'undefined') {
     entityMentionedInText: entityMentionedInText,
     selectInnerPsycheEntities: selectInnerPsycheEntities,
     formatDiaryWhen: formatDiaryWhen,
+    /* v1.10.11: 속마음일기 작중 날짜 표시 · 인물별 시간대(연도 오프셋) */
+    STORY_ERA_MIN_OFFSET: STORY_ERA_MIN_OFFSET,
+    storyDateDotText: storyDateDotText,
+    storyDateKoreanText: storyDateKoreanText,
+    storyEraFromText: storyEraFromText,
+    storyEraTextOfEntity: storyEraTextOfEntity,
+    storyEraScenarioTextForEntity: storyEraScenarioTextForEntity,
+    entityStoryEraInfo: entityStoryEraInfo,
+    adjustStoryDateToEntityEra: adjustStoryDateToEntityEra,
+    storyDatePartsFromRecordFields: storyDatePartsFromRecordFields,
+    storyDatePartsFromMessageTurn: storyDatePartsFromMessageTurn,
+    storyDatePartsFromWorldDate: storyDatePartsFromWorldDate,
+    storyDatesInText: storyDatesInText,
+    diaryStoryDateInfo: diaryStoryDateInfo,
+    diaryDisplayWhen: diaryDisplayWhen,
+    povDisplayWhen: povDisplayWhen,
+    resolveGeneratedDiaryStoryDate: resolveGeneratedDiaryStoryDate,
+    diaryPromptDateLine: diaryPromptDateLine,
     renderDiaryCardInner: renderDiaryCardInner,
     renderEventBadgeHtml: renderEventBadgeHtml,
     generateDeepDiaryForEntity: generateDeepDiaryForEntity,
