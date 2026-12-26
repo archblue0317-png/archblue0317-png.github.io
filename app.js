@@ -10,7 +10,7 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 4;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.10.13';
+var APP_VERSION = '1.10.14';
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
@@ -1088,6 +1088,16 @@ function buildSystemPrompt(scenario, settings, memory, related, introText) {
 
   var note = String(scenario.userNote || '').trim();
   if (note) parts.push('\n══════════ [플레이어가 고정해 둔 노트 — 항상 지킨다] ══════════\n' + clip(note, 2500));
+
+  /* v1.10.14: 생일·작중 날짜 기반 현재 나이 — 페르소나 원문·과거 기억에 남은 옛 나이를 덮어쓴다.
+     생일 당일·임박(1~3일)이면 생일 이벤트 블록도 함께 알린다. */
+  var ageDate = storyCurrentDateInfo(scenario, promptMsgs);
+  if (ageDate) {
+    var ageBlock = buildStoryAgePromptBlock(scenario, memory, promptMsgs, { date: ageDate });
+    if (ageBlock) parts.push('\n\n' + ageBlock);
+    var birthdayBlock = buildStoryBirthdayEventBlock(scenario, memory, promptMsgs, { date: ageDate });
+    if (birthdayBlock) parts.push('\n\n' + birthdayBlock);
+  }
 
   var chronicles = (memory.chronicles || []).slice();
   if (chronicles.length) {
@@ -6595,6 +6605,472 @@ function illustAgeOffsetForDate(date, baseYear) {
 }
 
 /* ============================================================
+   v1.10.14 — 🎂 생일·작중 날짜 기반 현재 나이 자동 갱신 & 생일 이벤트
+   · 페르소나·인물 카드의 생일(월·일 또는 생년월일)과 기준 나이('11살' 등),
+     원작 공식 생일(CANON_BIRTHDAYS)을 작중 날짜와 비교해 현재 만 나이를 계산한다.
+   · 출생 연도가 있으면 연도 차이로, 없으면 기준 나이 + 시작일 이후 지나간 생일 횟수로 계산한다.
+   · 생일 정보가 없으면 기존 9월 1일 학년도 기준(illustAgeOffsetForDate)을 폴백으로 쓴다.
+   · 생일 당일·임박(1~3일)인 사람은 본편 프롬프트에 생일 이벤트로 알린다.
+   ============================================================ */
+
+/* 원작 공식 생일만 내장한다(공식 생일이 없는 인물은 지어내지 않는다).
+   year: 0 = 공식 출생 연도가 없는 인물(월·일만으로 생일 이벤트·경과를 계산). */
+var CANON_BIRTHDAYS = [
+  { name: '해리 포터', month: 7, day: 31, year: 1980, aliases: ['해리 포터', '해리포터', '해리'] },
+  { name: '론 위즐리', month: 3, day: 1, year: 1980, aliases: ['론 위즐리', '론'] },
+  { name: '헤르미온느 그레인저', month: 9, day: 19, year: 1979, aliases: ['헤르미온느 그레인저', '헤르미온느'] },
+  { name: '드레이코 말포이', month: 6, day: 5, year: 1980, aliases: ['드레이코 말포이', '드레이코', '말포이'] },
+  { name: '네빌 롱바텀', month: 7, day: 30, year: 1980, aliases: ['네빌 롱바텀', '네빌'] },
+  { name: '지니 위즐리', month: 8, day: 11, year: 1981, aliases: ['지니 위즐리', '지니'] },
+  { name: '프레드 위즐리', month: 4, day: 1, year: 1978, aliases: ['프레드 위즐리', '프레드'] },
+  { name: '조지 위즐리', month: 4, day: 1, year: 1978, aliases: ['조지 위즐리', '조지'] },
+  { name: '퍼시 위즐리', month: 8, day: 22, year: 1976, aliases: ['퍼시 위즐리', '퍼시'] },
+  { name: '루나 러브굿', month: 2, day: 13, year: 1981, aliases: ['루나 러브굿', '루나'] },
+  { name: '톰 리들', month: 12, day: 31, year: 1926, aliases: ['톰 리들', '톰 마볼로 리들', '볼드모트', '볼드모어'] },
+  { name: '세베루스 스네이프', month: 1, day: 9, year: 1960, aliases: ['세베루스 스네이프', '스네이프'] },
+  { name: '루베우스 해그리드', month: 12, day: 6, year: 1928, aliases: ['루베우스 해그리드', '해그리드'] },
+  { name: '리무스 루핀', month: 3, day: 10, year: 1960, aliases: ['리무스 루핀', '루핀', '리무스'] },
+  { name: '시리우스 블랙', month: 11, day: 3, year: 1959, aliases: ['시리우스 블랙', '시리우스'] },
+  { name: '미네르바 맥고나걸', month: 10, day: 4, year: 0, aliases: ['미네르바 맥고나걸', '맥고나걸', '맥고나겔'] },
+  { name: '몰리 위즐리', month: 10, day: 30, year: 0, aliases: ['몰리 위즐리', '몰리'] },
+  { name: '아서 위즐리', month: 2, day: 6, year: 0, aliases: ['아서 위즐리', '아서'] }
+];
+
+/* 원작 공식 생일 사전 조회 — 이름·별칭 정확 일치(끝 괄호 부연 제거: '톰 리들 (과거의 편린)' → '톰 리들') */
+function canonBirthdayForName(name) {
+  var base = '';
+  try { base = stripEntityNameParens(name || ''); } catch (e) { base = String(name || ''); }
+  var key = illustNameKey(base);
+  if (!key) return null;
+  for (var i = 0; i < CANON_BIRTHDAYS.length; i++) {
+    var cb = CANON_BIRTHDAYS[i];
+    if (illustNameKey(cb.name) === key) return { name: cb.name, month: cb.month, day: cb.day, year: cb.year || null, source: 'canon' };
+    for (var j = 0; j < cb.aliases.length; j++) {
+      if (illustNameKey(cb.aliases[j]) === key) return { name: cb.name, month: cb.month, day: cb.day, year: cb.year || null, source: 'canon' };
+    }
+  }
+  return null;
+}
+
+function isValidBirthMonthDay(month, day) {
+  var m = parseInt(month, 10), d = parseInt(day, 10);
+  if (!(m >= 1 && m <= 12) || !(d >= 1 && d <= 31)) return false;
+  /* 2000년은 윤년 — 2월 29일 생일도 허용 */
+  var maxDay = new Date(Date.UTC(2000, m, 0)).getUTCDate();
+  return d <= maxDay;
+}
+
+/* 텍스트에서 생일(생년월일)을 찾는다.
+   인식: 'YYYY년 M월 D일생' · 'YYYY.M.D생' · 'YYYY-M-D생' · '생일: YYYY년 M월 D일' · 'M월 D일생'
+        · '생일: M월 D일' · '생일은 M월 D일' · 'YYYY년생' + '생일 M월 D일' 등.
+   생일 맥락 없는 날짜('1991년 9월 1일 입학')는 생일로 보지 않는다. */
+function parseBirthInfo(text) {
+  var s = String(text == null ? '' : text);
+  if (!s.trim()) return null;
+  var m, i;
+  var fullPatterns = [
+    /(\d{4})\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일\s*(?:생|출생)/,
+    /(\d{4})\s*[.\-\/]\s*(\d{1,2})\s*[.\-\/]\s*(\d{1,2})\s*(?:생|출생)/,
+    /(?:생일|생년월일|출생일|출생|태어(?:난)?\s*(?:날|해)|birthday|born)[^\n]{0,24}?(\d{4})\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일/,
+    /(?:생일|생년월일|출생일|출생|태어(?:난)?\s*(?:날|해)|birthday|born)[^\n]{0,24}?(\d{4})\s*[.\-\/]\s*(\d{1,2})\s*[.\-\/]\s*(\d{1,2})(?!\d)/,
+    /(\d{4})\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일[^\n]{0,8}(?:생일|출생)/
+  ];
+  for (i = 0; i < fullPatterns.length; i++) {
+    m = fullPatterns[i].exec(s);
+    if (m && isValidBirthMonthDay(m[2], m[3])) {
+      var y = parseInt(m[1], 10);
+      if (y >= 1000 && y <= 2999) return { year: y, month: parseInt(m[2], 10), day: parseInt(m[3], 10), source: 'text' };
+    }
+  }
+  var mdPatterns = [
+    /(\d{1,2})\s*월\s*(\d{1,2})\s*일\s*(?:생|출생)/,
+    /(?:생일|birthday)[^\n]{0,16}?(\d{1,2})\s*월\s*(\d{1,2})\s*일/,
+    /(\d{1,2})\s*월\s*(\d{1,2})\s*일(?:이|은|는)?\s*(?:생일|에\s*태어)/,
+    /(?:생일|birthday)[^\n]{0,12}?(\d{1,2})\s*[.\-\/]\s*(\d{1,2})(?!\d)/
+  ];
+  for (i = 0; i < mdPatterns.length; i++) {
+    m = mdPatterns[i].exec(s);
+    if (m && isValidBirthMonthDay(m[1], m[2])) {
+      var by = null;
+      var ym = s.match(/(\d{4})\s*년\s*생/) || s.match(/출생\s*연도[^\n]{0,8}?(\d{4})/) || s.match(/태어난\s*해[^\n]{0,8}?(\d{4})/);
+      if (ym) { var yy = parseInt(ym[1], 10); if (yy >= 1000 && yy <= 2999) by = yy; }
+      return { year: by, month: parseInt(m[1], 10), day: parseInt(m[2], 10), source: 'text' };
+    }
+  }
+  return null;
+}
+
+/* 기준 나이 — '이 세계에서는 11살로 시작한다' · '11세 소년' 등.
+   '원래 만 35세 성인'처럼 현실·원래 나이는 건너뛴다. 나이 단서가 없으면 1학년→11세로 옮긴다. */
+function parseStoryBaseAge(text) {
+  var s = String(text == null ? '' : text);
+  var m, lastAny = null, found = null;
+  var reAge = /(?:만\s*)?(\d{1,2})\s*(?:세|살)/g;
+  while ((m = reAge.exec(s)) !== null) {
+    var before = s.slice(Math.max(0, m.index - 16), m.index);
+    var a = parseInt(m[1], 10);
+    if (!(a >= 5 && a <= 90)) continue;
+    lastAny = a;
+    if (/(원래|현실|이전에|성인|어른|본래)/.test(before) && !/(이 세계|세계에서는|현재|지금|여기서는)/.test(before)) continue;
+    found = a;
+    break;
+  }
+  if (found != null) return found;
+  if (lastAny != null) return lastAny;
+  var gm = s.match(/([1-7])\s*학년/);
+  if (gm) return parseInt(gm[1], 10) + 10;
+  if (/(신입생|first[- ]year)/i.test(s)) return 11;
+  return null;
+}
+
+/* 윤년·월말 보정: 2월 29일생은 평년에 2월 28일로 본다 */
+function birthdayOccurrenceForYear(year, month, day) {
+  var m = parseInt(month, 10), d = parseInt(day, 10);
+  var y = parseInt(year, 10);
+  var maxDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return { month: m, day: Math.min(d, maxDay) };
+}
+
+function storyDateOrdinal(parts) {
+  if (!parts || !(parts.year >= 1000 && parts.year <= 2999)) return 0;
+  return parts.year * 10000 + parts.month * 100 + parts.day;
+}
+
+/* 생일·기준 나이로 현재 작중 날짜의 만 나이를 계산한다.
+   · 출생 연도가 있으면: 현재 연도 - 출생 연도 - (올해 생일 전이면 1)
+   · 출생 연도가 없으면: 기준 나이 + 기준 시점(시작일) 이후 지나간 생일 횟수
+   반환: { age, basis:'birth-year'|'birthday', birthdayToday, beforeBirthday, passedCount } | null */
+function storyAgeForBirthday(birth, opts) {
+  if (!birth || !isValidBirthMonthDay(birth.month, birth.day)) return null;
+  opts = opts || {};
+  var cur = opts.date;
+  if (!cur || !(cur.year >= 1000 && cur.year <= 2999)) return null;
+  var bm = parseInt(birth.month, 10), bd = parseInt(birth.day, 10);
+  var by = parseInt(birth.year, 10);
+  var todayIs = (cur.month === bm && cur.day === bd);
+  var beforeNow = (cur.month < bm) || (cur.month === bm && cur.day < bd);
+  if (by >= 1000 && by <= 2999) {
+    var ageY = cur.year - by - (beforeNow ? 1 : 0);
+    if (ageY < 0 || ageY > 150) return null;
+    return { age: ageY, basis: 'birth-year', birthdayToday: todayIs, beforeBirthday: beforeNow, passedCount: 0 };
+  }
+  var baseAge = parseInt(opts.baseAge, 10);
+  if (!(baseAge >= 0 && baseAge <= 120)) return null;
+  var start = opts.startDate;
+  if (!start || !(start.year >= 1000 && start.year <= 2999)) {
+    var byBase = parseInt(opts.baseYear, 10);
+    if (!(byBase >= 1000 && byBase <= 2999)) return null;
+    start = { year: byBase, month: 9, day: 1 };
+  }
+  var curVal = storyDateOrdinal(cur);
+  var startVal = storyDateOrdinal(start);
+  var count = 0;
+  if (curVal >= startVal && cur.year - start.year <= 200) {
+    for (var y = start.year; y <= cur.year; y++) {
+      var occ = birthdayOccurrenceForYear(y, bm, bd);
+      var v = y * 10000 + occ.month * 100 + occ.day;
+      if (v > startVal && v <= curVal) count++;
+    }
+  }
+  return { age: baseAge + count, basis: 'birthday', birthdayToday: todayIs, beforeBirthday: beforeNow, passedCount: count };
+}
+
+/* 생일(월·일)까지 남은 일수 — 오늘이면 0, 지났으면 내년 생일까지 */
+function storyDaysUntilBirthday(date, month, day) {
+  if (!date || !(date.year >= 1000 && date.year <= 2999)) return null;
+  if (!isValidBirthMonthDay(month, day)) return null;
+  var todayUTC = Date.UTC(date.year, date.month - 1, date.day);
+  var occ = birthdayOccurrenceForYear(date.year, month, day);
+  var t = Date.UTC(date.year, occ.month - 1, occ.day);
+  if (t < todayUTC) {
+    var occN = birthdayOccurrenceForYear(date.year + 1, month, day);
+    t = Date.UTC(date.year + 1, occN.month - 1, occN.day);
+  }
+  return Math.round((t - todayUTC) / 86400000);
+}
+
+/* 현재 작중 날짜 — 세계 날짜(world.date_str · 요일 계산 포함) → 최신 장면 머리글·본문 날짜 순 */
+function storyCurrentDateInfo(scenario, messages) {
+  var sc = scenario || {};
+  var msgs = messages || (typeof state !== 'undefined' && state && state.messages) || [];
+  var w = sc.world || {};
+  var wd = weekdayForStoryDate(w.date_str || '', sc, { messages: msgs });
+  if (wd && wd.year) return { year: wd.year, month: wd.month, day: wd.day, source: 'world' };
+  for (var i = msgs.length - 1; i >= 0; i--) {
+    var m = msgs[i];
+    if (!m || m.kind === 'status' || m.kind === 'diary') continue;
+    var d = parseIllustStoryDate(String(currentContent(m) || ''));
+    if (d) return { year: d.year, month: d.month, day: d.day, source: 'message' };
+  }
+  return null;
+}
+
+/* 기준 시점(나이의 출발점) — opts.startDate → 시나리오 startDate → 첫 장면 날짜 → 기준 연도 9월 1일 */
+function storyAgeStartDate(scenario, messages, opts) {
+  opts = opts || {};
+  var sc = scenario || {};
+  if (opts.startDate && opts.startDate.year) return { year: parseInt(opts.startDate.year, 10), month: parseInt(opts.startDate.month, 10), day: parseInt(opts.startDate.day, 10) };
+  var sd = parseIllustStoryDate(String(opts.startDate || sc.startDate || ''));
+  if (sd) return sd;
+  var msgs = messages || (typeof state !== 'undefined' && state && state.messages) || [];
+  var hasOlder = !!(typeof state !== 'undefined' && state && state.hasOlder);
+  if (!hasOlder) {
+    var fd = parseIllustStoryDate(firstStoryDateTextFromMessages(msgs));
+    if (fd) return fd;
+  }
+  var baseYear = parseInt(opts.baseYear, 10);
+  if (!(baseYear >= 1000 && baseYear <= 2999)) {
+    try { baseYear = illustGradeBaseYear({ scenario: sc, messages: msgs }); } catch (e) { baseYear = STORY_DEFAULT_YEAR; }
+  }
+  return { year: baseYear, month: 9, day: 1 };
+}
+
+/* 텍스트의 생일·기준 나이로 현재 나이 계산 — 생일이 확인되면 생일 경과 우선, 없으면 9월 1일 학년도 폴백 */
+function storyAgeForText(text, opts) {
+  opts = opts || {};
+  var date = opts.date;
+  if (!date || !(date.year >= 1000 && date.year <= 2999)) return null;
+  var baseYear = parseInt(opts.baseYear, 10);
+  if (!(baseYear >= 1000 && baseYear <= 2999)) baseYear = STORY_DEFAULT_YEAR;
+  var baseAge = parseInt(opts.baseAge, 10);
+  if (!(baseAge >= 0 && baseAge <= 120)) baseAge = parseStoryBaseAge(text);
+  var birth = opts.birth || parseBirthInfo(text);
+  if (birth) {
+    var info = storyAgeForBirthday(birth, { date: date, baseAge: (baseAge >= 0 ? baseAge : null), startDate: opts.startDate || null, baseYear: baseYear });
+    if (info) return info;
+  }
+  if (baseAge >= 0 && baseAge <= 120) {
+    var off = illustAgeOffsetForDate(date, baseYear);
+    return { age: baseAge + off, basis: 'school-year', birthdayToday: false, beforeBirthday: false, passedCount: off };
+  }
+  return null;
+}
+
+/* 생일 후보 사람 목록 — 플레이어(페르소나·고정 메모) + 현재 시나리오 인물 카드(active)
+   카드에 직접 적은 생일이 있으면 카드 우선, 없으면 원작 공식 생일(CANON_BIRTHDAYS).
+   opts.onlyEntityNames([이름 키] 배열)를 주면 그 인물 + 플레이어만 돌려준다(정보 비대칭 POV용). */
+function storyBirthdayPeople(scenario, memory, opts) {
+  opts = opts || {};
+  var sc = scenario || {};
+  var mem = memory || {};
+  var out = [];
+  var persona = sc.persona || {};
+  var pName = String(persona.name || '').trim();
+  if (!pName) { try { pName = personaDisplayName(); } catch (e) {} }
+  pName = pName || '플레이어';
+  var pText = [String(persona.text || ''), String(sc.userNote || '')].join('\n');
+  out.push({
+    kind: 'player', isPlayer: true, name: pName, text: pText,
+    birth: parseBirthInfo(pText), cardBirth: null, canon: null, baseAge: parseStoryBaseAge(pText), era: null
+  });
+  var pkey = illustNameKey(stripEntityNameParens(pName));
+  var onlyKeys = null;
+  if (Array.isArray(opts.onlyEntityNames)) {
+    onlyKeys = {};
+    opts.onlyEntityNames.forEach(function (n) { var k = illustNameKey(stripEntityNameParens(n || '')); if (k) onlyKeys[k] = 1; });
+  }
+  var ents = (mem.entities || []).filter(function (e) { return e && e.active !== 0; });
+  ents.forEach(function (e) {
+    var nm = '';
+    try { nm = entityDisplayName(e) || e.name || ''; } catch (e2) { nm = e.name || ''; }
+    if (!nm) return;
+    if (pkey && illustNameKey(nm) === pkey) return;   /* 플레이어와 같은 이름의 카드는 중복 제외 */
+    if (onlyKeys && !onlyKeys[illustNameKey(nm)]) return;
+    var text = [e.name || '', e.traits || '', Array.isArray(e.facts) ? e.facts.join('\n') : '', e.fixedNote || ''].join('\n');
+    var cardBirth = parseBirthInfo(text);
+    var canon = canonBirthdayForName(nm);
+    var birth = cardBirth || (canon ? { year: canon.year || null, month: canon.month, day: canon.day, source: 'canon' } : null);
+    var baseAge = parseStoryBaseAge(text);
+    if (baseAge == null) {
+      /* 카드에 나이가 없으면 기본 외모 사전의 학생 기준 나이(예: 해리 11세)로 보정 */
+      var def = null;
+      try { def = defaultIllustAppearanceForName(nm); } catch (e3) { def = null; }
+      if (def && !def.adult && def.baseAge) baseAge = def.baseAge;
+    }
+    out.push({
+      kind: 'entity', isPlayer: false, name: nm, entity: e, text: text,
+      birth: birth, cardBirth: cardBirth, canon: canon, baseAge: baseAge, era: null
+    });
+  });
+  return out;
+}
+
+/* 생일 후보별 현재 나이·생일까지 남은 일수 계산.
+   opts: { date, baseYear, startDate, scenario, memory, messages } */
+function storyBirthdayStatus(scenario, memory, messages, opts) {
+  opts = opts || {};
+  var sc = scenario || {};
+  var mem = memory || (typeof state !== 'undefined' && state && state.memory) || {};
+  var msgs = messages || (typeof state !== 'undefined' && state && state.messages) || [];
+  var date = opts.date || storyCurrentDateInfo(sc, msgs);
+  if (!date || !(date.year >= 1000 && date.year <= 2999)) return null;
+  var baseYear = parseInt(opts.baseYear, 10);
+  if (!(baseYear >= 1000 && baseYear <= 2999)) {
+    try { baseYear = illustGradeBaseYear({ scenario: sc, messages: msgs }); } catch (e) { baseYear = STORY_DEFAULT_YEAR; }
+  }
+  var startDate = opts.startDate || storyAgeStartDate(sc, msgs, { baseYear: baseYear });
+  var people = storyBirthdayPeople(sc, mem, opts);
+  var results = [];
+  people.forEach(function (p) {
+    var info = null;
+    var calcDate = date;
+    if (p.kind === 'entity' && p.birth) {
+      try { p.era = entityStoryEraInfo(p.entity, baseYear, sc); } catch (e3) { p.era = null; }
+      if (p.era && p.era.offset && p.birth.year) calcDate = adjustStoryDateToEntityEra(date, p.era) || date;
+    }
+    if (p.birth) {
+      info = storyAgeForBirthday(p.birth, { date: calcDate, baseAge: p.baseAge, startDate: startDate, baseYear: baseYear });
+      /* 출생 연도가 카드 나이·학년도 기준과 크게 어긋나면(다른 시간대·다른 세계관 등) 출생 연도를 버리고 월·일만으로 계산 */
+      if (info && info.basis === 'birth-year' && p.baseAge != null) {
+        var fallbackAge = p.baseAge + illustAgeOffsetForDate(calcDate, baseYear);
+        if (Math.abs(info.age - fallbackAge) > 3) {
+          var mdInfo = storyAgeForBirthday({ year: null, month: p.birth.month, day: p.birth.day, source: p.birth.source }, { date: calcDate, baseAge: p.baseAge, startDate: startDate, baseYear: baseYear });
+          if (mdInfo) { mdInfo.yearDropped = true; info = mdInfo; }
+          else info = null;
+        }
+      }
+    }
+    if (!info && p.baseAge != null) {
+      var off = illustAgeOffsetForDate(calcDate, baseYear);
+      info = { age: p.baseAge + off, basis: 'school-year', birthdayToday: false, beforeBirthday: false, passedCount: off };
+    }
+    var daysUntil = p.birth ? storyDaysUntilBirthday(date, p.birth.month, p.birth.day) : null;
+    results.push({
+      name: p.name, kind: p.kind, isPlayer: p.isPlayer,
+      birth: p.birth, age: info ? info.age : null, basis: info ? info.basis : '',
+      ageEligible: p.isPlayer ? !!info : !!(p.birth && info),
+      birthdayToday: !!(p.birth && daysUntil === 0),
+      daysUntilBirthday: daysUntil,
+      beforeBirthday: info ? !!info.beforeBirthday : false,
+      era: p.era || null,
+      calcDate: calcDate
+    });
+  });
+  return { date: date, baseYear: baseYear, startDate: startDate, people: results };
+}
+
+/* 나이 근거 문구 — '생일 3월 17일 경과' · '생일 7월 31일 전' · '생일 3월 17일 당일' · '생일 미상 · 9월 1일 학년도 기준' */
+function storyAgeBasisNote(p) {
+  if (!p.birth) return '생일 미상 · 9월 1일 학년도 기준';
+  var md = p.birth.month + '월 ' + p.birth.day + '일';
+  var tail = p.birthdayToday ? '당일' : (p.beforeBirthday ? '전' : '경과');
+  var note = '생일 ' + md + ' ' + tail;
+  if (p.era && p.era.offset && p.calcDate && p.calcDate.year) note += ' · 인물 시간대 ' + p.calcDate.year + '년 기준';
+  return note;
+}
+
+function storyAgeLineForPerson(p) {
+  if (!p.ageEligible || p.age == null) return '';
+  var line = p.name + ': 현재 만 ' + p.age + '세 (' + p.age + '살 · ' + storyAgeBasisNote(p) + '). ';
+  if (p.isPlayer) line += '페르소나 원문이나 과거 기억에 이전 나이가 적혀 있어도 서술·대화에서는 반드시 현재 나이를 따른다.';
+  else line += '인물 카드나 과거 기억에 다른 나이가 적혀 있어도 서술·대화에서는 반드시 현재 나이를 따른다.';
+  return line;
+}
+
+/* 본편·속마음·대나무숲 프롬프트에 넣는 [현재 나이 기준] 블록 (계산된 나이가 없으면 '') */
+function buildStoryAgePromptBlock(scenario, memory, messages, opts) {
+  opts = opts || {};
+  var st = storyBirthdayStatus(scenario, memory, messages, opts);
+  if (!st) return '';
+  var date = opts.date || st.date;
+  var lines = [];
+  st.people.forEach(function (p) {
+    var l = storyAgeLineForPerson(p);
+    if (l) lines.push('- ' + l);
+  });
+  if (!lines.length) return '';
+  return '══════════ [현재 나이 기준 — 생일·작중 날짜 자동 반영] ══════════\n' +
+    '- 기준 날짜: ' + date.year + '년 ' + date.month + '월 ' + date.day + '일. 아래 나이는 생일과 작중 날짜로 계산한 현재 나이다.\n' +
+    lines.join('\n');
+}
+
+/* 한 줄 요약 — 대나무숲 댓글·대댓글 프롬프트용 (계산된 나이가 없으면 '') */
+function storyAgeInlineSummary(scenario, memory, messages, opts) {
+  opts = opts || {};
+  var st = storyBirthdayStatus(scenario, memory, messages, opts);
+  if (!st) return '';
+  var bits = [];
+  st.people.forEach(function (p) {
+    if (!p.ageEligible || p.age == null) return;
+    bits.push(p.name + ' 만 ' + p.age + '세');
+  });
+  if (!bits.length) return '';
+  var d = opts.date || st.date;
+  return '[현재 나이 — ' + d.year + '년 ' + d.month + '월 ' + d.day + '일 기준] ' + bits.join(' · ') +
+    ' (이전 나이를 적은 과거 글·기억이 있어도 현재 나이를 따른다)';
+}
+
+/* 본편 프롬프트용 [오늘의 생일 이벤트]·다가오는 생일(1~3일) 블록 (없으면 '') */
+function buildStoryBirthdayEventBlock(scenario, memory, messages, opts) {
+  opts = opts || {};
+  var st = storyBirthdayStatus(scenario, memory, messages, opts);
+  if (!st) return '';
+  var today = [], soon = [];
+  st.people.forEach(function (p) {
+    if (!p.birth || p.daysUntilBirthday == null) return;
+    if (p.daysUntilBirthday === 0) today.push(p);
+    else if (p.daysUntilBirthday >= 1 && p.daysUntilBirthday <= 3) soon.push(p);
+  });
+  if (!today.length && !soon.length) return '';
+  var lines = ['══════════ [🎂 생일 이벤트 — 오늘·다가오는 생일] ══════════'];
+  if (today.length) {
+    var names = today.map(function (p) { return p.name; }).join(', ');
+    var md = today[0].birth.month + '월 ' + today[0].birth.day + '일';
+    lines.push('🎂 [오늘의 생일 이벤트] 오늘(' + md + ')은 ' + names + '의 생일이다! 장면 전개에 자연스럽게 생일 분위기·축하·선물 등 생일 이벤트를 반영하라.');
+  }
+  if (soon.length) {
+    soon.sort(function (a, b) { return a.daysUntilBirthday - b.daysUntilBirthday; });
+    soon.forEach(function (p) {
+      lines.push('- 다가오는 생일(' + p.daysUntilBirthday + '일 뒤): ' + p.birth.month + '월 ' + p.birth.day + '일 ' + p.name + '의 생일 — 곧 생일이 다가온다. 장면에 자연스럽게 언급하거나 축하·선물 분위기를 미리 깔아도 좋다.');
+    });
+  }
+  return lines.join('\n');
+}
+
+/* 🎂 다가오는 생일(7일 이내) — 내 방 다가오는 일정/달력 요약 줄용 */
+function storyUpcomingBirthdayLines(scenario, memory, messages, today, withinDays) {
+  var st = storyBirthdayStatus(scenario, memory, messages, { date: today });
+  if (!st) return [];
+  var maxDays = (withinDays != null) ? parseInt(withinDays, 10) : 7;
+  if (!(maxDays >= 0)) maxDays = 7;
+  var out = [];
+  st.people.forEach(function (p) {
+    if (!p.birth || p.daysUntilBirthday == null) return;
+    if (p.daysUntilBirthday < 0 || p.daysUntilBirthday > maxDays) return;
+    var when = p.daysUntilBirthday === 0 ? ' (오늘)' : (' (' + p.daysUntilBirthday + '일 뒤)');
+    out.push({ days: p.daysUntilBirthday, line: '🎂 ' + p.birth.month + '월 ' + p.birth.day + '일: ' + p.name + ' 생일' + when });
+  });
+  out.sort(function (a, b) { return a.days - b.days; });
+  return out.map(function (x) { return x.line; });
+}
+
+/* 장면 그리기 — 인물 카드(또는 원작 공식 생일)로 장면 날짜의 나이를 계산한다.
+   카드에 직접 적은 생일이 있으면 카드 우선, 없으면 원작 공식 생일. 생일이 없으면 null → 기존 9월 학년도 로직 유지. */
+function illustEntityStoryAge(ent, def, fromCard, storyDate, baseYear, startDate, scenario, baseAge) {
+  if (!fromCard || !ent || !storyDate) return null;
+  var text = [ent.name || '', ent.traits || '', Array.isArray(ent.facts) ? ent.facts.join('\n') : '', ent.fixedNote || ''].join('\n');
+  var cardBirth = parseBirthInfo(text);
+  var canon = cardBirth ? null : canonBirthdayForName(ent.name);
+  var birth = cardBirth || (canon ? { year: canon.year || null, month: canon.month, day: canon.day, source: 'canon' } : null);
+  if (!birth) return null;
+  var calcDate = storyDate;
+  if (birth.year) {
+    var era = null;
+    try { era = entityStoryEraInfo(ent, baseYear, scenario); } catch (e) { era = null; }
+    if (era && era.offset) calcDate = adjustStoryDateToEntityEra(storyDate, era) || storyDate;
+  }
+  var info = storyAgeForBirthday(birth, { date: calcDate, baseAge: baseAge, startDate: startDate, baseYear: baseYear });
+  if (info && info.basis === 'birth-year' && baseAge > 0) {
+    var fallbackAge = baseAge + illustAgeOffsetForDate(calcDate, baseYear);
+    if (Math.abs(info.age - fallbackAge) > 3) {
+      info = storyAgeForBirthday({ year: null, month: birth.month, day: birth.day }, { date: calcDate, baseAge: baseAge, startDate: startDate, baseYear: baseYear });
+    }
+  }
+  if (!info || !(info.age > 0)) return null;
+  return { age: info.age, basis: info.basis, birthdayToday: info.birthdayToday };
+}
+
+/* ============================================================
    v1.10.10 — 학년도(9월 1일 ~ 다음 해 8월 31일) 기준 학년 계산
    예: 기준 연도 1991이면 1991.09~1992.08 = 1학년, 1992.09~1993.08 = 2학년, 1993.09~1994.08 = 3학년.
    장면 앨범 학년별 필터와 ✨ AI 안전 다듬기의 나이대 지시가 함께 쓴다.
@@ -6781,10 +7257,14 @@ function buildIllustPrompt(msg, prevUserMsg, opts) {
   var dormitory = String(world.dormitory || '').trim();
 
   /* v1.10.3: 작중 날짜(현재 장면 머리글/본문 → world.date_str)로 기준 연도 대비 경과한 학년도(9월 시작)를 구해
-     플레이어·학생 캐릭터의 나이와 설명 속 나이·학년을 올린다. 성인 인물은 학생 나이 그룹에서 뺀다. */
+     플레이어·학생 캐릭터의 나이와 설명 속 나이·학년을 올린다. 성인 인물은 학생 나이 그룹에서 뺀다.
+     v1.10.14: 생일(월·일·출생 연도)이 확인되면 9월 1일 학년도 기준보다 생일 경과 나이를 우선 반영한다. */
   var storyDate = illustStoryDateForPrompt(answer, world);
   var ageBaseYear = illustAgeBaseYear(opts);
   var ageOffset = illustAgeOffsetForDate(storyDate, ageBaseYear);
+  var ageScenario = opts.scenario || ((typeof state !== 'undefined' && state && state.scenario) || null);
+  var ageMsgs = opts.messages || ((typeof state !== 'undefined' && state && state.messages) || []);
+  var ageStartDate = storyAgeStartDate(ageScenario, ageMsgs, { startDate: opts.startDate, baseYear: ageBaseYear });
 
   var studentAges = [];
   function addStudentAge(a) {
@@ -6806,7 +7286,7 @@ function buildIllustPrompt(msg, prevUserMsg, opts) {
   /* 등장인물 줄 — 인물 카드의 시각 묘사가 있으면 우선 쓰고, 없으면 기본 외모 사전으로 채운다.
      기숙사 색이 빠진 카드는 사전의 기숙사로 보완한다. */
   var charRows = [];
-  function buildCharRow(ent, def) {
+  function buildCharRow(ent, def, fromCard) {
     var facts = Array.isArray(ent.facts) ? ent.facts.slice(0, 2).join(' / ') : '';
     var entAges = detectIllustAges([ent.traits || '', facts].join(' '));
     var isAdult = !!(def && def.adult);
@@ -6819,24 +7299,35 @@ function buildIllustPrompt(msg, prevUserMsg, opts) {
     if (isHaileyIllustName(ent.name)) desc = mergeHaileyIllustAppearance(desc);
     if (!desc && def && def.appearance) desc = def.appearance;
     if (!desc) desc = '외모 설명 없음';
-    if (entMinor && ageOffset > 0) desc = shiftIllustAgeText(desc, ageOffset);
+    /* v1.10.14: 인물 카드(직접 적은 생일 > 원작 공식 생일)가 있으면 생일 경과로 계산한 나이를 우선 반영 */
+    var baseAge = (entAges.length && entAges[0] < 18) ? entAges[0] : (studentDef ? def.baseAge : 0);
+    var entAgeInfo = (entMinor && baseAge > 0) ? illustEntityStoryAge(ent, def, fromCard, storyDate, ageBaseYear, ageStartDate, ageScenario, baseAge) : null;
+    var entAgeShift = (entAgeInfo && entAgeInfo.age > 0) ? (entAgeInfo.age - baseAge) : ageOffset;
+    if (entMinor && entAgeShift > 0) desc = shiftIllustAgeText(desc, entAgeShift);
     if (!isAdult) {
-      if (entAges.length && entAges[0] < 18) addStudentAge(entAges[0] + ageOffset);
+      if (entAgeInfo && entAgeInfo.age > 0) addStudentAge(entAgeInfo.age);
+      else if (entAges.length && entAges[0] < 18) addStudentAge(entAges[0] + ageOffset);
       else if (studentDef) addStudentAge(def.baseAge + ageOffset);
     }
     return { name: ent.name, house: h, desc: desc };
   }
-  chars.forEach(function (ent) { charRows.push(buildCharRow(ent, defaultIllustAppearanceForName(ent.name))); });
-  defaultAdds.forEach(function (def) { charRows.push(buildCharRow({ name: def.name, traits: '', facts: [] }, def)); });
+  chars.forEach(function (ent) { charRows.push(buildCharRow(ent, defaultIllustAppearanceForName(ent.name), true)); });
+  defaultAdds.forEach(function (def) { charRows.push(buildCharRow({ name: def.name, traits: '', facts: [] }, def, false)); });
   charRows.forEach(function (r) {
     if (r.house && !houses.some(function (x) { return x.name === r.house.name; })) houses.push(r.house);
   });
 
-  /* 플레이어 나이: 페르소나의 이 세계 나이 + 경과 연수 */
+  /* 플레이어 나이: 생일이 확인되면 생일·작중 날짜 기준, 없으면 페르소나의 이 세계 나이 + 9월 학년도 경과 연수 */
   var personaAges = detectIllustAges(personaText);
   if (!personaAges.length && personaDef && !personaDef.adult && personaDef.baseAge) personaAges = [personaDef.baseAge];
   var personaMinor = personaAges.length > 0 && personaAges[0] < 18;
-  var personaAge = personaMinor ? (personaAges[0] + ageOffset) : 0;
+  var personaAge = 0;
+  var personaAgeShift = ageOffset;
+  if (personaMinor) {
+    var pAgeInfo = storyDate ? storyAgeForText(personaText, { date: storyDate, startDate: ageStartDate, baseYear: ageBaseYear, baseAge: personaAges[0] }) : null;
+    if (pAgeInfo && pAgeInfo.age >= 0) { personaAge = pAgeInfo.age; personaAgeShift = pAgeInfo.age - personaAges[0]; }
+    else personaAge = personaAges[0] + ageOffset;
+  }
   if (personaMinor && personaAge < 18) addStudentAge(personaAge);
   var personaAgeNote = personaMinor ? (' · 약 ' + personaAge + '세') : '';
   var personaHouseNote = playerHouse ? (' · ' + playerHouse.name + ' [' + playerHouse.colorsKo + ']') : '';
@@ -6867,7 +7358,7 @@ function buildIllustPrompt(msg, prevUserMsg, opts) {
         if (!pDesc && personaDef && personaDef.appearance) pDesc = personaDef.appearance;
         if (!pDesc) pDesc = '플레이어';
       }
-      if (personaMinor && ageOffset > 0) pDesc = shiftIllustAgeText(pDesc, ageOffset);
+      if (personaMinor && personaAgeShift > 0) pDesc = shiftIllustAgeText(pDesc, personaAgeShift);
       lines.push('- ' + (persona.name || '플레이어') + ' (플레이어' + personaAgeNote + personaHouseNote + '): ' + pDesc);
     }
     charRows.forEach(function (r) {
@@ -11212,6 +11703,13 @@ function buildPovContextBase(entity, ctx) {
   } else {
     lines.push('[지금 시점] 대화 기록에서 이 인물이 등장한 장면을 찾지 못했다 — 성격·관계·알려진 사실만으로 속마음을 쓴다.');
   }
+  /* v1.10.14: 생일·작중 날짜 기준 현재 나이 — /속마음일기·POV에서도 이전 나이를 쓰지 않게 */
+  var povMsgs = (typeof state !== 'undefined' && state && state.messages) || [];
+  var povDate = (anchorTurn > 0 ? storyDatePartsFromMessageTurn(anchorTurn) : null) || storyCurrentDateInfo(sc, povMsgs);
+  if (povDate) {
+    var povAgeBlock = buildStoryAgePromptBlock(sc, (typeof state !== 'undefined' && state && state.memory) || {}, povMsgs, { date: povDate, onlyEntityNames: [name] });
+    if (povAgeBlock) { lines.push(''); lines.push(povAgeBlock); }
+  }
   lines.push('');
   lines.push('[내가 연기할 인물 — ' + name + ']');
   lines.push('- 이름: ' + name);
@@ -12864,8 +13362,8 @@ function storyEraTextOfEntity(entity) {
 }
 
 /* 시나리오 설정 글 중 이 인물 이름이 나오는 줄만 모은다 */
-function storyEraScenarioTextForEntity(entity) {
-  var sc = (typeof state !== 'undefined' && state && state.scenario) || null;
+function storyEraScenarioTextForEntity(entity, scenario) {
+  var sc = scenario || (typeof state !== 'undefined' && state && state.scenario) || null;
   if (!sc || !entity) return '';
   var names = [];
   var full = '';
@@ -12892,7 +13390,7 @@ function storyEraScenarioTextForEntity(entity) {
 }
 
 /* 인물의 고유 시간대(연도 오프셋) — 인물 카드 → 시나리오 설정의 인물 언급 줄 순으로 찾는다 */
-function entityStoryEraInfo(entity, baseYear) {
+function entityStoryEraInfo(entity, baseYear, scenario) {
   if (!entity) return null;
   var base = parseInt(baseYear, 10);
   if (!(base >= 1000 && base <= 2999)) {
@@ -12900,7 +13398,7 @@ function entityStoryEraInfo(entity, baseYear) {
   }
   var info = storyEraFromText(storyEraTextOfEntity(entity), base);
   if (info) return info;
-  return storyEraFromText(storyEraScenarioTextForEntity(entity), base);
+  return storyEraFromText(storyEraScenarioTextForEntity(entity, scenario), base);
 }
 
 /* 본편 시간대 날짜를 인물의 시간대로 평행 이동 — 이미 인물 시대 연도권이면 그대로 둔다 */
@@ -13513,6 +14011,9 @@ function buildCommunityPrompt(topic) {
   if (w.location) wbits.push('장소 ' + w.location);
   if (w.dormitory && w.dormitory !== '미배정') wbits.push('소속·기숙사 ' + w.dormitory);
   lines.push('[세계 상태] ' + (wbits.join(' · ') || '알 수 없음'));
+  /* v1.10.14: 생일·작중 날짜 기준 현재 나이 — 대나무숲 소문에서도 이전 나이를 쓰지 않게 */
+  var commAgeBlock = buildStoryAgePromptBlock(sc, state.memory || {}, state.messages || []);
+  if (commAgeBlock) lines.push(commAgeBlock);
 
   var ents = [];
   try { ents = sortEntitiesForGraph(graphOtherEntities((state.memory && state.memory.entities) || [])); }
@@ -13591,6 +14092,8 @@ function buildCommunityReplyPrompt(rec, postIndex, comment, opts) {
   lines.push('[게시판] ' + (rec.forumTitle || world.forumTitle));
   lines.push('[세계관 안내] ' + world.guide);
   lines.push('[익명 닉네임 예시] ' + world.nickExamples.join(' / '));
+  var commAgeLine = storyAgeInlineSummary(state.scenario || {}, state.memory || {}, state.messages || []);
+  if (commAgeLine) lines.push(commAgeLine);
   lines.push('[게시글] ' + (post.tag || '[소문]') + ' ' + (post.title || '') + ' — 작성자 ' + (post.author || '익명'));
   lines.push(clip(post.body || '', 700));
   lines.push('[기존 댓글 흐름]');
@@ -13630,6 +14133,8 @@ function buildCommunityFollowupPrompt(rec, postIndex) {
   lines.push('[게시판] ' + (rec.forumTitle || world.forumTitle));
   lines.push('[세계관 안내] ' + world.guide);
   lines.push('[익명 닉네임 예시] ' + world.nickExamples.join(' / '));
+  var commAgeLineFu = storyAgeInlineSummary(state.scenario || {}, state.memory || {}, state.messages || []);
+  if (commAgeLineFu) lines.push(commAgeLineFu);
   lines.push('[게시글] ' + (post.tag || '[소문]') + ' ' + (post.title || '') + ' — 작성자 ' + (post.author || '익명'));
   lines.push(clip(post.body || '', 500));
   lines.push('[기존 댓글 흐름 — 번호는 replyTo에 쓸 댓글 번호]');
@@ -15200,6 +15705,8 @@ function roomUpcomingScheduleLines(scenario, memory, messages, limit) {
     lines.push('- [' + tag + '] ' + when + body);
   });
   if (upcoming.length > max) lines.push('- … 그 밖에 약속·일정 ' + (upcoming.length - max) + '건 더 있다.');
+  /* v1.10.14: 🎂 7일 이내 생일 — 내 방 다가오는 일정/달력 요약에 표시 */
+  storyUpcomingBirthdayLines(sc, mem, msgs, today, 7).forEach(function (bl) { lines.push('- ' + bl); });
   return lines;
 }
 
@@ -18479,6 +18986,27 @@ if (typeof globalThis !== 'undefined') {
     illustStoryDateForPrompt: illustStoryDateForPrompt,
     illustAgeBaseYear: illustAgeBaseYear,
     illustAgeOffsetForDate: illustAgeOffsetForDate,
+    /* v1.10.14: 🎂 생일·작중 날짜 기반 현재 나이 · 생일 이벤트 · 원작 공식 생일 사전 */
+    CANON_BIRTHDAYS: CANON_BIRTHDAYS,
+    canonBirthdayForName: canonBirthdayForName,
+    isValidBirthMonthDay: isValidBirthMonthDay,
+    parseBirthInfo: parseBirthInfo,
+    parseStoryBaseAge: parseStoryBaseAge,
+    birthdayOccurrenceForYear: birthdayOccurrenceForYear,
+    storyAgeForBirthday: storyAgeForBirthday,
+    storyDaysUntilBirthday: storyDaysUntilBirthday,
+    storyCurrentDateInfo: storyCurrentDateInfo,
+    storyAgeStartDate: storyAgeStartDate,
+    storyAgeForText: storyAgeForText,
+    storyBirthdayPeople: storyBirthdayPeople,
+    storyBirthdayStatus: storyBirthdayStatus,
+    storyAgeBasisNote: storyAgeBasisNote,
+    storyAgeLineForPerson: storyAgeLineForPerson,
+    buildStoryAgePromptBlock: buildStoryAgePromptBlock,
+    storyAgeInlineSummary: storyAgeInlineSummary,
+    buildStoryBirthdayEventBlock: buildStoryBirthdayEventBlock,
+    storyUpcomingBirthdayLines: storyUpcomingBirthdayLines,
+    illustEntityStoryAge: illustEntityStoryAge,
     /* v1.10.10: 학년도 기준 학년 계산 · 학년별 앨범 필터 · AI 안전 다듬기 나이대 · 같은 장면 그림 누적 */
     ILLUST_GRADE_EARLY_MAX: ILLUST_GRADE_EARLY_MAX,
     illustGradeForStoryDate: illustGradeForStoryDate,
