@@ -10,7 +10,7 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 4;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.10.6';
+var APP_VERSION = '1.10.7';
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
@@ -203,7 +203,7 @@ var RELATION_SUBTLE_WORDS = ['미묘', '양가', '복잡', '호기심', '궁금'
 var POV_TURN_WINDOW = 12;        /* 이 인물과 마지막으로 마주친 턴을 포함해 앞선 맥락 최대 12턴 */
 var POV_MAX_MESSAGES = 28;
 var POV_MAX_FACTS = 12;
-var POV_MAX_TOKENS = 1100;
+var POV_MAX_TOKENS = 4096;   /* v1.10.7: 중간에 잘리지 않게 1100 → 4096 (COMMUNITY_MAX_TOKENS와 동일) */
 var POV_TEMPERATURE = 0.95;
 var POV_EARLIER_SCENES = 4;      /* 마지막 등장 구간 이전의 주요 등장 장면 발췌 최대 4개 */
 
@@ -222,7 +222,7 @@ var POV_SYSTEM_PROMPT = `너는 장편 인터랙티브 소설의 '내면 연기 
 
 /* ---------------- v1.9.0: 📔 /속마음일기 심층 심리 일기 · ⚡ /이벤트 돌발 국면 ---------------- */
 var DIARY_TEMPERATURE = 0.95;
-var DIARY_MAX_TOKENS = 1400;
+var DIARY_MAX_TOKENS = 4096; /* v1.10.7: /속마음일기가 중간에 잘리지 않게 1400 → 4096 (COMMUNITY_MAX_TOKENS와 동일) */
 var SLASH_DIARY_COMMAND = '속마음일기';
 var SLASH_EVENT_COMMAND = '이벤트';
 var SLASH_DIARY_MAX = 12;              /* /속마음일기 인물 선택 칩 최대 개수 */
@@ -2849,10 +2849,15 @@ var state = {
   /* v1.10.5: 🛡️ 원작명 우회 모달 세션 상태 — 켜짐 여부와 우회 전 원안 프롬프트 */
   illustBypassOn: false,
   illustBypassBase: null,
+  /* v1.10.7: ✨ AI 안전 다듬기 호출 진행 여부 */
+  illustAiRewriteBusy: false,
   /* v1.4.1: 백그라운드 그림 작업의 진행 여부(메시지 id)는 모듈 전역 Set(generatingIllustMsgIds)으로 관리한다 */
   lightboxId: null,
   archiveTab: 'album',
   albumSort: 'newest',
+  /* v1.10.7: 🔖 북마크 — 아카이브 북마크 탭 정렬과 현재 시나리오의 북마크 메시지 목록 */
+  bookmarkSort: 'newest',
+  bookmarks: [],
   ebookTheme: '',
   ebookSize: 'medium',
   ebookModel: null,
@@ -2948,7 +2953,7 @@ var DOM_IDS = [
   'regenModal', 'regenSheet', 'regenUserInput', 'regenDirectionInput', 'btnRegenClose', 'btnRegenSubmit', 'btnRegenAction',
   'customShortcutModal', 'customShortcutSheet', 'btnCustomShortcutClose', 'customShortcutFormTitle', 'customShortcutEmoji', 'customShortcutName', 'customShortcutPrompt', 'customShortcutModeGroup', 'btnCustomShortcutCancelEdit', 'btnCustomShortcutSave', 'customShortcutList',
   'branchModal', 'branchSheet', 'branchTitleInput', 'branchOlderNote', 'btnBranchClose', 'btnBranchSubmit',
-  'illustModal', 'illustSheet', 'btnIllustClose', 'illustModel', 'illustModelHint', 'illustStyleChips', 'illustPrompt', 'btnIllustBypass', 'illustBypassHint', 'illustMotion', 'illustStatus', 'btnIllustCancel', 'btnIllustGenerate',
+  'illustModal', 'illustSheet', 'btnIllustClose', 'illustModel', 'illustModelHint', 'illustStyleChips', 'illustPrompt', 'btnIllustBypass', 'illustBypassHint', 'btnIllustAiRewrite', 'illustMotion', 'illustStatus', 'btnIllustCancel', 'btnIllustGenerate',
   'povModal', 'povSheet', 'povTargetBadge', 'povBody', 'btnPovClose', 'btnPovGenerate', 'povStatus',
   'roomModal', 'roomSheet', 'roomBody', 'roomSceneBadge', 'btnRoomClose', 'btnOpenRoom',
   'speakerPicker', 'speakerPickerSheet', 'speakerPickerNow', 'speakerPickerBody', 'btnSpeakerPickerClose',
@@ -3543,6 +3548,11 @@ function buildMetaParts(m) {
 
 function buildActionsHtml(m, lastRegenId) {
   var parts = [];
+  /* v1.10.7: 🔖 북마크 토글 — 상태 메시지를 뺌 모든 메시지를 아카이브 🔖 북마크 탭에 모아 볼 수 있다 */
+  if (m.kind !== 'status') {
+    if (m.bookmarked) parts.push('<button type="button" class="act-bookmark on" data-act="bookmark" data-id="' + m.id + '" aria-pressed="true" title="북마크 해제">🔖 해제</button>');
+    else parts.push('<button type="button" class="act-bookmark" data-act="bookmark" data-id="' + m.id + '" aria-pressed="false" title="북마크하기">🔖 북마크</button>');
+  }
   if (m.role === 'assistant' && m.kind !== 'status') {
     if (m.id === lastRegenId) {
       parts.push('<button type="button" data-act="regen" data-id="' + m.id + '">🔄 다시 생성</button>');
@@ -3659,6 +3669,7 @@ function msgHtmlCacheKey(m, lastRegenId) {
     'open=' + (state.openActionsId === m.id ? 1 : 0),
     'kind=' + (m.kind || ''),
     'role=' + (m.role || ''),
+    'bm=' + (m.bookmarked ? 1 : 0),
     'trunc=' + (m.truncated ? 1 : 0),
     'var=' + (m.activeVariant || 0) + '/' + (Array.isArray(m.variants) ? m.variants.length : 0),
     'meta=' + meta,
@@ -3747,7 +3758,10 @@ function buildMessageHtml(m, lastRegenId) {
 
   var metaParts = buildMetaParts(m);
 
-  html += '<div class="msg-foot"><span class="msg-meta">' + esc(metaParts.join(' · ')) + '</span>';
+  html += '<div class="msg-foot">' +
+    /* v1.10.7: 북마크된 메시지는 영수증 줄 앞에 작은 🔖 배지를 띄운다 */
+    (m.bookmarked ? '<span class="msg-bookmark-badge" title="북마크한 메시지" aria-label="북마크">🔖</span>' : '') +
+    '<span class="msg-meta">' + esc(metaParts.join(' · ')) + '</span>';
   if (!isStatus) {
     html += '<button class="dots" type="button" data-act="toggle-actions" data-id="' + m.id + '" aria-label="메시지 메뉴">⋯</button>';
   }
@@ -4249,6 +4263,43 @@ function showToast(message, type, ms, opts) {
   el.appendChild(closeBtn);
   dom.toastWrap.appendChild(el);
   return el;
+}
+
+/* v1.10.7: 지속형 오류 토스트에 원클릭 동작 버튼(예: 🔄 안전 문구로 재시도)을 붙인다.
+   누르면 토스트를 닫고 onAction을 실행한다. 버튼은 ✕ 닫기 버튼 앞에 놓인다. */
+function addToastAction(el, label, onAction, opts) {
+  if (!el || typeof el.appendChild !== 'function') return null;
+  opts = opts || {};
+  var btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'toast-action';
+  if (btn.setAttribute) { btn.setAttribute('aria-label', label); btn.setAttribute('title', label); }
+  btn.textContent = label;
+  var onClick = function (ev) {
+    if (ev && ev.stopPropagation) ev.stopPropagation();
+    if (opts.dismiss !== false) dismissToast(el);
+    try { if (typeof onAction === 'function') return onAction(ev); } catch (e) {}
+    return null;
+  };
+  if (btn.addEventListener) btn.addEventListener('click', onClick);
+  else btn.onclick = onClick;
+  /* ✕ 닫기 버튼 앞에 끼워 넣는다(insertBefore가 없는 테스트 스텁에서는 그냥 append) */
+  var closeBtn = null;
+  var kids = el.children || [];
+  for (var i = 0; i < kids.length; i++) {
+    if (kids[i] && kids[i].className === 'toast-close') { closeBtn = kids[i]; break; }
+  }
+  if (closeBtn && typeof el.insertBefore === 'function') el.insertBefore(btn, closeBtn);
+  else el.appendChild(btn);
+  return btn;
+}
+
+/* v1.10.7: 글을 쓰는 모달은 바깥 어두운 배경(backdrop)을 탭해도 닫지 않는다.
+   ✕·취소 버튼(또는 ESC)으로만 닫히게 해서 iOS에서 글을 쓰다 배경을 스쳐 창이 닫히고 내용이 날아가는 일을 막는다. */
+function guardWriteModalBackdrop(ev, modalEl) {
+  if (!ev || ev.target !== modalEl) return false;
+  if (ev.stopPropagation) { try { ev.stopPropagation(); } catch (e) {} }
+  return true;   /* 배경 탭 — 닫지 않음 */
 }
 
 function updateBusyUI() {
@@ -5565,6 +5616,8 @@ function onMessagesClick(e) {
     cancelIllustGeneration(id);
   } else if (act === 'illust-open') {
     openLightbox(id);
+  } else if (act === 'bookmark') {
+    toggleMessageBookmark(id);
   }
 }
 
@@ -5788,11 +5841,15 @@ function parseIllustResponse(data) {
     if (m) dataUrl = m[0];
   }
   if (!dataUrl) {
-    /* v1.10.2: 모델이 거절 사유나 다른 글을 보냈으면 앞부분을 그대로 붙여 원인을 바로 보게 한다 */
+    /* v1.10.2: 모델이 거절 사유나 다른 글을 보냈으면 앞부분을 그대로 붙여 원인을 바로 보게 한다
+       v1.10.7: 모델이 그림 대신 글만 보낸 거절이면 원문을 err.modelReply에 실어 원클릭 「안전 문구로 재시도」에 쓴다 */
     var notice = '응답에서 이미지를 찾지 못했어요. 모델이 그림 대신 글만 보냈을 수 있어요. 다시 시도하거나 다른 이미지 모델을 골라 보세요.';
-    var reply = String(text || '').replace(/\s+/g, ' ').trim();
+    var rawReply = String(text || '').trim();
+    var reply = rawReply.replace(/\s+/g, ' ');
     if (reply) notice += ' 모델 응답: "' + clip(reply, 150) + '"';
-    throw new Error(notice);
+    var missErr = new Error(notice);
+    if (rawReply) missErr.modelReply = rawReply;
+    throw missErr;
   }
   var usage = data.usage || null;
   return { dataUrl: dataUrl, usage: usage, text: text, finishReason: finishReason };
@@ -6027,13 +6084,23 @@ var ILLUST_BYPASS_TERMS = [
   { src: '스니치|Snitch', to: '날개 달린 황금 공' },
   { src: '플라멜|Flamel', to: '연금술사' },
   { src: '머글|Muggle', to: '비마법사' },
-  { src: '유성호|Nimbus', to: '경기용 빗자루' }
+  { src: '유성호|Nimbus', to: '경기용 빗자루' },
+  /* v1.10.7: 잔여 마법세계 고유 용어(퀴디치 포지션·볼·어둠의 마법사 등) — GPT 안전 필터가 거절하지 않도록 일반 시각 명사로 바꾼다 */
+  { src: '수색꾼', to: '비행 경기 수색수' },
+  { src: '추격꾼', to: '비행 경기 공격수' },
+  { src: '몰이꾼', to: '비행 경기 수비수' },
+  { src: '파수꾼', to: '비행 경기 골키퍼' },
+  { src: '블러저', to: '비행 경기 철구' },
+  { src: '퀘이플', to: '비행 경기 공' },
+  { src: '볼드모트', to: '어둠의 마법사' },
+  { src: '디멘터', to: '그림자 망령' },
+  { src: '아즈카반', to: '바다 감옥' }
 ];
 /* 원작 캐릭터 이름 → 익명 라벨 그룹: student 남학생(학생 A…) · girl 여학생(여학생 A…) · professor 교수·교직원(교수 A…) · adult 그 외 성인(성인 A…) */
 var ILLUST_BYPASS_GROUP_PREFIX = { student: '학생 ', girl: '여학생 ', professor: '교수 ', adult: '성인 ' };
 var ILLUST_BYPASS_CHARACTERS = [
   { key: 'harry', group: 'student', names: ['해리 포터', '해리포터', '포터', '해리'] },
-  { key: 'ron', group: 'student', names: ['론 위즐리', '론'] },
+  { key: 'ron', group: 'student', names: ['론 위즐리', '위즐리', '론'] },
   { key: 'draco', group: 'student', names: ['드레이코 말포이', '드레이코', '말포이'] },
   { key: 'cedric', group: 'student', names: ['세드릭 디고리', '디고리', '세드릭'] },
   { key: 'tom', group: 'student', names: ['톰 리들', '리들', '톰'] },
@@ -6248,6 +6315,8 @@ function anonymizeIllustPrompt(prompt) {
       return function (m0, p) { return to + adjustIllustBypassParticle(to, p || ''); };
     })(term.to));
   }
+  /* '퀴디치 수색꾼' → '빗자루 비행 경기 비행 경기 수색수'처럼 '비행 경기'가 겹치면 하나로 합친다 */
+  s = s.replace(/빗자루 비행 경기\s*비행 경기/g, '빗자루 비행 경기').replace(/비행 경기\s*비행 경기/g, '비행 경기');
   s = anonymizeIllustNames(s);
   s = softenIllustBypassTerms(s);
   return s;
@@ -6916,8 +6985,14 @@ async function generateIllustrationForMessage(msgId, opts) {
     return rec;
   } catch (e) {
     if (job.cancelled) return null;
-    /* v1.10.4: 그림 생성 실패 알림은 모델 응답(모델 응답: "...")을 다 읽을 수 있게 ✕를 누를 때까지 남긴다 */
-    showToast('그림 생성 실패: ' + (e.message || String(e)), 'error', 0, { sticky: true });
+    /* v1.10.4: 그림 생성 실패 알림은 모델 응답(모델 응답: "...")을 다 읽을 수 있게 ✕를 누를 때까지 남긴다
+       v1.10.7: 모델이 그림 대신 거절 글(modelReply)만 보냈으면 지속형 토스트에 🔄 안전 문구로 재시도 버튼을 붙인다 */
+    var failToast = showToast('그림 생성 실패: ' + (e.message || String(e)), 'error', 0, { sticky: true });
+    if (e && e.modelReply) {
+      addToastAction(failToast, '🔄 안전 문구로 재시도', function () {
+        return retryIllustWithSafePrompt(msgId, { model: model, prompt: prompt, motion: motion, modelReply: e.modelReply });
+      });
+    }
     return null;
   } finally {
     if (illustJobs[msgId] === job) delete illustJobs[msgId];
@@ -7100,6 +7175,173 @@ async function onIllustGenerate() {
   if (generatingIllustMsgIds.has(msgId)) return null;
   generateIllustrationForMessage(msgId, { model: model, prompt: prompt, motion: motion });
   return true;
+}
+
+/* ============================================================
+   v1.10.7 — ✨ AI 안전 다듬기 · 🔄 안전 문구로 재시도
+   GPT-5.4 Image 2가 원작 고유명사(포터·수색꾼 등)·아동 나이·신체 단어 때문에 그림 대신 거절 글만 보내면
+   저렴하고 빠른 텍스트 모델로 프롬프트를 한 번 다듬어 ① 캐릭터 외모·구도·행동·조명은 그대로 유지하고
+   ② 저작권 고유명사·아동 연령 숫자·신체 민감 단어만 걷어 낸 순수 시각 일러스트 프롬프트로 다시 쓴다.
+   ============================================================ */
+
+var ILLUST_AI_REWRITE_FALLBACK_MODEL = 'google/gemini-3-flash-preview';
+
+/* 다듬기 전용 텍스트 모델: state.settings.summaryModel이 있으면 우선 쓰고, 없으면 빠르고 저렴한 플래시 3 */
+function illustAiRewriteModel() {
+  var sm = state.settings && state.settings.summaryModel;
+  var s = String(sm == null ? '' : sm).trim();
+  if (/^[A-Za-z0-9._-]+\/[A-Za-z0-9._:-]+$/.test(s)) return s;
+  return ILLUST_AI_REWRITE_FALLBACK_MODEL;
+}
+
+var ILLUST_AI_REWRITE_SYSTEM_PROMPT = [
+  '너는 AI 이미지 생성기의 "안전한 그림 프롬프트 편집자"다.',
+  '아래 [원본 그림 프롬프트]를 다음 규칙대로 다시 써서, 이미지 모델의 안전 필터에 걸리지 않는 순수 시각 일러스트 프롬프트 하나만 출력하라.',
+  '',
+  '[반드시 100% 유지 — 하나도 빠뜨리거나 바꾸지 마라]',
+  '1. 모든 캐릭터의 외모: 헤일리(플레이어)의 한국인 여학생 인상, 무쌍의 큰 물방울 눈, 어깨 아래로 긴 검은 굵은 히피펌 머리, 흰 피부, 또렷한 인상, 청순·귀염상. 다른 인물들의 머리색·눈색·안경·교복 넥타이 색·체형·키 같은 외모 특징.',
+  '2. 구도(카메라 시점·화면 배치), 인물들의 행동·표정·시선, 장소·배경, 조명·시간대·분위기, 화풍.',
+  '',
+  '[완전히 제거 — 어떤 형태로도 남기지 마라]',
+  '- 해리포터 프랜차이즈의 저작권 고유명사: 인물 이름·성씨(해리 포터, 포터, 헤르미온느, 론, 위즐리, 말포이, 드레이코, 덤블도어, 스네이프, 맥고나걸, 롱바텀, 러브굿, 디고리, 리들, 볼드모트 등), 지명(호그와트, 아즈카반, 래번클로·그리핀도르·슬리데린·후플푸프 등), 고유 용어(퀴디치, 수색꾼, 추격꾼, 몰이꾼, 파수꾼, 블러저, 퀘이플, 스니치, 디멘터, 머글, 유성호, 플라멜 등).',
+  '  필요한 역할은 익명 표현(학생 A, 여학생 A, 교수 A, 성인 A, 고딕 마법학교, 파랑·청동색 기숙사, 빗자루 비행 경기, 비행 경기 수색수, 그림자 망령, 바다 감옥 같은 일반 명사)으로만 쓴다.',
+  '- 아동·미성년 나이 숫자: 11세, 12세, 13세, 10·11세, 1~7학년 같은 숫자·표현. 대신 "10대 학생", "학생"처럼 쓴다.',
+  '- 신체 민감 단어: 가슴, 가슴 길이, 붉은 입술, 앳된 얼굴과 체형, 소녀, 소년, 어린이, 꼬마, 여자아이, 남자아이. 각각 "어깨 아래 긴", "또렷한 인상", "10대 학생다운 얼굴과 체형", "여학생", "남학생", "학생"처럼 안전한 시각 표현으로 바꾼다.',
+  '- 폭력·성적·선정적 표현, 저작권 언급, "죄송합니다" 같은 거절·설명 문장.',
+  '',
+  '[출력 형식]',
+  '- 순수 시각 일러스트 프롬프트 하나만 출력한다. 영어 또는 깔끔한 한/영 혼용 모두 가능.',
+  '- 설명·머리말·따옴표·코드 펜스 없이 프롬프트 본문만 출력한다.',
+  '- 원작 이름 대신 누가 누구인지 헷갈리지 않게 원래의 익명 라벨(학생 A, 여학생 A 등)이나 외모 특징(안경 쓴 검은 머리 남학생 등)을 그대로 쓴다.',
+  '- 원본에 있던 [장면]·[등장인물]·[그림 지침] 같은 구조와 화풍 문장도 자연스럽게 살려 쓴다.'
+].join('\n');
+
+/* 그림 모델의 거절 응답에서 "대안 프롬프트"로 보이는 부분을 뽑아낸다(있으면 참고용으로만 넘긴다).
+   코드 펜스 블록 → '프롬프트:'·'prompt:' 콜론 뒤 문구 → 가장 긴 따옴표 문구 순. */
+function extractIllustAlternativePrompt(modelReply) {
+  var s = String(modelReply == null ? '' : modelReply).replace(/\r\n?/g, '\n');
+  if (!s.trim()) return '';
+  var fence = s.match(/```[a-zA-Z0-9_-]*\s*\n?([\s\S]{10,2000}?)\n?```/);
+  if (fence && fence[1].trim()) return fence[1].trim();
+  var label = s.match(/(?:대안|대체|추천|새|안전한|safer)?\s*(?:그림\s*)?(?:프롬프트|prompt)\s*[:：]\s*([^\n]{10,})/i);
+  if (label && label[1].trim()) return label[1].trim().replace(/^["“'‘]+|["”'’]+$/g, '').trim();
+  var best = '';
+  /* 따옴표 종류별로 짝을 맞춰 가장 긴 문구를 고른다 — can't 같은 어퍼스트로피가 따옴표 짝을 어지럽히지 않게 */
+  var quotePairs = [/"([^"]{20,})"/g, /“([^”]{20,})”/g, /‘([^’]{20,})’/g, /'([^']{20,})'/g];
+  for (var qp = 0; qp < quotePairs.length; qp++) {
+    var m;
+    quotePairs[qp].lastIndex = 0;
+    while ((m = quotePairs[qp].exec(s)) !== null) {
+      var cand = m[1].trim();
+      if (cand.length > best.length) best = cand;
+    }
+  }
+  return best;
+}
+
+function buildIllustAiRewriteMessages(prompt, opts) {
+  opts = opts || {};
+  var original = String(prompt == null ? '' : prompt).trim();
+  var lines = ['[원본 그림 프롬프트]', original];
+  var alt = extractIllustAlternativePrompt(opts.modelReply);
+  if (alt) lines.push('', '[그림 모델이 거절하며 제안한 참고 문구 — 시각 묘사 참고만 하고 그대로 베끼지 마라]', alt);
+  lines.push('', '위 [원본 그림 프롬프트]를 규칙대로 안전한 그림 프롬프트로 다시 써라. 프롬프트 본문만 출력하라.');
+  return [
+    { role: 'system', content: ILLUST_AI_REWRITE_SYSTEM_PROMPT },
+    { role: 'user', content: lines.join('\n') }
+  ];
+}
+
+/* AI가 돌려준 글에서 코드 펜스·머리말·감싸는 따옴표를 걷어내고 프롬프트 본문만 남긴다 */
+function cleanIllustAiRewriteOutput(text) {
+  var s = String(text == null ? '' : text).replace(/\r\n?/g, '\n').trim();
+  if (!s) return '';
+  s = s.replace(/```[a-zA-Z0-9_-]*\s*\n?/g, '').replace(/```/g, '').trim();
+  s = s.replace(/^(?:다듬은|새|안전한|최종)?\s*(?:그림\s*)?(?:일러스트\s*)?(?:프롬프트|prompt|결과|출력)\s*[:：]\s*/i, '').trim();
+  if (s.length >= 2) {
+    var a = s.charAt(0), b = s.charAt(s.length - 1);
+    if ((a === '"' && b === '"') || (a === '“' && b === '”') || (a === "'" && b === "'")) s = s.slice(1, -1).trim();
+  }
+  return s;
+}
+
+/* ✨ AI 안전 다듬기 핵심 호출 — 프롬프트를 텍스트 모델 1회 호출로 안전·시각 묘사 프롬프트로 다시 쓴다 */
+async function rewriteIllustPromptSafe(prompt, opts) {
+  opts = opts || {};
+  var src = String(prompt == null ? '' : prompt).trim();
+  if (!src) throw new Error('다듬을 장면 프롬프트가 비어 있어요.');
+  var res = await callOnce(buildIllustAiRewriteMessages(src, opts), {
+    model: illustAiRewriteModel(),
+    temperature: 0.2,
+    maxTokens: 1600,
+    reasoningMode: 'minimal',
+    reasoningExclude: true
+  });
+  var out = cleanIllustAiRewriteOutput(res && res.content);
+  if (!out) throw new Error('다듬은 프롬프트가 비어 있어요.');
+  /* 혹시라도 남은 원작 이름·아동 나이·신체 단어는 기존 우회 사전으로 한 번 더 걷어 낸다 */
+  out = anonymizeIllustPrompt(out);
+  return out;
+}
+
+/* ✨ AI 안전 다듬기 버튼 — 현재 #illustPrompt를 다듬어 같은 칸에 채워 넣는다 */
+async function onIllustAiRewriteClick() {
+  if (!dom.illustModal || dom.illustModal.hidden || !dom.illustPrompt) return null;
+  if (state.illustAiRewriteBusy) return null;
+  var before = String(dom.illustPrompt.value || '').trim();
+  if (!before) { showToast('다듬을 장면 프롬프트가 비어 있어요.', '', 2000); return null; }
+  if (!ensureApiKey()) return null;
+  state.illustAiRewriteBusy = true;
+  if (dom.btnIllustAiRewrite) { dom.btnIllustAiRewrite.disabled = true; dom.btnIllustAiRewrite.textContent = '✨ 다듬는 중…'; }
+  if (dom.illustStatus) dom.illustStatus.textContent = '✨ AI가 안전한 그림 프롬프트로 다듬는 중…';
+  try {
+    var out = await rewriteIllustPromptSafe(before);
+    if (dom.illustModal && !dom.illustModal.hidden && dom.illustPrompt) {
+      dom.illustPrompt.value = out;
+      /* 우회 토글이 켜져 있으면 원안 기준값도 새 문구로 맞춘다 */
+      if (state.illustBypassOn) state.illustBypassBase = out;
+      syncIllustStyleChips();
+      if (dom.illustStatus) dom.illustStatus.textContent = '✨ AI 안전 다듬기 완료 — 원작·아동 나이·신체 민감 표현을 빼고 시각 묘사만 남겼어요.';
+      showToast('✨ 안전한 그림 프롬프트로 다듬었어요.', 'ok', 2200);
+    }
+    return out;
+  } catch (e) {
+    if (dom.illustStatus) dom.illustStatus.textContent = '';
+    showToast('✨ AI 안전 다듬기 실패: ' + (e.message || String(e)), 'error', 4200);
+    return null;
+  } finally {
+    state.illustAiRewriteBusy = false;
+    if (dom.btnIllustAiRewrite) { dom.btnIllustAiRewrite.disabled = false; dom.btnIllustAiRewrite.textContent = '✨ AI 안전 다듬기'; }
+  }
+}
+
+/* 🔄 안전 문구로 재시도 — GPT 거절 토스트의 버튼. 지금 프롬프트를 AI 안전 다듬기로 즉시 다시 쓴 뒤
+   같은 msgId·같은 model로 바로 이미지 생성을 시작한다. */
+async function retryIllustWithSafePrompt(msgId, opts) {
+  opts = opts || {};
+  if (generatingIllustMsgIds.has(msgId)) {
+    showToast('이 장면은 이미 그리고 있어요. 카드 안 배지에서 취소할 수 있어요.', '', 2400);
+    return null;
+  }
+  var basePrompt = String(opts.prompt == null ? '' : opts.prompt).trim();
+  if (!basePrompt) { showToast('다시 다듬을 장면 프롬프트가 비어 있어요.', 'error', 2400); return null; }
+  if (!ensureApiKey()) return null;
+  showToast('✨ 안전 문구로 다시 다듬는 중…', '', 2200);
+  var safePrompt;
+  try {
+    safePrompt = await rewriteIllustPromptSafe(basePrompt, { modelReply: opts.modelReply });
+  } catch (e) {
+    var errToast = showToast('안전 문구로 다시 다듬지 못했어요: ' + (e.message || String(e)), 'error', 0, { sticky: true });
+    addToastAction(errToast, '🔄 안전 문구로 재시도', function () { retryIllustWithSafePrompt(msgId, opts); });
+    return null;
+  }
+  /* 모달이 이 장면에 열려 있으면 프롬프트 칸도 새 안전 문구로 맞춰 둔다 */
+  if (dom.illustModal && !dom.illustModal.hidden && state.illustTargetId === msgId && dom.illustPrompt) {
+    dom.illustPrompt.value = safePrompt;
+    if (state.illustBypassOn) state.illustBypassBase = safePrompt;
+    syncIllustStyleChips();
+  }
+  return generateIllustrationForMessage(msgId, { model: opts.model || defaultIllustModel(), prompt: safePrompt, motion: opts.motion !== false });
 }
 
 /* v1.4.1: 답변 카드 안의 조용한 진행 배지 — 그리는 동안 취소 버튼과 함께 보인다 */
@@ -7369,8 +7611,124 @@ function archiveRetroHtml() {
   return html;
 }
 
+/* ---------------- v1.10.7: 🔖 북마크 — 메시지 북마크 토글 · 아카이브 북마크 탭 ---------------- */
+
+function sortBookmarkedMessages(list, order) {
+  var arr = (list || []).slice();
+  if (order === 'oldest') {
+    arr.sort(function (a, b) { return ((a.turnNum || 0) - (b.turnNum || 0)) || ((a.id || 0) - (b.id || 0)); });
+  } else {
+    arr.sort(function (a, b) { return ((b.turnNum || 0) - (a.turnNum || 0)) || ((b.id || 0) - (a.id || 0)); });
+  }
+  return arr;
+}
+
+function bookmarkedMessagesFromState() {
+  return sortBookmarkedMessages((state.messages || []).filter(function (m) { return m && m.bookmarked && m.kind !== 'status'; }), 'newest');
+}
+
+/* 현재 시나리오의 북마크 메시지를 IndexedDB 전체에서 다시 읽어 모은다 — 화면에 아직 불러오지 않은 옛 메시지도 포함 */
+async function loadScenarioBookmarks() {
+  var sid = state.activeScenarioId;
+  if (sid == null) { state.bookmarks = []; return []; }
+  var all = [];
+  try { all = await getAllMessages(sid); } catch (e) { all = []; }
+  if (state.activeScenarioId !== sid) return state.bookmarks || [];
+  state.bookmarks = (all || []).filter(function (m) { return m && m.bookmarked && m.kind !== 'status'; });
+  return state.bookmarks;
+}
+
+/* 메시지의 🔖 북마크를 켜고 끈다 — m.bookmarked로 IndexedDB에 저장되어 JSON 백업·분기에도 그대로 따라간다 */
+async function toggleMessageBookmark(id) {
+  var m = findMessage(id);
+  if (!m || m.kind === 'status') return false;
+  var next = !m.bookmarked;
+  if (next) m.bookmarked = true; else delete m.bookmarked;
+  try {
+    await dbPut('messages', m);
+  } catch (e) {
+    if (next) delete m.bookmarked; else m.bookmarked = true;
+    showToast('북마크를 저장하지 못했어요: ' + (e.message || e), 'error', 3200);
+    return false;
+  }
+  /* 아카이브 북마크 탭 목록(state.bookmarks)도 즉시 맞춘다 */
+  if (Array.isArray(state.bookmarks)) {
+    if (next) {
+      var found = false;
+      for (var i = 0; i < state.bookmarks.length; i++) {
+        if (state.bookmarks[i] && state.bookmarks[i].id === m.id) { state.bookmarks[i] = m; found = true; break; }
+      }
+      if (!found) state.bookmarks.push(m);
+    } else {
+      state.bookmarks = state.bookmarks.filter(function (x) { return !x || x.id !== m.id; });
+    }
+  }
+  bumpRenderCacheEpoch();
+  if (dom.messages) renderMessages();
+  if (dom.archiveModal && !dom.archiveModal.hidden) renderArchive();
+  showToast(next ? '🔖 북마크했어요. 아카이브 🔖 북마크 탭에서 모아 볼 수 있어요.' : '🔖 북마크를 해제했어요.', next ? 'ok' : '', next ? 2200 : 1400);
+  return true;
+}
+
+function bookmarkRoleLabel(m) {
+  if (m.role === 'user') {
+    var pn = (state.scenario && state.scenario.persona && state.scenario.persona.name) || '플레이어';
+    return '👤 ' + pn;
+  }
+  if (m.kind === 'diary') return '📔 ' + (m.entityName || '속마음 일기');
+  return '🎭 진행자';
+}
+
+function bookmarkDateLabel(m) {
+  var txt = String(currentContent(m) || '');
+  var firstLine = txt.split('\n')[0] || '';
+  var dm = firstLine.match(/^((?:19|20)\d{2}년\s*\d{1,2}월\s*\d{1,2}일(?:\s*\([^)]*\))?)/);
+  if (dm) return dm[1];
+  dm = firstLine.match(/^(\d{1,2}월\s*\d{1,2}일(?:\s*\([^)]*\))?)/);
+  return dm ? dm[1] : '';
+}
+
+function bookmarkMessageExcerpt(m) {
+  var txt = String(currentContent(m) || '').replace(/\s+/g, ' ').trim();
+  return clip(txt, 140);
+}
+
+/* 🔖 아카이브 북마크 탭 — 현재 시나리오의 북마크 메시지를 카드로 보여 주고 ↩ 장면으로 · 🗑️ 해제 버튼을 단다 */
+function archiveBookmarksHtml() {
+  var source = Array.isArray(state.bookmarks) ? state.bookmarks : bookmarkedMessagesFromState();
+  var list = sortBookmarkedMessages(source, state.bookmarkSort);
+  var html = '<div class="archive-toolbar">' +
+    '<span class="archive-summary">🔖 북마크 ' + list.length + '개</span>' +
+    (list.length > 1 ? '<button type="button" class="btn tiny" data-bm-sort="1">' + (state.bookmarkSort === 'oldest' ? '턴순 ↑' : '최신순 ↓') + '</button>' : '') +
+  '</div>';
+  if (!list.length) {
+    return html + '<p class="empty">아직 북마크한 메시지가 없어요.<br>메시지의 <b>⋯</b> 메뉴에서 <b>🔖 북마크</b>를 누르면 이곳에 모여요.</p>';
+  }
+  html += '<div class="bm-list">';
+  list.forEach(function (m) {
+    var excerpt = bookmarkMessageExcerpt(m);
+    var dateLabel = bookmarkDateLabel(m);
+    var turnLabel = (m.turnNum > 0) ? ('T.' + m.turnNum) : (m.kind === 'intro' ? '오프닝' : 'T.0');
+    html += '<article class="bm-card' + (m.role === 'user' ? ' is-user' : '') + '" data-bm-card="' + m.id + '">' +
+      '<div class="bm-head">' +
+        '<span class="bm-turn">' + esc(turnLabel) + '</span>' +
+        '<span class="bm-role">' + esc(bookmarkRoleLabel(m)) + '</span>' +
+        (dateLabel ? '<span class="bm-date">' + esc(dateLabel) + '</span>' : '') +
+        '<span class="bm-flag" aria-hidden="true">🔖</span>' +
+      '</div>' +
+      '<p class="bm-excerpt">' + esc(excerpt || '(내용 없음)') + '</p>' +
+      '<div class="bm-actions">' +
+        '<button type="button" class="bm-jump" data-bm-jump="' + m.id + '" title="이 장면 대화로 이동">↩ 장면으로</button>' +
+        '<button type="button" class="act-danger" data-bm-remove="' + m.id + '" title="북마크 해제">🗑️ 해제</button>' +
+      '</div>' +
+    '</article>';
+  });
+  html += '</div>';
+  return html;
+}
+
 function normalizeArchiveTab(tab) {
-  return (tab === 'retro' || tab === 'community' || tab === 'pov') ? tab : 'album';
+  return (tab === 'retro' || tab === 'community' || tab === 'pov' || tab === 'bookmarks') ? tab : 'album';
 }
 
 /* v1.10.1: 👁️ 아카이브 — 캐릭터별 속마음 모아보기.
@@ -7508,7 +7866,8 @@ function renderArchive() {
   }
   dom.archiveBody.innerHTML = (state.archiveTab === 'retro') ? archiveRetroHtml()
     : (state.archiveTab === 'community') ? archiveCommunityHtml()
-    : (state.archiveTab === 'pov') ? archivePovHtml() : archiveAlbumHtml();
+    : (state.archiveTab === 'pov') ? archivePovHtml()
+    : (state.archiveTab === 'bookmarks') ? archiveBookmarksHtml() : archiveAlbumHtml();
 }
 
 function openArchive(tab, opts) {
@@ -7525,6 +7884,12 @@ function openArchive(tab, opts) {
   renderArchive();
   if (dom.archiveModal) dom.archiveModal.hidden = false;
   if (document.documentElement && document.documentElement.classList) document.documentElement.classList.add('archive-open');
+  /* v1.10.7: 🔖 북마크 탭은 불러온 창 밖의 옛 메시지까지 전체 대화에서 다시 읽어 온다 */
+  if (state.archiveTab === 'bookmarks') {
+    loadScenarioBookmarks().then(function () {
+      if (state.archiveTab === 'bookmarks' && dom.archiveModal && !dom.archiveModal.hidden) renderArchive();
+    });
+  }
   return true;
 }
 
@@ -7622,6 +7987,23 @@ function onArchiveClick(e) {
     /* v1.10.1: 탭을 고르면 속마음은 1단계(인물 카드 그리드)부터 */
     state.archivePovCharKey = null;
     state.archivePovOpenMap = {};
+    renderArchive();
+    /* v1.10.7: 🔖 북마크 탭은 전체 대화에서 북마크를 다시 읽어 온다 */
+    if (state.archiveTab === 'bookmarks') {
+      loadScenarioBookmarks().then(function () {
+        if (state.archiveTab === 'bookmarks' && dom.archiveModal && !dom.archiveModal.hidden) renderArchive();
+      });
+    }
+    return;
+  }
+  /* v1.10.7: 🔖 북마크 아카이브 — 장면으로 점프 · 해제 · 정렬 */
+  var bmJump = t.closest('[data-bm-jump]');
+  if (bmJump) { jumpToMessage(parseInt(bmJump.getAttribute('data-bm-jump'), 10)); return; }
+  var bmRemove = t.closest('[data-bm-remove]');
+  if (bmRemove) { toggleMessageBookmark(parseInt(bmRemove.getAttribute('data-bm-remove'), 10)); return; }
+  var bmSort = t.closest('[data-bm-sort]');
+  if (bmSort) {
+    state.bookmarkSort = state.bookmarkSort === 'oldest' ? 'newest' : 'oldest';
     renderArchive();
     return;
   }
@@ -10042,6 +10424,113 @@ function buildDiaryMessages(entity, ctx) {
   ];
 }
 
+/* v1.10.7: 깨진/잘린 속마음일기 JSON({"diaryText": "..."})에서 diaryText·psycheSummary 문자열만 안전하게 건져 낸다.
+   딥시크 V4 플래시가 JSON을 잘라 보내거나 본문 안에 따옴표를 그대로 넣어 extractJson이 실패해도
+   화면에 {"diaryText": ...} 껍데기와 리터럴 \n\n이 그대로 노출되지 않게 한다. */
+function normalizeDiaryText(raw) {
+  var s = String(raw == null ? '' : raw);
+  if (!s) return '';
+  /* 리터럴 \n · \r\n · \t 시퀀스가 글자 그대로 들어 있으면 실제 줄바꿈·탭으로 바꾼다 */
+  if (/\\[nrt]/.test(s)) s = s.replace(/\\r\\n|\\n/g, '\n').replace(/\\r/g, '\n').replace(/\\t/g, '\t');
+  s = s.replace(/\r\n?/g, '\n');
+  s = s.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n');
+  return s.trim();
+}
+
+function looksLikeDiaryJson(raw) {
+  var s = String(raw == null ? '' : raw).trim();
+  if (!s) return false;
+  if (s.indexOf('"diaryText"') !== -1) return true;
+  return s.charAt(0) === '{' && /"(?:diaryText|psycheSummary|diary)"/.test(s);
+}
+
+/* JSON 문자열 값 하나를 따옴표·이스케이프 규칙을 따르며 끝까지 읽는다.
+   내부 따옴표("...")는 뒤가 , } ] 또는 끝일 때만 닫는 따옴표로 본다. 잘린 경우 끝의 코드 펜스·중괄호 찌꺼기를 걷어 낸다. */
+function extractDiaryJsonField(text, field) {
+  var s = String(text == null ? '' : text);
+  var re = new RegExp('"' + field + '"\\s*:\\s*"');
+  var m = re.exec(s);
+  if (!m) return '';
+  var i = m.index + m[0].length;
+  var out = '';
+  var closed = false;
+  while (i < s.length) {
+    var ch = s.charAt(i);
+    if (ch === '\\' && i + 1 < s.length) {
+      var nx = s.charAt(i + 1);
+      if (nx === 'n') out += '\n';
+      else if (nx === 't') out += '\t';
+      else if (nx === 'r') out += '';
+      else if (nx === 'u' && /^[0-9a-fA-F]{4}$/.test(s.slice(i + 2, i + 6))) { out += String.fromCharCode(parseInt(s.slice(i + 2, i + 6), 16)); i += 6; continue; }
+      else out += nx;
+      i += 2;
+      continue;
+    }
+    if (ch === '"') {
+      var rest = s.slice(i + 1);
+      if (/^\s*(?:,|\}|\]|$)/.test(rest)) { closed = true; i++; break; }
+      out += ch;
+      i++;
+      continue;
+    }
+    out += ch;
+    i++;
+  }
+  if (!closed) out = out.replace(/```[\s\S]*$/, '').replace(/["\s}]*$/, '');
+  return out.trim();
+}
+
+function salvageDiaryJson(raw) {
+  var s = String(raw == null ? '' : raw).replace(/```[a-zA-Z0-9_-]*\s*\n?/g, '').replace(/```/g, '').trim();
+  if (!s || s.indexOf('"diaryText"') === -1) return null;
+  var d = extractDiaryJsonField(s, 'diaryText');
+  var p = extractDiaryJsonField(s, 'psycheSummary');
+  if (!d && !p) return null;
+  return { diaryText: normalizeDiaryText(d), psycheSummary: normalizeDiaryText(p).replace(/\n+/g, ' ').trim() };
+}
+
+/* DB에 이미 저장된 속마음일기 원문(깨진 {"diaryText": ...} JSON · 리터럴 \n\n)을 화면 표시용으로 정리 */
+function cleanStoredDiaryText(raw) {
+  var s = String(raw == null ? '' : raw).trim();
+  if (!s) return { diaryText: '', psycheSummary: '' };
+  if (looksLikeDiaryJson(s)) {
+    var salvaged = salvageDiaryJson(s);
+    if (salvaged && (salvaged.diaryText || salvaged.psycheSummary)) return salvaged;
+    var parsed = parseDiaryContent(s);
+    if (parsed && (parsed.diaryText || parsed.psycheSummary)) {
+      return { diaryText: normalizeDiaryText(parsed.diaryText), psycheSummary: normalizeDiaryText(parsed.psycheSummary).replace(/\n+/g, ' ').trim() };
+    }
+  }
+  return { diaryText: normalizeDiaryText(s), psycheSummary: '' };
+}
+
+/* v1.10.7: 핵심 내면 동인(innerPsyche)에 {"diaryText": ... 같은 JSON 원문·리터럴 \n이 들어가지 않게 정제.
+   요약이 비면 일기 본문 앞부분으로 대신한다(이 매개변수도 깨진 JSON이면 먼저 정리). */
+function sanitizeDiaryPsycheSummary(summary, diaryText) {
+  var s = String(summary == null ? '' : summary).trim();
+  if (s && (looksLikeDiaryJson(s) || s.indexOf('"diaryText"') !== -1 || s.indexOf('"psycheSummary"') !== -1)) {
+    var salv = salvageDiaryJson(s);
+    s = (salv && salv.psycheSummary) ? salv.psycheSummary : '';
+  }
+  s = normalizeDiaryText(s).replace(/\n+/g, ' ').trim();
+  /* 아직도 JSON 껍데기 문자가 남아 있으면 걷어 낸다 */
+  if (/\{|"diaryText"|"psycheSummary"/.test(s)) {
+    s = s.replace(/[{}]/g, '').replace(/"(?:diaryText|psycheSummary)"\s*:\s*/g, '').replace(/^["\s,]+|["\s,]+$/g, '').trim();
+  }
+  if (!s) {
+    var d = String(diaryText == null ? '' : diaryText).trim();
+    if (d && looksLikeDiaryJson(d)) d = cleanStoredDiaryText(d).diaryText || '';
+    s = clip(normalizeDiaryText(d).replace(/\n+/g, ' '), 200);
+  }
+  return clip(s, 320);
+}
+
+function cleanStoredDiaryPsyche(raw, fallback) {
+  var s = String(raw == null ? '' : raw).trim();
+  if (!s) s = String(fallback == null ? '' : fallback).trim();
+  return sanitizeDiaryPsycheSummary(s, '');
+}
+
 /* v1.9.0: 심층 일기 응답 파서 — JSON 우선, 실패 시 구분자·평문 폴백.
    반환: { diaryText, psycheSummary } */
 function parseDiaryContent(raw) {
@@ -10054,10 +10543,20 @@ function parseDiaryContent(raw) {
     var pRaw = j.psycheSummary != null ? j.psycheSummary : (j.psyche != null ? j.psyche : (j.summary != null ? j.summary : (j.coreDriver != null ? j.coreDriver : j.innerPsyche)));
     var d = String(dRaw == null ? '' : dRaw).trim();
     var p = String(pRaw == null ? '' : pRaw).trim();
-    if (d || p) return { diaryText: d || text, psycheSummary: clip(p, 320) };
+    if (d || p) return { diaryText: normalizeDiaryText(d || text), psycheSummary: clip(normalizeDiaryText(p).replace(/\n+/g, ' '), 320) };
+  }
+  /* ①-b v1.10.7: JSON이 잘리거나 내부 따옴표 때문에 extractJson이 실패해도 "diaryText" 문자열만 안전하게 추출 · 리터럴 \n → 실제 줄바꿈 */
+  if (text.indexOf('"diaryText"') !== -1) {
+    var salvaged = salvageDiaryJson(text);
+    if (salvaged && (salvaged.diaryText || salvaged.psycheSummary)) {
+      return { diaryText: salvaged.diaryText || normalizeDiaryText(text), psycheSummary: clip(salvaged.psycheSummary || '', 320) };
+    }
   }
   /* ② 구분자·라벨 폴백 (예: '🧠 핵심 내면 동인: ...' / '[심리 요약] ...') */
   var lines = text.split('\n');
+  /* v1.10.7: 폴백 단계에서는 리터럴 \n 도 실제 줄바꿈으로 보고 줄을 나눈다 */
+  var normDiary = normalizeDiaryText(text);
+  if (normDiary !== text) { text = normDiary; lines = text.split('\n'); }
   var markRe = /^\s*(?:[#>*\-•]\s*)?(?:🧠|💭|📌|◆)?\s*\[?\s*(?:핵심\s*)?(?:내면\s*)?(?:심리\s*)?(?:동인|요약)\s*\]?\s*[:：]?\s*(.*)$/;
   for (var i = lines.length - 1; i >= 0; i--) {
     var line = String(lines[i] || '');
@@ -10072,7 +10571,7 @@ function parseDiaryContent(raw) {
     }
     if (val) {
       var before = lines.slice(0, i).join('\n').trim();
-      return { diaryText: before || text, psycheSummary: clip(val, 320) };
+      return { diaryText: normalizeDiaryText(before || text), psycheSummary: clip(val, 320) };
     }
   }
   /* ③ '---' 구분선 폴백 */
@@ -10080,21 +10579,26 @@ function parseDiaryContent(raw) {
     if (/^\s*(?:---+|===+|___+)\s*$/.test(lines[s])) {
       var body2 = lines.slice(0, s).join('\n').trim();
       var tail = lines.slice(s + 1).join(' ').replace(/\s+/g, ' ').trim();
-      if (body2 && tail) return { diaryText: body2, psycheSummary: clip(tail, 320) };
+      if (body2 && tail) return { diaryText: normalizeDiaryText(body2), psycheSummary: clip(tail, 320) };
       break;
     }
   }
   /* ④ 평문 폴백: 본문 전체 + 마지막 줄을 요약으로 */
   var lastLine = '';
   for (var q = lines.length - 1; q >= 0; q--) { if (lines[q].trim()) { lastLine = lines[q].trim(); break; } }
-  return { diaryText: text, psycheSummary: clip(lastLine, 300) };
+  return { diaryText: normalizeDiaryText(text), psycheSummary: clip(lastLine, 300) };
 }
 
 /* v1.9.0: 인물의 현재 숨은 내면 동인(문자열 또는 객체) */
 function innerPsycheText(entity) {
   var p = entity && entity.innerPsyche;
-  if (p && typeof p === 'object') return String(p.psycheSummary || p.summary || p.text || '').trim();
-  return String(p == null ? '' : p).trim();
+  var s = '';
+  if (p && typeof p === 'object') s = String(p.psycheSummary || p.summary || p.text || '').trim();
+  else s = String(p == null ? '' : p).trim();
+  if (!s) return '';
+  /* v1.10.7: 예전에 저장된 innerPsyche에 깨진 속마음일기 JSON 원문이 섞여 있으면 정제해서 내보낸다 */
+  if (looksLikeDiaryJson(s) || s.indexOf('"diaryText"') !== -1 || s.indexOf('"psycheSummary"') !== -1) return sanitizeDiaryPsycheSummary(s, '');
+  return s;
 }
 
 function entityMentionedInText(entity, text) {
@@ -10172,8 +10676,11 @@ function povLogMatchesContext(log, aroundTurn, itemName, itemId) {
 }
 
 function povLogPreviewLine(log, limit) {
-  var parsed = parsePovContent(log && log.content ? log.content : '');
-  var body = parsed.body || String((log && log.content) || '');
+  var rawLog = String(log && log.content ? log.content : '');
+  /* v1.10.7: 예전에 저장된 깨진 {"diaryText": ...} 원문도 미리보기에서 자동으로 정리 */
+  if (log && (log.deep || looksLikeDiaryJson(rawLog))) rawLog = cleanStoredDiaryText(rawLog).diaryText || rawLog;
+  var parsed = parsePovContent(rawLog);
+  var body = parsed.body || rawLog;
   var lines = body.replace(/\r\n?/g, '\n').split(/\n+/).map(function (l) { return l.trim(); }).filter(Boolean);
   var first = lines.length ? lines[0] : '';
   first = first.replace(/\*\*([^*\n]+)\*\*/g, '$1').replace(/\*([^*\n]+)\*/g, '$1').replace(/^#+\s*/, '').replace(/\s+/g, ' ').trim();
@@ -10271,9 +10778,17 @@ function togglePovDrawer(logId, btn, scope) {
 }
 
 function renderPovCardHtml(log, entity) {
-  var parsed = parsePovContent(log.content || '');
-  var body = parsed.body || String(log.content || '');
+  var rawLog = String(log.content || '');
+  /* v1.10.7: DB에 이미 저장된 깨진 속마음일기 JSON·리터럴 \n\n도 그릴 때 자동으로 정리해 정상 문단으로 보여 준다 */
+  var cleanedLog = { diaryText: '', psycheSummary: '' };
+  if (log.deep || looksLikeDiaryJson(rawLog)) {
+    cleanedLog = cleanStoredDiaryText(rawLog);
+    if (cleanedLog.diaryText) rawLog = cleanedLog.diaryText;
+  }
+  var parsed = parsePovContent(rawLog);
+  var body = parsed.body || rawLog;
   var oneLine = log.oneLine || parsed.oneLine || '';
+  var psyche = cleanStoredDiaryPsyche(log.psycheSummary, cleanedLog.psycheSummary);
   var paras = body.split(/\n\s*\n/).map(function (p) { return p.trim(); }).filter(Boolean);
   /* 속마음 본문의 *행동·심리* 별표는 소설 본문처럼 은은한 이탤릭(.action)으로, **강조**는 굵게 표시한다 */
   var bodyHtml = paras.map(function (p, i) {
@@ -10295,7 +10810,7 @@ function renderPovCardHtml(log, entity) {
       (when ? '<span class="pov-when">' + esc(when) + '</span>' : '') + '</header>' +
     '<div class="pov-content">' + (bodyHtml || '<p>(내용 없음)</p>') + '</div>' +
     (oneLine ? '<p class="pov-one-line">💭 한 줄 속마음: ' + esc(oneLine) + '</p>' : '') +
-    (log.psycheSummary ? '<p class="pov-psyche">🧠 핵심 내면 동인: ' + esc(log.psycheSummary) + '</p>' : '') +
+    (psyche ? '<p class="pov-psyche">🧠 핵심 내면 동인: ' + esc(psyche) + '</p>' : '') +
     (log.sceneSnippet ? '<p class="pov-scene">🎬 ' + esc(log.sceneSnippet) + '</p>' : '') +
     '<footer class="pov-card-foot"><span class="pov-cost">' + esc(meta || '무료 기록') + '</span>' +
       '<button class="btn tiny danger-ghost pov-del-btn" type="button" data-pov-act="del" data-pov-id="' + log.id + '">🗑 삭제</button></footer>' +
@@ -11376,12 +11891,15 @@ function renderDiaryCardInner(m) {
     '</details>';
   }
   var content = currentContent(m) || (m && m.content) || '';
+  /* v1.10.7: DB에 이미 저장된 깨진 {"diaryText": ...} 원문·리터럴 \n\n도 그릴 때 자동으로 정리해 정상 문단으로 보여 준다 */
+  var cleanedDiary = cleanStoredDiaryText(content);
+  if (cleanedDiary.diaryText) content = cleanedDiary.diaryText;
   var paras = String(content).split(/\n\s*\n/).map(function (p) { return p.trim(); }).filter(Boolean);
   var bodyHtml = paras.map(function (p, i) {
     var safe = esc(p).replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>').replace(/\*([^*\n]+)\*/g, '<em class="action">$1</em>').replace(/\n/g, '<br>');
     return '<p' + (i === 0 ? ' class="diary-first"' : '') + '>' + safe + '</p>';
   }).join('');
-  var psyche = (m && m.psycheSummary) ? String(m.psycheSummary).trim() : '';
+  var psyche = cleanStoredDiaryPsyche((m && m.psycheSummary), cleanedDiary.psycheSummary);
   return '<details class="diary-card" open data-diary-id="' + (m && m.id != null ? m.id : '') + '">' + head +
     '<div class="diary-body">' + (bodyHtml || '<p>(내용 없음)</p>') + '</div>' +
     (psyche ? '<div class="diary-psyche"><b>🧠 핵심 내면 동인</b><p>' + esc(psyche) + '</p><span class="diary-psyche-note">본편 연기에 숨은 비밀로 반영 · 다른 인물은 알지 못함</span></div>' : '') +
@@ -11450,8 +11968,9 @@ async function generateDeepDiaryForEntity(entityId, opts) {
     var raw = (res && res.content) ? String(res.content).trim() : '';
     if (!raw) throw new Error('속마음 일기 응답이 비어 있어요. 다시 시도해 주세요.');
     var parsed = parseDiaryContent(raw);
-    var diaryText = parsed.diaryText || raw;
-    var psycheSummary = parsed.psycheSummary || clip(diaryText, 200);
+    var diaryText = parsed.diaryText || normalizeDiaryText(raw);
+    /* v1.10.7: 핵심 내면 동인에 {"diaryText": ... JSON 원문이 들어가지 않게 정제 */
+    var psycheSummary = sanitizeDiaryPsycheSummary(parsed.psycheSummary, diaryText);
     var usage = (res && res.usage) || null;
     var costUsd = (usage && usage.cost != null && isFinite(Number(usage.cost))) ? Number(usage.cost) : null;
     var promptTokens = (usage && usage.prompt_tokens != null && isFinite(Number(usage.prompt_tokens))) ? Number(usage.prompt_tokens) : null;
@@ -15119,6 +15638,7 @@ async function activateScenario(id) {
     state.illustrations = [];
     state.communityPosts = [];
     state.communityOpenId = null;
+    state.bookmarks = [];
     state.memory = { entities: [], events: [], foreshadowing: [], summaries: [], chronicles: [], povLogs: [] };
     renderAll();
     return false;
@@ -15127,6 +15647,8 @@ async function activateScenario(id) {
   await loadIllustrations();
   await loadInitialMessages();
   await loadCommunityPosts();
+  /* v1.10.7: 시나리오를 열면 불러온 메시지에서 🔖 북마크를 모아 둔다(북마크 탭을 열면 전체에서 다시 읽어 온다) */
+  state.bookmarks = bookmarkedMessagesFromState();
   if (dom.communityModal && !dom.communityModal.hidden) renderCommunityModal();
   var tc = maxTurn();
   if (state.scenario.turnCount !== tc) {
@@ -15204,6 +15726,7 @@ async function deleteScenario(id) {
       state.messages = [];
       state.hasOlder = false;
       state.illustrations = [];
+      state.bookmarks = [];
       state.memory = { entities: [], events: [], foreshadowing: [], summaries: [], chronicles: [] };
       state.editingId = null;
       state.openActionsId = null;
@@ -15629,6 +16152,8 @@ async function applyBackup(data) {
     if (pm.speakerOverrides && typeof pm.speakerOverrides === 'object' && Object.keys(pm.speakerOverrides).length) {
       rec2.speakerOverrides = Object.assign({}, pm.speakerOverrides);
     }
+    /* v1.10.7: 🔖 메시지 북마크도 JSON 백업 가져오기에서 그대로 보존 */
+    if (pm.bookmarked) rec2.bookmarked = true;
     var newMsgId = await dbAdd('messages', rec2);
     if (pm.id != null) msgIdMap[pm.id] = newMsgId;
   }
@@ -15927,8 +16452,9 @@ function bindGlobalEvents() {
   dom.btnRegenClose.addEventListener('click', closeRegenModal);
   dom.btnRegenSubmit.addEventListener('click', function () { onRegenSubmit(); });
   dom.btnRegenAction.addEventListener('click', function () { wrapActionMark(dom.regenUserInput); });
+  /* v1.10.7: 재생성 모달은 글을 쓰는 곳이라 배경(backdrop) 탭으로 닫지 않는다 — ✕·취소·ESC로만 닫는다 */
   dom.regenModal.addEventListener('click', function (ev) {
-    if (ev.target === dom.regenModal) closeRegenModal();
+    guardWriteModalBackdrop(ev, dom.regenModal);
   });
   /* v1.9.3: ✨ 내 상황 단축키 모달 */
   if (dom.btnCustomShortcutClose) dom.btnCustomShortcutClose.addEventListener('click', closeCustomShortcutModal);
@@ -15937,12 +16463,14 @@ function bindGlobalEvents() {
   if (dom.customShortcutList) dom.customShortcutList.addEventListener('click', onCustomShortcutListClick);
   if (dom.customShortcutModeGroup) dom.customShortcutModeGroup.addEventListener('click', onCustomShortcutModeClick);
   if (dom.customShortcutModal) dom.customShortcutModal.addEventListener('click', function (ev) {
-    if (ev.target === dom.customShortcutModal) closeCustomShortcutModal();
+    /* v1.10.7: 글을 쓰는 모달 — 배경 탭으로 닫지 않는다 */
+    guardWriteModalBackdrop(ev, dom.customShortcutModal);
   });
   dom.btnBranchClose.addEventListener('click', closeBranchModal);
   dom.btnBranchSubmit.addEventListener('click', function () { onBranchSubmit(); });
   dom.branchModal.addEventListener('click', function (ev) {
-    if (ev.target === dom.branchModal) closeBranchModal();
+    /* v1.10.7: 분기 제목을 쓰는 모달 — 배경 탭으로 닫지 않는다 */
+    guardWriteModalBackdrop(ev, dom.branchModal);
   });
 
   // v1.4.0: 🎨 장면 그리기 · 라이트박스 · 🖼️ 아카이브 · 📖 전자책
@@ -15955,10 +16483,12 @@ function bindGlobalEvents() {
   dom.btnIllustCancel.addEventListener('click', closeIllustModal);
   dom.btnIllustGenerate.addEventListener('click', function () { onIllustGenerate(); });
   dom.illustModal.addEventListener('click', function (ev) {
-    if (ev.target === dom.illustModal) closeIllustModal();
+    /* v1.10.7: 장면 프롬프트를 쓰는 모달 — 배경 탭으로 닫지 않는다(✕·취소로만 닫기) */
+    guardWriteModalBackdrop(ev, dom.illustModal);
   });
   if (dom.illustModel) dom.illustModel.addEventListener('change', onIllustModelChange);
   if (dom.btnIllustBypass) dom.btnIllustBypass.addEventListener('click', onIllustBypassClick);
+  if (dom.btnIllustAiRewrite) dom.btnIllustAiRewrite.addEventListener('click', function () { onIllustAiRewriteClick(); });
   if (dom.illustStyleChips) dom.illustStyleChips.addEventListener('click', onIllustStyleClick);
   if (dom.illustPrompt) dom.illustPrompt.addEventListener('input', syncIllustStyleChips);
   dom.btnLightboxClose.addEventListener('click', closeLightbox);
@@ -15982,8 +16512,9 @@ function bindGlobalEvents() {
     runCommunityCommand('');
   });
   if (dom.communityModal) dom.communityModal.addEventListener('click', function (ev) {
-    if (ev.target === dom.communityModal) closeCommunityModal();
-    else onCommunityClick(ev);
+    /* v1.10.7: 댓글·답글을 쓰는 모달 — 배경 탭으로 닫지 않는다 */
+    if (guardWriteModalBackdrop(ev, dom.communityModal)) return;
+    onCommunityClick(ev);
   });
   if (dom.communityBody) {
     dom.communityBody.addEventListener('input', onCommunityInput);
@@ -16024,7 +16555,8 @@ function bindGlobalEvents() {
   if (dom.btnOpenArchive) dom.btnOpenArchive.addEventListener('click', function () { closeSheet('settingsSheet'); openArchive('album'); });
   if (dom.btnOpenEbook) dom.btnOpenEbook.addEventListener('click', function () { closeSheet('settingsSheet'); openEbook(); });
   dom.expandModal.addEventListener('click', function (ev) {
-    if (ev.target === dom.expandModal) closeExpandEditor(true);
+    /* v1.10.7: 큰 입력창(작성 중) — 배경 탭으로 닫지 않는다(접기·Escape로 초안을 지키며 닫기) */
+    guardWriteModalBackdrop(ev, dom.expandModal);
   });
   dom.expandInput.addEventListener('keydown', function (ev) {
     if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) {
@@ -16155,7 +16687,10 @@ function bindGlobalEvents() {
     }
   });
   dom.modal.addEventListener('click', function (ev) {
-    if (ev.target === dom.modal && state.modal) state.modal.finish(state.modal.isPrompt ? null : false);
+    if (ev.target !== dom.modal || !state.modal) return;
+    /* v1.10.7: 글을 입력하는 prompt 모달은 배경 탭으로 닫지 않는다(확인·취소 버튼으로만) */
+    if (state.modal.isPrompt) { guardWriteModalBackdrop(ev, dom.modal); return; }
+    state.modal.finish(false);
   });
 
   // ESC
@@ -16344,6 +16879,8 @@ if (typeof globalThis !== 'undefined') {
     state: state,
     showToast: showToast,
     dismissToast: dismissToast,
+    addToastAction: addToastAction,
+    guardWriteModalBackdrop: guardWriteModalBackdrop,
     openDB: openDB,
     dbGet: dbGet,
     dbPut: dbPut,
@@ -16623,6 +17160,16 @@ if (typeof globalThis !== 'undefined') {
     openIllustModal: openIllustModal,
     closeIllustModal: closeIllustModal,
     onIllustGenerate: onIllustGenerate,
+    /* v1.10.7: ✨ AI 안전 다듬기 · 🔄 안전 문구로 재시도 */
+    ILLUST_AI_REWRITE_FALLBACK_MODEL: ILLUST_AI_REWRITE_FALLBACK_MODEL,
+    ILLUST_AI_REWRITE_SYSTEM_PROMPT: ILLUST_AI_REWRITE_SYSTEM_PROMPT,
+    illustAiRewriteModel: illustAiRewriteModel,
+    extractIllustAlternativePrompt: extractIllustAlternativePrompt,
+    buildIllustAiRewriteMessages: buildIllustAiRewriteMessages,
+    cleanIllustAiRewriteOutput: cleanIllustAiRewriteOutput,
+    rewriteIllustPromptSafe: rewriteIllustPromptSafe,
+    onIllustAiRewriteClick: onIllustAiRewriteClick,
+    retryIllustWithSafePrompt: retryIllustWithSafePrompt,
     buildIllustrationHtml: buildIllustrationHtml,
     renderLightbox: renderLightbox,
     openLightbox: openLightbox,
@@ -16636,6 +17183,15 @@ if (typeof globalThis !== 'undefined') {
     archiveAlbumHtml: archiveAlbumHtml,
     retroTimelineItems: retroTimelineItems,
     archiveRetroHtml: archiveRetroHtml,
+    /* v1.10.7: 🔖 북마크 */
+    sortBookmarkedMessages: sortBookmarkedMessages,
+    bookmarkedMessagesFromState: bookmarkedMessagesFromState,
+    loadScenarioBookmarks: loadScenarioBookmarks,
+    toggleMessageBookmark: toggleMessageBookmark,
+    bookmarkRoleLabel: bookmarkRoleLabel,
+    bookmarkDateLabel: bookmarkDateLabel,
+    bookmarkMessageExcerpt: bookmarkMessageExcerpt,
+    archiveBookmarksHtml: archiveBookmarksHtml,
     normalizeArchiveTab: normalizeArchiveTab,
     archivePovGroups: archivePovGroups,
     archivePovHtml: archivePovHtml,
@@ -16754,6 +17310,7 @@ if (typeof globalThis !== 'undefined') {
     /* v1.9.0: 📔 /속마음일기 심층 심리 일기 · ⚡ /이벤트 돌발 국면 · 슬래시 자동완성 */
     DIARY_TEMPERATURE: DIARY_TEMPERATURE,
     DIARY_MAX_TOKENS: DIARY_MAX_TOKENS,
+    POV_MAX_TOKENS: POV_MAX_TOKENS,
     SLASH_DIARY_COMMAND: SLASH_DIARY_COMMAND,
     SLASH_EVENT_COMMAND: SLASH_EVENT_COMMAND,
     SLASH_DIARY_MAX: SLASH_DIARY_MAX,
@@ -16816,6 +17373,14 @@ if (typeof globalThis !== 'undefined') {
     buildDiaryPrompt: buildDiaryPrompt,
     buildDiaryMessages: buildDiaryMessages,
     parseDiaryContent: parseDiaryContent,
+    /* v1.10.7: 깨진/잘린 속마음일기 JSON 복구 */
+    normalizeDiaryText: normalizeDiaryText,
+    looksLikeDiaryJson: looksLikeDiaryJson,
+    extractDiaryJsonField: extractDiaryJsonField,
+    salvageDiaryJson: salvageDiaryJson,
+    cleanStoredDiaryText: cleanStoredDiaryText,
+    cleanStoredDiaryPsyche: cleanStoredDiaryPsyche,
+    sanitizeDiaryPsycheSummary: sanitizeDiaryPsycheSummary,
     innerPsycheText: innerPsycheText,
     entityMentionedInText: entityMentionedInText,
     selectInnerPsycheEntities: selectInnerPsycheEntities,

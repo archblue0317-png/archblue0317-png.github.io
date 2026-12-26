@@ -16,7 +16,7 @@
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
   <title>스토리 스튜디오</title>
-  <link rel="stylesheet" href="style.css?v=48">
+  <link rel="stylesheet" href="style.css?v=49">
 </head>
 <body>
 <div id="app">
@@ -205,6 +205,7 @@
       <!-- v1.10.5: 🛡️ 원작명 우회 토글 — 원작 지명·캐릭터 이름을 익명 표기로 바꿔 저작권 필터를 피한다 -->
       <div class="illust-bypass-row">
         <button type="button" id="btnIllustBypass" class="style-chip illust-bypass-chip" aria-pressed="false" title="원작 지명·캐릭터 이름을 익명 표기로 바꿔 저작권 필터를 피해요">🛡️ 원작명 우회</button>
+        <button type="button" id="btnIllustAiRewrite" class="style-chip illust-bypass-chip illust-ai-rewrite-chip" title="현재 프롬프트를 AI로 한 번 다듬어 원작·아동 나이·신체 민감 표현을 빼고 순수 시각 묘사로 다시 써요">✨ AI 안전 다듬기</button>
         <span id="illustBypassHint" class="hint illust-bypass-hint" aria-live="polite">원작 지명·캐릭터 이름을 익명 표기(학생 A · 여학생 A · 교수 A …)로 바꿔 저작권 필터를 피해요. GPT 모델에 추천.</span>
       </div>
       <label class="field"><span>장면 프롬프트 (자유롭게 고쳐 쓰세요)</span>
@@ -236,6 +237,8 @@
       <button class="tab" type="button" data-archive-tab="community" role="tab" aria-selected="false">🗣️ 커뮤니티</button>
       <!-- v1.10.0: 👁️ 캐릭터별 속마음 일기·선물 속마음 모아보기 / v1.10.1: 인물 카드 → 상세 2단계 -->
       <button class="tab" type="button" data-archive-tab="pov" role="tab" aria-selected="false">👁️ 속마음</button>
+      <!-- v1.10.7: 🔖 북마크한 메시지 모아보기 -->
+      <button class="tab" type="button" data-archive-tab="bookmarks" role="tab" aria-selected="false">🔖 북마크</button>
     </div>
     <div class="sheet-body" id="archiveBody"></div>
   </section>
@@ -578,10 +581,10 @@
     <div class="reload-section">
       <button id="btnForceReload" class="btn" type="button">🔄 최신 버전 새로고침</button>
       <p class="hint reload-hint">업데이트가 있을 때 눌러 주세요. 홈 화면 아이콘을 지우지 않아도 서버의 최신 버전을 다시 불러오고, 대화·기억·API 키는 그대로 남아 있어요.</p>
-      <p id="appVersion" class="hint version-caption">버전 v1.10.6</p>
+      <p id="appVersion" class="hint version-caption">버전 v1.10.7</p>
     </div>
 
-    <p class="hint app-info">스토리 스튜디오 v1.10.6 · 정적 GitHub Pages · 외부 CDN 없음<br>API 키·대화·기억은 이 브라우저의 IndexedDB에만 저장됩니다.</p>
+    <p class="hint app-info">스토리 스튜디오 v1.10.7 · 정적 GitHub Pages · 외부 CDN 없음<br>API 키·대화·기억은 이 브라우저의 IndexedDB에만 저장됩니다.</p>
   </div>
 </section>
 
@@ -669,6 +672,6 @@
 
 <div id="toastWrap" aria-live="polite"></div>
 
-<script src="app.js?v=58"></script>
+<script src="app.js?v=59"></script>
 </body>
 </html>
