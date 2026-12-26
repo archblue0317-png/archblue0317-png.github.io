@@ -10,7 +10,7 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 4;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.10.12';
+var APP_VERSION = '1.10.13';
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
@@ -2971,7 +2971,7 @@ var DOM_IDS = [
   'communityModal', 'communitySheet', 'communityHeadTitle', 'communityHeadBadge', 'communityBody', 'btnCommunityClose', 'btnCommunityNew', 'btnOpenCommunity', 'communityMainSyncToggle', 'communityModalModelSelect', 'communityModelEffective',
   'statusModal', 'statusSheet', 'statusHeadBadge', 'statusBody', 'btnStatusClose',
   'ebookModal', 'ebookSheet', 'btnEbookClose', 'ebookChapterSelect', 'ebookFontGroup', 'btnEbookTheme', 'btnEbookEpub', 'btnEbookHtml', 'btnEbookTxt', 'ebookBody',
-  'lightbox', 'btnLightboxClose', 'lightboxStage', 'lightboxCaption', 'btnLightboxMotion', 'btnLightboxDownload', 'btnLightboxDelete',
+  'lightbox', 'btnLightboxClose', 'lightboxStage', 'lightboxCaption', 'btnLightboxMotion', 'btnLightboxDownload', 'btnLightboxDelete', 'btnLightboxFeature',
   'btnOpenArchive', 'btnOpenEbook',
   'welcome', 'btnLoadPreset', 'btnNewStory',
   'settingsSheet', 'setApiKey', 'btnToggleKey', 'keyStatus', 'setTemperature', 'tempValue',
@@ -5376,6 +5376,19 @@ async function onBranchSubmit() {
   return await branchFromMessage(targetId, title);
 }
 
+/* v1.10.13: 분기 이야기의 내 방 액자 대표 사진(roomFeaturedIllustId)을 복제된 새 그림 id로 재연결해 새 이야기에만 저장한다 */
+async function persistBranchFeaturedIllust(scenario, illustIdMap) {
+  if (!scenario) return scenario;
+  var oldId = scenario.roomFeaturedIllustId;
+  if (oldId == null || oldId === '') return scenario;
+  var mapped = illustIdMap ? illustIdMap[String(oldId)] : null;
+  scenario.roomFeaturedIllustId = (mapped != null) ? mapped : '';
+  if (scenario.id != null) {
+    try { await dbPut('scenarios', scenario); } catch (e) {}
+  }
+  return scenario;
+}
+
 async function branchFromMessage(msgId, title) {
   if (state.busy || state.streaming) {
     showToast('지금 생성 중이에요. 끝나거나 정지한 뒤에 분기해 주세요.');
@@ -5428,6 +5441,8 @@ async function branchFromMessage(msgId, title) {
     scenario.roomItems = src.roomItems.filter(function (it) { return !it || !it.turn || it.turn <= branchTurn; }).map(function (it) { return Object.assign({}, it); });
   }
   if (src.roomState && typeof src.roomState === 'object') scenario.roomState = Object.assign({}, src.roomState);
+  /* v1.10.13: 🖼️ 내 방 액자 대표 사진은 아래 일러스트 복제 뒤 새 id로 다시 연결한다 */
+  scenario.roomFeaturedIllustId = (src.roomFeaturedIllustId != null) ? src.roomFeaturedIllustId : '';
   /* v1.8.1: 📅 직접 넣은 약속·일정도 분기에 복사 */
   if (Array.isArray(src.roomSchedule)) scenario.roomSchedule = src.roomSchedule.map(function (s) { return Object.assign({}, s); });
   scenario.turnCount = branchTurn;
@@ -5459,6 +5474,8 @@ async function branchFromMessage(msgId, title) {
     }
     /* v1.4.0: 이 시점까지 그린 장면 일러스트도 새 이야기로 복제 (messageId 재연결) */
     var branchIllusts = await dbByIndex('illustrations', 'scenarioId', srcId);
+    /* v1.10.13: 🖼️ 내 방 액자 대표 사진(roomFeaturedIllustId)을 새 그림 id로 재연결하기 위한 대장 */
+    var branchIllustIdMap = {};
     for (var bi = 0; bi < branchIllusts.length; bi++) {
       var bIll = branchIllusts[bi];
       if (!bIll || (bIll.turnNum || 0) > branchTurn) continue;
@@ -5466,8 +5483,11 @@ async function branchFromMessage(msgId, title) {
       delete bRec.id;
       bRec.scenarioId = newId;
       bRec.messageId = (bIll.messageId != null && branchMsgIdMap[bIll.messageId] != null) ? branchMsgIdMap[bIll.messageId] : null;
-      await dbAdd('illustrations', bRec);
+      var newBIllId = await dbAdd('illustrations', bRec);
+      branchIllustIdMap[String(bIll.id)] = newBIllId;
     }
+    /* v1.10.13: 대표 사진을 걸어 둔 그림이 분기 시점까지 복제됐으면 새 id로, 아니라면 비워 최신 그림으로 폴백 */
+    await persistBranchFeaturedIllust(scenario, branchIllustIdMap);
     /* 기억: 인물(firstTurn)·사건(turnNum)은 이 턴 기준으로 거르고, 나머지는 그대로 복제 */
     var srcMemory = await Promise.all([
       dbByIndex('entities', 'scenarioId', srcId),
@@ -7649,6 +7669,12 @@ function renderLightbox() {
     dom.btnLightboxMotion.textContent = (magic ? '✨ 움직이는 액자: 켜짐' : '✨ 움직이는 액자: 꺼짐');
     dom.btnLightboxMotion.setAttribute('aria-pressed', magic ? 'true' : 'false');
   }
+  /* v1.10.13: 🖼️ 내 방 액자 대표 사진 버튼 상태 */
+  if (dom.btnLightboxFeature) {
+    var featuredThis = isRoomFeaturedIllust(il.id);
+    dom.btnLightboxFeature.textContent = featuredThis ? '📌 내 방 액자 중 · 해제' : '🖼️ 내 방 액자에 걸기';
+    dom.btnLightboxFeature.setAttribute('aria-pressed', featuredThis ? 'true' : 'false');
+  }
 }
 
 function openLightbox(id) {
@@ -7760,6 +7786,10 @@ async function deleteIllustrationFlow(id) {
     return false;
   }
   if (state.lightboxId === id) closeLightbox();
+  /* v1.10.13: 내 방 액자에 걸어 둔 그림을 지우면 액자 지정을 비워 최신 그림으로 되돌린다 */
+  if (state.scenario && isRoomFeaturedIllust(id)) {
+    await setRoomFeaturedIllustId('');
+  }
   /* v1.10.10: 지금 본편에 보이던 그림을 지우면 남은 것 중 가장 최근 그림으로 자동 전환되고, 없으면 본편에서 비워진다 */
   renderMessages();
   if (dom.archiveModal && !dom.archiveModal.hidden) renderArchive();
@@ -7940,6 +7970,10 @@ function archiveAlbumHtml() {
       (excerpt ? '<p class="album-excerpt">' + esc(excerpt) + '</p>' : '') +
       (cost ? '<div class="album-meta">' + esc(cost) + '</div>' : '') +
       '<div class="album-actions">' +
+        (function () {
+          var pinned = isRoomFeaturedIllust(il.id);
+          return '<button type="button" class="album-feature' + (pinned ? ' active' : '') + '" data-album-feature="' + il.id + '" aria-pressed="' + (pinned ? 'true' : 'false') + '" title="' + (pinned ? '내 방 액자에서 내리기' : '이 그림을 내 방 벽 액자에 걸기') + '">' + (pinned ? '📌 내 방 액자 중 · 해제' : '🖼️ 내 방 액자에 걸기') + '</button>';
+        })() +
         (il.messageId != null ? '<button type="button" data-album-jump="' + il.messageId + '" title="이 장면 대화로 이동">↩ 장면으로</button>' : '') +
         '<button type="button" data-album-download="' + il.id + '" title="그림 저장" aria-label="그림 저장">📥</button>' +
         '<button type="button" class="act-danger" data-album-delete="' + il.id + '" title="이 그림 1장 삭제" aria-label="그림 삭제">🗑</button>' +
@@ -8467,6 +8501,9 @@ function onArchiveClick(e) {
     renderArchive();
     return;
   }
+  /* v1.10.13: 🖼️ 내 방 액자 대표 사진 지정/해제 */
+  var featureBtn = t.closest('[data-album-feature]');
+  if (featureBtn) { toggleRoomFeaturedIllust(parseInt(featureBtn.getAttribute('data-album-feature'), 10)); return; }
   var openBtn = t.closest('[data-album-open]');
   if (openBtn) { openLightbox(parseInt(openBtn.getAttribute('data-album-open'), 10)); return; }
   var retroOpen = t.closest('[data-retro-illust-open]');
@@ -15492,6 +15529,67 @@ function roomLatestIllustration() {
   return list[list.length - 1];
 }
 
+/* v1.10.13: 🖼️ 내 방 액자 대표 사진 — 장면 앨범에서 직접 고른 그림(sc.roomFeaturedIllustId)을 우선 표시하고,
+   지정이 없거나 그 그림이 삭제되었으면 최신 그림으로 폴백한다. */
+function isRoomFeaturedIllust(id) {
+  var sc = state.scenario || {};
+  var fid = sc.roomFeaturedIllustId;
+  if (fid == null || fid === '') return false;
+  return String(fid) === String(id);
+}
+
+function roomFeaturedIllustration(featuredId) {
+  var sc = state.scenario || {};
+  var fid = (featuredId !== undefined) ? featuredId : sc.roomFeaturedIllustId;
+  if (fid != null && fid !== '') {
+    var list = state.illustrations || [];
+    for (var i = 0; i < list.length; i++) {
+      var il = list[i];
+      if (il && il.dataUrl && String(il.id) === String(fid)) return il;
+    }
+  }
+  return roomLatestIllustration();
+}
+
+/* v1.10.13: 액자 대표 사진 ID를 저장하고 시나리오 DB·목록에 영속화한다 */
+async function setRoomFeaturedIllustId(id) {
+  if (!state.scenario) return false;
+  var v = (id == null || id === '') ? '' : id;
+  state.scenario.roomFeaturedIllustId = v;
+  state.scenario.updatedAt = nowIso();
+  try {
+    await dbPut('scenarios', state.scenario);
+  } catch (e) {
+    showToast('내 방 액자 설정을 저장하지 못했어요.', 'error');
+    return false;
+  }
+  for (var i = 0; i < state.scenarios.length; i++) {
+    if (state.scenarios[i].id === state.scenario.id) { state.scenarios[i] = Object.assign({}, state.scenario); break; }
+  }
+  return true;
+}
+
+/* v1.10.13: 🖼️ 내 방 액자에 걸기 / 해제 토글 — 이미 걸린 그림이면 비워 기본(최신 그림)으로 되돌린다 */
+async function toggleRoomFeaturedIllust(id) {
+  if (!state.scenario) { showToast('먼저 이야기를 열어 주세요.', '', 2000); return false; }
+  var il = illustrationById(id), list = state.illustrations || [];
+  if (!il) {
+    for (var i = 0; i < list.length; i++) {
+      if (list[i] && String(list[i].id) === String(id)) { il = list[i]; break; }
+    }
+  }
+  if (!il) { showToast('걸 그림을 찾을 수 없어요.', 'error', 2000); return false; }
+  var wasFeatured = isRoomFeaturedIllust(il.id);
+  var nextId = wasFeatured ? '' : il.id;
+  var ok = await setRoomFeaturedIllustId(nextId);
+  if (!ok) return false;
+  if (dom.archiveModal && !dom.archiveModal.hidden) renderArchive();
+  if (dom.lightbox && !dom.lightbox.hidden) renderLightbox();
+  refreshRoomIfOpen();
+  showToast(wasFeatured ? '🖼️ 내 방 액자를 최신 그림으로 되돌렸어요.' : '🖼️ 내 방 액자에 걸었어요!', wasFeatured ? '' : 'ok', 1800);
+  return !wasFeatured;
+}
+
 function roomItemDetailHtml(it) {
   if (!it) return '';
   var ent = it.from ? findEntityByName(it.from) : null;
@@ -15652,7 +15750,9 @@ function renderRoom() {
   var cond = resolveRoomCondition(sc);
   var outfit = resolveRoomOutfit(sc, scene);
   var items = roomItemsList(sc).slice().sort(function (a, b) { return ((a.turn || 0) - (b.turn || 0)) || ((a.id || 0) - (b.id || 0)); });
-  var latest = roomLatestIllustration();
+  /* v1.10.13: 내 방 액자 대표 사진 — 지정한 그림 우선, 없거나 삭제됐으면 최신 그림 */
+  var latest = roomFeaturedIllustration();
+  var framePinned = (sc.roomFeaturedIllustId != null && sc.roomFeaturedIllustId !== '') && !!latest && String(latest.id) === String(sc.roomFeaturedIllustId);
   var pname = personaDisplayName();
   var pav = personaAvatarUrl();
   var themeKey = roomStateOf(sc).theme;
@@ -15687,10 +15787,11 @@ function renderRoom() {
       '<span class="room-outfit" id="roomOutfitText">👗 ' + esc(outfit.label) + (outfit.auto ? ' <i>자동</i>' : '') + '</span>' +
     '</span></button>';
 
-  /* 4) 벽 액자 핫스팟 — 최근 그린 장면 썸네일 → 장면 앨범 */
-  html += '<button class="room-spot room-frame' + (latest ? ' has-art' : '') + '" type="button" data-room-act="frame" style="' + roomSpotStyle(theme.frame.x, theme.frame.y, theme.frame.w, theme.frame.h) + '" aria-label="벽 액자 — 장면 앨범 열기">' +
-    '<span class="room-frame-inner">' + (latest ? ('<img src="' + esc(latest.dataUrl) + '" alt="T.' + (latest.turnNum || 0) + ' 최근 장면 그림" loading="lazy">') : '<span class="room-frame-empty">🖼️</span>') + '</span>' +
-    '<span class="room-spot-label">🖼️ ' + (latest ? ('최근 장면 · T.' + (latest.turnNum || 0)) : '장면 액자') + ' → 앨범</span></button>';
+  /* 4) 벽 액자 핫스팟 — 내 방 액자 대표 사진(지정 그림 우선 · 없으면 최근 장면) → 장면 앨범 */
+  html += '<button class="room-spot room-frame' + (latest ? ' has-art' : '') + (framePinned ? ' pinned' : '') + '" type="button" data-room-act="frame" style="' + roomSpotStyle(theme.frame.x, theme.frame.y, theme.frame.w, theme.frame.h) + '" aria-label="' + (framePinned ? '벽 액자 — 내 방 액자에 건 장면, 장면 앨범 열기' : '벽 액자 — 장면 앨범 열기') + '">' +
+    '<span class="room-frame-inner">' + (latest ? ('<img src="' + esc(latest.dataUrl) + '" alt="' + esc((framePinned ? '내 방 액자 대표 장면 그림 · T.' : 'T.') + (latest.turnNum || 0) + (framePinned ? '' : ' 최근 장면 그림')) + '" loading="lazy">') : '<span class="room-frame-empty">🖼️</span>') + '</span>' +
+    (framePinned ? '<span class="room-frame-pin" aria-hidden="true">📌</span>' : '') +
+    '<span class="room-spot-label">🖼️ ' + (latest ? ((framePinned ? '📌 내 방 액자 · T.' : '최근 장면 · T.') + (latest.turnNum || 0)) : '장면 액자') + ' → 앨범</span></button>';
 
   /* 4) 책상 위 다이어리 핫스팟 → 스토리 회고 */
   html += '<button class="room-spot room-diary" type="button" data-room-act="diary" style="' + roomSpotStyle(theme.diary.x, theme.diary.y) + '" aria-label="책상 위 다이어리 — 스토리 회고·연대기 열기">' +
@@ -16812,6 +16913,8 @@ function blankScenario(id) {
     world: Object.assign({}, EMPTY_WORLD),
     lastSummarizedTurn: 0,
     turnCount: 0,
+    /* v1.10.13: 🖼️ 내 방 액자 대표 사진(빈 값 = 최신 그림 자동) */
+    roomFeaturedIllustId: '',
     createdAt: ts,
     updatedAt: ts
   };
@@ -17379,6 +17482,8 @@ async function applyBackup(data) {
 
   /* v1.4.0: 함께 내보낸 장면 일러스트 복원 — messageId 는 새로 만든 메시지 id 로 다시 연결 */
   var ills = Array.isArray(data.illustrations) ? data.illustrations : [];
+  /* v1.10.13: 🖼️ 내 방 액자 대표 사진(roomFeaturedIllustId)을 새 그림 id로 재연결하기 위한 대장 */
+  var backupIllustIdMap = {};
   for (var ilx = 0; ilx < ills.length; ilx++) {
     var srcIll = ills[ilx];
     if (!srcIll || !srcIll.dataUrl) continue;
@@ -17386,7 +17491,15 @@ async function applyBackup(data) {
     delete illRec.id;
     illRec.scenarioId = newId;
     illRec.messageId = (srcIll.messageId != null && msgIdMap[srcIll.messageId] != null) ? msgIdMap[srcIll.messageId] : null;
-    await dbAdd('illustrations', illRec);
+    var newIllId = await dbAdd('illustrations', illRec);
+    if (srcIll.id != null) backupIllustIdMap[String(srcIll.id)] = newIllId;
+  }
+  /* v1.10.13: 대표 사진이 복원된 그림이면 새 id로 매핑하고, 없으면 비워 최신 그림으로 폴백 */
+  var backupFeaturedOld = scenario.roomFeaturedIllustId;
+  if (backupFeaturedOld != null && backupFeaturedOld !== '') {
+    var backupFeaturedNew = backupIllustIdMap[String(backupFeaturedOld)];
+    scenario.roomFeaturedIllustId = (backupFeaturedNew != null) ? backupFeaturedNew : '';
+    await dbPut('scenarios', scenario);
   }
 
   var impSettings = data.settings || {};
@@ -17714,6 +17827,8 @@ function bindGlobalEvents() {
   dom.btnLightboxMotion.addEventListener('click', function () { onLightboxMotion(); });
   dom.btnLightboxDownload.addEventListener('click', function () { if (state.lightboxId != null) downloadIllustration(state.lightboxId); });
   dom.btnLightboxDelete.addEventListener('click', function () { if (state.lightboxId != null) deleteIllustrationFlow(state.lightboxId); });
+  /* v1.10.13: 🖼️ 내 방 액자 대표 사진 버튼 */
+  if (dom.btnLightboxFeature) dom.btnLightboxFeature.addEventListener('click', function () { if (state.lightboxId != null) toggleRoomFeaturedIllust(state.lightboxId); });
   dom.lightbox.addEventListener('click', function (ev) {
     if (ev.target === dom.lightbox) closeLightbox();
   });
@@ -18867,6 +18982,10 @@ if (typeof globalThis !== 'undefined') {
     resolveRoomCondition: resolveRoomCondition,
     resolveRoomOutfit: resolveRoomOutfit,
     roomLatestIllustration: roomLatestIllustration,
+    isRoomFeaturedIllust: isRoomFeaturedIllust,
+    roomFeaturedIllustration: roomFeaturedIllustration,
+    setRoomFeaturedIllustId: setRoomFeaturedIllustId,
+    toggleRoomFeaturedIllust: toggleRoomFeaturedIllust,
     roomItemDetailHtml: roomItemDetailHtml,
     roomEventsHtml: roomEventsHtml,
     roomStatusPanelHtml: roomStatusPanelHtml,
