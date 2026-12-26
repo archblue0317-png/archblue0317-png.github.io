@@ -10,7 +10,7 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 4;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.10.15';
+var APP_VERSION = '1.11.0';
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
@@ -1098,6 +1098,10 @@ function buildSystemPrompt(scenario, settings, memory, related, introText) {
     var birthdayBlock = buildStoryBirthdayEventBlock(scenario, memory, promptMsgs, { date: ageDate });
     if (birthdayBlock) parts.push('\n\n' + birthdayBlock);
   }
+
+  /* v1.11.0: 🎓 호그와트 학업·성적·마법 숙련도 — 교수·친구들이 본문에서 직접 언급·반응 */
+  var academyPromptBlock = buildAcademyPromptBlock(scenario, memory, promptMsgs);
+  if (academyPromptBlock) parts.push('\n\n' + academyPromptBlock);
 
   var chronicles = (memory.chronicles || []).slice();
   if (chronicles.length) {
@@ -2960,7 +2964,10 @@ var state = {
   loadingOlderBusy: false,
   /* v1.10.12: 🔍 전체 찾기·바꾸기 — 마지막 미리보기 결과와 늦게 도착한 미리보기 무시용 순번 */
   bulkPreview: null,
-  bulkPreviewSeq: 0
+  bulkPreviewSeq: 0,
+  /* v1.11.0: 🎓 수업·성적표 모달 탭('tasks'|'report'|'spells') · 진행 중인 미니게임 상태 */
+  academyTab: 'tasks',
+  academyGame: null
 };
 
 var DOM_IDS = [
@@ -2980,6 +2987,8 @@ var DOM_IDS = [
   'archiveModal', 'archiveSheet', 'archiveTabs', 'archiveBody', 'btnArchiveClose', 'btnArchiveEbook',
   'communityModal', 'communitySheet', 'communityHeadTitle', 'communityHeadBadge', 'communityBody', 'btnCommunityClose', 'btnCommunityNew', 'communityMainSyncToggle', 'communityModalModelSelect', 'communityModelEffective',
   'statusModal', 'statusSheet', 'statusHeadBadge', 'statusBody', 'btnStatusClose',
+  /* v1.11.0: 🎓 수업·성적표 모달 · 상단 바 마감 알람 배지 */
+  'academyModal', 'academySheet', 'academyHeadBadge', 'academyTabs', 'academyBody', 'btnAcademyClose', 'academyDot',
   'ebookModal', 'ebookSheet', 'btnEbookClose', 'ebookChapterSelect', 'ebookFontGroup', 'btnEbookTheme', 'btnEbookEpub', 'btnEbookHtml', 'btnEbookTxt', 'ebookBody',
   'lightbox', 'btnLightboxClose', 'lightboxStage', 'lightboxCaption', 'btnLightboxMotion', 'btnLightboxDownload', 'btnLightboxDelete', 'btnLightboxFeature',
   'btnOpenEbook',
@@ -3867,6 +3876,7 @@ function renderAll() {
   renderSuggest();
   updateBusyUI();
   updateMemBadge();
+  updateAcademyBadge();
 }
 
 var streamRaf = null;
@@ -4922,6 +4932,8 @@ async function runStream(targetMsg, mode, turn, opts) {
     touchScenario();
     if (mode === 'send' && acc.trim() && !streamError) {
       maybeAutoSummarize();
+      /* v1.11.0: 🎓 턴 종료 — 마감 경과 자동 T 처리 · 본문 시험/퀴디치 일정 감지 · 비주기적 과제 출제 */
+      try { academyProcessTurn(acc, turn); } catch (eAcad) {}
     }
   }
 }
@@ -5578,6 +5590,12 @@ async function branchFromMessage(msgId, title) {
   scenario.roomFeaturedIllustId = (src.roomFeaturedIllustId != null) ? src.roomFeaturedIllustId : '';
   /* v1.8.1: 📅 직접 넣은 약속·일정도 분기에 복사 */
   if (Array.isArray(src.roomSchedule)) scenario.roomSchedule = src.roomSchedule.map(function (s) { return Object.assign({}, s); });
+  /* v1.11.0: 🎓 수업·성적 — 분기 시점까지의 과제만 남기고, 분기 뒤 완료·미제출 처리된 과제는 대기 상태로 되돌린다 */
+  if (src.academy && typeof src.academy === 'object') {
+    scenario.academy = academyForBranch(src.academy, branchTurn);
+    academyRefreshGrades(scenario);
+    academyRecalcSpells(scenario);
+  }
   scenario.turnCount = branchTurn;
   scenario.createdAt = ts;
   scenario.updatedAt = ts;
@@ -16452,6 +16470,8 @@ function renderRoom() {
   var locText = String(scene.locationText || '').trim();
 
   var html = roomThemeChipsHtml(themeKey);
+  /* v1.11.0: 🎓 수업·성적표 진입 배너 (대기 중인 과제·시험·퀴디치가 있으면 📅 [마감 알람] 배너) */
+  html += academyRoomBannerHtml(sc);
   html += '<div class="room-stage" id="roomStage" data-time="' + esc(scene.timeOfDay) + '" data-season="' + esc(scene.season) + '" data-weather="' + esc(scene.weather) + '" data-theme="' + esc(themeKey) + '">';
   html += '<div class="room-art" id="roomArt">';
   html += '<img class="room-bg" src="' + esc(theme.file) + '" alt="' + esc(theme.alt) + '" width="960" height="540" draggable="false">';
@@ -16788,6 +16808,7 @@ async function onRoomClick(e) {
   if (!btn) return;
   var act = btn.getAttribute('data-room-act');
   if (act === 'frame') { closeRoomModal(); openArchive('album'); return; }
+  if (act === 'academy') { closeRoomModal(); openAcademyModal(); return; }
   if (act === 'diary') { closeRoomModal(); openArchive('retro'); return; }
   if (act === 'ebook') { closeRoomModal(); openEbook(); return; }
   if (act === 'calendar') {
@@ -17664,6 +17685,9 @@ async function activateScenario(id) {
     try { await dbPut('scenarios', state.scenario); } catch (e) {}
   }
   state.openActionsId = lastRegenerableId();
+  /* v1.11.0: 🎓 이야기를 열면 마감이 지난 과제를 자동으로 미제출(T) 처리 */
+  ensureAcademyShape(state.scenario);
+  if (resolveOverdueAcademyTasks(state.scenario, state.messages)) academyPersistScenario(state.scenario);
   renderSuggest();
   renderAll();
   scrollToBottom(true);
@@ -18084,6 +18108,13 @@ async function applyBackup(data) {
   var scenario = Object.assign(blankScenario(), data.scenario || {});
   delete scenario.id;
   scenario.world = Object.assign({}, EMPTY_WORLD, (data.scenario && data.scenario.world) || {});
+  /* v1.11.0: 🎓 백업에 담긴 수업·성적·상급 마법 숙련도 복원 */
+  if (data.scenario && data.scenario.academy && typeof data.scenario.academy === 'object') {
+    try { scenario.academy = JSON.parse(JSON.stringify(data.scenario.academy)); } catch (eAcadBk) {}
+    ensureAcademyShape(scenario);
+    academyRefreshGrades(scenario);
+    academyRecalcSpells(scenario);
+  }
   scenario.lastSummarizedTurn = parseInt(scenario.lastSummarizedTurn, 10) || 0;
   var msgs = data.messages || [];
   /* v1.10.10: 백업으로 가져온 이야기도 시작 날짜(작중 첫 날짜)를 기억한다 */
@@ -18552,6 +18583,12 @@ function bindGlobalEvents() {
   if (dom.statusModal) dom.statusModal.addEventListener('click', function (ev) {
     if (ev.target === dom.statusModal) closeStatusModal();
   });
+  /* v1.11.0: 🎓 수업·성적표 모달 — 탭·미니게임 터치 버튼 이벤트 위임 · 배경 탭으로 닫기 */
+  if (dom.btnAcademyClose) dom.btnAcademyClose.addEventListener('click', closeAcademyModal);
+  if (dom.academyModal) dom.academyModal.addEventListener('click', function (ev) {
+    if (ev.target === dom.academyModal) closeAcademyModal();
+    else onAcademyClick(ev);
+  });
   /* v1.10.12: 🔍 전체 찾기·바꾸기 — ☰ 설정의 버튼으로 열고, 입력하면 자동 미리보기 */
   if (dom.btnOpenBulkReplace) dom.btnOpenBulkReplace.addEventListener('click', openBulkReplaceModal);
   if (dom.btnBulkReplaceClose) dom.btnBulkReplaceClose.addEventListener('click', closeBulkReplaceModal);
@@ -18768,6 +18805,7 @@ function bindGlobalEvents() {
     if (dom.ebookModal && !dom.ebookModal.hidden) { closeEbook(); return; }
     if (dom.communityModal && !dom.communityModal.hidden) { closeCommunityModal(); return; }
     if (dom.statusModal && !dom.statusModal.hidden) { closeStatusModal(); return; }
+    if (dom.academyModal && !dom.academyModal.hidden) { closeAcademyModal(); return; }
     if (dom.bulkReplaceModal && !dom.bulkReplaceModal.hidden) { closeBulkReplaceModal(); return; }
     if (dom.archiveModal && !dom.archiveModal.hidden) { closeArchive(); return; }
     if (expandOpen) {
@@ -18833,6 +18871,1403 @@ async function initApp() {
 }
 
 /* ---------------- 테스트용 내보내기 (브라우저에서는 무해) ---------------- */
+
+/* ============================================================
+   v1.11.0 — 🎓 호그와트 과제·시험·퀴디치 미니게임 + 성적표·학년 석차·상급 마법 숙련도
+   - scenario.academy: assignments(과제·시험·퀴디치) · grades(학년별 성적표) · spells(상급 마법 숙련도) · lastAutoAssignTurn
+   - 5종 미니게임(100% 터치): 🧪 마법약 · ✨ 주문학 · 🪄 어둠의 마법 방어술 · 🌿 약초학 · 🧹 퀴디치
+   - 등급 O(90+) E(80+) A(70+) P(55+) D(40+) T(<40) · 시험은 평소 과제 성적 ±15점 보정
+   - 본편 buildSystemPrompt [호그와트 학업·성적·마법 숙련도] 블록 + 마감일 경과 자동 T 처리
+   ============================================================ */
+
+var ACADEMY_GAME_TYPES = {
+  potion:    { key: 'potion',    name: '마법약',             emoji: '🧪', label: '마법약 · 재료 조합 기억' },
+  charms:    { key: 'charms',    name: '주문학',             emoji: '✨', label: '주문학 · 타이밍 시전' },
+  dada:      { key: 'dada',      name: '어둠의 마법 방어술', emoji: '🪄', label: '어둠의 마법 방어술 · 5초 퀴즈' },
+  herbology: { key: 'herbology', name: '약초학',             emoji: '🌿', label: '약초학 · 짝 맞추기' },
+  quidditch: { key: 'quidditch', name: '퀴디치',             emoji: '🧹', label: '퀴디치 · 스니치·블러저' }
+};
+
+var ACADEMY_SUBJECTS = [
+  { name: '마법약', emoji: '🧪', gameType: 'potion' },
+  { name: '주문학', emoji: '✨', gameType: 'charms' },
+  { name: '어둠의 마법 방어술', emoji: '🪄', gameType: 'dada' },
+  { name: '약초학', emoji: '🌿', gameType: 'herbology' },
+  { name: '퀴디치', emoji: '🧹', gameType: 'quidditch' }
+];
+
+var ACADEMY_GRADE_TABLE = [
+  { grade: 'O', min: 90, label: '특출' },
+  { grade: 'E', min: 80, label: '우수' },
+  { grade: 'A', min: 70, label: '양호' },
+  { grade: 'P', min: 55, label: '미흡' },
+  { grade: 'D', min: 40, label: '형편없음' },
+  { grade: 'T', min: 0,  label: '트롤(최하)' }
+];
+
+var ACADEMY_SPELLS = [
+  { id: 'lumos_maxima', name: '루모스 맥시마', incant: 'Lumos Maxima', emoji: '🔆', subject: '주문학', minAvg: 55, minCount: 1, hint: '주문학 평균 55점(P) 이상 · 1회' },
+  { id: 'accio', name: '아씨오', incant: 'Accio', emoji: '🪄', subject: '주문학', minAvg: 70, minCount: 2, hint: '주문학 평균 70점(A) 이상 · 2회' },
+  { id: 'protego', name: '프로테고', incant: 'Protego', emoji: '🛡️', subject: '어둠의 마법 방어술', minAvg: 70, minCount: 2, hint: '어둠의 마법 방어술 평균 70점(A) 이상 · 2회' },
+  { id: 'stupefy', name: '스투페파이', incant: 'Stupefy', emoji: '💥', subject: '어둠의 마법 방어술', minAvg: 80, minCount: 3, hint: '어둠의 마법 방어술 평균 80점(E) 이상 · 3회' },
+  { id: 'expecto_patronum', name: '엑스펙토 페트로눔', incant: 'Expecto Patronum', emoji: '🦌', subject: '전체', minAvg: 85, minCount: 5, hint: '전체 평균 85점 이상 · 5회' }
+];
+var ACADEMY_SPELL_LEVELS = ['', 'Lv.1 초급', 'Lv.2 숙련', 'Lv.3 상급', 'Lv.4 마스터'];
+
+/* 동기 NPC 기준 점수 — 학년/과목별 현실적인 실력 (학년에 따라 ±2점 변동) */
+var ACADEMY_RIVALS = [
+  { id: 'hermione', name: '헤르미온느 그레인저', house: '그리핀도르', emoji: '📚', base: 96 },
+  { id: 'draco', name: '드레이코 말포이', house: '슬리데린', emoji: '🐍', base: 90 },
+  { id: 'mandy', name: '맨디 브록클허스트', house: '래번클로', emoji: '🦅', base: 86 },
+  { id: 'anthony', name: '앤서니 골드스틴', house: '래번클로', emoji: '🦅', base: 84 },
+  { id: 'cho', name: '초 챙', house: '래번클로', emoji: '🦅', base: 83 },
+  { id: 'padma', name: '파드마 파틸', house: '래번클로', emoji: '🦅', base: 82 },
+  { id: 'harry', name: '해리 포터', house: '그리핀도르', emoji: '⚡', base: 81 },
+  { id: 'terry', name: '테리 부트', house: '래번클로', emoji: '🦅', base: 79 },
+  { id: 'luna', name: '루나 러브굿', house: '래번클로', emoji: '🌙', base: 77 },
+  { id: 'susan', name: '수잔 본즈', house: '후플푸프', emoji: '🦡', base: 74 },
+  { id: 'ron', name: '론 위즐리', house: '그리핀도르', emoji: '🧹', base: 70 },
+  { id: 'neville', name: '네빌 롱바텀', house: '그리핀도르', emoji: '🌱', base: 66 }
+];
+
+var ACADEMY_HOMEWORK_TASKS = {
+  '마법약': ['수면제 제조 실습', '기억 제거제 배합', '행운의 물약 조제', '빛나는 물약 만들기'],
+  '주문학': ['레비오사 시전 연습', '윙가디움 레비오사 평가', '루모스 주문 숙달', '알로호모라 연습'],
+  '어둠의 마법 방어술': ['방어 주문 퀴즈', '방패 주문 이론 평가', '어둠의 생물 대처법 퀴즈'],
+  '약초학': ['마법 식물 짝 맞추기', '온실 식물 분류 평가', '만드레이크 관리 노트'],
+  '퀴디치': ['스니치 추격 훈련', '블러저 피하기 연습', '비행 코스 기록 측정']
+};
+var ACADEMY_QUIDDITCH_MATCHES = ['퀴디치 경기 vs 슬리데린', '퀴디치 경기 vs 그리핀도르', '퀴디치 경기 vs 후플푸프', '퀴디치 경기 vs 래번클로'];
+
+var ACADEMY_AUTO_MIN_TURNS = 5;
+var ACADEMY_AUTO_MAX_TURNS = 8;
+var ACADEMY_FIRST_ASSIGN_TURN = 1;
+var ACADEMY_PENDING_CAP = 4;
+
+var ACADEMY_POTION_SHOW_MS = 3000;
+var ACADEMY_CHARMS_CYCLE_MS = 1800;
+var ACADEMY_CHARMS_FRAME_MS = 30;
+var ACADEMY_DADA_TIME_MS = 5000;
+var ACADEMY_HERB_UNFLIP_MS = 700;
+var ACADEMY_QUIDDITCH_TIME_MS = 12000;
+var ACADEMY_QUIDDITCH_MOVE_MS = 750;
+var ACADEMY_QUIDDITCH_SLOTS = 9;
+
+var ACADEMY_POTION_INGREDIENTS = [
+  { emoji: '💧', name: '물' }, { emoji: '🐛', name: '애벌레' }, { emoji: '🌿', name: '쑥' }, { emoji: '🍄', name: '버섯' },
+  { emoji: '🦎', name: '도마뱀 꼬리' }, { emoji: '✨', name: '유니콘 털' }, { emoji: '🦇', name: '박쥐 날개' }, { emoji: '🌶️', name: '고추' }
+];
+
+var ACADEMY_CHARMS_QUIZZES = [
+  { q: '윙가디움 레비오사 — 어떤 주문일까?', options: ['물체를 공중으로 띄운다', '지팡이 끝에 빛을 밝힌다', '잠긴 문을 연다', '기억을 지운다'], answer: 0 },
+  { q: '루모스 — 어떤 주문일까?', options: ['지팡이 끝에 빛을 밝힌다', '물체를 공중으로 띄운다', '깨진 물건을 고친다', '상대를 묶는다'], answer: 0 },
+  { q: '알로호모라 — 어떤 주문일까?', options: ['잠긴 문이나 자물쇠를 연다', '불을 일으킨다', '물을 만들어 낸다', '기억을 지운다'], answer: 0 },
+  { q: '레파로 — 어떤 주문일까?', options: ['깨지거나 찢어진 물건을 고친다', '물체를 공중으로 띄운다', '지팡이 끝에 빛을 밝힌다', '상대를 기절시킨다'], answer: 0 },
+  { q: '임페디멘타 — 어떤 주문일까?', options: ['상대의 발을 묶어 넘어뜨린다', '잠긴 문을 연다', '방패를 만든다', '불을 일으킨다'], answer: 0 }
+];
+
+var ACADEMY_DADA_QUESTIONS = [
+  { q: '어둠의 생물 「보가트」를 물리치는 주문은?', options: ['리디큘러스', '루모스', '윙가디움 레비오사', '아씨오'], answer: 0 },
+  { q: '디멘터에게 맞서는 수호신 주문은?', options: ['엑스펙토 페트로눔', '프로테고', '스투페파이', '인센디오'], answer: 0 },
+  { q: '상대의 지팡이를 튕겨내는 무장 해제 주문은?', options: ['엑스펠리아르무스', '프로테고', '에바네스코', '노멩'], answer: 0 },
+  { q: '눈앞에 방패를 만드는 방어 주문은?', options: ['프로테고', '아씨오', '루모스', '리디큘러스'], answer: 0 },
+  { q: '트롤의 곤봉을 띄워 치우는 부유 주문은?', options: ['윙가디움 레비오사', '인센디오', '스투페파이', '아구아멘티'], answer: 0 },
+  { q: '불을 일으키는 주문은?', options: ['인센디오', '아구아멘티', '루모스', '알로호모라'], answer: 0 },
+  { q: '물을 만들어 내는 주문은?', options: ['아구아멘티', '인센디오', '글라시우스', '레파로'], answer: 0 },
+  { q: '상대를 기절시키는 주문은?', options: ['스투페파이', '프로테고', '페트리피쿠스 토탈루스', '엑스펠리아르무스'], answer: 0 }
+];
+
+var ACADEMY_HERB_PLANTS = [
+  { emoji: '🌿', name: '만드레이크' }, { emoji: '🌸', name: '악마의 덫' }, { emoji: '🍄', name: '끼익이는 버섯' },
+  { emoji: '🌱', name: '쏘는 촉수' }, { emoji: '🍃', name: '휴슬리프' }, { emoji: '🌺', name: '부들부들 풀' },
+  { emoji: '🌵', name: '가시덩굴' }, { emoji: '🌼', name: '빛나는 수련' }
+];
+
+/* ---------------- 데이터 구조 · 유틸 ---------------- */
+
+function academyPseudo(seed) {
+  var x = Math.sin((Number(seed) || 0) * 12.9898 + 78.233) * 43758.5453;
+  return x - Math.floor(x);
+}
+
+function academyPseudoInt(seed, mod) {
+  if (!(mod > 0)) return 0;
+  return Math.abs(Math.floor(academyPseudo(seed) * mod)) % mod;
+}
+
+function academyClampScore(v) {
+  var n = Math.round(Number(v));
+  if (!isFinite(n)) n = 0;
+  return Math.max(0, Math.min(100, n));
+}
+
+function academyGameTypeForSubject(subject) {
+  var s = String(subject || '');
+  for (var i = 0; i < ACADEMY_SUBJECTS.length; i++) if (ACADEMY_SUBJECTS[i].name === s) return ACADEMY_SUBJECTS[i].gameType;
+  if (/약초|식물|온실/.test(s)) return 'herbology';
+  if (/퀴디치|비행|스니치/.test(s)) return 'quidditch';
+  if (/주문/.test(s)) return 'charms';
+  if (/약|물약|배합/.test(s)) return 'potion';
+  return 'dada';
+}
+
+function academyKindLabel(kind) {
+  return kind === 'exam' ? '시험' : (kind === 'quidditch' ? '퀴디치' : '과제');
+}
+
+function academyGradeForScore(score) {
+  var s = Number(score);
+  if (!isFinite(s)) s = 0;
+  for (var i = 0; i < ACADEMY_GRADE_TABLE.length; i++) if (s >= ACADEMY_GRADE_TABLE[i].min) return ACADEMY_GRADE_TABLE[i].grade;
+  return 'T';
+}
+
+function academyGradeLabel(grade) {
+  for (var i = 0; i < ACADEMY_GRADE_TABLE.length; i++) if (ACADEMY_GRADE_TABLE[i].grade === grade) return grade + ' · ' + ACADEMY_GRADE_TABLE[i].label;
+  return String(grade || '');
+}
+
+function blankAcademy() {
+  return {
+    assignments: [],
+    grades: { years: {}, currentYear: '1' },
+    spells: {},
+    lastAutoAssignTurn: 0,
+    nextAssignId: 1,
+    createdAt: nowIso(),
+    updatedAt: nowIso()
+  };
+}
+
+function ensureAcademyShape(scenario) {
+  if (!scenario || typeof scenario !== 'object') return null;
+  var ac = scenario.academy;
+  if (!ac || typeof ac !== 'object') { ac = blankAcademy(); scenario.academy = ac; }
+  if (!Array.isArray(ac.assignments)) ac.assignments = [];
+  if (!ac.grades || typeof ac.grades !== 'object') ac.grades = { years: {}, currentYear: '1' };
+  if (!ac.grades.years || typeof ac.grades.years !== 'object') ac.grades.years = {};
+  if (!ac.spells || typeof ac.spells !== 'object') ac.spells = {};
+  if (!isFinite(Number(ac.lastAutoAssignTurn))) ac.lastAutoAssignTurn = 0;
+  var maxId = parseInt(ac.nextAssignId, 10) || 1;
+  for (var i = 0; i < ac.assignments.length; i++) {
+    var a = ac.assignments[i];
+    if (!a || typeof a !== 'object') continue;
+    var aid = parseInt(a.id, 10) || 0;
+    if (aid >= maxId) maxId = aid + 1;
+    if (!a.status) a.status = 'pending';
+    if (!a.gameType) a.gameType = academyGameTypeForSubject(a.subject);
+    if (!a.gradeYear) a.gradeYear = '1';
+  }
+  ac.nextAssignId = maxId;
+  return ac;
+}
+
+function academyFindAssignment(acad, id) {
+  if (!acad || !Array.isArray(acad.assignments)) return null;
+  var n = parseInt(id, 10);
+  for (var i = 0; i < acad.assignments.length; i++) if (parseInt(acad.assignments[i].id, 10) === n) return acad.assignments[i];
+  return null;
+}
+
+function academyPendingAssignments(acad) {
+  if (!acad || !Array.isArray(acad.assignments)) return [];
+  return acad.assignments.filter(function (a) { return a && a.status === 'pending'; });
+}
+
+function academyDateFromKey(key) {
+  var p = parseStoryDateKey(key);
+  return p ? { year: p.year, month: p.month, day: p.day } : null;
+}
+
+function academyTodayKey(scenario, messages) {
+  var d = storyCurrentDateInfo(scenario || {}, messages);
+  return d ? storyDateKeyOf(d.year, d.month, d.day) : null;
+}
+
+function academyAddDays(key, days) {
+  var p = parseStoryDateKey(key);
+  if (!p) return '';
+  var dt = new Date(Date.UTC(p.year, p.month - 1, p.day + (parseInt(days, 10) || 0)));
+  return storyDateKeyOf(dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate());
+}
+
+function academyFormatDateKey(key) {
+  var p = parseStoryDateKey(key);
+  if (!p) return String(key || '');
+  return p.month + '월 ' + p.day + '일';
+}
+
+function academyDaysBetween(fromKey, toKey) {
+  var a = parseStoryDateKey(fromKey), b = parseStoryDateKey(toKey);
+  if (!a || !b) return null;
+  var ta = Date.UTC(a.year, a.month - 1, a.day), tb = Date.UTC(b.year, b.month - 1, b.day);
+  return Math.round((tb - ta) / 86400000);
+}
+
+function academyGradeNumber(scenario, messages) {
+  scenario = scenario || {};
+  var msgs = messages || (typeof state !== 'undefined' && state && state.messages) || [];
+  var date = storyCurrentDateInfo(scenario, msgs);
+  if (!date) return 1;
+  var base = illustGradeBaseYear({ scenario: scenario, messages: msgs });
+  var g = illustGradeForStoryDate(date, base);
+  return Math.max(1, Math.min(7, g || 1));
+}
+
+function academyAlarmBanner(a) {
+  if (!a) return '';
+  return '📅 [마감 알람] ' + academyFormatDateKey(a.dueDateStr) + '까지 ' + a.title + ' 미니게임 (미제출 시 최하 등급)';
+}
+
+function academyAlarmShort(a) {
+  if (!a) return '';
+  return academyFormatDateKey(a.dueDateStr) + '까지 ' + a.subject + ' ' + academyKindLabel(a.kind) + ' 「' + a.title + '」 (미제출 시 최하 등급 T)';
+}
+
+function academyAddAssignment(scenario, spec) {
+  var acad = ensureAcademyShape(scenario);
+  if (!acad || !spec) return null;
+  var subject = String(spec.subject || '마법약');
+  var kind = (spec.kind === 'exam' || spec.kind === 'quidditch') ? spec.kind : 'homework';
+  var title = String(spec.title || '').trim() || (subject + ' ' + academyKindLabel(kind));
+  var dueDateStr = String(spec.dueDateStr || '');
+  var assignedDateStr = String(spec.assignedDateStr || academyTodayKey(scenario) || '');
+  for (var i = 0; i < acad.assignments.length; i++) {
+    var x = acad.assignments[i];
+    if (x && x.status === 'pending' && x.kind === kind && x.subject === subject && x.dueDateStr === dueDateStr) return null;
+  }
+  var rec = {
+    id: acad.nextAssignId++,
+    subject: subject,
+    kind: kind,
+    title: title,
+    dueDateStr: dueDateStr,
+    assignedDateStr: assignedDateStr,
+    status: 'pending',
+    score: null,
+    grade: null,
+    completedTurn: null,
+    assignedTurn: (spec.assignedTurn != null ? parseInt(spec.assignedTurn, 10) || 0 : (typeof maxTurn === 'function' ? maxTurn() : 0)),
+    gameType: spec.gameType || academyGameTypeForSubject(subject),
+    gradeYear: String(spec.gradeYear || academyGradeNumber(scenario)),
+    detail: String(spec.detail || '')
+  };
+  acad.assignments.push(rec);
+  acad.updatedAt = nowIso();
+  return rec;
+}
+
+/* ---------------- 점수 · 등급 · 보정 ---------------- */
+
+function academyPotionScore(targetLen, correct, wrong) {
+  var len = Math.max(1, parseInt(targetLen, 10) || 1);
+  var c = Math.max(0, Math.min(len, parseInt(correct, 10) || 0));
+  var w = Math.max(0, parseInt(wrong, 10) || 0);
+  return academyClampScore(Math.round((c / len) * 100) - w * 8);
+}
+
+function academyTimingPoints(pos) {
+  var p = Number(pos);
+  if (!isFinite(p)) return 0;
+  var d = Math.abs(p - 50);
+  if (d <= 6) return 100;
+  if (d <= 14) return 75;
+  if (d <= 24) return 50;
+  return 20;
+}
+
+function academyCharmsScore(taps, quizCorrect) {
+  var arr = Array.isArray(taps) ? taps : [];
+  var sum = 0;
+  for (var i = 0; i < arr.length; i++) sum += Number(arr[i]) || 0;
+  var avg = arr.length ? (sum / arr.length) : 0;
+  return academyClampScore(Math.round(avg * 0.6 + (quizCorrect ? 100 : 0) * 0.4));
+}
+
+function academyDadaQuestionPoints(correct, remainMs) {
+  if (!correct) return 0;
+  var r = Math.max(0, Math.min(1, (Number(remainMs) || 0) / ACADEMY_DADA_TIME_MS));
+  return Math.round(70 + 30 * r);
+}
+
+function academyDadaScore(points, total) {
+  var arr = Array.isArray(points) ? points : [];
+  var n = Math.max(parseInt(total, 10) || 3, arr.length, 1);
+  var sum = 0;
+  for (var i = 0; i < arr.length; i++) sum += Number(arr[i]) || 0;
+  return academyClampScore(Math.round(sum / n));
+}
+
+function academyHerbologyScore(moves) {
+  var m = parseInt(moves, 10) || 0;
+  return academyClampScore(100 - Math.max(0, m - 4) * 7);
+}
+
+function academyQuidditchScore(snitchHits, bludgerHits, elapsedMs) {
+  var hits = Math.max(0, parseInt(snitchHits, 10) || 0);
+  var bl = Math.max(0, parseInt(bludgerHits, 10) || 0);
+  var base = hits >= 3 ? 100 : hits * 25;
+  var penalty = bl * 12;
+  var timePenalty = 0;
+  if (hits >= 3 && Number(elapsedMs) > 6000) timePenalty = Math.floor((Number(elapsedMs) - 6000) / 1000) * 4;
+  return academyClampScore(base - penalty - timePenalty);
+}
+
+function academyExamAdjustment(acad, subject, excludeId) {
+  if (!acad || !Array.isArray(acad.assignments)) return 0;
+  var ex = excludeId != null ? parseInt(excludeId, 10) : null;
+  var list = acad.assignments.filter(function (a) {
+    return a && a.kind === 'homework' && a.subject === subject && a.status === 'done' && a.score != null && (ex == null || parseInt(a.id, 10) !== ex);
+  });
+  if (!list.length) return 0;
+  var sum = 0;
+  for (var i = 0; i < list.length; i++) sum += Number(list[i].score) || 0;
+  var avg = sum / list.length;
+  var adj = Math.round((avg - 50) * 0.3);
+  return Math.max(-15, Math.min(15, adj));
+}
+
+/* ---------------- 누적 성적 · 성적표 ---------------- */
+
+function academyCompletedAssignments(acad) {
+  if (!acad || !Array.isArray(acad.assignments)) return [];
+  return acad.assignments.filter(function (a) { return a && a.status !== 'pending' && a.score != null && isFinite(Number(a.score)); });
+}
+
+function academySubjectStats(acad, subject) {
+  var list = academyCompletedAssignments(acad).filter(function (a) { return a.subject === subject; });
+  var total = 0, best = 0;
+  for (var i = 0; i < list.length; i++) { var s = Number(list[i].score); total += s; if (s > best) best = s; }
+  return { count: list.length, avg: list.length ? Math.round((total / list.length) * 10) / 10 : 0, best: best, total: total };
+}
+
+function academyOverallStats(acad) {
+  var list = academyCompletedAssignments(acad);
+  var total = 0, best = 0;
+  for (var i = 0; i < list.length; i++) { var s = Number(list[i].score); total += s; if (s > best) best = s; }
+  var bySubject = {};
+  ACADEMY_SUBJECTS.forEach(function (sub) { var st = academySubjectStats(acad, sub.name); if (st.count) bySubject[sub.name] = st; });
+  for (var j = 0; j < list.length; j++) { if (!bySubject[list[j].subject]) bySubject[list[j].subject] = academySubjectStats(acad, list[j].subject); }
+  return { count: list.length, avg: list.length ? Math.round((total / list.length) * 10) / 10 : 0, best: best, total: total, bySubject: bySubject };
+}
+
+function academyRefreshGrades(scenario) {
+  var acad = ensureAcademyShape(scenario);
+  if (!acad) return null;
+  var years = {};
+  acad.assignments.forEach(function (a) {
+    if (!a || a.status === 'pending' || a.score == null) return;
+    var yk = String(a.gradeYear || '1');
+    var y = years[yk] || (years[yk] = { history: [], subjects: {} });
+    y.history.push({ assignmentId: a.id, subject: a.subject, kind: a.kind, title: a.title, score: Number(a.score), grade: a.grade, dueDateStr: a.dueDateStr, completedTurn: a.completedTurn });
+    var s = y.subjects[a.subject] || (y.subjects[a.subject] = { count: 0, total: 0, avg: 0, best: 0, lastGrade: '' });
+    s.count++; s.total += Number(a.score); s.avg = Math.round((s.total / s.count) * 10) / 10; if (Number(a.score) > s.best) s.best = Number(a.score); s.lastGrade = a.grade;
+  });
+  acad.grades = { years: years, currentYear: String(academyGradeNumber(scenario)), updatedAt: nowIso() };
+  return acad.grades;
+}
+
+function academySpellStates(acad) {
+  var stats = academyOverallStats(acad);
+  return ACADEMY_SPELLS.map(function (sp) {
+    var st = sp.subject === '전체' ? stats : stats.bySubject[sp.subject];
+    var count = st ? st.count : 0;
+    var avg = st ? st.avg : 0;
+    var unlocked = count >= sp.minCount && avg >= sp.minAvg;
+    var level = 0;
+    if (unlocked) {
+      level = 1;
+      if (count >= 3 && avg >= 75) level = 2;
+      if (count >= 5 && avg >= 85) level = 3;
+      if (count >= 8 && avg >= 92) level = 4;
+    }
+    return { id: sp.id, name: sp.name, incant: sp.incant, emoji: sp.emoji, subject: sp.subject, minAvg: sp.minAvg, minCount: sp.minCount, hint: sp.hint, unlocked: unlocked, level: level, levelLabel: ACADEMY_SPELL_LEVELS[level] || '', avg: avg, count: count };
+  });
+}
+
+function academyRecalcSpells(scenario) {
+  var acad = ensureAcademyShape(scenario);
+  if (!acad) return { states: [], newlyUnlocked: [], unlocked: [] };
+  var prev = acad.spells || {};
+  var states = academySpellStates(acad);
+  var newly = [];
+  var next = {};
+  states.forEach(function (s) {
+    var had = !!(prev[s.id] && prev[s.id].unlocked);
+    if (s.unlocked && !had) newly.push(s);
+    next[s.id] = { unlocked: s.unlocked, level: s.level, levelLabel: s.levelLabel, avg: s.avg, count: s.count, updatedAt: nowIso() };
+    if (s.unlocked && !had) {
+      next[s.id].unlockedTurn = (typeof maxTurn === 'function' ? maxTurn() : 0);
+      next[s.id].unlockedAt = nowIso();
+    } else if (prev[s.id]) {
+      if (prev[s.id].unlockedAt) next[s.id].unlockedAt = prev[s.id].unlockedAt;
+      if (prev[s.id].unlockedTurn != null) next[s.id].unlockedTurn = prev[s.id].unlockedTurn;
+    }
+  });
+  acad.spells = next;
+  return { states: states, newlyUnlocked: newly, unlocked: states.filter(function (s) { return s.unlocked; }) };
+}
+
+function academyRivalScore(rival, year, idx) {
+  var v = (Math.abs(parseInt(year, 10) || 1) * 5 + idx * 3) % 5 - 2;
+  return Math.max(0, Math.min(100, Math.round(rival.base + v)));
+}
+
+function academyRanking(scenario, messages) {
+  var sc = scenario || {};
+  var acad = ensureAcademyShape(sc);
+  var grade = academyGradeNumber(sc, messages);
+  var stats = academyOverallStats(acad);
+  var entries = [];
+  ACADEMY_RIVALS.forEach(function (r, i) {
+    entries.push({ id: r.id, name: r.name, house: r.house, emoji: r.emoji, score: academyRivalScore(r, grade, i), isPlayer: false });
+  });
+  var player = { id: 'player', name: '나', house: (sc.world && sc.world.dormitory) || '', emoji: '🎓', score: stats.count ? stats.avg : null, isPlayer: true };
+  entries.push(player);
+  var ranked = entries.filter(function (e) { return e.score != null; }).sort(function (a, b) { return b.score - a.score; });
+  var playerRank = null;
+  for (var i = 0; i < ranked.length; i++) { ranked[i].rank = i + 1; if (ranked[i].isPlayer) playerRank = i + 1; }
+  if (player.score == null) { player.rank = null; ranked.push(player); }
+  return { entries: ranked, playerRank: playerRank, total: ACADEMY_RIVALS.length + (playerRank ? 1 : 0), grade: grade, playerScore: player.score };
+}
+
+/* ---------------- 마감 처리 · 자동 출제 · 일정 감지 ---------------- */
+
+function resolveOverdueAcademyTasks(scenario, messages) {
+  if (!scenario || typeof scenario !== 'object') return 0;
+  var acad = ensureAcademyShape(scenario);
+  var todayKey = academyTodayKey(scenario, messages);
+  if (!todayKey) return 0;
+  var changed = 0;
+  acad.assignments.forEach(function (a) {
+    if (!a || a.status !== 'pending' || !a.dueDateStr) return;
+    if (String(a.dueDateStr) < todayKey) {
+      a.status = 'missed';
+      a.score = 0;
+      a.grade = 'T';
+      a.missedAt = nowIso();
+      a.completedTurn = (typeof maxTurn === 'function' ? maxTurn() : 0);
+      changed++;
+    }
+  });
+  if (changed) {
+    academyRefreshGrades(scenario);
+    academyRecalcSpells(scenario);
+    acad.updatedAt = nowIso();
+  }
+  return changed;
+}
+
+function academyAutoAssignInterval(scenario, lastTurn) {
+  var sid = parseInt(scenario && scenario.id, 10) || 1;
+  return ACADEMY_AUTO_MIN_TURNS + academyPseudoInt(sid * 11 + (parseInt(lastTurn, 10) || 0) * 13 + 7, ACADEMY_AUTO_MAX_TURNS - ACADEMY_AUTO_MIN_TURNS + 1);
+}
+
+function academyRollAssignment(scenario, messages, turn) {
+  var sc = scenario || {};
+  var t = (turn != null) ? turn : (typeof maxTurn === 'function' ? maxTurn() : 0);
+  var sid = parseInt(sc.id, 10) || 1;
+  var seed = sid * 17 + t * 31 + 3;
+  var kindRoll = academyPseudoInt(seed, 100);
+  var kind = kindRoll < 60 ? 'homework' : (kindRoll < 82 ? 'exam' : 'quidditch');
+  var subject;
+  if (kind === 'quidditch') subject = '퀴디치';
+  else subject = ACADEMY_SUBJECTS[academyPseudoInt(seed + 1, 4)].name;
+  var title;
+  if (kind === 'quidditch') title = ACADEMY_QUIDDITCH_MATCHES[academyPseudoInt(seed + 2, ACADEMY_QUIDDITCH_MATCHES.length)];
+  else if (kind === 'exam') title = subject + ' 정기 시험';
+  else { var arr = ACADEMY_HOMEWORK_TASKS[subject] || ['과제']; title = subject + ' ' + arr[academyPseudoInt(seed + 3, arr.length)]; }
+  var today = academyTodayKey(sc, messages) || '1991-09-01';
+  var dueDays = 3 + academyPseudoInt(seed + 4, 3);
+  return {
+    subject: subject, kind: kind, title: title,
+    assignedDateStr: today,
+    dueDateStr: academyAddDays(today, dueDays),
+    assignedTurn: t,
+    gradeYear: String(academyGradeNumber(sc, messages)),
+    detail: '비주기적으로 떠오른 ' + academyKindLabel(kind) + ' 알림'
+  };
+}
+
+function maybeAutoAssignAcademy(scenario, messages, turn) {
+  var acad = ensureAcademyShape(scenario);
+  if (!acad) return null;
+  var t = (turn != null) ? turn : (typeof maxTurn === 'function' ? maxTurn() : 0);
+  if (!(t >= ACADEMY_FIRST_ASSIGN_TURN)) return null;
+  var last = parseInt(acad.lastAutoAssignTurn, 10) || 0;
+  if (last > 0 && (t - last) < academyAutoAssignInterval(scenario, last)) return null;
+  if (academyPendingAssignments(acad).length >= ACADEMY_PENDING_CAP) { acad.lastAutoAssignTurn = t; return null; }
+  var spec = academyRollAssignment(scenario, messages, t);
+  var created = academyAddAssignment(scenario, spec);
+  acad.lastAutoAssignTurn = t;
+  return created;
+}
+
+function academySubjectFromSentence(s) {
+  if (/마법약|물약|약제|배합/.test(s)) return '마법약';
+  if (/약초|식물|온실/.test(s)) return '약초학';
+  if (/어둠의\s*마법|방어술|DADA|방어\s*마법/.test(s)) return '어둠의 마법 방어술';
+  if (/주문학|주문|시전|레비오사|윙가디움|루모스/.test(s)) return '주문학';
+  return '';
+}
+
+/* 본문에 시험일자·퀴디치 경기가 잡히면 마감일 알람 과제로 등록 */
+function detectAcademyScheduleFromText(text, scenario, messages, turn) {
+  var out = [];
+  var raw = String(text == null ? '' : text);
+  if (!raw) return out;
+  var sc = scenario || {};
+  var today = academyTodayKey(sc, messages);
+  var todayP = parseStoryDateKey(today);
+  var baseYear = todayP ? todayP.year : storyBaseYear(sc, messages);
+  var t = (turn != null) ? turn : (typeof maxTurn === 'function' ? maxTurn() : 0);
+  var sentences = raw.replace(/```[\s\S]*?```/g, ' ').split(/[\n\r.!?。！？]+/);
+  var seen = {};
+  for (var i = 0; i < sentences.length; i++) {
+    var s = sentences[i].trim();
+    if (!s || s.length > 260) continue;
+    var isQuidditch = /퀴디치|스니치/.test(s) && /경기|시합|매치|vs/i.test(s);
+    var isExam = !isQuidditch && /시험|고사|평가전|중간고사|기말고사/.test(s);
+    if (!isQuidditch && !isExam) continue;
+    var dueKey = '';
+    var dm = s.match(/(\d{1,2})\s*월\s*(\d{1,2})\s*일/);
+    if (dm) {
+      var month = parseInt(dm[1], 10), day = parseInt(dm[2], 10);
+      if (!(month >= 1 && month <= 12) || !(day >= 1 && day <= 31)) continue;
+      var year = baseYear;
+      if (todayP && month < todayP.month - 6) year = baseYear + 1;
+      dueKey = storyDateKeyOf(year, month, day);
+      if (today && dueKey < today) {
+        if (todayP && month < todayP.month && (todayP.month - month) >= 6) dueKey = storyDateKeyOf(baseYear + 1, month, day);
+        else continue;
+      }
+    } else if (today) {
+      var rel = s.match(/(\d+)\s*일\s*(?:뒤|후)/);
+      if (rel) dueKey = academyAddDays(today, parseInt(rel[1], 10));
+      else if (/모레/.test(s)) dueKey = academyAddDays(today, 2);
+      else if (/내일/.test(s)) dueKey = academyAddDays(today, 1);
+      else if (/다음\s*주/.test(s)) dueKey = academyAddDays(today, 7);
+      if (!dueKey) continue;
+    } else continue;
+    var kind = isQuidditch ? 'quidditch' : 'exam';
+    var subject = isQuidditch ? '퀴디치' : (academySubjectFromSentence(s) || ACADEMY_SUBJECTS[academyPseudoInt(t + i + 3, 4)].name);
+    var title;
+    if (isQuidditch) {
+      var opp = s.match(/(슬리데린|그리핀도르|후플푸프|래번클로)/);
+      title = opp ? ('퀴디치 경기 vs ' + opp[1]) : '퀴디치 경기';
+    } else title = subject + ' 시험';
+    var key = kind + '|' + subject + '|' + dueKey;
+    if (seen[key]) continue;
+    seen[key] = true;
+    out.push({
+      subject: subject, kind: kind, title: title, dueDateStr: dueKey,
+      assignedDateStr: today || '', assignedTurn: t,
+      gradeYear: String(academyGradeNumber(sc, messages)),
+      detail: '본문 일정 감지: ' + s.slice(0, 80)
+    });
+  }
+  return out;
+}
+
+function academyPersistScenario(sc) {
+  try {
+    if (!sc) return;
+    if (typeof db === 'undefined' || !db) return;
+    dbPut('scenarios', sc).catch(function () {});
+    for (var i = 0; i < state.scenarios.length; i++) if (state.scenarios[i].id === sc.id) { state.scenarios[i] = Object.assign({}, sc); break; }
+  } catch (e) {}
+}
+
+/* 마감 알람 지속형 토스트 — 이전 알람 토스트는 치우고 새 알람 하나만 남긴다 */
+function showAcademyAlarmToast(msg) {
+  try {
+    if (dom.toastWrap && dom.toastWrap.querySelectorAll) {
+      var olds = dom.toastWrap.querySelectorAll('.toast.acad-alarm-toast');
+      for (var i = 0; i < olds.length; i++) dismissToast(olds[i]);
+    }
+  } catch (eOld) {}
+  var el = showToast(msg, '', 0, { sticky: true });
+  if (el && el.className != null) el.className += ' acad-alarm-toast';
+  return el;
+}
+
+function academyProcessTurn(text, turn) {
+  if (typeof state === 'undefined' || !state || !state.scenario) return null;
+  var sc = state.scenario;
+  var acad = ensureAcademyShape(sc);
+  var changed = 0;
+  changed += (resolveOverdueAcademyTasks(sc, state.messages) || 0);
+  var detected = detectAcademyScheduleFromText(text, sc, state.messages, turn);
+  var added = [];
+  for (var i = 0; i < detected.length; i++) { var rec = academyAddAssignment(sc, detected[i]); if (rec) { added.push(rec); changed++; } }
+  var autoRec = maybeAutoAssignAcademy(sc, state.messages, turn);
+  if (autoRec) { added.push(autoRec); changed++; }
+  if (changed) {
+    acad.updatedAt = nowIso();
+    academyPersistScenario(sc);
+    updateAcademyBadge();
+    if (dom.academyModal && !dom.academyModal.hidden && !state.academyGame) renderAcademyModal();
+    /* 마감 알람은 사용자가 ✕로 닫을 때까지 화면에 남는 지속형 토스트로 띄운다 */
+    if (added.length) showAcademyAlarmToast(academyAlarmBanner(added[added.length - 1]));
+  }
+  return { changed: changed, added: added };
+}
+
+/* 최종 성적 반영 — 시험은 이전 평소 과제 성적으로 ±15점 보정 */
+function academyFinishAssignment(scenario, assignmentId, rawScore, opts) {
+  opts = opts || {};
+  var acad = ensureAcademyShape(scenario);
+  if (!acad) return null;
+  var a = academyFindAssignment(acad, assignmentId);
+  if (!a) return null;
+  if (a.status !== 'pending') return { assignment: a, already: true, grade: a.grade, score: a.score, raw: a.rawScore, adjustment: a.adjustment || 0, newSpells: [], unlockedSpells: [] };
+  var raw = academyClampScore(rawScore);
+  var adj = 0;
+  if (a.kind === 'exam') adj = academyExamAdjustment(acad, a.subject, a.id);
+  var finalScore = academyClampScore(raw + adj);
+  var grade = academyGradeForScore(finalScore);
+  a.status = 'done';
+  a.score = finalScore;
+  a.rawScore = raw;
+  a.adjustment = adj;
+  a.grade = grade;
+  a.completedTurn = (opts.turn != null ? opts.turn : (typeof maxTurn === 'function' ? maxTurn() : 0));
+  a.completedAt = nowIso();
+  academyRefreshGrades(scenario);
+  var spellInfo = academyRecalcSpells(scenario);
+  acad.updatedAt = nowIso();
+  return { assignment: a, raw: raw, adjustment: adj, score: finalScore, grade: grade, gradeLabel: academyGradeLabel(grade), newSpells: spellInfo.newlyUnlocked, unlockedSpells: spellInfo.unlocked };
+}
+
+function academyForBranch(srcAcademy, branchTurn) {
+  if (!srcAcademy || typeof srcAcademy !== 'object') return null;
+  var cloned;
+  try { cloned = JSON.parse(JSON.stringify(srcAcademy)); } catch (e) { cloned = null; }
+  if (!cloned) return null;
+  var bt = parseInt(branchTurn, 10) || 0;
+  var out = blankAcademy();
+  out.createdAt = cloned.createdAt || nowIso();
+  out.updatedAt = nowIso();
+  out.lastAutoAssignTurn = Math.min(parseInt(cloned.lastAutoAssignTurn, 10) || 0, bt);
+  out.nextAssignId = parseInt(cloned.nextAssignId, 10) || 1;
+  var list = Array.isArray(cloned.assignments) ? cloned.assignments : [];
+  for (var i = 0; i < list.length; i++) {
+    var a = list[i];
+    if (!a || typeof a !== 'object') continue;
+    var assignedTurn = (a.assignedTurn != null) ? (parseInt(a.assignedTurn, 10) || 0) : 0;
+    if (assignedTurn > bt) continue;
+    var rec = Object.assign({}, a);
+    if (rec.status !== 'pending') {
+      var ct = (rec.completedTurn != null) ? (parseInt(rec.completedTurn, 10) || 0) : null;
+      if (ct == null || ct > bt) {
+        rec.status = 'pending'; rec.score = null; rec.grade = null; rec.rawScore = null; rec.adjustment = null;
+        rec.completedTurn = null; rec.completedAt = null; rec.missedAt = null;
+      }
+    }
+    out.assignments.push(rec);
+  }
+  return out;
+}
+
+/* ---------------- 본편 시스템 프롬프트 블록 ---------------- */
+
+function buildAcademyPromptBlock(scenario, memory, messages) {
+  if (!scenario || typeof scenario !== 'object') return '';
+  resolveOverdueAcademyTasks(scenario, messages);
+  var acad = ensureAcademyShape(scenario);
+  var grade = academyGradeNumber(scenario, messages);
+  var stats = academyOverallStats(acad);
+  var ranking = academyRanking(scenario, messages);
+  var spells = academySpellStates(acad);
+  var pending = academyPendingAssignments(acad).slice().sort(function (a, b) { return String(a.dueDateStr).localeCompare(String(b.dueDateStr)) || a.id - b.id; });
+  var lines = [];
+  lines.push('══════════ [호그와트 학업·성적·마법 숙련도] ══════════');
+  lines.push('- 현재 학년: ' + grade + '학년 · 평균 ' + (stats.count ? (stats.avg.toFixed(1) + '점 (' + stats.count + '건)') : '기록 없음') + (ranking.playerRank ? (' · 학년 석차 ' + ranking.playerRank + '위 / ' + ranking.total + '명') : ' · 학년 석차 미정'));
+  var subParts = [];
+  ACADEMY_SUBJECTS.forEach(function (s) {
+    var st = stats.bySubject[s.name];
+    if (st) subParts.push(s.name + ' ' + st.avg.toFixed(1) + '점(' + academyGradeForScore(st.avg) + ')');
+  });
+  lines.push('- 과목별 성적: ' + (subParts.length ? subParts.join(' · ') : '아직 없음'));
+  var done = acad.assignments.filter(function (a) { return a && a.status === 'done' && a.score != null; }).sort(function (a, b) { return (b.completedTurn || 0) - (a.completedTurn || 0) || b.id - a.id; });
+  var missed = acad.assignments.filter(function (a) { return a && a.status === 'missed'; }).sort(function (a, b) { return (b.completedTurn || 0) - (a.completedTurn || 0) || b.id - a.id; });
+  if (done.length) {
+    lines.push('- 최근 받은 등급: ' + done.slice(0, 4).map(function (a) {
+      return '[' + (a.gradeYear || '1') + '학년 · ' + a.subject + ' ' + academyKindLabel(a.kind) + '] ' + a.title + ' → ' + academyGradeLabel(a.grade) + '(' + a.score + '점' + (a.kind === 'exam' && a.adjustment ? (', 과제 성적 보정 ' + (a.adjustment > 0 ? '+' : '') + a.adjustment) : '') + ')';
+    }).join(' / '));
+  } else {
+    lines.push('- 최근 받은 등급: 아직 없음');
+  }
+  if (missed.length) {
+    lines.push('- ⚠️ 마감 지난 미제출(최하 등급 T): ' + missed.slice(0, 4).map(function (a) {
+      return '[' + a.subject + ' ' + academyKindLabel(a.kind) + '] ' + a.title + ' (' + academyFormatDateKey(a.dueDateStr) + ' 마감 → T)';
+    }).join(' / '));
+  }
+  var unlocked = spells.filter(function (s) { return s.unlocked; });
+  var lockedNames = spells.filter(function (s) { return !s.unlocked; }).map(function (s) { return s.name + '(' + s.hint + ')'; });
+  lines.push('- 해금된 상급 마법: ' + (unlocked.length ? unlocked.map(function (s) { return s.name + ' ' + s.levelLabel + ' (평균 ' + s.avg.toFixed(1) + '점)'; }).join(' · ') : '아직 없음') + (lockedNames.length ? (' / 아직 못 쓰는 상급 마법: ' + lockedNames.join(', ')) : ''));
+  lines.push('- 다가오는 마감 알람: ' + (pending.length ? pending.slice(0, 4).map(function (a) { return academyAlarmBanner(a) + ' [' + a.subject + ' · ' + academyKindLabel(a.kind) + ']'; }).join(' / ') : '없음'));
+  lines.push('- 본문 연출 규칙: 교수와 친구들(헤르미온느·드레이코·해리·론·앤서니·맨디 등)은 플레이어의 이 성적·학년 석차·해금된 상급 마법·다가오는 마감을 알고 있다. 수업·시험·퀴디치·식당 장면에서 성적(O·E는 칭찬·경계·질투, P·D·T와 미제출은 야단·놀림·걱정)과 석차, 상급 마법 숙련도를 자연스럽게 언급·반응하라. 다가오는 마감은 “○월 ○일까지”처럼 본문에서 자연스럽게 알려 주고, 미제출 낙제(T)가 있으면 교수·친구가 그 일을 꺼내 반응한다. 아직 해금되지 않은 상급 마법은 플레이어가 시도해도 실패하거나 쓸 수 없다.');
+  return lines.join('\n');
+}
+
+/* ---------------- 🎓 수업·성적표 모달 UI ---------------- */
+
+function academyClearTimer(id) {
+  if (!id) return;
+  try { if (typeof clearTimeout === 'function') clearTimeout(id); } catch (e) {}
+}
+
+function academyStopTimers() {
+  var g = state.academyGame;
+  if (!g) return;
+  var keys = ['hideTimer', 'animTimer', 'tickTimer', 'unflipTimer', 'moveTimer'];
+  for (var i = 0; i < keys.length; i++) { academyClearTimer(g[keys[i]]); g[keys[i]] = null; }
+}
+
+function academyTabKey() {
+  return state.academyTab === 'report' ? 'report' : (state.academyTab === 'spells' ? 'spells' : 'tasks');
+}
+
+function updateAcademyBadge() {
+  if (!dom.academyDot) return;
+  var sc = state.scenario;
+  var n = 0;
+  if (sc) {
+    var acad = ensureAcademyShape(sc);
+    resolveOverdueAcademyTasks(sc, state.messages);
+    n = academyPendingAssignments(acad).length;
+  }
+  dom.academyDot.hidden = !n;
+  dom.academyDot.textContent = n > 9 ? '9+' : String(n);
+}
+
+function academyRoomBannerHtml(sc) {
+  if (!sc) return '';
+  var acad = ensureAcademyShape(sc);
+  var overdue = resolveOverdueAcademyTasks(sc, state.messages);
+  if (overdue) academyPersistScenario(sc);
+  var pending = academyPendingAssignments(acad).slice().sort(function (a, b) { return String(a.dueDateStr).localeCompare(String(b.dueDateStr)) || a.id - b.id; });
+  if (pending.length) {
+    var next = pending[0];
+    var info = ACADEMY_GAME_TYPES[next.gameType] || ACADEMY_GAME_TYPES.potion;
+    return '<button class="room-academy-banner is-alarm" type="button" data-room-act="academy" aria-label="수업·성적표 — 마감 알람 ' + pending.length + '건">' +
+      '<span class="ra-icon">🎓</span>' +
+      '<span class="ra-body"><b>📅 [마감 알람] ' + esc(academyFormatDateKey(next.dueDateStr)) + '까지 ' + esc(next.title) + ' 미니게임</b><small>(미제출 시 최하 등급) · ' + esc(info.emoji) + ' 탭해서 도전하기' + (pending.length > 1 ? (' · 외 ' + (pending.length - 1) + '건') : '') + '</small></span>' +
+      '<span class="ra-count">' + pending.length + '</span></button>';
+  }
+  var stats = academyOverallStats(acad);
+  var ranking = academyRanking(sc, state.messages);
+  return '<button class="room-academy-banner" type="button" data-room-act="academy" aria-label="수업·성적표 열기">' +
+    '<span class="ra-icon">🎓</span>' +
+    '<span class="ra-body"><b>수업·성적표</b><small>' + (stats.count ? ('평균 ' + stats.avg.toFixed(1) + '점' + (ranking.playerRank ? (' · 학년 ' + ranking.playerRank + '위') : '')) : '아직 성적 기록 없음 — 랜덤 도전으로 시작해 보세요') + '</small></span>' +
+    '<span class="ra-count">열기</span></button>';
+}
+
+function academyStatusChipHtml(a, todayKey) {
+  if (a.status === 'done') return '<span class="acad-chip acad-chip-done">' + esc(a.grade) + ' · ' + a.score + '점</span>';
+  if (a.status === 'missed') return '<span class="acad-chip acad-chip-miss">미제출 · T</span>';
+  var days = todayKey ? academyDaysBetween(todayKey, a.dueDateStr) : null;
+  var dtext = days == null ? '대기' : (days < 0 ? ('D+' + Math.abs(days)) : (days === 0 ? 'D-DAY' : ('D-' + days)));
+  return '<span class="acad-chip acad-chip-pending">' + esc(dtext) + '</span>';
+}
+
+function renderAcademyTasksHtml() {
+  var sc = state.scenario || {};
+  var acad = ensureAcademyShape(sc);
+  var todayKey = academyTodayKey(sc, state.messages);
+  var pending = academyPendingAssignments(acad).slice().sort(function (a, b) { return String(a.dueDateStr).localeCompare(String(b.dueDateStr)) || a.id - b.id; });
+  var html = '';
+  if (pending.length) {
+    html += '<div class="acad-alarms">';
+    pending.forEach(function (a) {
+      var info = ACADEMY_GAME_TYPES[a.gameType] || ACADEMY_GAME_TYPES.potion;
+      html += '<div class="acad-alarm-card kind-' + esc(a.kind) + '">' +
+        '<div class="acad-alarm-top"><span class="acad-emoji">' + info.emoji + '</span><div class="acad-alarm-title"><b>' + esc(a.title) + '</b><small>' + esc(a.subject) + ' · ' + esc(academyKindLabel(a.kind)) + ' · ' + esc(info.label) + '</small></div>' + academyStatusChipHtml(a, todayKey) + '</div>' +
+        '<p class="acad-alarm-banner">' + esc(academyAlarmBanner(a)) + '</p>' +
+        '<div class="acad-alarm-actions"><button type="button" class="btn primary acad-play-btn" data-academy-act="start" data-assign-id="' + a.id + '">' + info.emoji + ' 미니게임 도전하기</button></div>' +
+      '</div>';
+    });
+    html += '</div>';
+    html += '<div class="acad-free-row"><button type="button" class="btn tiny" data-academy-act="new-challenge">🎲 랜덤 도전 더 받기</button></div>';
+  } else {
+    html += '<div class="acad-empty-card"><p>지금 대기 중인 과제·시험·퀴디치가 없어요.</p><p class="hint">본편을 진행하다 보면 시험 일정·퀴디치 경기·비주기적 과제가 뜨고, 마감일을 넘기면 최하 등급(T)으로 처리돼요.</p><button type="button" class="btn primary" data-academy-act="new-challenge">🎲 랜덤 도전 받기</button></div>';
+  }
+  var recent = acad.assignments.filter(function (a) { return a && a.status !== 'pending'; }).sort(function (a, b) { return (b.completedTurn || 0) - (a.completedTurn || 0) || b.id - a.id; }).slice(0, 6);
+  if (recent.length) {
+    html += '<div class="acad-section-head">✅ 최근 결과</div><div class="acad-result-list">';
+    recent.forEach(function (a) {
+      var info = ACADEMY_GAME_TYPES[a.gameType] || ACADEMY_GAME_TYPES.potion;
+      html += '<div class="acad-result-row' + (a.status === 'missed' ? ' missed' : '') + '"><span class="acad-emoji sm">' + info.emoji + '</span><span class="acad-result-main"><b>' + esc(a.title) + '</b><small>' + esc(a.subject) + ' · ' + esc(academyKindLabel(a.kind)) + (a.adjustment ? (' · 과제 보정 ' + (a.adjustment > 0 ? '+' : '') + a.adjustment) : '') + '</small></span><span class="acad-grade grade-' + esc(a.grade || 'T') + '">' + esc(a.grade || 'T') + '</span><span class="acad-score">' + (a.status === 'missed' ? 'T' : (a.score + '점')) + '</span></div>';
+    });
+    html += '</div>';
+  }
+  return html;
+}
+
+function renderAcademyResultHtml(g) {
+  var r = g.result || {};
+  var a = r.assignment || {};
+  var html = '<div class="acad-result-card">';
+  html += '<div class="acad-result-top"><span class="acad-grade grade-' + esc(r.grade || 'T') + '">' + esc(r.grade || 'T') + '</span><div><b>' + esc(a.title || g.title) + '</b><small>' + esc(academyGradeLabel(r.grade) || '') + '</small></div></div>';
+  html += '<div class="acad-result-scores"><span>최종 <b>' + (r.score != null ? r.score : 0) + '점</b></span>' +
+    (a.kind === 'exam' ? '<span>시험 보정 <b>' + ((r.adjustment || 0) > 0 ? '+' : '') + (r.adjustment || 0) + '점</b> (평소 과제 성적)</span>' : '') +
+    (a.kind === 'exam' && r.raw != null ? '<span>미니게임 원점수 ' + r.raw + '점</span>' : '') + '</div>';
+  if (r.newSpells && r.newSpells.length) html += '<p class="acad-spell-unlock">✨ 새 상급 마법 해금: ' + r.newSpells.map(function (s) { return esc(s.name) + ' ' + esc(s.levelLabel); }).join(' · ') + '</p>';
+  html += '<div class="acad-result-actions"><button type="button" class="btn primary" data-academy-act="report-go">📜 성적표 · 순위 보기</button><button type="button" class="btn" data-academy-act="game-close">🎮 과제 목록으로</button></div>';
+  html += '</div>';
+  return html;
+}
+
+function renderAcademyPotionHtml(g) {
+  if (g.phase === 'result') return renderAcademyResultHtml(g);
+  var ing = ACADEMY_POTION_INGREDIENTS;
+  var html = '<div class="acad-game-head"><span class="acad-emoji">🧪</span><b>' + esc(g.title) + '</b><small>마법약 · 재료 조합 기억</small></div>';
+  if (g.phase === 'show') {
+    html += '<p class="acad-game-tip">솥에 넣을 재료 순서를 <b>3초</b> 동안 기억하세요!</p><div class="acad-mix-target">';
+    g.target.forEach(function (idx, i) { html += '<span class="acad-mix-item">' + (i ? '<i>→</i>' : '') + '<b>' + esc(ing[idx].emoji) + '</b><small>' + esc(ing[idx].name) + '</small></span>'; });
+    html += '</div><p class="acad-game-count">⏳ 곧 가려집니다…</p>';
+  } else {
+    html += '<div class="acad-mix-input">';
+    for (var i = 0; i < g.target.length; i++) {
+      var done = g.input[i];
+      html += '<span class="acad-mix-slot' + (done != null ? ' filled' : '') + '">' + (done != null ? esc(ing[done].emoji) : (i + 1)) + '</span>';
+    }
+    html += '</div><div class="acad-ing-grid">';
+    ing.forEach(function (it, idx) {
+      html += '<button type="button" class="acad-ing-btn" data-academy-act="potion-ing" data-ing="' + idx + '"><span>' + esc(it.emoji) + '</span><small>' + esc(it.name) + '</small></button>';
+    });
+    html += '</div>';
+  }
+  return html;
+}
+
+function renderAcademyCharmsHtml(g) {
+  if (g.phase === 'result') return renderAcademyResultHtml(g);
+  var html = '<div class="acad-game-head"><span class="acad-emoji">✨</span><b>' + esc(g.title) + '</b><small>주문학 · 타이밍 시전</small></div>';
+  if (g.phase === 'timing') {
+    html += '<p class="acad-game-tip">지팡이 게이지가 <b>황금 구간</b>에 올 때 <b>시전!</b>을 누르세요. (3회)</p>' +
+      '<div class="acad-timing-track" id="academyTimingTrack"><span class="acad-timing-zone"></span><span class="acad-timing-marker" id="academyTimingMarker" style="left:' + (Number(g.timingPos) || 0) + '%"></span></div>' +
+      '<div class="acad-timing-progress">' + g.taps.map(function (p, i) { return '<span class="acad-tap-dot">' + (i < g.taps.length ? (p >= 75 ? '🎯' : '✨') : '○') + '</span>'; }).join('') + ' <small>' + g.taps.length + ' / 3</small></div>' +
+      '<button type="button" class="btn primary acad-cast-btn" data-academy-act="charms-tap">✨ 시전!</button>';
+  } else {
+    var q = g.quiz;
+    html += '<p class="acad-game-tip">' + esc(q.q) + '</p><div class="acad-quiz-options">';
+    q.options.forEach(function (opt, i) { html += '<button type="button" class="acad-quiz-opt" data-academy-act="charms-answer" data-opt="' + i + '">' + esc(opt) + '</button>'; });
+    html += '</div>';
+  }
+  return html;
+}
+
+function renderAcademyDadaHtml(g) {
+  if (g.phase === 'result') return renderAcademyResultHtml(g);
+  var q = g.questions[g.qIndex];
+  if (!q) return renderAcademyResultHtml(g);
+  var remain = Math.max(0, ACADEMY_DADA_TIME_MS - (Date.now() - g.questionStartedAt));
+  var pct = Math.round((remain / ACADEMY_DADA_TIME_MS) * 100);
+  return '<div class="acad-game-head"><span class="acad-emoji">🪄</span><b>' + esc(g.title) + '</b><small>어둠의 마법 방어술 · 5초 타임어택 퀴즈</small></div>' +
+    '<div class="acad-dada-top"><span>문제 ' + (g.qIndex + 1) + ' / ' + g.questions.length + '</span><span class="acad-dada-timer">⏱ <b id="academyDadaTimer">' + (remain / 1000).toFixed(1) + '</b>초</span></div>' +
+    '<div class="acad-dada-bar"><span id="academyDadaTimerFill" style="width:' + pct + '%"></span></div>' +
+    '<p class="acad-game-tip">' + esc(q.q) + '</p><div class="acad-quiz-options">' +
+    q.options.map(function (opt, i) { return '<button type="button" class="acad-quiz-opt" data-academy-act="dada-answer" data-opt="' + i + '">' + esc(opt) + '</button>'; }).join('') +
+    '</div>';
+}
+
+function renderAcademyHerbologyHtml(g) {
+  if (g.phase === 'result') return renderAcademyResultHtml(g);
+  var html = '<div class="acad-game-head"><span class="acad-emoji">🌿</span><b>' + esc(g.title) + '</b><small>약초학 · 마법 식물 짝 맞추기 · 시도 ' + g.moves + '회</small></div><p class="acad-game-tip">카드를 뒤집어 같은 마법 식물 <b>4쌍</b>을 맞추세요.</p><div class="acad-herb-grid">';
+  g.cards.forEach(function (c, i) {
+    var up = c.matched || g.flipped.indexOf(i) >= 0;
+    html += '<button type="button" class="acad-herb-card' + (up ? ' up' : '') + (c.matched ? ' matched' : '') + '" data-academy-act="herb-card" data-card="' + i + '"' + (c.matched ? ' disabled' : '') + '>' + (up ? ('<span>' + esc(g.plants[c.plantIdx].emoji) + '</span><small>' + esc(g.plants[c.plantIdx].name) + '</small>') : '<span>🌱</span><small>뒤집기</small>') + '</button>';
+  });
+  html += '</div>';
+  return html;
+}
+
+function renderAcademyQuidditchHtml(g) {
+  if (g.phase === 'result') return renderAcademyResultHtml(g);
+  var remain = Math.max(0, ACADEMY_QUIDDITCH_TIME_MS - (Date.now() - g.startedAt));
+  var html = '<div class="acad-game-head"><span class="acad-emoji">🧹</span><b>' + esc(g.title) + '</b><small>퀴디치 · 스니치 3번 잡기 · 블러저 피하기</small></div>' +
+    '<div class="acad-dada-top"><span>🧹 스니치 ' + Math.min(g.hits, 3) + ' / 3</span><span class="acad-dada-timer">⏱ <b id="academyQuidditchTimer">' + (remain / 1000).toFixed(1) + '</b>초</span><span>💥 블러저 ' + g.bludgerHits + '회</span></div>' +
+    '<div class="acad-quid-grid">';
+  for (var i = 0; i < g.slots; i++) {
+    var isSnitch = i === g.snitchSlot;
+    var isBludger = g.bludgerSlots.indexOf(i) >= 0;
+    html += '<button type="button" class="acad-quid-slot' + (isSnitch ? ' snitch' : '') + (isBludger ? ' bludger' : '') + '" data-academy-act="quidditch-slot" data-slot="' + i + '" aria-label="' + (isSnitch ? '황금 스니치' : (isBludger ? '블러저' : '빈 하늘')) + '">' + (isSnitch ? '🟡' : (isBludger ? '💥' : '☁️')) + '</button>';
+  }
+  html += '</div><p class="acad-game-tip">움직이는 <b>황금 스니치(🟡)</b>를 3번 누르세요. <b>블러저(💥)</b>를 누르면 감점!</p>';
+  return html;
+}
+
+function renderAcademyGameHtml() {
+  var g = state.academyGame;
+  if (!g) return '';
+  var body;
+  if (g.gameType === 'charms') body = renderAcademyCharmsHtml(g);
+  else if (g.gameType === 'dada') body = renderAcademyDadaHtml(g);
+  else if (g.gameType === 'herbology') body = renderAcademyHerbologyHtml(g);
+  else if (g.gameType === 'quidditch') body = renderAcademyQuidditchHtml(g);
+  else body = renderAcademyPotionHtml(g);
+  var back = (g.phase === 'result') ? '' : '<div class="acad-game-back-row"><button type="button" class="btn tiny" data-academy-act="game-close">← 그만두기</button></div>';
+  return back + body;
+}
+
+function renderAcademyReportHtml() {
+  var sc = state.scenario || {};
+  var acad = ensureAcademyShape(sc);
+  var grade = academyGradeNumber(sc, state.messages);
+  var stats = academyOverallStats(acad);
+  var ranking = academyRanking(sc, state.messages);
+  var html = '<div class="acad-report-head"><div class="acad-report-title">📜 ' + grade + '학년 성적표</div><div class="acad-report-summary"><span>평균 <b>' + (stats.count ? stats.avg.toFixed(1) : '—') + '점</b></span><span>학년 석차 <b>' + (ranking.playerRank ? (ranking.playerRank + '위 / ' + ranking.total + '명') : '미정') + '</b></span><span>응시 <b>' + stats.count + '건</b></span></div></div>';
+  html += '<div class="acad-subject-table">';
+  ACADEMY_SUBJECTS.forEach(function (s) {
+    var st = stats.bySubject[s.name];
+    html += '<div class="acad-subject-row"><span class="acad-subj-name">' + s.emoji + ' ' + esc(s.name) + '</span>';
+    if (st) {
+      html += '<span class="acad-subj-bar"><i style="width:' + Math.max(0, Math.min(100, st.avg)) + '%"></i></span><span class="acad-subj-score">' + st.avg.toFixed(1) + '점 <b class="grade-' + academyGradeForScore(st.avg) + '">' + academyGradeForScore(st.avg) + '</b></span>';
+    } else html += '<span class="acad-subj-bar"><i style="width:0%"></i></span><span class="acad-subj-score muted">기록 없음</span>';
+    html += '</div>';
+  });
+  html += '</div>';
+  html += '<div class="acad-section-head">🏆 학년 석차 · 동기 순위표</div><div class="acad-rank-list">';
+  var pName = personaDisplayName() || '나';
+  ranking.entries.forEach(function (e) {
+    var name = e.isPlayer ? (pName + ' (나)') : e.name;
+    html += '<div class="acad-rank-row' + (e.isPlayer ? ' me' : '') + '"><span class="acad-rank-no">' + (e.rank ? e.rank + '위' : '—') + '</span><span class="acad-rank-emoji">' + e.emoji + '</span><span class="acad-rank-name">' + esc(name) + '</span><span class="acad-rank-house">' + esc(e.house || '') + '</span><span class="acad-rank-score">' + (e.score != null ? e.score.toFixed(1) + '점' : '기록 없음') + '</span></div>';
+  });
+  html += '</div>';
+  var years = (acad.grades && acad.grades.years) || {};
+  var keys = Object.keys(years).sort();
+  if (keys.length) {
+    html += '<div class="acad-section-head">🗂️ 학년별 기록</div>';
+    keys.forEach(function (yk) {
+      var y = years[yk] || {};
+      var hist = (y.history || []).slice().sort(function (a, b) { return (b.completedTurn || 0) - (a.completedTurn || 0); });
+      if (!hist.length) return;
+      html += '<details class="acad-year-block"' + (yk === String(grade) ? ' open' : '') + '><summary>' + esc(yk) + '학년 · ' + hist.length + '건</summary><div class="acad-hist-list">';
+      hist.forEach(function (h) {
+        html += '<div class="acad-hist-row"><span class="acad-grade sm grade-' + esc(h.grade) + '">' + esc(h.grade) + '</span><span class="acad-hist-main"><b>' + esc(h.title) + '</b><small>' + esc(h.subject) + ' · ' + esc(academyKindLabel(h.kind)) + ' · T.' + (h.completedTurn || 0) + ' · ' + esc(academyFormatDateKey(h.dueDateStr)) + ' 마감</small></span><span class="acad-hist-score">' + h.score + '점</span></div>';
+      });
+      html += '</div></details>';
+    });
+  }
+  return html;
+}
+
+function renderAcademySpellsHtml() {
+  var sc = state.scenario || {};
+  var acad = ensureAcademyShape(sc);
+  var states = academySpellStates(acad);
+  var html = '<div class="acad-report-head"><div class="acad-report-title">✨ 상급 마법 숙련도</div><p class="hint">성적이 좋을수록 상급 마법이 해금되고 숙련도(Lv.1 초급 ~ Lv.4 마스터)가 올라요. 해금된 마법은 본편 교수·친구들이 알아보고 언급해요.</p></div>';
+  html += '<div class="acad-spell-grid">';
+  states.forEach(function (sp) {
+    html += '<div class="acad-spell-card' + (sp.unlocked ? ' unlocked' : ' locked') + '">' +
+      '<div class="acad-spell-top"><span class="acad-spell-emoji">' + sp.emoji + '</span><div class="acad-spell-name"><b>' + esc(sp.name) + '</b><small>' + esc(sp.incant) + ' · ' + esc(sp.subject) + '</small></div><span class="acad-spell-lv">' + (sp.unlocked ? esc(sp.levelLabel) : '🔒 미해금') + '</span></div>' +
+      '<div class="acad-spell-bar"><i style="width:' + (sp.unlocked ? Math.min(100, sp.avg || 0) : 0) + '%"></i></div>' +
+      '<div class="acad-spell-meta">' + (sp.unlocked ? ('숙련도 ' + sp.level + ' / 4 · ' + esc(sp.subject) + ' 평균 ' + sp.avg.toFixed(1) + '점 (' + sp.count + '회)') : ('해금 조건: ' + esc(sp.hint) + ' — 현재 ' + sp.avg.toFixed(1) + '점 (' + sp.count + '회)')) + '</div>' +
+    '</div>';
+  });
+  html += '</div>';
+  return html;
+}
+
+function renderAcademyModal() {
+  if (!dom.academyBody) return;
+  var sc = state.scenario;
+  if (!sc) return;
+  var acad = ensureAcademyShape(sc);
+  updateAcademyBadge();
+  var tab = academyTabKey();
+  var html;
+  if (state.academyGame) html = renderAcademyGameHtml();
+  else if (tab === 'report') html = renderAcademyReportHtml();
+  else if (tab === 'spells') html = renderAcademySpellsHtml();
+  else html = renderAcademyTasksHtml();
+  dom.academyBody.innerHTML = html;
+  if (dom.academyHeadBadge) {
+    var p = academyPendingAssignments(acad).length;
+    var st = academyOverallStats(acad);
+    dom.academyHeadBadge.textContent = p ? (p + '건 대기') : (st.count ? ('평균 ' + st.avg.toFixed(1) + '점') : '기록 없음');
+  }
+  if (dom.academyTabs && dom.academyTabs.querySelectorAll) {
+    var btns = dom.academyTabs.querySelectorAll('[data-academy-tab]');
+    for (var i = 0; i < btns.length; i++) {
+      var on = btns[i].getAttribute('data-academy-tab') === tab;
+      btns[i].className = 'academy-tab' + (on ? ' active' : '');
+      btns[i].setAttribute('aria-selected', on ? 'true' : 'false');
+    }
+  }
+}
+
+function openAcademyModal() {
+  if (!state.scenario) { showToast('먼저 이야기를 열어 주세요.', '', 2000); return false; }
+  ensureAcademyShape(state.scenario);
+  if (resolveOverdueAcademyTasks(state.scenario, state.messages)) academyPersistScenario(state.scenario);
+  state.academyGame = null;
+  academyStopTimers();
+  if (!state.academyTab) state.academyTab = 'tasks';
+  renderAcademyModal();
+  /* v1.10.15: 모달을 열기 전 본편 스크롤 위치를 기억 (닫혔을 때 그대로 복원) */
+  rememberMainScroll('modal');
+  if (dom.academyModal) dom.academyModal.hidden = false;
+  if (document.documentElement && document.documentElement.classList) document.documentElement.classList.add('academy-open');
+  return true;
+}
+
+function closeAcademyModal() {
+  academyStopTimers();
+  state.academyGame = null;
+  if (dom.academyModal) dom.academyModal.hidden = true;
+  if (document.documentElement && document.documentElement.classList) document.documentElement.classList.remove('academy-open');
+  /* v1.10.15: 모달을 닫으면 열기 전 본편 스크롤 위치로 되돌린다 */
+  restoreMainScroll();
+  return true;
+}
+
+/* ---------------- 미니게임 시작 · 진행 ---------------- */
+
+function academyPrepareQuiz(raw, seed) {
+  var opts = raw.options.map(function (o, i) { return { text: o, correct: i === raw.answer }; });
+  var rot = academyPseudoInt(seed, opts.length);
+  var tmp = opts[rot]; opts[rot] = opts[raw.answer]; opts[raw.answer] = tmp;
+  return { q: raw.q, options: opts.map(function (o) { return o.text; }), answer: rot };
+}
+
+function academyInitPotionGame(g) {
+  var len = 3 + academyPseudoInt(g.assignmentId * 7 + 2, 2);
+  var pool = [];
+  for (var i = 0; i < ACADEMY_POTION_INGREDIENTS.length; i++) pool.push(i);
+  var target = [];
+  var seed = g.assignmentId * 13 + 5;
+  while (target.length < len && pool.length) {
+    var pick = academyPseudoInt(seed + target.length * 7, pool.length);
+    target.push(pool.splice(pick, 1)[0]);
+  }
+  g.target = target;
+  g.input = [];
+  g.wrong = 0;
+  g.phase = 'show';
+  var token = g;
+  g.hideTimer = setTimeout(function () {
+    if (state.academyGame !== token || token.phase !== 'show') return;
+    token.phase = 'play';
+    renderAcademyModal();
+  }, ACADEMY_POTION_SHOW_MS);
+}
+
+function academyPotionTap(ingIdx) {
+  var g = state.academyGame;
+  if (!g || g.gameType !== 'potion' || g.phase !== 'play') return;
+  var want = g.target[g.input.length];
+  if (ingIdx === want) {
+    g.input.push(ingIdx);
+    if (g.input.length >= g.target.length) {
+      academyCompleteGame(academyPotionScore(g.target.length, g.input.length, g.wrong));
+      return;
+    }
+  } else {
+    g.wrong++;
+  }
+  renderAcademyModal();
+}
+
+function academyAnimateCharms(g) {
+  if (state.academyGame !== g || g.phase !== 'timing') return;
+  var now = Date.now();
+  var cycle = ACADEMY_CHARMS_CYCLE_MS;
+  var elapsed = (now - g.animStart) % cycle;
+  if (elapsed < 0) elapsed += cycle;
+  var half = cycle / 2;
+  var pos = elapsed <= half ? (elapsed / half) * 100 : (1 - (elapsed - half) / half) * 100;
+  g.timingPos = Math.round(pos * 10) / 10;
+  if (typeof document !== 'undefined' && document.getElementById) {
+    var el = document.getElementById('academyTimingMarker');
+    if (el && el.style) el.style.left = g.timingPos + '%';
+  }
+  g.animTimer = setTimeout(function () { academyAnimateCharms(g); }, ACADEMY_CHARMS_FRAME_MS);
+}
+
+function academyInitCharmsGame(g) {
+  g.phase = 'timing';
+  g.taps = [];
+  g.timingPos = 0;
+  g.animStart = Date.now();
+  var raw = ACADEMY_CHARMS_QUIZZES[academyPseudoInt(g.assignmentId * 3 + 1, ACADEMY_CHARMS_QUIZZES.length)];
+  g.quiz = academyPrepareQuiz(raw, g.assignmentId * 5 + 2);
+  academyAnimateCharms(g);
+}
+
+function academyCharmsTap() {
+  var g = state.academyGame;
+  if (!g || g.gameType !== 'charms' || g.phase !== 'timing') return;
+  g.taps.push(academyTimingPoints(g.timingPos));
+  if (g.taps.length >= 3) {
+    academyClearTimer(g.animTimer); g.animTimer = null;
+    g.phase = 'quiz';
+  }
+  renderAcademyModal();
+}
+
+function academyCharmsAnswer(optIdx) {
+  var g = state.academyGame;
+  if (!g || g.gameType !== 'charms' || g.phase !== 'quiz') return;
+  var correct = (optIdx === g.quiz.answer);
+  g.quizChoice = optIdx; g.quizCorrect = correct;
+  academyCompleteGame(academyCharmsScore(g.taps, correct));
+}
+
+function academyInitDadaGame(g) {
+  g.phase = 'play';
+  g.qIndex = 0;
+  g.points = [];
+  g.questions = [];
+  var used = {};
+  var seed = g.assignmentId * 11 + 5;
+  var n = ACADEMY_DADA_QUESTIONS.length;
+  var guard = 0;
+  while (g.questions.length < 3 && g.questions.length < n && guard < 200) {
+    guard++;
+    var idx = academyPseudoInt(seed + g.questions.length * 13, n);
+    if (used[idx]) { seed += 1; continue; }
+    used[idx] = true;
+    g.questions.push(academyPrepareQuiz(ACADEMY_DADA_QUESTIONS[idx], seed + g.questions.length * 17));
+  }
+  g.questionStartedAt = Date.now();
+  academyDadaTick(g);
+}
+
+function academyDadaTick(g) {
+  if (state.academyGame !== g || g.gameType !== 'dada' || g.phase !== 'play') return;
+  var remain = ACADEMY_DADA_TIME_MS - (Date.now() - g.questionStartedAt);
+  if (remain <= 0) { academyDadaRecord(g, false, 0); return; }
+  if (typeof document !== 'undefined' && document.getElementById) {
+    var t = document.getElementById('academyDadaTimer');
+    if (t) t.textContent = (Math.max(0, remain) / 1000).toFixed(1);
+    var f = document.getElementById('academyDadaTimerFill');
+    if (f && f.style) f.style.width = Math.round((Math.max(0, remain) / ACADEMY_DADA_TIME_MS) * 100) + '%';
+  }
+  g.tickTimer = setTimeout(function () { academyDadaTick(g); }, 100);
+}
+
+function academyDadaRecord(g, correct, remainOverride) {
+  academyClearTimer(g.tickTimer); g.tickTimer = null;
+  var remain = (remainOverride != null) ? remainOverride : Math.max(0, ACADEMY_DADA_TIME_MS - (Date.now() - g.questionStartedAt));
+  g.points.push(academyDadaQuestionPoints(correct, remain));
+  g.qIndex++;
+  if (g.qIndex >= g.questions.length) {
+    academyCompleteGame(academyDadaScore(g.points, g.questions.length));
+    return;
+  }
+  g.questionStartedAt = Date.now();
+  renderAcademyModal();
+  academyDadaTick(g);
+}
+
+function academyDadaAnswer(optIdx) {
+  var g = state.academyGame;
+  if (!g || g.gameType !== 'dada' || g.phase !== 'play') return;
+  var q = g.questions[g.qIndex];
+  if (!q) return;
+  academyDadaRecord(g, optIdx === q.answer);
+}
+
+function academyInitHerbologyGame(g) {
+  g.phase = 'play';
+  g.moves = 0;
+  g.flipped = [];
+  g.lock = false;
+  var seed = g.assignmentId * 9 + 1;
+  var picked = [];
+  var pool = [];
+  for (var p = 0; p < ACADEMY_HERB_PLANTS.length; p++) pool.push(p);
+  while (picked.length < 4 && pool.length) picked.push(pool.splice(academyPseudoInt(seed + picked.length * 5, pool.length), 1)[0]);
+  var cards = [];
+  picked.forEach(function (pi) { cards.push({ plantIdx: pi, matched: false }); cards.push({ plantIdx: pi, matched: false }); });
+  for (var i = cards.length - 1; i > 0; i--) {
+    var j = academyPseudoInt(seed + i * 7 + 3, i + 1);
+    var tmp = cards[i]; cards[i] = cards[j]; cards[j] = tmp;
+  }
+  g.plants = ACADEMY_HERB_PLANTS;
+  g.cards = cards;
+}
+
+function academyHerbTap(cardIdx) {
+  var g = state.academyGame;
+  if (!g || g.gameType !== 'herbology' || g.phase !== 'play' || g.lock) return;
+  var c = g.cards[cardIdx];
+  if (!c || c.matched || g.flipped.indexOf(cardIdx) >= 0) return;
+  g.flipped.push(cardIdx);
+  if (g.flipped.length >= 2) {
+    g.moves++;
+    var a = g.cards[g.flipped[0]], b = g.cards[g.flipped[1]];
+    if (a.plantIdx === b.plantIdx) {
+      a.matched = true; b.matched = true; g.flipped = [];
+      var allDone = true;
+      for (var i = 0; i < g.cards.length; i++) if (!g.cards[i].matched) { allDone = false; break; }
+      if (allDone) { academyCompleteGame(academyHerbologyScore(g.moves)); return; }
+    } else {
+      g.lock = true;
+      var token = g;
+      g.unflipTimer = setTimeout(function () {
+        if (state.academyGame !== token) return;
+        token.flipped = []; token.lock = false; token.unflipTimer = null;
+        renderAcademyModal();
+      }, ACADEMY_HERB_UNFLIP_MS);
+    }
+  }
+  renderAcademyModal();
+}
+
+function academyQuidditchPlace(g, seed) {
+  var total = ACADEMY_QUIDDITCH_SLOTS;
+  var snitch = academyPseudoInt(seed, total);
+  var b1 = academyPseudoInt(seed + 17, total);
+  if (b1 === snitch) b1 = (b1 + 1) % total;
+  var b2 = academyPseudoInt(seed + 31, total);
+  var guard = 0;
+  while ((b2 === snitch || b2 === b1) && guard < 30) { b2 = (b2 + 1) % total; guard++; }
+  if (b2 === snitch) b2 = (b1 + 1) % total === snitch ? (b1 + 2) % total : (b1 + 1) % total;
+  g.snitchSlot = snitch;
+  g.bludgerSlots = [b1, b2];
+}
+
+function academyQuidditchTick(g) {
+  if (state.academyGame !== g || g.gameType !== 'quidditch' || g.phase !== 'play') return;
+  var now = Date.now();
+  var remain = ACADEMY_QUIDDITCH_TIME_MS - (now - g.startedAt);
+  if (remain <= 0) { academyCompleteGame(academyQuidditchScore(g.hits, g.bludgerHits, now - g.startedAt)); return; }
+  if (now - g.lastReposition >= ACADEMY_QUIDDITCH_MOVE_MS) {
+    g.lastReposition = now;
+    g.moveSeed += 3;
+    academyQuidditchPlace(g, g.moveSeed);
+    if (g.phase === 'play') renderAcademyModal();
+  }
+  if (typeof document !== 'undefined' && document.getElementById) {
+    var t = document.getElementById('academyQuidditchTimer');
+    if (t) t.textContent = (Math.max(0, remain) / 1000).toFixed(1);
+  }
+  g.tickTimer = setTimeout(function () { academyQuidditchTick(g); }, 120);
+}
+
+function academyInitQuidditchGame(g) {
+  g.phase = 'play';
+  g.slots = ACADEMY_QUIDDITCH_SLOTS;
+  g.hits = 0;
+  g.bludgerHits = 0;
+  g.moveSeed = g.assignmentId * 10 + 1;
+  g.startedAt = Date.now();
+  g.lastReposition = g.startedAt;
+  academyQuidditchPlace(g, g.moveSeed);
+  academyQuidditchTick(g);
+}
+
+function academyQuidditchTap(slot) {
+  var g = state.academyGame;
+  if (!g || g.gameType !== 'quidditch' || g.phase !== 'play') return;
+  if (slot === g.snitchSlot) {
+    g.hits++;
+    if (g.hits >= 3) { academyCompleteGame(academyQuidditchScore(g.hits, g.bludgerHits, Date.now() - g.startedAt)); return; }
+    g.moveSeed += 5;
+    academyQuidditchPlace(g, g.moveSeed);
+  } else if (g.bludgerSlots.indexOf(slot) >= 0) {
+    g.bludgerHits++;
+    g.moveSeed += 7;
+    academyQuidditchPlace(g, g.moveSeed);
+  }
+  renderAcademyModal();
+}
+
+function academyStartGame(assignmentId) {
+  var sc = state.scenario;
+  if (!sc) return false;
+  var acad = ensureAcademyShape(sc);
+  var a = academyFindAssignment(acad, assignmentId);
+  if (!a || a.status !== 'pending') { showToast('이미 끝났거나 찾을 수 없는 과제예요.', '', 1800); return false; }
+  academyStopTimers();
+  var gameType = a.gameType || academyGameTypeForSubject(a.subject);
+  var g = { assignmentId: a.id, subject: a.subject, kind: a.kind, title: a.title, gameType: gameType, phase: 'play', startedAt: Date.now(), result: null };
+  state.academyGame = g;
+  if (gameType === 'charms') academyInitCharmsGame(g);
+  else if (gameType === 'dada') academyInitDadaGame(g);
+  else if (gameType === 'herbology') academyInitHerbologyGame(g);
+  else if (gameType === 'quidditch') academyInitQuidditchGame(g);
+  else academyInitPotionGame(g);
+  renderAcademyModal();
+  return true;
+}
+
+function academyCompleteGame(rawScore) {
+  var g = state.academyGame;
+  if (!g) return null;
+  academyClearTimer(g.animTimer); academyClearTimer(g.tickTimer); academyClearTimer(g.hideTimer); academyClearTimer(g.unflipTimer); academyClearTimer(g.moveTimer);
+  g.animTimer = null; g.tickTimer = null; g.hideTimer = null; g.unflipTimer = null; g.moveTimer = null;
+  var res = academyFinishAssignment(state.scenario, g.assignmentId, rawScore, { turn: (typeof maxTurn === 'function' ? maxTurn() : 0) });
+  g.phase = 'result';
+  g.result = res;
+  state.academyGame = g;
+  academyPersistScenario(state.scenario);
+  renderAcademyModal();
+  if (res && !res.already) {
+    var msg = '🎓 ' + res.assignment.subject + ' ' + academyGradeLabel(res.grade) + ' · ' + res.score + '점';
+    if (res.newSpells && res.newSpells.length) msg += ' · ✨ ' + res.newSpells.map(function (s) { return s.name + ' 해금!'; }).join(' ');
+    showToast(msg, (res.grade === 'T' || res.grade === 'D') ? '' : 'ok', 3600);
+  }
+  return res;
+}
+
+function academyNewChallenge() {
+  var sc = state.scenario;
+  if (!sc) return null;
+  var acad = ensureAcademyShape(sc);
+  var turn = (typeof maxTurn === 'function' ? maxTurn() : 0);
+  var seed = acad.nextAssignId * 23 + turn * 7 + (parseInt(sc.id, 10) || 1);
+  var subjectDef = ACADEMY_SUBJECTS[academyPseudoInt(seed + 1, ACADEMY_SUBJECTS.length)];
+  var subject = subjectDef.name;
+  var kind = subject === '퀴디치' ? 'quidditch' : (academyPseudoInt(seed, 100) < 70 ? 'homework' : 'exam');
+  var title;
+  if (kind === 'quidditch') title = ACADEMY_QUIDDITCH_MATCHES[academyPseudoInt(seed + 2, ACADEMY_QUIDDITCH_MATCHES.length)];
+  else if (kind === 'exam') title = subject + ' 정기 시험';
+  else { var arr = ACADEMY_HOMEWORK_TASKS[subject] || ['과제']; title = subject + ' ' + arr[academyPseudoInt(seed + 3, arr.length)]; }
+  var today = academyTodayKey(sc, state.messages) || '1991-09-01';
+  var due = academyAddDays(today, 3 + academyPseudoInt(seed + 4, 3));
+  var rec = academyAddAssignment(sc, {
+    subject: subject, kind: kind, title: title, dueDateStr: due, assignedDateStr: today,
+    assignedTurn: turn, gradeYear: String(academyGradeNumber(sc, state.messages)), detail: '랜덤 도전'
+  });
+  if (rec) {
+    academyPersistScenario(sc);
+    updateAcademyBadge();
+    renderAcademyModal();
+    showToast(academyAlarmBanner(rec), '', 3600);
+  }
+  return rec;
+}
+
+function onAcademyClick(e) {
+  var btn = (e && e.target && e.target.closest) ? e.target.closest('[data-academy-act]') : null;
+  if (!btn) return;
+  var act = btn.getAttribute('data-academy-act');
+  if (act === 'tab') {
+    academyStopTimers(); state.academyGame = null;
+    state.academyTab = btn.getAttribute('data-academy-tab') || 'tasks';
+    renderAcademyModal(); return;
+  }
+  if (act === 'start') {
+    var id = parseInt(btn.getAttribute('data-assign-id'), 10);
+    if (!isNaN(id)) academyStartGame(id);
+    return;
+  }
+  if (act === 'new-challenge') { academyNewChallenge(); return; }
+  if (act === 'game-close') { academyStopTimers(); state.academyGame = null; renderAcademyModal(); return; }
+  if (act === 'report-go') { academyStopTimers(); state.academyGame = null; state.academyTab = 'report'; renderAcademyModal(); return; }
+  if (act === 'potion-ing') { var ing = parseInt(btn.getAttribute('data-ing'), 10); if (!isNaN(ing)) academyPotionTap(ing); return; }
+  if (act === 'charms-tap') { academyCharmsTap(); return; }
+  if (act === 'charms-answer') { var co = parseInt(btn.getAttribute('data-opt'), 10); if (!isNaN(co)) academyCharmsAnswer(co); return; }
+  if (act === 'dada-answer') { var doPt = parseInt(btn.getAttribute('data-opt'), 10); if (!isNaN(doPt)) academyDadaAnswer(doPt); return; }
+  if (act === 'herb-card') { var hc = parseInt(btn.getAttribute('data-card'), 10); if (!isNaN(hc)) academyHerbTap(hc); return; }
+  if (act === 'quidditch-slot') { var qs = parseInt(btn.getAttribute('data-slot'), 10); if (!isNaN(qs)) academyQuidditchTap(qs); return; }
+}
+
 
 if (typeof globalThis !== 'undefined') {
   globalThis.__StoryWeb = {
@@ -19736,7 +21171,104 @@ if (typeof globalThis !== 'undefined') {
     closeSpeakerPicker: closeSpeakerPicker,
     renderSpeakerPicker: renderSpeakerPicker,
     applySpeakerOverride: applySpeakerOverride,
-    onSpeakerPickerClick: onSpeakerPickerClick
+    onSpeakerPickerClick: onSpeakerPickerClick,
+    /* v1.11.0: 🎓 호그와트 수업·성적표 · 미니게임 · 상급 마법 숙련도 */
+    ACADEMY_GAME_TYPES: ACADEMY_GAME_TYPES,
+    ACADEMY_SUBJECTS: ACADEMY_SUBJECTS,
+    ACADEMY_GRADE_TABLE: ACADEMY_GRADE_TABLE,
+    ACADEMY_SPELLS: ACADEMY_SPELLS,
+    ACADEMY_SPELL_LEVELS: ACADEMY_SPELL_LEVELS,
+    ACADEMY_RIVALS: ACADEMY_RIVALS,
+    ACADEMY_HOMEWORK_TASKS: ACADEMY_HOMEWORK_TASKS,
+    ACADEMY_QUIDDITCH_MATCHES: ACADEMY_QUIDDITCH_MATCHES,
+    ACADEMY_AUTO_MIN_TURNS: ACADEMY_AUTO_MIN_TURNS,
+    ACADEMY_AUTO_MAX_TURNS: ACADEMY_AUTO_MAX_TURNS,
+    ACADEMY_PENDING_CAP: ACADEMY_PENDING_CAP,
+    ACADEMY_POTION_SHOW_MS: ACADEMY_POTION_SHOW_MS,
+    ACADEMY_DADA_TIME_MS: ACADEMY_DADA_TIME_MS,
+    ACADEMY_QUIDDITCH_TIME_MS: ACADEMY_QUIDDITCH_TIME_MS,
+    ACADEMY_POTION_INGREDIENTS: ACADEMY_POTION_INGREDIENTS,
+    ACADEMY_CHARMS_QUIZZES: ACADEMY_CHARMS_QUIZZES,
+    ACADEMY_DADA_QUESTIONS: ACADEMY_DADA_QUESTIONS,
+    ACADEMY_HERB_PLANTS: ACADEMY_HERB_PLANTS,
+    academyPseudo: academyPseudo,
+    academyPseudoInt: academyPseudoInt,
+    academyClampScore: academyClampScore,
+    academyGameTypeForSubject: academyGameTypeForSubject,
+    academyKindLabel: academyKindLabel,
+    academyGradeForScore: academyGradeForScore,
+    academyGradeLabel: academyGradeLabel,
+    blankAcademy: blankAcademy,
+    ensureAcademyShape: ensureAcademyShape,
+    academyFindAssignment: academyFindAssignment,
+    academyPendingAssignments: academyPendingAssignments,
+    academyTodayKey: academyTodayKey,
+    academyAddDays: academyAddDays,
+    academyFormatDateKey: academyFormatDateKey,
+    academyDaysBetween: academyDaysBetween,
+    academyGradeNumber: academyGradeNumber,
+    academyAlarmBanner: academyAlarmBanner,
+    academyAlarmShort: academyAlarmShort,
+    academyAddAssignment: academyAddAssignment,
+    academyPotionScore: academyPotionScore,
+    academyTimingPoints: academyTimingPoints,
+    academyCharmsScore: academyCharmsScore,
+    academyDadaQuestionPoints: academyDadaQuestionPoints,
+    academyDadaScore: academyDadaScore,
+    academyHerbologyScore: academyHerbologyScore,
+    academyQuidditchScore: academyQuidditchScore,
+    academyExamAdjustment: academyExamAdjustment,
+    academyCompletedAssignments: academyCompletedAssignments,
+    academySubjectStats: academySubjectStats,
+    academyOverallStats: academyOverallStats,
+    academyRefreshGrades: academyRefreshGrades,
+    academySpellStates: academySpellStates,
+    academyRecalcSpells: academyRecalcSpells,
+    academyRivalScore: academyRivalScore,
+    academyRanking: academyRanking,
+    resolveOverdueAcademyTasks: resolveOverdueAcademyTasks,
+    academyAutoAssignInterval: academyAutoAssignInterval,
+    academyRollAssignment: academyRollAssignment,
+    maybeAutoAssignAcademy: maybeAutoAssignAcademy,
+    academySubjectFromSentence: academySubjectFromSentence,
+    detectAcademyScheduleFromText: detectAcademyScheduleFromText,
+    academyProcessTurn: academyProcessTurn,
+    academyFinishAssignment: academyFinishAssignment,
+    academyForBranch: academyForBranch,
+    buildAcademyPromptBlock: buildAcademyPromptBlock,
+    academyStopTimers: academyStopTimers,
+    academyTabKey: academyTabKey,
+    updateAcademyBadge: updateAcademyBadge,
+    academyRoomBannerHtml: academyRoomBannerHtml,
+    academyStatusChipHtml: academyStatusChipHtml,
+    renderAcademyTasksHtml: renderAcademyTasksHtml,
+    renderAcademyResultHtml: renderAcademyResultHtml,
+    renderAcademyPotionHtml: renderAcademyPotionHtml,
+    renderAcademyCharmsHtml: renderAcademyCharmsHtml,
+    renderAcademyDadaHtml: renderAcademyDadaHtml,
+    renderAcademyHerbologyHtml: renderAcademyHerbologyHtml,
+    renderAcademyQuidditchHtml: renderAcademyQuidditchHtml,
+    renderAcademyGameHtml: renderAcademyGameHtml,
+    renderAcademyReportHtml: renderAcademyReportHtml,
+    renderAcademySpellsHtml: renderAcademySpellsHtml,
+    renderAcademyModal: renderAcademyModal,
+    openAcademyModal: openAcademyModal,
+    closeAcademyModal: closeAcademyModal,
+    academyPrepareQuiz: academyPrepareQuiz,
+    academyInitPotionGame: academyInitPotionGame,
+    academyPotionTap: academyPotionTap,
+    academyCharmsTap: academyCharmsTap,
+    academyCharmsAnswer: academyCharmsAnswer,
+    academyInitDadaGame: academyInitDadaGame,
+    academyDadaAnswer: academyDadaAnswer,
+    academyInitHerbologyGame: academyInitHerbologyGame,
+    academyHerbTap: academyHerbTap,
+    academyInitQuidditchGame: academyInitQuidditchGame,
+    academyQuidditchTap: academyQuidditchTap,
+    academyStartGame: academyStartGame,
+    academyCompleteGame: academyCompleteGame,
+    academyNewChallenge: academyNewChallenge,
+    onAcademyClick: onAcademyClick
   };
 }
 

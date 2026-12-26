@@ -5705,3 +5705,248 @@ html.custom-shortcut-open, html.custom-shortcut-open body { overflow: hidden; }
   max-width: 100%;
 }
 .slash-menu .slash-force-note { margin-bottom: 5px; padding: 4px 9px; }
+
+/* ============================================================
+   v1.11.0 — 🎓 호그와트 과제·시험·퀴디치 미니게임 · 성적표·학년 석차 · 상급 마법 숙련도
+   ============================================================ */
+/* 상단 바 🛏️ 내 방 버튼의 마감 알람 숫자 배지 */
+.room-btn { position: relative; }
+.academy-dot {
+  position: absolute; top: 0; right: 0;
+  min-width: 15px; height: 15px; padding: 0 3px;
+  border-radius: 999px; background: #e5484d; color: #fff;
+  font-size: 9.5px; font-weight: 800; line-height: 15px; text-align: center;
+  box-shadow: 0 0 0 2px var(--bg, #141518);
+  pointer-events: none;
+}
+.academy-dot[hidden] { display: none; }
+
+/* 🛏️ 내 방 상단 수업·성적표 배너 / 📅 [마감 알람] */
+.room-academy-banner {
+  display: flex; align-items: center; gap: 10px;
+  width: 100%; max-width: 1120px; margin: 0 auto 8px;
+  padding: 9px 12px; box-sizing: border-box;
+  border: 1px solid var(--line); border-radius: 14px;
+  background: var(--surface); color: var(--text);
+  text-align: left; cursor: pointer; font: inherit;
+}
+.room-academy-banner.is-alarm {
+  border-color: var(--warn-line);
+  background: linear-gradient(135deg, var(--warn-soft), var(--surface));
+  box-shadow: 0 0 0 1px var(--warn-line) inset;
+}
+.room-academy-banner .ra-icon { font-size: 20px; flex: 0 0 auto; }
+.room-academy-banner .ra-body { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.room-academy-banner .ra-body b { font-size: 13px; color: var(--text-strong); line-height: 1.35; }
+.room-academy-banner .ra-body small { font-size: 11.5px; color: var(--muted); line-height: 1.35; }
+.room-academy-banner .ra-count {
+  flex: 0 0 auto; min-width: 22px; height: 22px; padding: 0 7px; box-sizing: border-box;
+  border-radius: 999px; background: var(--accent-soft); color: var(--accent);
+  font-size: 11px; font-weight: 800; line-height: 22px; text-align: center; white-space: nowrap;
+}
+.room-academy-banner.is-alarm .ra-count { background: #e5484d; color: #fff; }
+
+/* 🎓 수업·성적표 모달 */
+#academyModal {
+  position: fixed; inset: 0; z-index: 86; display: flex; align-items: center; justify-content: center;
+  padding: 12px; background: rgba(0, 0, 0, 0.55); overscroll-behavior: contain;
+}
+#academyModal[hidden] { display: none; }
+#academySheet {
+  width: 100%; max-width: 640px; height: auto; max-height: calc(100dvh - 24px); margin: auto;
+  box-sizing: border-box; display: flex; flex-direction: column;
+  background: var(--sheet-bg); border: 1px solid var(--line); border-radius: 16px;
+  box-shadow: var(--shadow); overflow: hidden;
+}
+html.academy-open, html.academy-open body { overflow: hidden; }
+.academy-head {
+  flex: 0 0 auto; display: flex; align-items: center; gap: 8px;
+  padding: calc(env(safe-area-inset-top, 0px) + 10px) 10px 10px 16px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.academy-head h2 { margin: 0; font-size: 16px; font-weight: 700; color: var(--text-strong); letter-spacing: -0.01em; white-space: nowrap; }
+.academy-head-badge { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.academy-tabs {
+  flex: 0 0 auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px;
+  padding: 8px 10px; border-bottom: 1px solid var(--line-soft); background: var(--bg-soft);
+}
+.academy-tab {
+  border: 1px solid var(--line); border-radius: 10px; background: var(--pill); color: var(--muted);
+  padding: 8px 4px; font-size: 11.5px; font-weight: 700; font-family: inherit; cursor: pointer;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.academy-tab.active { background: var(--accent-soft); border-color: var(--accent); color: var(--text-strong); }
+.academy-body {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+  padding: 12px 14px calc(env(safe-area-inset-bottom, 0px) + 18px);
+}
+
+/* 과제 카드 · 마감 알람 배너 */
+.acad-alarms { display: flex; flex-direction: column; gap: 10px; }
+.acad-alarm-card {
+  border: 1px solid var(--warn-line); border-radius: 14px; padding: 10px 12px;
+  background: linear-gradient(135deg, var(--warn-soft), var(--surface));
+}
+.acad-alarm-card.kind-quidditch { border-color: rgba(127, 211, 160, .35); background: linear-gradient(135deg, rgba(127, 211, 160, .10), var(--surface)); }
+.acad-alarm-card.kind-exam { border-color: rgba(224, 101, 79, .40); background: linear-gradient(135deg, rgba(224, 101, 79, .10), var(--surface)); }
+.acad-alarm-top { display: flex; align-items: center; gap: 9px; }
+.acad-emoji { font-size: 22px; flex: 0 0 auto; }
+.acad-emoji.sm { font-size: 17px; }
+.acad-alarm-title { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.acad-alarm-title b { font-size: 13.5px; color: var(--text-strong); line-height: 1.3; }
+.acad-alarm-title small { font-size: 11px; color: var(--muted); line-height: 1.3; }
+.acad-chip { flex: 0 0 auto; font-size: 10.5px; font-weight: 800; padding: 3px 7px; border-radius: 999px; background: var(--pill); color: var(--muted); white-space: nowrap; }
+.acad-chip-pending { background: var(--accent-soft); color: var(--accent); }
+.acad-chip-done { background: rgba(127, 211, 160, .16); color: var(--ok); }
+.acad-chip-miss { background: rgba(255, 138, 138, .16); color: var(--danger); }
+.acad-alarm-banner { margin: 8px 0 0; font-size: 12px; font-weight: 700; color: var(--warn); line-height: 1.45; }
+.acad-alarm-actions { margin-top: 9px; display: flex; gap: 6px; }
+.acad-play-btn { width: 100%; font-size: 13px; padding: 10px 12px; }
+.acad-free-row { display: flex; justify-content: flex-end; margin: 8px 0 2px; }
+.acad-empty-card { border: 1px dashed var(--line); border-radius: 14px; padding: 16px 12px; text-align: center; background: var(--surface); }
+.acad-empty-card p { margin: 0 0 6px; font-size: 13px; color: var(--text); }
+.acad-empty-card .hint { font-size: 11.5px; color: var(--muted); line-height: 1.5; margin-bottom: 10px; }
+.acad-section-head { margin: 14px 0 6px; font-size: 12px; font-weight: 800; color: var(--muted); letter-spacing: .01em; }
+.acad-result-list { display: flex; flex-direction: column; gap: 6px; }
+.acad-result-row { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--line-soft); border-radius: 11px; background: var(--surface); }
+.acad-result-row.missed { border-color: rgba(255, 138, 138, .3); }
+.acad-result-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.acad-result-main b { font-size: 12.5px; color: var(--text-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.acad-result-main small { font-size: 10.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* 등급 배지 색 */
+.acad-grade { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; font-size: 14px; font-weight: 900; background: var(--pill); color: var(--text-strong); }
+.acad-grade.sm { width: 22px; height: 22px; font-size: 11.5px; }
+.grade-O { color: #ffd76a !important; }
+.grade-E { color: #7fd3a0 !important; }
+.grade-A { color: #8fa8ff !important; }
+.grade-P { color: #e5b86e !important; }
+.grade-D { color: #ff9f7a !important; }
+.grade-T { color: #ff8a8a !important; }
+.acad-score { flex: 0 0 auto; font-size: 12px; font-weight: 800; color: var(--text-strong); min-width: 38px; text-align: right; }
+
+/* 미니게임 공통 */
+.acad-game-back-row { margin-bottom: 8px; }
+.acad-game-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.acad-game-head b { font-size: 14px; color: var(--text-strong); }
+.acad-game-head small { font-size: 11px; color: var(--muted); margin-left: auto; text-align: right; }
+.acad-game-tip { margin: 6px 0 10px; font-size: 12.5px; color: var(--text); line-height: 1.5; }
+.acad-game-tip b { color: var(--text-strong); }
+.acad-game-count { font-size: 12px; color: var(--warn); font-weight: 700; }
+
+/* 🧪 마법약 */
+.acad-mix-target, .acad-mix-input { display: flex; align-items: center; justify-content: center; gap: 6px; flex-wrap: wrap; margin: 8px 0 12px; }
+.acad-mix-item { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--line); border-radius: 12px; padding: 6px 8px; background: var(--surface); }
+.acad-mix-item i { font-style: normal; color: var(--muted); margin-right: 2px; }
+.acad-mix-item b { font-size: 20px; }
+.acad-mix-item small { font-size: 10.5px; color: var(--muted); }
+.acad-mix-slot { width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: 12px; border: 1.5px dashed var(--line); font-size: 18px; font-weight: 800; color: var(--muted); background: var(--bg-soft); }
+.acad-mix-slot.filled { border-style: solid; border-color: var(--accent); background: var(--accent-soft); }
+.acad-ing-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
+.acad-ing-btn { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--text); font-family: inherit; cursor: pointer; }
+.acad-ing-btn span { font-size: 22px; }
+.acad-ing-btn small { font-size: 10px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.acad-ing-btn:active { transform: scale(0.96); }
+
+/* ✨ 주문학 */
+.acad-timing-track { position: relative; height: 30px; margin: 10px 0 12px; border-radius: 999px; border: 1px solid var(--line); background: linear-gradient(90deg, var(--bg-soft), var(--surface), var(--bg-soft)); overflow: hidden; }
+.acad-timing-zone { position: absolute; top: 0; bottom: 0; left: 44%; width: 12%; background: linear-gradient(180deg, rgba(255, 215, 106, .30), rgba(255, 215, 106, .60)); border-left: 1px solid rgba(255, 215, 106, .8); border-right: 1px solid rgba(255, 215, 106, .8); }
+.acad-timing-marker { position: absolute; top: -2px; bottom: -2px; width: 4px; margin-left: -2px; border-radius: 2px; background: var(--text-strong); box-shadow: 0 0 10px var(--accent); }
+.acad-timing-progress { display: flex; align-items: center; justify-content: center; gap: 6px; margin-bottom: 12px; font-size: 12px; color: var(--muted); }
+.acad-tap-dot { font-size: 16px; }
+.acad-cast-btn { width: 100%; padding: 14px 12px; font-size: 16px; font-weight: 800; }
+.acad-quiz-options { display: flex; flex-direction: column; gap: 7px; }
+.acad-quiz-opt { width: 100%; text-align: left; padding: 11px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--text-strong); font-size: 13px; font-family: inherit; cursor: pointer; line-height: 1.4; }
+.acad-quiz-opt:active { background: var(--accent-soft); transform: scale(0.99); }
+
+/* 🪄 어둠의 마법 방어술 · 🧹 퀴디치 */
+.acad-dada-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; font-weight: 700; color: var(--text); margin-bottom: 6px; }
+.acad-dada-timer b { color: var(--warn); font-size: 14px; }
+.acad-dada-bar { height: 8px; border-radius: 999px; background: var(--bg-soft); overflow: hidden; margin-bottom: 10px; border: 1px solid var(--line-soft); }
+.acad-dada-bar span { display: block; height: 100%; background: linear-gradient(90deg, var(--warn), #e0654f); border-radius: 999px; transition: width .1s linear; }
+.acad-quid-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; margin: 6px 0 10px; }
+.acad-quid-slot { height: 72px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); font-size: 26px; cursor: pointer; }
+.acad-quid-slot.snitch { border-color: rgba(255, 215, 106, .8); background: radial-gradient(circle, rgba(255, 215, 106, .25), var(--surface)); box-shadow: 0 0 12px rgba(255, 215, 106, .25); }
+.acad-quid-slot.bludger { border-color: rgba(224, 101, 79, .55); background: radial-gradient(circle, rgba(224, 101, 79, .18), var(--surface)); }
+
+/* 🌿 약초학 */
+.acad-herb-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
+.acad-herb-card { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 68px; padding: 6px 3px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg-soft); color: var(--text); font-family: inherit; cursor: pointer; }
+.acad-herb-card span { font-size: 22px; }
+.acad-herb-card small { font-size: 9.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.acad-herb-card.up { background: var(--surface); border-color: var(--accent); }
+.acad-herb-card.matched { border-color: var(--ok); background: rgba(127, 211, 160, .12); opacity: 0.9; }
+
+/* 결과 카드 */
+.acad-result-card { border: 1px solid var(--line); border-radius: 14px; padding: 14px 12px; background: var(--surface); text-align: center; }
+.acad-result-top { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 8px; }
+.acad-result-top .acad-grade { width: 44px; height: 44px; font-size: 22px; }
+.acad-result-top b { display: block; font-size: 14px; color: var(--text-strong); text-align: left; }
+.acad-result-top small { display: block; font-size: 11.5px; color: var(--muted); text-align: left; }
+.acad-result-scores { display: flex; flex-direction: column; gap: 3px; font-size: 12.5px; color: var(--text); margin: 8px 0; }
+.acad-result-scores b { color: var(--text-strong); }
+.acad-spell-unlock { margin: 8px 0; font-size: 12px; font-weight: 800; color: var(--warn); }
+.acad-result-actions { display: flex; gap: 8px; justify-content: center; margin-top: 10px; flex-wrap: wrap; }
+
+/* 📜 성적표 · 순위 */
+.acad-report-head { margin-bottom: 10px; }
+.acad-report-title { font-size: 14px; font-weight: 800; color: var(--text-strong); margin-bottom: 4px; }
+.acad-report-head .hint { font-size: 11.5px; color: var(--muted); line-height: 1.5; margin: 4px 0 0; }
+.acad-report-summary { display: flex; gap: 8px; flex-wrap: wrap; font-size: 11.5px; color: var(--muted); }
+.acad-report-summary b { color: var(--text-strong); }
+.acad-subject-table { display: flex; flex-direction: column; gap: 6px; }
+.acad-subject-row { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.acad-subj-name { flex: 0 0 auto; width: 118px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
+.acad-subj-bar { flex: 1 1 auto; height: 8px; border-radius: 999px; background: var(--bg-soft); border: 1px solid var(--line-soft); overflow: hidden; }
+.acad-subj-bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), #7fd3a0); border-radius: 999px; }
+.acad-subj-score { flex: 0 0 auto; width: 88px; text-align: right; font-weight: 700; color: var(--text-strong); white-space: nowrap; }
+.acad-subj-score.muted { color: var(--muted); font-weight: 500; }
+.acad-rank-list { display: flex; flex-direction: column; gap: 4px; }
+.acad-rank-row { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 9px; font-size: 11.5px; background: var(--surface); border: 1px solid var(--line-soft); }
+.acad-rank-row.me { border-color: var(--accent); background: var(--accent-soft); }
+.acad-rank-no { flex: 0 0 auto; width: 30px; font-weight: 800; color: var(--text-strong); }
+.acad-rank-emoji { flex: 0 0 auto; }
+.acad-rank-name { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-strong); }
+.acad-rank-house { flex: 0 0 auto; font-size: 10px; color: var(--muted); }
+.acad-rank-score { flex: 0 0 auto; width: 54px; text-align: right; font-weight: 800; color: var(--text-strong); }
+.acad-year-block { margin-top: 6px; border: 1px solid var(--line-soft); border-radius: 11px; background: var(--surface); padding: 6px 9px; }
+.acad-year-block summary { font-size: 12px; font-weight: 700; color: var(--text); cursor: pointer; }
+.acad-hist-list { display: flex; flex-direction: column; gap: 5px; margin-top: 6px; }
+.acad-hist-row { display: flex; align-items: center; gap: 7px; }
+.acad-hist-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.acad-hist-main b { font-size: 12px; color: var(--text-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.acad-hist-main small { font-size: 10px; color: var(--muted); }
+.acad-hist-score { flex: 0 0 auto; font-size: 11.5px; font-weight: 800; color: var(--text-strong); }
+
+/* ✨ 마법 숙련도 */
+.acad-spell-grid { display: flex; flex-direction: column; gap: 8px; }
+.acad-spell-card { border: 1px solid var(--line); border-radius: 13px; padding: 10px 12px; background: var(--surface); }
+.acad-spell-card.unlocked { border-color: rgba(255, 215, 106, .45); background: linear-gradient(135deg, rgba(255, 215, 106, .08), var(--surface)); }
+.acad-spell-card.locked { opacity: 0.78; }
+.acad-spell-top { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.acad-spell-emoji { font-size: 22px; flex: 0 0 auto; }
+.acad-spell-name { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.acad-spell-name b { font-size: 13px; color: var(--text-strong); }
+.acad-spell-name small { font-size: 10.5px; color: var(--muted); }
+.acad-spell-lv { flex: 0 0 auto; font-size: 10.5px; font-weight: 800; padding: 3px 7px; border-radius: 999px; background: var(--pill); color: var(--text-strong); white-space: nowrap; }
+.acad-spell-card.unlocked .acad-spell-lv { background: rgba(255, 215, 106, .18); color: #ffd76a; }
+.acad-spell-bar { height: 7px; border-radius: 999px; background: var(--bg-soft); border: 1px solid var(--line-soft); overflow: hidden; margin-bottom: 5px; }
+.acad-spell-bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), #ffd76a); border-radius: 999px; }
+.acad-spell-meta { font-size: 11px; color: var(--muted); line-height: 1.45; }
+
+@media (max-width: 420px) {
+  #academyModal { padding: 8px; }
+  #academySheet { max-height: calc(100dvh - 16px); border-radius: 14px; }
+  .academy-tab { font-size: 10.5px; padding: 8px 2px; }
+  .academy-body { padding: 10px 10px calc(env(safe-area-inset-bottom, 0px) + 16px); }
+  .acad-ing-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+  .acad-ing-btn { padding: 8px 2px; }
+  .acad-ing-btn span { font-size: 19px; }
+  .acad-herb-grid { gap: 5px; }
+  .acad-quid-slot { height: 62px; font-size: 23px; }
+  .acad-subj-name { width: 92px; font-size: 11px; }
+  .acad-subj-score { width: 78px; font-size: 11px; }
+  .room-academy-banner { margin: 0 6px 6px; padding: 8px 10px; }
+  .room-academy-banner .ra-body b { font-size: 12px; }
+  .room-academy-banner .ra-body small { font-size: 10.5px; }
+}
