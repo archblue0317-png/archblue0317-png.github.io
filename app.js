@@ -10,7 +10,7 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 4;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.10.4';
+var APP_VERSION = '1.10.5';
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
@@ -119,6 +119,8 @@ var DEFAULT_SETTINGS = {
   viewMode: 'novel',
   illustModel: 'google/gemini-3.1-flash-lite-image',
   illustMotion: true,
+  /* v1.10.5: 🛡️ 원작명 우회 — null이면 자동(OpenAI GPT 이미지 모델일 때 켜짐), true/false면 사용자가 토글한 상태를 유지 */
+  illustBypass: null,
   /* v1.9.3: ✨ 나만의 상황 단축키 [{ id, emoji, name, prompt }] */
   customShortcuts: [],
   /* v1.9.5: 📖 본편 소문 연동 — 익명 게시판의 최신 소문을 본편 프롬프트에 자연 반영 */
@@ -2844,6 +2846,9 @@ var state = {
   memory: { entities: [], events: [], foreshadowing: [], summaries: [], chronicles: [], povLogs: [] },
   illustrations: [],
   illustTargetId: null,
+  /* v1.10.5: 🛡️ 원작명 우회 모달 세션 상태 — 켜짐 여부와 우회 전 원안 프롬프트 */
+  illustBypassOn: false,
+  illustBypassBase: null,
   /* v1.4.1: 백그라운드 그림 작업의 진행 여부(메시지 id)는 모듈 전역 Set(generatingIllustMsgIds)으로 관리한다 */
   lightboxId: null,
   archiveTab: 'album',
@@ -2943,7 +2948,7 @@ var DOM_IDS = [
   'regenModal', 'regenSheet', 'regenUserInput', 'regenDirectionInput', 'btnRegenClose', 'btnRegenSubmit', 'btnRegenAction',
   'customShortcutModal', 'customShortcutSheet', 'btnCustomShortcutClose', 'customShortcutFormTitle', 'customShortcutEmoji', 'customShortcutName', 'customShortcutPrompt', 'customShortcutModeGroup', 'btnCustomShortcutCancelEdit', 'btnCustomShortcutSave', 'customShortcutList',
   'branchModal', 'branchSheet', 'branchTitleInput', 'branchOlderNote', 'btnBranchClose', 'btnBranchSubmit',
-  'illustModal', 'illustSheet', 'btnIllustClose', 'illustModel', 'illustModelHint', 'illustStyleChips', 'illustPrompt', 'illustMotion', 'illustStatus', 'btnIllustCancel', 'btnIllustGenerate',
+  'illustModal', 'illustSheet', 'btnIllustClose', 'illustModel', 'illustModelHint', 'illustStyleChips', 'illustPrompt', 'btnIllustBypass', 'illustBypassHint', 'illustMotion', 'illustStatus', 'btnIllustCancel', 'btnIllustGenerate',
   'povModal', 'povSheet', 'povTargetBadge', 'povBody', 'btnPovClose', 'btnPovGenerate', 'povStatus',
   'roomModal', 'roomSheet', 'roomBody', 'roomSceneBadge', 'btnRoomClose', 'btnOpenRoom',
   'speakerPicker', 'speakerPickerSheet', 'speakerPickerNow', 'speakerPickerBody', 'btnSpeakerPickerClose',
@@ -5990,15 +5995,217 @@ function simplifyIllustNames(text) {
   });
 }
 
+/* v1.10.5: 플레이어 헤일리(오리지널 캐릭터) 기본 외모 고정.
+   헤일리(또는 히피펌·물방울·무쌍 특징이 있는 페르소나)가 등장하면 페르소나 원문에 한국인·청순·귀염상이 빠져 있어도
+   아래 정돈된 외모 묘사가 그림 프롬프트에 자동으로 들어간다. 나이(약 11세·약 12세…)는 작중 날짜에 따라 기존처럼 따로 붙는다. */
+var HAILEY_ILLUST_APPEARANCE = '한국인 여학생, 흰 피부·붉은 입술, 무쌍의 큰 물방울 눈·짙은 눈썹, 청순·귀염상, 가슴 길이 검은 굵은 히피펌 긴머리';
+var HAILEY_ILLUST_KEYS = ['한국인', '흰 피부', '붉은 입술', '무쌍', '물방울', '짙은 눈썹', '청순', '귀염상', '히피펌'];
+
+function isHaileyIllustName(name) {
+  var n = illustNameKey(stripEntityNameParens(name || ''));
+  return n === '헤일리' || n === '헤일리송';
+}
+function isHaileyIllustPersona(name, text) {
+  if (isHaileyIllustName(name)) return true;
+  return /(히피펌|물방울|무쌍)/.test(String(text || ''));
+}
+/* 빠진 핵심 외모 키워드가 있으면 정돈된 헤일리 기본 외모를 덧붙인다 */
+function mergeHaileyIllustAppearance(desc) {
+  var base = String(desc || '').trim();
+  if (!base) return HAILEY_ILLUST_APPEARANCE;
+  for (var i = 0; i < HAILEY_ILLUST_KEYS.length; i++) {
+    if (base.indexOf(HAILEY_ILLUST_KEYS[i]) === -1) return base + ', ' + HAILEY_ILLUST_APPEARANCE;
+  }
+  return base;
+}
+
+/* v1.10.5: 🛡️ 원작명 우회 — 프랜차이즈 저작권 필터를 피하도록 원작 지명·용어·캐릭터 이름을 익명 표기로 바꾸는 순수 함수.
+   buildIllustPrompt 결과(또는 사용자가 고친 프롬프트)에 모달의 🛡️ 원작명 우회 토글로만 적용한다(buildIllustPrompt 기본 동작은 그대로). */
+var ILLUST_BYPASS_TERMS = [
+  { src: '호그와트(?:\\s*마법학교)?|Hogwarts', to: '고딕 마법학교' },
+  { src: '퀴디치(?:\\s*경기)?|Quidditch', to: '빗자루 비행 경기' },
+  { src: '스니치|Snitch', to: '날개 달린 황금 공' },
+  { src: '플라멜|Flamel', to: '연금술사' },
+  { src: '머글|Muggle', to: '비마법사' },
+  { src: '유성호|Nimbus', to: '경기용 빗자루' }
+];
+/* 원작 캐릭터 이름 → 익명 라벨 그룹: student 남학생(학생 A…) · girl 여학생(여학생 A…) · professor 교수·교직원(교수 A…) · adult 그 외 성인(성인 A…) */
+var ILLUST_BYPASS_GROUP_PREFIX = { student: '학생 ', girl: '여학생 ', professor: '교수 ', adult: '성인 ' };
+var ILLUST_BYPASS_CHARACTERS = [
+  { key: 'harry', group: 'student', names: ['해리 포터', '해리포터', '포터', '해리'] },
+  { key: 'ron', group: 'student', names: ['론 위즐리', '론'] },
+  { key: 'draco', group: 'student', names: ['드레이코 말포이', '드레이코', '말포이'] },
+  { key: 'cedric', group: 'student', names: ['세드릭 디고리', '디고리', '세드릭'] },
+  { key: 'tom', group: 'student', names: ['톰 리들', '리들', '톰'] },
+  { key: 'neville', group: 'student', names: ['네빌 롱바텀', '롱바텀', '네빌'] },
+  { key: 'fred', group: 'student', names: ['프레드 위즐리', '프레드'] },
+  { key: 'george', group: 'student', names: ['조지 위즐리', '조지'] },
+  { key: 'percy', group: 'student', names: ['퍼시 위즐리', '퍼시'] },
+  { key: 'anthony', group: 'student', names: ['앤서니 골드스틴', '골드스틴', '앤서니'] },
+  { key: 'terry', group: 'student', names: ['테리 부트', '테리'] },
+  { key: 'hermione', group: 'girl', names: ['헤르미온느 그레인저', '그레인저', '헤르미온느'] },
+  { key: 'ginny', group: 'girl', names: ['지니 위즐리', '지니'] },
+  { key: 'luna', group: 'girl', names: ['루나 러브굿', '러브굿', '루나'] },
+  { key: 'cho', group: 'girl', names: ['초 챙'] },
+  { key: 'suli', group: 'girl', names: ['수 리'] },
+  { key: 'mandy', group: 'girl', names: ['맨디 브록클허스트', '브록클허스트', '맨디'] },
+  { key: 'padma', group: 'girl', names: ['파드마 파틸', '파드마 패틸', '파틸', '패틸', '파드마'] },
+  { key: 'dumbledore', group: 'professor', names: ['알버스 덤블도어', '덤블도어 교수', '덤블도어'] },
+  { key: 'mcgonagall', group: 'professor', names: ['미네르바 맥고나걸', '맥고나걸 교수', '맥고나걸', '맥고나겔'] },
+  { key: 'snape', group: 'professor', names: ['세베루스 스네이프', '스네이프 교수', '스네이프'] },
+  { key: 'pince', group: 'professor', names: ['핀스 부인', '핀스'] },
+  { key: 'hagrid', group: 'adult', names: ['루베우스 해그리드', '해그리드'] },
+  { key: 'sirius', group: 'adult', names: ['시리우스 블랙', '시리우스'] },
+  { key: 'lupin', group: 'adult', names: ['리무스 루핀', '리무스', '루핀'] },
+  { key: 'lucius', group: 'adult', names: ['루시우스 말포이', '루시우스'] },
+  { key: 'molly', group: 'adult', names: ['몰리 위즐리', '몰리'] },
+  { key: 'arthur', group: 'adult', names: ['아서 위즐리', '아서'] },
+  { key: 'ollivander', group: 'adult', names: ['올리밴더스', '올리밴더'] },
+  { key: 'malkin', group: 'adult', names: ['마담 말킨', '말킨'] }
+];
+var ILLUST_BYPASS_PARTICLE_ALT = '으로|이랑|부터|까지|보다|처럼|한테|에게|께서|조차|마저|밖에|하고|가|는|를|이|은|을|와|과|야|아|로|의|에|도|만|께|랑|쯤|뿐';
+var ILLUST_BYPASS_NAME_RE = null;
+var ILLUST_BYPASS_NAME_MAP = null;
+
+function illustBypassEscapeRe(s) {
+  return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+function illustBypassLetter(n) {
+  var ch = String.fromCharCode(65 + (n % 26));
+  var round = Math.floor(n / 26);
+  return round > 0 ? ch + (round + 1) : ch;
+}
+/* 익명 라벨 끝(라틴 대문자 A·B… 또는 한글)의 받침 유무 — '학생 A'는 에이(받침 없음), '학생 M'은 엠(ㅁ), '학생 L'은 엘(ㄹ) */
+function illustBypassLastChar(label) {
+  return String(label || '').charAt(String(label || '').length - 1);
+}
+function illustBypassLabelHasBatchim(label) {
+  var ch = illustBypassLastChar(label);
+  if (/[A-Z]/.test(ch)) return 'LMNR'.indexOf(ch) !== -1;
+  if (/[0-9]/.test(ch)) return false;
+  return illustSyllableHasBatchim(ch);
+}
+function illustBypassLabelEndsRieul(label) {
+  var ch = illustBypassLastChar(label);
+  if (/[A-Z]/.test(ch)) return ch === 'L' || ch === 'R';
+  if (/[0-9]/.test(ch)) return false;
+  return illustSyllableEndsRieul(ch);
+}
+/* 이름 뒤에 붙은 조사를 익명 라벨의 받침에 맞춰 고친다 — '학생 A가' · '여학생 B는' · '학생 L이' · '학생 M은' */
+function adjustIllustBypassParticle(label, particle) {
+  var p = String(particle || '');
+  if (!p) return '';
+  var has = illustBypassLabelHasBatchim(label);
+  var rieul = illustBypassLabelEndsRieul(label);
+  if (p === '으로' || p === '로') return (rieul || !has) ? '로' : '으로';
+  if (p === '이랑' || p === '랑') return has ? '이랑' : '랑';
+  if (p === '가' || p === '이') return has ? '이' : '가';
+  if (p === '는' || p === '은') return has ? '은' : '는';
+  if (p === '를' || p === '을') return has ? '을' : '를';
+  if (p === '와' || p === '과') return has ? '과' : '와';
+  if (p === '야' || p === '아') return has ? '아' : '야';
+  return p;
+}
+
+function getIllustBypassNameRegex() {
+  if (ILLUST_BYPASS_NAME_RE) return ILLUST_BYPASS_NAME_RE;
+  var flat = [];
+  ILLUST_BYPASS_CHARACTERS.forEach(function (c) {
+    c.names.forEach(function (n) { flat.push({ name: n, key: c.key, group: c.group }); });
+  });
+  flat.sort(function (a, b) { return b.name.length - a.name.length; });
+  ILLUST_BYPASS_NAME_MAP = {};
+  flat.forEach(function (f) { ILLUST_BYPASS_NAME_MAP[f.name] = { key: f.key, group: f.group }; });
+  var escaped = flat.map(function (f) { return illustBypassEscapeRe(f.name); });
+  ILLUST_BYPASS_NAME_RE = new RegExp('(' + escaped.join('|') + ')(?:(' + ILLUST_BYPASS_PARTICLE_ALT + '))?', 'g');
+  return ILLUST_BYPASS_NAME_RE;
+}
+
+/* 원작 지명(기숙사·영문 표기·[색] 괄호 포함)을 색+기숙사 이름으로 바꾼다: 래번클로(Ravenclaw) → 파랑·청동색 기숙사 */
+function anonymizeIllustHouses(s) {
+  var out = String(s == null ? '' : s);
+  HOUSE_HINTS.forEach(function (h) {
+    var names = [h.name].concat(h.aliases || [], [h.en]).filter(function (x, i, arr) { return x && arr.indexOf(x) === i; });
+    names.sort(function (a, b) { return b.length - a.length; });
+    var escaped = names.map(illustBypassEscapeRe);
+    var re = new RegExp('(?:' + escaped.join('|') + ')(?:\\s*\\(\\s*' + illustBypassEscapeRe(h.en) + '\\s*\\))?(?:\\s*\\[[^\\]]{1,40}\\])?(?:(' + ILLUST_BYPASS_PARTICLE_ALT + '))?', 'gi');
+    var to = h.colorsKo + ' 기숙사';
+    out = out.replace(re, function (m0, p) { return to + adjustIllustBypassParticle(to, p || ''); });
+  });
+  /* '래번클로 기숙사' → '파랑·청동색 기숙사 기숙사'처럼 겹치지 않게 */
+  out = out.replace(/(기숙사)(?:\s*기숙사)+/g, '$1');
+  return out;
+}
+
+/* 같은 원작 인물(풀네임·이름·성)은 프롬프트 전체에서 같은 익명 라벨로, 처음 나온 순서대로 학생 A·여학생 A·교수 A·성인 A…를 붙인다. */
+function anonymizeIllustNames(s) {
+  var src = String(s == null ? '' : s);
+  if (!src) return src;
+  var re = getIllustBypassNameRegex();
+  re.lastIndex = 0;
+  var labels = {};
+  var counters = {};
+  var out = '';
+  var last = 0;
+  var lastEnd = 0;
+  var m;
+  while ((m = re.exec(src)) !== null) {
+    var name = m[1];
+    var particle = m[2] || '';
+    var idx = m.index;
+    var end = idx + m[0].length;
+    var before = idx > 0 ? src.charAt(idx - 1) : '';
+    var after = end < src.length ? src.charAt(end) : '';
+    var beforeOk = idx === 0 || !/[가-힣A-Za-z]/.test(before) || idx === lastEnd;
+    var afterOk = end >= src.length || !/[가-힣A-Za-z]/.test(after);
+    if (!beforeOk || !afterOk) {
+      /* '지니고'·'카론이'·'해리포터'처럼 다른 낱말의 일부로 보이면 건너뛴다 */
+      re.lastIndex = idx + name.length;
+      continue;
+    }
+    var info = ILLUST_BYPASS_NAME_MAP[name];
+    if (!info) { re.lastIndex = idx + name.length; continue; }
+    var label = labels[info.key];
+    if (!label) {
+      var n = counters[info.group] || 0;
+      counters[info.group] = n + 1;
+      label = (ILLUST_BYPASS_GROUP_PREFIX[info.group] || '인물 ') + illustBypassLetter(n);
+      labels[info.key] = label;
+    }
+    out += src.slice(last, idx) + label + adjustIllustBypassParticle(label, particle);
+    last = end;
+    lastEnd = end;
+  }
+  out += src.slice(last);
+  return out;
+}
+
+function anonymizeIllustPrompt(prompt) {
+  var s = String(prompt == null ? '' : prompt);
+  if (!s) return s;
+  s = anonymizeIllustHouses(s);
+  for (var i = 0; i < ILLUST_BYPASS_TERMS.length; i++) {
+    var term = ILLUST_BYPASS_TERMS[i];
+    var tre = new RegExp('(?:' + term.src + ')(?:(' + ILLUST_BYPASS_PARTICLE_ALT + '))?', 'gi');
+    s = s.replace(tre, (function (to) {
+      return function (m0, p) { return to + adjustIllustBypassParticle(to, p || ''); };
+    })(term.to));
+  }
+  s = anonymizeIllustNames(s);
+  return s;
+}
+
 /* 인물 외모가 드러나는 문장만 남기는 데 쓰는 키워드와, 그림에 넣지 않을 성인 신체 묘사 */
-var ILLUST_LOOK_RE = /(머리|피부|눈|이목구비|입술|키|체구|체형|나이|학년|\d+\s*(?:세|살)|소년|소녀|여자아이|남자아이|여성|남성|여자|남자|얼굴|안경|주근깨|흉터|금발|적발|빨간 머리|갈색 머리|검은 머리|흰 머리|은발|백발|단발|장발|생머리|곱슬|미소|웃는|표정|분위기)/;
+var ILLUST_LOOK_RE = /(머리|피부|눈(?!새|치)|눈썹|이목구비|입술|(?:큰|작은)\s*키|키\s*(?:가|는|도)|키\s*\d{2,3}|키\s*크|체구|체형|나이|학년|\d+\s*(?:세|살)|소년|소녀|여자아이|남자아이|여성|남성|여자|남자|얼굴|안경|주근깨|흉터|금발|적발|빨간 머리|갈색 머리|검은 머리|흰 머리|은발|백발|단발|장발|생머리|곱슬|히피펌|물방울|무쌍|청순|귀염상|한국인|동양인|미인|미소|웃는|표정|분위기(?!\s*깨))/;
 var ILLUST_UNSAFE_BODY_RE = /(가슴은|가슴이|가슴 사이즈|엉덩이|허벅지|음모|항문|출렁|살집|알몸|나체|성인 체형|잔털|유두|애무|성관계|볼륨은)/;
 /* v1.4.1: 아동 캐릭터의 그림 프롬프트에서는 성인 시절의 신체 치수·성인 표현 문장을 더 걸러 낸다 */
 var ILLUST_ADULT_SIZE_RE = /(성인|어른|원래\s*만|\d{2,3}\s*cm|\d\s*kg)/;
 /* v1.10.2: 그림에 쓸모없는 비시각 정보(생일·성격·취미·가족·목표 등)는 장면 그림 프롬프트에서 뺀다 */
 var ILLUST_NONVISUAL_RE = /(생일|별자리|혈액형|MBTI|성격|기질|취미|특기|좋아하는|싫어하는|존경하는|가족|부모|형제|자매|목표|비밀|말투|버릇|습관|종교|국적|출신|호칭|역할|임무|지위|서열|시작한다)/i;
+/* v1.10.5: 한국인·동양인·청순·귀염상·무쌍 같은 외모 키워드가 든 조각은 비시각 정보로 절대 걸러지지 않게 지킨다 */
+var ILLUST_ALWAYS_VISUAL_RE = /(한국인|동양인|청순|귀염상|무쌍|물방울|눈썹|입술|히피펌)/;
 /* 기숙사·학년·소속만 적은 조각(외모 단어가 없는 것)을 걸러 낼 때 쓰는 외모 키워드 */
-var ILLUST_VISUAL_ONLY_RE = /(머리|피부|눈|이목구비|입술|키|체구|체형|얼굴|안경|주근깨|흉터|금발|적발|단발|장발|생머리|곱슬|미소|웃는|표정|소년|소녀|여자아이|남자아이|여성|남성|여자|남자|\d+\s*(?:세|살))/;
+var ILLUST_VISUAL_ONLY_RE = /(머리|피부|눈(?!새|치)|눈썹|이목구비|입술|(?:큰|작은)\s*키|키\s*(?:가|는|도)|키\s*\d{2,3}|키\s*크|체구|체형|얼굴|안경|주근깨|흉터|금발|적발|단발|장발|생머리|곱슬|히피펌|물방울|무쌍|청순|귀염상|한국인|동양인|미인|미소|웃는|표정|소년|소녀|여자아이|남자아이|여성|남성|여자|남자|\d+\s*(?:세|살))/;
 
 function detectIllustHouses(text) {
   var src = String(text || '');
@@ -6094,7 +6301,7 @@ function condenseIllustCharacter(text, maxLen, opts) {
     if (ILLUST_UNSAFE_BODY_RE.test(seg)) continue;
     if (opts.dropAdultSize && ILLUST_ADULT_SIZE_RE.test(seg)) continue;
     if (/\d+\s*(?:세|살)/.test(seg) && /(원래|현실|성인|이전)/.test(seg)) continue;
-    if (ILLUST_NONVISUAL_RE.test(seg)) continue;
+    if (ILLUST_NONVISUAL_RE.test(seg) && !ILLUST_ALWAYS_VISUAL_RE.test(seg)) continue;
     if (/(기숙사|학년|소속)/.test(seg) && !ILLUST_VISUAL_ONLY_RE.test(seg)) continue;
     if (!ILLUST_LOOK_RE.test(seg)) continue;
     if (total + seg.length > limit) {
@@ -6347,6 +6554,7 @@ function buildIllustPrompt(msg, prevUserMsg, opts) {
     var h = detectIllustHouses([ent.name || '', ent.traits || '', facts].join(' '))[0] || null;
     if (!h && def && def.house) h = illustHouseHintByName(def.house);
     var desc = condenseIllustCharacter(ent.traits || '', 220, { dropAdultSize: entMinor });
+    if (isHaileyIllustName(ent.name)) desc = mergeHaileyIllustAppearance(desc);
     if (!desc && def && def.appearance) desc = def.appearance;
     if (!desc) desc = '외모 설명 없음';
     if (entMinor && ageOffset > 0) desc = shiftIllustAgeText(desc, ageOffset);
@@ -6390,8 +6598,13 @@ function buildIllustPrompt(msg, prevUserMsg, opts) {
     lines.push('[등장인물 — 각자 다른 외모로]');
     if (persona && (persona.name || persona.text)) {
       var pDesc = condenseIllustCharacter(personaText, 240, { dropAdultSize: personaMinor });
-      if (!pDesc && personaDef && personaDef.appearance) pDesc = personaDef.appearance;
-      if (!pDesc) pDesc = '플레이어';
+      if (isHaileyIllustPersona(persona.name, personaText)) {
+        /* v1.10.5: 헤일리(플레이어) 기본 외모 고정 — 빠진 핵심 외모 묘사를 자동으로 채운다 */
+        pDesc = mergeHaileyIllustAppearance(pDesc);
+      } else {
+        if (!pDesc && personaDef && personaDef.appearance) pDesc = personaDef.appearance;
+        if (!pDesc) pDesc = '플레이어';
+      }
       if (personaMinor && ageOffset > 0) pDesc = shiftIllustAgeText(pDesc, ageOffset);
       lines.push('- ' + (persona.name || '플레이어') + ' (플레이어' + personaAgeNote + personaHouseNote + '): ' + pDesc);
     }
@@ -6696,8 +6909,80 @@ function onIllustStyleClick(e) {
   var chip = e.target && e.target.closest ? e.target.closest('[data-illust-style]') : null;
   if (!chip || !dom.illustPrompt) return;
   var label = chip.getAttribute('data-illust-style');
-  dom.illustPrompt.value = applyIllustStyleToPrompt(dom.illustPrompt.value, label);
+  if (state.illustBypassOn && state.illustBypassBase != null) {
+    state.illustBypassBase = applyIllustStyleToPrompt(state.illustBypassBase, label);
+    dom.illustPrompt.value = anonymizeIllustPrompt(state.illustBypassBase);
+  } else {
+    dom.illustPrompt.value = applyIllustStyleToPrompt(dom.illustPrompt.value, label);
+  }
   syncIllustStyleChips();
+}
+
+/* v1.10.5: 🛡️ 원작명 우회 토글 UI — GPT 계열 이미지 모델은 원작 이름에 저작권 필터가 걸리기 쉬워
+   원작 지명·캐릭터 이름을 익명 표기로 바꾼 프롬프트를 쓸 수 있게 한다(끄면 원안 프롬프트 복원). */
+function isGptIllustModel(id) {
+  return /^openai\//i.test(String(id == null ? '' : id));
+}
+
+/* 설정 illustBypass: true → 항상 켜짐 · false → 항상 꺼짐 · null(기본) → OpenAI(GPT) 이미지 모델일 때 자동으로 켜짐 */
+function resolveIllustBypassOn(model) {
+  var pref = state.settings ? state.settings.illustBypass : null;
+  if (pref === true) return true;
+  if (pref === false) return false;
+  return isGptIllustModel(model);
+}
+
+function syncIllustBypassUI() {
+  var btn = dom.btnIllustBypass;
+  var on = !!state.illustBypassOn;
+  if (btn) {
+    if (btn.classList && btn.classList.toggle) btn.classList.toggle('active', on);
+    if (btn.setAttribute) btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  }
+  if (dom.illustBypassHint) {
+    var modelId = (dom.illustModel && dom.illustModel.value) || '';
+    dom.illustBypassHint.textContent = isGptIllustModel(modelId)
+      ? 'GPT 모델은 원작 이름에 저작권 필터가 걸리기 쉬워요 — 원작명 우회를 켜 두는 걸 추천해요.'
+      : '원작 지명·캐릭터 이름을 익명 표기(학생 A · 여학생 A · 교수 A …)로 바꿔 저작권 필터를 피해요. GPT 모델에 추천.';
+  }
+}
+
+function setIllustBypass(on, opts) {
+  opts = opts || {};
+  if (!dom.illustPrompt) return false;
+  var want = !!on;
+  var cur = String(dom.illustPrompt.value || '');
+  if (want && !state.illustBypassOn) {
+    state.illustBypassBase = (opts.base != null) ? String(opts.base) : cur;
+    dom.illustPrompt.value = anonymizeIllustPrompt(state.illustBypassBase);
+  } else if (!want && state.illustBypassOn) {
+    dom.illustPrompt.value = (state.illustBypassBase != null) ? state.illustBypassBase : cur;
+  }
+  state.illustBypassOn = want;
+  if (opts.persist) setSetting('illustBypass', want);
+  syncIllustBypassUI();
+  syncIllustStyleChips();
+  return true;
+}
+
+function onIllustBypassClick() {
+  if (!dom.illustModal || dom.illustModal.hidden) return false;
+  return setIllustBypass(!state.illustBypassOn, { persist: true });
+}
+
+/* 모델을 바꿀 때: 사용자가 직접 토글한 적이 없으면(자동 모드) GPT 계열일 때만 자동으로 켜고 끈다 */
+function onIllustModelChange() {
+  syncIllustModelHint();
+  if (!dom.illustModal || dom.illustModal.hidden) return;
+  var pref = state.settings ? state.settings.illustBypass : null;
+  if (pref == null) {
+    var want = isGptIllustModel(dom.illustModel && dom.illustModel.value);
+    if (want !== !!state.illustBypassOn) {
+      var expected = state.illustBypassOn ? anonymizeIllustPrompt(state.illustBypassBase || '') : (state.illustBypassBase || '');
+      if (String(dom.illustPrompt.value || '') === expected) setIllustBypass(want, { persist: false });
+    }
+  }
+  syncIllustBypassUI();
 }
 
 function openIllustModal(msgId) {
@@ -6718,7 +7003,11 @@ function openIllustModal(msgId) {
   var existing = illustrationForMessage(msgId);
   state.illustTargetId = msgId;
   if (dom.illustModel) dom.illustModel.value = existing && existing.model ? existing.model : defaultIllustModel();
-  dom.illustPrompt.value = buildIllustPrompt(msg, precedingUserMessage(msgId));
+  var basePrompt = buildIllustPrompt(msg, precedingUserMessage(msgId));
+  state.illustBypassBase = basePrompt;
+  var bypassOn = resolveIllustBypassOn(dom.illustModel ? dom.illustModel.value : defaultIllustModel());
+  state.illustBypassOn = bypassOn;
+  dom.illustPrompt.value = bypassOn ? anonymizeIllustPrompt(basePrompt) : basePrompt;
   if (dom.illustMotion) dom.illustMotion.checked = existing ? (existing.motion !== false) : (state.settings.illustMotion !== false);
   if (dom.illustStatus) dom.illustStatus.textContent = existing ? '이미 그린 그림이 있어요. 다시 그리면 이 장면의 그림이 새 그림으로 바뀝니다.' : '';
   dom.illustModal.hidden = false;
@@ -6726,6 +7015,7 @@ function openIllustModal(msgId) {
   updateIllustUI();
   syncIllustModelHint();
   syncIllustStyleChips();
+  syncIllustBypassUI();
   return true;
 }
 
@@ -6733,6 +7023,8 @@ function closeIllustModal() {
   if (dom.illustModal) dom.illustModal.hidden = true;
   if (document.documentElement && document.documentElement.classList) document.documentElement.classList.remove('illust-open');
   state.illustTargetId = null;
+  state.illustBypassOn = false;
+  state.illustBypassBase = null;
   return true;
 }
 
@@ -15296,7 +15588,7 @@ async function applyBackup(data) {
   }
 
   var impSettings = data.settings || {};
-  var keys = ['model', 'temperature', 'maxTokens', 'reasoningMode', 'reasoningExclude', 'historyWindow', 'lengthGuideOn', 'lengthGuideText', 'theme', 'viewMode', 'fontSize', 'illustModel', 'illustMotion', 'communityMainSync', 'communityModel'];
+  var keys = ['illustBypass', 'model', 'temperature', 'maxTokens', 'reasoningMode', 'reasoningExclude', 'historyWindow', 'lengthGuideOn', 'lengthGuideText', 'theme', 'viewMode', 'fontSize', 'illustModel', 'illustMotion', 'communityMainSync', 'communityModel'];
   for (var s = 0; s < keys.length; s++) {
     if (impSettings[keys[s]] !== undefined) await setSetting(keys[s], impSettings[keys[s]]);
   }
@@ -15607,7 +15899,8 @@ function bindGlobalEvents() {
   dom.illustModal.addEventListener('click', function (ev) {
     if (ev.target === dom.illustModal) closeIllustModal();
   });
-  if (dom.illustModel) dom.illustModel.addEventListener('change', syncIllustModelHint);
+  if (dom.illustModel) dom.illustModel.addEventListener('change', onIllustModelChange);
+  if (dom.btnIllustBypass) dom.btnIllustBypass.addEventListener('click', onIllustBypassClick);
   if (dom.illustStyleChips) dom.illustStyleChips.addEventListener('click', onIllustStyleClick);
   if (dom.illustPrompt) dom.illustPrompt.addEventListener('input', syncIllustStyleChips);
   dom.btnLightboxClose.addEventListener('click', closeLightbox);
@@ -16209,6 +16502,24 @@ if (typeof globalThis !== 'undefined') {
     /* v1.10.4: 프롬프트 출력 단계 전용 풀네임→이름 변환 */
     ILLUST_NAME_SHORTENINGS: ILLUST_NAME_SHORTENINGS,
     simplifyIllustNames: simplifyIllustNames,
+    /* v1.10.5: 헤일리 기본 외모 고정 · 🛡️ 원작명 우회 */
+    HAILEY_ILLUST_APPEARANCE: HAILEY_ILLUST_APPEARANCE,
+    HAILEY_ILLUST_KEYS: HAILEY_ILLUST_KEYS,
+    isHaileyIllustName: isHaileyIllustName,
+    isHaileyIllustPersona: isHaileyIllustPersona,
+    mergeHaileyIllustAppearance: mergeHaileyIllustAppearance,
+    ILLUST_BYPASS_TERMS: ILLUST_BYPASS_TERMS,
+    ILLUST_BYPASS_CHARACTERS: ILLUST_BYPASS_CHARACTERS,
+    anonymizeIllustPrompt: anonymizeIllustPrompt,
+    anonymizeIllustHouses: anonymizeIllustHouses,
+    anonymizeIllustNames: anonymizeIllustNames,
+    adjustIllustBypassParticle: adjustIllustBypassParticle,
+    isGptIllustModel: isGptIllustModel,
+    resolveIllustBypassOn: resolveIllustBypassOn,
+    syncIllustBypassUI: syncIllustBypassUI,
+    setIllustBypass: setIllustBypass,
+    onIllustBypassClick: onIllustBypassClick,
+    onIllustModelChange: onIllustModelChange,
     illustNameKey: illustNameKey,
     defaultIllustAppearanceForName: defaultIllustAppearanceForName,
     illustHouseHintByName: illustHouseHintByName,
