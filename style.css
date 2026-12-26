@@ -5950,3 +5950,18 @@ html.academy-open, html.academy-open body { overflow: hidden; }
   .room-academy-banner .ra-body b { font-size: 12px; }
   .room-academy-banner .ra-body small { font-size: 10.5px; }
 }
+
+/* ============================================================
+   v1.11.1 — 🎓 방학·교외 수업 알람 차단 · 잘못 뜬 알람 수동 해제 버튼
+   ============================================================ */
+.acad-alarm-actions { flex-wrap: wrap; align-items: stretch; }
+.acad-alarm-actions .acad-play-btn { flex: 1 1 150px; width: auto; }
+.acad-release-btn {
+  flex: 0 0 auto; color: var(--muted); background: var(--pill);
+  border-style: dashed; padding: 6px 9px; font-size: 11px; white-space: nowrap;
+}
+.acad-release-btn:active { opacity: 0.8; transform: scale(0.98); }
+@media (max-width: 420px) {
+  .acad-alarm-actions .acad-play-btn { flex-basis: 100%; }
+  .acad-release-btn { flex: 1 1 100%; }
+}

@@ -10,7 +10,7 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 4;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.11.0';
+var APP_VERSION = '1.11.1';
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
@@ -17685,9 +17685,12 @@ async function activateScenario(id) {
     try { await dbPut('scenarios', state.scenario); } catch (e) {}
   }
   state.openActionsId = lastRegenerableId();
-  /* v1.11.0: 🎓 이야기를 열면 마감이 지난 과제를 자동으로 미제출(T) 처리 */
+  /* v1.11.0: 🎓 이야기를 열면 마감이 지난 과제를 자동으로 미제출(T) 처리
+     v1.11.1: 방학·교외면 자동 출제된 대기 과제를 먼저 패널티 없이 정리한다 */
   ensureAcademyShape(state.scenario);
-  if (resolveOverdueAcademyTasks(state.scenario, state.messages)) academyPersistScenario(state.scenario);
+  var acadReleasedOnOpen = releaseOffSessionAcademyTasks(state.scenario, state.messages);
+  if (acadReleasedOnOpen) clearAcademyAlarmToast();
+  if (acadReleasedOnOpen || resolveOverdueAcademyTasks(state.scenario, state.messages)) academyPersistScenario(state.scenario);
   renderSuggest();
   renderAll();
   scrollToBottom(true);
@@ -19150,6 +19153,9 @@ function academyAddAssignment(scenario, spec) {
     assignedTurn: (spec.assignedTurn != null ? parseInt(spec.assignedTurn, 10) || 0 : (typeof maxTurn === 'function' ? maxTurn() : 0)),
     gameType: spec.gameType || academyGameTypeForSubject(subject),
     gradeYear: String(spec.gradeYear || academyGradeNumber(scenario)),
+    /* v1.11.1: 자동 출제(auto:true)와 사용자가 직접 받은 랜덤 도전을 구분한다 */
+    auto: spec.auto === true,
+    source: spec.source || (spec.auto === true ? 'auto' : 'manual'),
     detail: String(spec.detail || '')
   };
   acad.assignments.push(rec);
@@ -19331,6 +19337,174 @@ function academyRanking(scenario, messages) {
   return { entries: ranked, playerRank: playerRank, total: ACADEMY_RIVALS.length + (playerRank ? 1 : 0), grade: grade, playerScore: player.score };
 }
 
+/* ============================================================
+   v1.11.1 — 🎓 방학·교외 수업 알람 차단 · 잘못 뜬 알람 해제
+   · isHogwartsInSession: 작중 날짜가 여름방학(6/19~8/31)·성탄절 방학(12/20~1/3)이거나
+     world.location·최근 본문이 호그와트 밖(런던·리키 콜드런·다이애건 앨리 등)이거나
+     여름방학/겨울방학/종업식/방학 첫날 문맥이면 비수업(방학/교외)으로 판별
+   · 방학/교외에서는 maybeAutoAssignAcademy·detectAcademyScheduleFromText가 자동 출제하지 않음
+   · 이미 자동 출제된 대기 과제는 패널티(T) 없이 자동 정리(releaseOffSessionAcademyTasks)
+   · 각 대기 과제 카드의 '✖ 일정 안 맞음 (해제)' 버튼(academyReleaseAssignment)
+   ============================================================ */
+
+/* 호그와트 밖(교외) 장소 단서 — 런던·리키 콜드런·다이애건 앨리·킹스크로스·녹턴 앨리·프리벳가·버로우·머글 세계 등 */
+var HOGWARTS_OFF_CAMPUS_RE = /(런던|리키\s*콜드런|리크\s*콜드런|리키\s*콜드론|다이애건\s*앨리|다이애곤\s*앨리|대각선\s*골목|킹스\s*크로스|킹스크로스|9\s*와\s*3\/4|9¾|녹턴\s*앨리|프리벳가|버로우|머글|그리몰드|미니스터리|마법부|성\s*먼고|세인트\s*멍고)/;
+/* 방학·종업식 문맥 — 여름방학/겨울방학/성탄절 방학/방학 첫날/종업식/방학 시작 등 */
+var HOGWARTS_BREAK_CONTEXT_RE = /(여름\s*방학|겨울\s*방학|성탄\s*방학|성탄절\s*방학|크리스마스\s*방학|방학\s*첫\s*날|방학\s*첫날|종업식|방학이?\s*시작|방학\s*중|방학이다|방학을\s*맞|개학\s*전)/;
+
+/* "방학이 끝나고 개학"처럼 방학이 이미 끝난 맥락과 "종업식을 앞둔"처럼 아직 학기 중인 맥락은 방학으로 보지 않는다 */
+function hogwartsTextSaysBreak(text) {
+  var s = String(text || '');
+  if (!HOGWARTS_BREAK_CONTEXT_RE.test(s)) return false;
+  if (/방학[이가은는도]?\s*(?:끝|종료)|방학\s*후\s*개학|개학\s*(?:날|첫\s*날|첫날|하다|했다|하는)/.test(s)) return false;
+  if (/종업식(?:을|이|까지)?\s*(?:앞두|앞둔|전날|전|내일|아직)/.test(s)) return false;
+  return true;
+}
+
+/* 최근 대화(최대 limit개 메시지 + 이번 답변)에서 장소·방학 단서를 읽을 텍스트를 모은다 */
+function hogwartsRecentContextText(messages, extraText, limit) {
+  var msgs = messages || [];
+  var take = Math.max(1, parseInt(limit, 10) || 3);
+  var parts = [];
+  if (extraText) parts.push(String(extraText).slice(0, 500));
+  for (var i = msgs.length - 1, seen = 0; i >= 0 && seen < take; i--) {
+    var m = msgs[i];
+    if (!m || m.kind === 'status' || m.kind === 'diary') continue;
+    var text = String(currentContent(m) || '');
+    if (!text) continue;
+    seen++;
+    var nl = text.indexOf('\n');
+    var head = nl >= 0 ? text.slice(0, nl) : text;
+    parts.push(head.slice(0, 220));
+    if (seen === 1 && nl >= 0) parts.push(text.slice(0, 500));
+  }
+  return parts.join('\n');
+}
+
+/* 호그와트 밖 장소 문맥인지 (world.location 또는 최근 본문) */
+function hogwartsOffCampusContext(scenario, messages, extraText) {
+  var sc = scenario || {};
+  var msgs = messages || (typeof state !== 'undefined' && state && state.messages) || [];
+  var loc = String((sc.world && sc.world.location) || '');
+  if (loc && HOGWARTS_OFF_CAMPUS_RE.test(loc)) return true;
+  var recent = hogwartsRecentContextText(msgs, extraText, 3);
+  return !!(recent && HOGWARTS_OFF_CAMPUS_RE.test(recent));
+}
+
+/* 방학·종업식 문맥인지 (world.location 또는 최근 본문) */
+function hogwartsBreakContext(scenario, messages, extraText) {
+  var sc = scenario || {};
+  var msgs = messages || (typeof state !== 'undefined' && state && state.messages) || [];
+  var loc = String((sc.world && sc.world.location) || '');
+  if (loc && hogwartsTextSaysBreak(loc)) return true;
+  var recent = hogwartsRecentContextText(msgs, extraText, 3);
+  return !!(recent && hogwartsTextSaysBreak(recent));
+}
+
+/* 여름방학(6월 19일 ~ 8월 31일) · 성탄절 방학(12월 20일 ~ 1월 3일) */
+function hogwartsBreakSeason(month, day) {
+  var m = parseInt(month, 10), d = parseInt(day, 10);
+  if (!(m >= 1 && m <= 12) || !(d >= 1 && d <= 31)) return '';
+  if ((m === 6 && d >= 19) || m === 7 || m === 8) return 'summer';
+  if ((m === 12 && d >= 20) || (m === 1 && d <= 3)) return 'winter';
+  return '';
+}
+
+/* 현재 작중 날짜 — world.date_str·최근 메시지 머리글·이번 답변 머리글 중 가장 늦은 날짜 */
+function hogwartsStoryDate(scenario, messages, extraText) {
+  var sc = scenario || {};
+  var msgs = messages || (typeof state !== 'undefined' && state && state.messages) || [];
+  var best = null, bestOrd = -1;
+  function consider(d) {
+    if (!d) return;
+    var y = parseInt(d.year, 10), mo = parseInt(d.month, 10), da = parseInt(d.day, 10);
+    if (!(y >= 1000 && y <= 2999) || !(mo >= 1 && mo <= 12) || !(da >= 1 && da <= 31)) return;
+    var ord = y * 10000 + mo * 100 + da;
+    if (ord > bestOrd) { bestOrd = ord; best = { year: y, month: mo, day: da }; }
+  }
+  var exHead = extraText ? String(extraText).split('\n')[0] : '';
+  if (exHead) consider(parseIllustStoryDate(exHead));
+  var wd = null;
+  try { wd = weekdayForStoryDate((sc.world && sc.world.date_str) || '', sc, { messages: msgs }); } catch (e) { wd = null; }
+  if (wd) consider({ year: wd.year, month: wd.month, day: wd.day });
+  for (var i = msgs.length - 1, seen = 0; i >= 0 && seen < 4; i--) {
+    var m = msgs[i];
+    if (!m || m.kind === 'status' || m.kind === 'diary') continue;
+    seen++;
+    var text = String(currentContent(m) || '');
+    var nl = text.indexOf('\n');
+    var head = nl >= 0 ? text.slice(0, nl) : text;
+    var d = parseIllustStoryDate(head);
+    if (d) { consider(d); break; }
+  }
+  return best;
+}
+
+/* 학기 중(호그와트 교내 수업 기간)인지 — 방학·호그와트 밖(교외)이면 false */
+function isHogwartsInSession(scenario, messages, extraText) {
+  var sc = scenario || {};
+  var msgs = messages || (typeof state !== 'undefined' && state && state.messages) || [];
+  if (hogwartsBreakContext(sc, msgs, extraText)) return false;
+  if (hogwartsOffCampusContext(sc, msgs, extraText)) return false;
+  var date = hogwartsStoryDate(sc, msgs, extraText);
+  if (date && hogwartsBreakSeason(date.month, date.day)) return false;
+  return true;
+}
+
+/* 자동 출제(비주기 자동 출제 · 본문 일정 감지)로 만들어진 과제인지 — auto:true 또는 v1.11.0 흔적(detail) */
+function academyIsAutoAssignment(a) {
+  if (!a || typeof a !== 'object') return false;
+  if (a.auto === true) return true;
+  if (a.source === 'auto' || a.source === 'detected') return true;
+  var d = String(a.detail || '');
+  return /비주기적으로\s*떠오른|본문\s*일정\s*감지/.test(d);
+}
+
+/* 방학·교외 상태면 자동 출제된 대기 과제를 패널티(T) 없이 정리한다 */
+function releaseOffSessionAcademyTasks(scenario, messages) {
+  if (!scenario || typeof scenario !== 'object') return 0;
+  var msgs = messages || (typeof state !== 'undefined' && state && state.messages) || [];
+  if (isHogwartsInSession(scenario, msgs)) return 0;
+  var acad = ensureAcademyShape(scenario);
+  if (!acad) return 0;
+  var before = acad.assignments.length;
+  acad.assignments = acad.assignments.filter(function (a) {
+    return !(a && a.status === 'pending' && academyIsAutoAssignment(a));
+  });
+  var removed = before - acad.assignments.length;
+  if (removed) acad.updatedAt = nowIso();
+  return removed;
+}
+
+/* 수동 해제 — 대기 과제를 패널티(T) 없이 과제 목록에서 제거한다(성적·결과 기록에 남지 않음) */
+function academyReleaseAssignment(scenario, assignmentId) {
+  if (!scenario || typeof scenario !== 'object') return false;
+  var acad = ensureAcademyShape(scenario);
+  if (!acad) return false;
+  var id = parseInt(assignmentId, 10);
+  if (!isFinite(id)) return false;
+  for (var i = 0; i < acad.assignments.length; i++) {
+    var a = acad.assignments[i];
+    if (a && parseInt(a.id, 10) === id) {
+      if (a.status !== 'pending') return false;
+      acad.assignments.splice(i, 1);
+      acad.updatedAt = nowIso();
+      return true;
+    }
+  }
+  return false;
+}
+
+/* 지속형 [마감 알람] 토스트를 모두 닫는다 */
+function clearAcademyAlarmToast() {
+  try {
+    if (dom.toastWrap && dom.toastWrap.querySelectorAll) {
+      var olds = dom.toastWrap.querySelectorAll('.toast.acad-alarm-toast');
+      for (var i = 0; i < olds.length; i++) dismissToast(olds[i]);
+    }
+  } catch (e) {}
+}
+
 /* ---------------- 마감 처리 · 자동 출제 · 일정 감지 ---------------- */
 
 function resolveOverdueAcademyTasks(scenario, messages) {
@@ -19389,15 +19563,19 @@ function academyRollAssignment(scenario, messages, turn) {
   };
 }
 
-function maybeAutoAssignAcademy(scenario, messages, turn) {
+function maybeAutoAssignAcademy(scenario, messages, turn, extraText) {
   var acad = ensureAcademyShape(scenario);
   if (!acad) return null;
   var t = (turn != null) ? turn : (typeof maxTurn === 'function' ? maxTurn() : 0);
   if (!(t >= ACADEMY_FIRST_ASSIGN_TURN)) return null;
+  /* v1.11.1: 여름·성탄절 방학이나 호그와트 밖(런던·리키 콜드런 등 교외)에서는 자동 출제하지 않는다 */
+  if (!isHogwartsInSession(scenario, messages, extraText)) return null;
   var last = parseInt(acad.lastAutoAssignTurn, 10) || 0;
   if (last > 0 && (t - last) < academyAutoAssignInterval(scenario, last)) return null;
   if (academyPendingAssignments(acad).length >= ACADEMY_PENDING_CAP) { acad.lastAutoAssignTurn = t; return null; }
   var spec = academyRollAssignment(scenario, messages, t);
+  spec.auto = true;
+  spec.source = 'auto';
   var created = academyAddAssignment(scenario, spec);
   acad.lastAutoAssignTurn = t;
   return created;
@@ -19417,6 +19595,8 @@ function detectAcademyScheduleFromText(text, scenario, messages, turn) {
   var raw = String(text == null ? '' : text);
   if (!raw) return out;
   var sc = scenario || {};
+  /* v1.11.1: 방학·교외에서는 본문의 시험/퀴디치 언급을 수업 일정으로 오인해 자동 등록하지 않는다 */
+  if (!isHogwartsInSession(sc, messages, raw)) return out;
   var today = academyTodayKey(sc, messages);
   var todayP = parseStoryDateKey(today);
   var baseYear = todayP ? todayP.year : storyBaseYear(sc, messages);
@@ -19463,6 +19643,7 @@ function detectAcademyScheduleFromText(text, scenario, messages, turn) {
       subject: subject, kind: kind, title: title, dueDateStr: dueKey,
       assignedDateStr: today || '', assignedTurn: t,
       gradeYear: String(academyGradeNumber(sc, messages)),
+      auto: true, source: 'detected',
       detail: '본문 일정 감지: ' + s.slice(0, 80)
     });
   }
@@ -19480,12 +19661,7 @@ function academyPersistScenario(sc) {
 
 /* 마감 알람 지속형 토스트 — 이전 알람 토스트는 치우고 새 알람 하나만 남긴다 */
 function showAcademyAlarmToast(msg) {
-  try {
-    if (dom.toastWrap && dom.toastWrap.querySelectorAll) {
-      var olds = dom.toastWrap.querySelectorAll('.toast.acad-alarm-toast');
-      for (var i = 0; i < olds.length; i++) dismissToast(olds[i]);
-    }
-  } catch (eOld) {}
+  clearAcademyAlarmToast();
   var el = showToast(msg, '', 0, { sticky: true });
   if (el && el.className != null) el.className += ' acad-alarm-toast';
   return el;
@@ -19496,11 +19672,15 @@ function academyProcessTurn(text, turn) {
   var sc = state.scenario;
   var acad = ensureAcademyShape(sc);
   var changed = 0;
+  /* v1.11.1: 방학·교외면 자동 출제된 대기 과제를 마감 경과 처리(패널티 T)보다 먼저 패널티 없이 정리한다 */
+  var released = releaseOffSessionAcademyTasks(sc, state.messages) || 0;
+  changed += released;
+  if (released) clearAcademyAlarmToast();
   changed += (resolveOverdueAcademyTasks(sc, state.messages) || 0);
   var detected = detectAcademyScheduleFromText(text, sc, state.messages, turn);
   var added = [];
   for (var i = 0; i < detected.length; i++) { var rec = academyAddAssignment(sc, detected[i]); if (rec) { added.push(rec); changed++; } }
-  var autoRec = maybeAutoAssignAcademy(sc, state.messages, turn);
+  var autoRec = maybeAutoAssignAcademy(sc, state.messages, turn, text);
   if (autoRec) { added.push(autoRec); changed++; }
   if (changed) {
     acad.updatedAt = nowIso();
@@ -19510,7 +19690,7 @@ function academyProcessTurn(text, turn) {
     /* 마감 알람은 사용자가 ✕로 닫을 때까지 화면에 남는 지속형 토스트로 띄운다 */
     if (added.length) showAcademyAlarmToast(academyAlarmBanner(added[added.length - 1]));
   }
-  return { changed: changed, added: added };
+  return { changed: changed, released: released, added: added };
 }
 
 /* 최종 성적 반영 — 시험은 이전 평소 과제 성적으로 ±15점 보정 */
@@ -19573,6 +19753,10 @@ function academyForBranch(srcAcademy, branchTurn) {
 
 function buildAcademyPromptBlock(scenario, memory, messages) {
   if (!scenario || typeof scenario !== 'object') return '';
+  /* v1.11.1: 프롬프트를 만들기 전에 방학·교외 자동 과제를 패널티 없이 정리한다(마감 경과 T 처리보다 먼저) */
+  if (releaseOffSessionAcademyTasks(scenario, messages)) {
+    try { academyPersistScenario(scenario); } catch (eRel) {}
+  }
   resolveOverdueAcademyTasks(scenario, messages);
   var acad = ensureAcademyShape(scenario);
   var grade = academyGradeNumber(scenario, messages);
@@ -19635,6 +19819,9 @@ function updateAcademyBadge() {
   var n = 0;
   if (sc) {
     var acad = ensureAcademyShape(sc);
+    /* v1.11.1: 방학·교외로 판명되면 자동 출제된 대기 과제를 패널티 없이 정리해 배지·알람을 바로 지운다 */
+    var released = releaseOffSessionAcademyTasks(sc, state.messages);
+    if (released) { academyPersistScenario(sc); clearAcademyAlarmToast(); }
     resolveOverdueAcademyTasks(sc, state.messages);
     n = academyPendingAssignments(acad).length;
   }
@@ -19645,8 +19832,10 @@ function updateAcademyBadge() {
 function academyRoomBannerHtml(sc) {
   if (!sc) return '';
   var acad = ensureAcademyShape(sc);
+  var released = releaseOffSessionAcademyTasks(sc, state.messages);
+  if (released) clearAcademyAlarmToast();
   var overdue = resolveOverdueAcademyTasks(sc, state.messages);
-  if (overdue) academyPersistScenario(sc);
+  if (released || overdue) academyPersistScenario(sc);
   var pending = academyPendingAssignments(acad).slice().sort(function (a, b) { return String(a.dueDateStr).localeCompare(String(b.dueDateStr)) || a.id - b.id; });
   if (pending.length) {
     var next = pending[0];
@@ -19685,7 +19874,8 @@ function renderAcademyTasksHtml() {
       html += '<div class="acad-alarm-card kind-' + esc(a.kind) + '">' +
         '<div class="acad-alarm-top"><span class="acad-emoji">' + info.emoji + '</span><div class="acad-alarm-title"><b>' + esc(a.title) + '</b><small>' + esc(a.subject) + ' · ' + esc(academyKindLabel(a.kind)) + ' · ' + esc(info.label) + '</small></div>' + academyStatusChipHtml(a, todayKey) + '</div>' +
         '<p class="acad-alarm-banner">' + esc(academyAlarmBanner(a)) + '</p>' +
-        '<div class="acad-alarm-actions"><button type="button" class="btn primary acad-play-btn" data-academy-act="start" data-assign-id="' + a.id + '">' + info.emoji + ' 미니게임 도전하기</button></div>' +
+        '<div class="acad-alarm-actions"><button type="button" class="btn primary acad-play-btn" data-academy-act="start" data-assign-id="' + a.id + '">' + info.emoji + ' 미니게임 도전하기</button>' +
+        '<button type="button" class="btn tiny acad-release-btn" data-academy-act="release" data-assign-id="' + a.id + '" aria-label="일정 안 맞음 — 이 과제 알람 해제">✖ 일정 안 맞음 (해제)</button></div>' +
       '</div>';
     });
     html += '</div>';
@@ -19902,7 +20092,10 @@ function renderAcademyModal() {
 function openAcademyModal() {
   if (!state.scenario) { showToast('먼저 이야기를 열어 주세요.', '', 2000); return false; }
   ensureAcademyShape(state.scenario);
-  if (resolveOverdueAcademyTasks(state.scenario, state.messages)) academyPersistScenario(state.scenario);
+  /* v1.11.1: 방학·교외 자동 과제를 패널티 없이 먼저 정리한 뒤 마감 경과를 처리한다 */
+  var released = releaseOffSessionAcademyTasks(state.scenario, state.messages);
+  if (released) clearAcademyAlarmToast();
+  if (released || resolveOverdueAcademyTasks(state.scenario, state.messages)) academyPersistScenario(state.scenario);
   state.academyGame = null;
   academyStopTimers();
   if (!state.academyTab) state.academyTab = 'tasks';
@@ -20258,6 +20451,17 @@ function onAcademyClick(e) {
     return;
   }
   if (act === 'new-challenge') { academyNewChallenge(); return; }
+  if (act === 'release') {
+    var relId = parseInt(btn.getAttribute('data-assign-id'), 10);
+    if (!isNaN(relId) && academyReleaseAssignment(state.scenario, relId)) {
+      academyPersistScenario(state.scenario);
+      clearAcademyAlarmToast();
+      updateAcademyBadge();
+      renderAcademyModal();
+      showToast('✖ 일정 안 맞는 과제 알람을 패널티 없이 해제했어요.', '', 2400);
+    }
+    return;
+  }
   if (act === 'game-close') { academyStopTimers(); state.academyGame = null; renderAcademyModal(); return; }
   if (act === 'report-go') { academyStopTimers(); state.academyGame = null; state.academyTab = 'report'; renderAcademyModal(); return; }
   if (act === 'potion-ing') { var ing = parseInt(btn.getAttribute('data-ing'), 10); if (!isNaN(ing)) academyPotionTap(ing); return; }
@@ -21227,6 +21431,19 @@ if (typeof globalThis !== 'undefined') {
     academyRivalScore: academyRivalScore,
     academyRanking: academyRanking,
     resolveOverdueAcademyTasks: resolveOverdueAcademyTasks,
+    HOGWARTS_OFF_CAMPUS_RE: HOGWARTS_OFF_CAMPUS_RE,
+    HOGWARTS_BREAK_CONTEXT_RE: HOGWARTS_BREAK_CONTEXT_RE,
+    hogwartsTextSaysBreak: hogwartsTextSaysBreak,
+    hogwartsRecentContextText: hogwartsRecentContextText,
+    hogwartsOffCampusContext: hogwartsOffCampusContext,
+    hogwartsBreakContext: hogwartsBreakContext,
+    hogwartsBreakSeason: hogwartsBreakSeason,
+    hogwartsStoryDate: hogwartsStoryDate,
+    isHogwartsInSession: isHogwartsInSession,
+    academyIsAutoAssignment: academyIsAutoAssignment,
+    releaseOffSessionAcademyTasks: releaseOffSessionAcademyTasks,
+    academyReleaseAssignment: academyReleaseAssignment,
+    clearAcademyAlarmToast: clearAcademyAlarmToast,
     academyAutoAssignInterval: academyAutoAssignInterval,
     academyRollAssignment: academyRollAssignment,
     maybeAutoAssignAcademy: maybeAutoAssignAcademy,
