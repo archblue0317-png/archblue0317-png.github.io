@@ -2535,6 +2535,40 @@ html.lightbox-open, html.lightbox-open body { overflow: hidden; }
 }
 .album-actions button:active { background: var(--surface-2); }
 .album-actions button.act-danger { color: var(--danger); }
+/* v1.10.10: 🖼️ 장면 앨범 학년별 필터 칩 · 학년/그림 순번 배지 */
+.album-grade-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 10px;
+}
+.album-grade-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--font-ui);
+  font-size: 11.5px;
+  color: var(--muted);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 5px 10px;
+  white-space: nowrap;
+}
+.album-grade-chip.active {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  font-weight: 700;
+}
+.album-grade-count {
+  font-size: 10.5px;
+  color: var(--muted);
+}
+.album-grade-chip.active .album-grade-count { color: var(--accent); }
+.album-grade-badge { color: var(--accent); background: var(--accent-soft); border-color: transparent; }
+.album-grade-badge.album-grade-other { color: var(--muted); background: transparent; border-color: var(--line); }
+.album-ver-badge { color: var(--text-strong); background: var(--surface-2); border-color: transparent; }
 
 .retro-timeline {
   display: flex;
