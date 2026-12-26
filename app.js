@@ -10,7 +10,7 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 4;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.10.14';
+var APP_VERSION = '1.10.15';
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
@@ -2973,16 +2973,16 @@ var DOM_IDS = [
   'branchModal', 'branchSheet', 'branchTitleInput', 'branchOlderNote', 'btnBranchClose', 'btnBranchSubmit',
   'illustModal', 'illustSheet', 'btnIllustClose', 'illustModel', 'illustModelHint', 'illustStyleChips', 'illustPrompt', 'btnIllustBypass', 'illustBypassHint', 'btnIllustAiRewrite', 'illustMotion', 'illustStatus', 'btnIllustCancel', 'btnIllustGenerate',
   'povModal', 'povSheet', 'povTargetBadge', 'povBody', 'btnPovClose', 'btnPovGenerate', 'povStatus',
-  'roomModal', 'roomSheet', 'roomBody', 'roomSceneBadge', 'btnRoomClose', 'btnOpenRoom',
+  'roomModal', 'roomSheet', 'roomBody', 'roomSceneBadge', 'btnRoomClose',
   'speakerPicker', 'speakerPickerSheet', 'speakerPickerNow', 'speakerPickerBody', 'btnSpeakerPickerClose',
   'avatarCropModal', 'avatarCropFor', 'avatarCropStage', 'avatarCropImg', 'avatarCropZoom', 'avatarCropZoomValue', 'btnAvatarCropClose', 'btnAvatarCropCancel', 'btnAvatarCropSave',
   'avatarLightbox', 'avatarLightboxStage', 'avatarLightboxCaption', 'btnAvatarLightboxClose', 'btnAvatarLightboxClose2', 'btnAvatarLightboxChange',
   'archiveModal', 'archiveSheet', 'archiveTabs', 'archiveBody', 'btnArchiveClose', 'btnArchiveEbook',
-  'communityModal', 'communitySheet', 'communityHeadTitle', 'communityHeadBadge', 'communityBody', 'btnCommunityClose', 'btnCommunityNew', 'btnOpenCommunity', 'communityMainSyncToggle', 'communityModalModelSelect', 'communityModelEffective',
+  'communityModal', 'communitySheet', 'communityHeadTitle', 'communityHeadBadge', 'communityBody', 'btnCommunityClose', 'btnCommunityNew', 'communityMainSyncToggle', 'communityModalModelSelect', 'communityModelEffective',
   'statusModal', 'statusSheet', 'statusHeadBadge', 'statusBody', 'btnStatusClose',
   'ebookModal', 'ebookSheet', 'btnEbookClose', 'ebookChapterSelect', 'ebookFontGroup', 'btnEbookTheme', 'btnEbookEpub', 'btnEbookHtml', 'btnEbookTxt', 'ebookBody',
   'lightbox', 'btnLightboxClose', 'lightboxStage', 'lightboxCaption', 'btnLightboxMotion', 'btnLightboxDownload', 'btnLightboxDelete', 'btnLightboxFeature',
-  'btnOpenArchive', 'btnOpenEbook',
+  'btnOpenEbook',
   'welcome', 'btnLoadPreset', 'btnNewStory',
   'settingsSheet', 'setApiKey', 'btnToggleKey', 'keyStatus', 'setTemperature', 'tempValue',
   'setMaxTokens', 'setReasoningMode', 'setReasoningExclude', 'setHistoryWindow',
@@ -3944,6 +3944,123 @@ function isNearBottom() {
   return (el.scrollHeight - getWindowScrollY() - vh) < 160;
 }
 
+/* ---------------- v1.10.15: 🧷 본편 스크롤 위치 기억·복원 (/ 메뉴·모달·키보드 튐 방지) ----------------
+   `/` 슬래시 메뉴가 열리면 #composerWrap 높이가 늘고, 메뉴 모양이 바뀌거나 닫히고 모달·iOS 키보드가
+   닫히면 문서 높이가 줄면서 본편 스크롤이 위로 튀었다. 메뉴·모달을 열기 직전의 본편 스크롤 위치를
+   기억해 두고, 닫힌 뒤 여러 타이밍(0·80·240·480ms)에 그 위치를 되돌려 사용자가 다시 바닥까지
+   스크롤 내리지 않아도 되게 한다. */
+var _mainScrollMemo = null;
+var _mainScrollGuardUntil = 0;
+var MAIN_SCROLL_MEMO_TTL_MS = 6000;
+var MAIN_SCROLL_RESTORE_DELAYS = [0, 80, 240, 480];
+
+function mainScrollNow() {
+  return (typeof Date !== 'undefined' && Date.now) ? Date.now() : 0;
+}
+
+/* iOS 키보드가 올라와 visualViewport 높이만 줄어든 상태인지 */
+function isSoftKeyboardOpen() {
+  var vv = (typeof window !== 'undefined' && window.visualViewport) || null;
+  if (!vv || typeof vv.height !== 'number') return false;
+  var ih = (typeof window !== 'undefined' && window.innerHeight) || 0;
+  return ih > 0 && vv.height > 0 && vv.height < ih - 120;
+}
+
+/* 지금 보이는 화면(비주얼 뷰포트)의 높이와 레이아웃 뷰포트 안에서의 위쪽 오프셋 */
+function mainScrollVisibleBox() {
+  var vv = (typeof window !== 'undefined' && window.visualViewport) || null;
+  var ih = (typeof window !== 'undefined' && window.innerHeight) || 0;
+  var h = 0, off = 0;
+  if (vv && typeof vv.height === 'number' && vv.height > 0) { h = vv.height; off = vv.offsetTop || 0; }
+  if (ih > 0 && (!h || h > ih)) h = ih;
+  if (!h) {
+    var el = docScroller();
+    h = (el && el.clientHeight) || 0;
+  }
+  return { height: h, offset: off };
+}
+
+/* 현재 문서에서 내려갈 수 있는 맨 아래 scrollY (비주얼 뷰포트 기준) */
+function mainScrollMaxY() {
+  var el = docScroller();
+  if (!el) return 0;
+  var box = mainScrollVisibleBox();
+  var docH = el.scrollHeight || 0;
+  if (!docH || !box.height) return Math.max(0, getWindowScrollY());
+  return Math.max(0, Math.ceil(docH - box.height - box.offset));
+}
+
+function rememberMainScroll(reason) {
+  var r = reason || '';
+  var now = mainScrollNow();
+  if (_mainScrollMemo && _mainScrollMemo.reason === r && !_mainScrollMemo.userMoved && (now - _mainScrollMemo.at) <= MAIN_SCROLL_MEMO_TTL_MS) {
+    _mainScrollMemo.at = now; /* 같은 동작이 이어지는 동안 기억 유지 */
+    return _mainScrollMemo;
+  }
+  var y = getWindowScrollY();
+  var el = docScroller();
+  var memo = {
+    y: y, atBottom: isNearBottom(), at: now, reason: r,
+    docH: (el && el.scrollHeight) || 0, userMoved: false, lastY: y
+  };
+  _mainScrollMemo = memo;
+  return memo;
+}
+
+function clearMainScrollMemo() {
+  _mainScrollMemo = null;
+}
+
+function mainScrollMemoValid() {
+  return !!_mainScrollMemo && (mainScrollNow() - _mainScrollMemo.at) <= MAIN_SCROLL_MEMO_TTL_MS;
+}
+
+/* 기억해 둔 위치로 본편 스크롤을 맞춘다 — 사용자가 그새 직접 스크롤했으면 건드리지 않는다 */
+function applyMainScrollMemo(memo) {
+  if (!memo || memo !== _mainScrollMemo || memo.userMoved) return false;
+  var now = mainScrollNow();
+  if (now - memo.at > MAIN_SCROLL_MEMO_TTL_MS) { _mainScrollMemo = null; return false; }
+  var box = mainScrollVisibleBox();
+  var target = memo.y;
+  if (memo.atBottom) {
+    /* 바닥에 있던 사용자는 '그때 문서 끝'이 지금 보이는 높이에서도 바닥이 되게 맞춘다
+       (키보드가 올라와 보이는 높이만 줄어도 바닥 유지 · 메뉴가 커진 만큼은 강제로 내리지 않음) */
+    var baseH = memo.docH || 0;
+    target = baseH ? Math.max(0, baseH - box.height - box.offset) : memo.y;
+  }
+  var maxY = mainScrollMaxY();
+  if (target > maxY) target = maxY;
+  if (target < 0) target = 0;
+  _mainScrollGuardUntil = now + 240;
+  memo.lastY = target;
+  if (Math.abs(getWindowScrollY() - target) > 1) setWindowScrollY(target);
+  return true;
+}
+
+/* 열었던 메뉴·모달이 닫힌 뒤 기억한 본편 스크롤 위치로 되돌린다 (레이아웃이 안정될 때까지 몇 번 더) */
+function restoreMainScroll() {
+  if (!mainScrollMemoValid()) return false;
+  var memo = _mainScrollMemo;
+  for (var i = 0; i < MAIN_SCROLL_RESTORE_DELAYS.length; i++) {
+    (function (d) {
+      if (d <= 0) { applyMainScrollMemo(memo); return; }
+      setTimeout(function () { applyMainScrollMemo(memo); }, d);
+    })(MAIN_SCROLL_RESTORE_DELAYS[i]);
+  }
+  return true;
+}
+
+/* 사용자가 직접 스크롤했으면 기억해 둔 위치로 끌어당기지 않는다 */
+function trackMainScrollMemo() {
+  if (!_mainScrollMemo) return;
+  var now = mainScrollNow();
+  if (now - _mainScrollMemo.at > MAIN_SCROLL_MEMO_TTL_MS) { _mainScrollMemo = null; return; }
+  if (now < _mainScrollGuardUntil) return;
+  var y = getWindowScrollY();
+  if (isSoftKeyboardOpen()) { _mainScrollMemo.lastY = y; return; }
+  if (Math.abs(y - _mainScrollMemo.lastY) > 24) _mainScrollMemo.userMoved = true;
+}
+
 function scrollToBottom(force, opts) {
   if (!dom.story) return;
   if (force || isNearBottom()) {
@@ -4142,6 +4259,8 @@ function onWindowScrollEvent() {
     var now = (typeof Date !== 'undefined' && Date.now) ? Date.now() : 0;
     if (now >= _autoScrollGuardUntil) state.answerFollow = false; /* 사용자가 직접 스크롤 → 자동 유지 해제 */
   }
+  /* v1.10.15: 사용자가 직접 스크롤하면 기억해 둔 스크롤 위치 복원을 멈춘다 */
+  trackMainScrollMemo();
 }
 
 /* ---------------- v1.8.3: 전송·스트리밍 시작 직후 하단 고정 보강 (iOS Safari 키보드 닫힘 대응) ----------------
@@ -4946,6 +5065,8 @@ async function onSendClick() {
 
 function startStreamingSend(text, opts) {
   clearSuggestions();
+  /* v1.10.15: 전송 흐름은 답변 시작점 스크롤이 따로 잡으므로 메뉴 스크롤 기억은 비운다 */
+  clearMainScrollMemo();
   hideSlashSuggest();
   sendMessage(text, opts).catch(function (e) {
     state.busy = false; state.streaming = false; updateBusyUI();
@@ -5067,6 +5188,8 @@ function insertActionMark() {
 function insertSlashTool() {
   if (!dom.input) return;
   if (state.busy || state.streaming || state.diaryBusy || state.communityBusy) return;
+  /* v1.10.15: 메뉴를 열기 전 본편 스크롤 위치를 기억 (닫혔을 때 위로 튀지 않게) */
+  rememberMainScroll('slash');
   var val = String(dom.input.value == null ? '' : dom.input.value);
   try { dom.input.focus(); } catch (e0) {}
   if (/^\s*$/.test(val)) {
@@ -9835,6 +9958,8 @@ function renderStatusModal() {
 function openStatusModal() {
   if (!state.scenario) { showToast('먼저 이야기를 열어 주세요.', ''); return false; }
   renderStatusModal();
+  /* v1.10.15: 모달을 열기 전 본편 스크롤 위치를 기억 (닫혔을 때 그대로 복원) */
+  rememberMainScroll('modal');
   if (dom.statusModal) dom.statusModal.hidden = false;
   if (document.documentElement && document.documentElement.classList) document.documentElement.classList.add('status-open');
   return true;
@@ -9843,6 +9968,8 @@ function openStatusModal() {
 function closeStatusModal() {
   if (dom.statusModal) dom.statusModal.hidden = true;
   if (document.documentElement && document.documentElement.classList) document.documentElement.classList.remove('status-open');
+  /* v1.10.15: 모달을 닫으면 열기 전 본편 스크롤 위치로 되돌린다 */
+  restoreMainScroll();
   return true;
 }
 
@@ -10216,6 +10343,8 @@ function openBulkReplaceModal() {
   if (dom.bulkPreviewSummary) dom.bulkPreviewSummary.textContent = bulkPreviewSummaryText(null);
   if (dom.bulkPreviewList) dom.bulkPreviewList.innerHTML = '';
   closeSheet('settingsSheet');
+  /* v1.10.15: 모달을 열기 전 본편 스크롤 위치를 기억 (닫혔을 때 그대로 복원) */
+  rememberMainScroll('modal');
   if (dom.bulkReplaceModal) dom.bulkReplaceModal.hidden = false;
   try { if (dom.bulkFindInput && dom.bulkFindInput.focus) dom.bulkFindInput.focus(); } catch (e) {}
   return true;
@@ -10224,6 +10353,8 @@ function openBulkReplaceModal() {
 function closeBulkReplaceModal() {
   if (dom.bulkReplaceModal) dom.bulkReplaceModal.hidden = true;
   state.bulkPreviewSeq = (state.bulkPreviewSeq || 0) + 1;
+  /* v1.10.15: 모달을 닫으면 열기 전 본편 스크롤 위치로 되돌린다 */
+  restoreMainScroll();
   return true;
 }
 
@@ -12306,6 +12437,8 @@ function openPovModal(entityId, opts) {
   state.povOpenMap = {};
   state.povDefaultOpenMap = {};
   state.povLastId = null;
+  /* v1.10.15: 모달을 열기 전 본편 스크롤 위치를 기억 (닫혔을 때 그대로 복원) */
+  rememberMainScroll('modal');
   if (dom.povModal) dom.povModal.hidden = false;
   if (document.documentElement && document.documentElement.classList) document.documentElement.classList.add('pov-open');
   renderPovModal();
@@ -12330,6 +12463,8 @@ function closePovModal() {
   state.povContextItemId = null;
   state.povOpenMap = {};
   state.povDefaultOpenMap = {};
+  /* v1.10.15: 모달을 닫으면 열기 전 본편 스크롤 위치로 되돌린다 */
+  restoreMainScroll();
 }
 
 async function generatePovForEntity(entityId, opts) {
@@ -12776,7 +12911,8 @@ function slashCommandQuery(text) {
   if (cs && hasSpace) return { mode: 'shortcut', id: cs.id, query: rest.trim() };
   if (!hasSpace) {
     if (!word) return { mode: 'commands', query: '' };
-    var cmds = [SLASH_DIARY_COMMAND, SLASH_EVENT_COMMAND, SLASH_COMMUNITY_COMMAND, '상태'];
+    /* v1.10.15: /커뮤니티는 하단 🦉 대나무숲 버튼과 겹쳐 메뉴 목록에서 뺐다 — 직접 '/커뮤니티' 입력은 위에서 그대로 처리 */
+    var cmds = [SLASH_DIARY_COMMAND, SLASH_EVENT_COMMAND, '상태'];
     for (var i = 0; i < cmds.length; i++) {
       if (cmds[i].indexOf(word) === 0) return { mode: 'commands', query: word };
     }
@@ -12891,16 +13027,15 @@ function renderSlashSuggestBody(info) {
     var q = info.query || '';
     var items = [];
     if (SLASH_DIARY_COMMAND.indexOf(q) === 0) {
-      items.push('<button class="slash-item" type="button" data-slash-cmd="diary"><span class="slash-item-icon">📔</span><span class="slash-item-text"><b>/속마음일기</b><small>인물의 심층 속마음 일기 — 핵심 내면 동인을 본편 연기에 숨은 비밀로 반영</small></span></button>');
+      items.push('<button class="slash-item" type="button" data-slash-cmd="diary"><span class="slash-item-icon">📔</span><span class="slash-item-text"><b>/속마음일기</b><small>심층 속마음 일기 → 본편에 반영</small></span></button>');
     }
     if (SLASH_EVENT_COMMAND.indexOf(q) === 0) {
-      items.push('<button class="slash-item" type="button" data-slash-cmd="event"><span class="slash-item-icon">⚡</span><span class="slash-item-text"><b>/이벤트</b><small>돌발 국면 전환 — 8종 이벤트로 분위기를 단번에 뒤집기</small></span></button>');
+      items.push('<button class="slash-item" type="button" data-slash-cmd="event"><span class="slash-item-icon">⚡</span><span class="slash-item-text"><b>/이벤트</b><small>8종 돌발 국면 전환</small></span></button>');
     }
-    if (SLASH_COMMUNITY_COMMAND.indexOf(q) === 0) {
-      items.push('<button class="slash-item" type="button" data-slash-cmd="community"><span class="slash-item-icon">🗣️</span><span class="slash-item-text"><b>/커뮤니티</b><small>교내·주변 익명 게시판 — 지난 글 열기 · 새 글은 🗣️ 새 글 또는 주제를 적어 생성</small></span></button>');
-    }
+    /* v1.10.15: 🗣️ /커뮤니티 항목은 하단 툴바 🦉 대나무숲 버튼과 겹쳐 메뉴에서 뺐다
+       (직접 '/커뮤니티 [주제]' 입력·파싱은 그대로 지원 · mode 'community' 주제 칩은 유지) */
     if ('상태'.indexOf(q) === 0) {
-      items.push('<button class="slash-item" type="button" data-slash-cmd="status"><span class="slash-item-icon">📋</span><span class="slash-item-text"><b>/상태</b><small>현재 세계 상태·인물 관계 요약 보기</small></span></button>');
+      items.push('<button class="slash-item" type="button" data-slash-cmd="status"><span class="slash-item-icon">📋</span><span class="slash-item-text"><b>/상태</b><small>세계 상태·인물 관계 요약</small></span></button>');
     }
     /* v1.9.3: 내가 추가한 상황 단축키 칩 + ➕ 내 상황 추가 버튼 */
     var customs = filterCustomShortcutsForQuery(q);
@@ -12968,6 +13103,7 @@ function renderSlashSuggestBody(info) {
 }
 
 function hideSlashSuggest() {
+  var hadOpen = !!(dom.slashSuggestBar && !dom.slashSuggestBar.hidden);
   state.slashSuggest = null;
   /* v1.9.8: 강제 메뉴(적어 둔 글 + 단축어) 모드도 함께 초기화 */
   state.slashForceMode = null;
@@ -12976,7 +13112,11 @@ function hideSlashSuggest() {
   if (dom.slashSuggestBar) {
     dom.slashSuggestBar.hidden = true;
     dom.slashSuggestBar.innerHTML = '';
+    /* v1.10.15: 메뉴가 닫히며 문서 높이가 줄어도 스크롤이 튀지 않게 동적 최대 높이를 푼다 */
+    if (dom.slashSuggestBar.style) dom.slashSuggestBar.style.maxHeight = '';
   }
+  /* v1.10.15: 메뉴를 열기 전 기억해 둔 본편 스크롤 위치로 되돌린다 */
+  if (hadOpen) restoreMainScroll();
 }
 
 /* v1.9.8: 입력칸에 '/' 명령이 아닌 일반 글을 적어 둔 상태면 그 글을 돌려준다(없으면 '') */
@@ -12990,10 +13130,40 @@ function slashPendingInputText() {
 
 /* v1.9.8: 글이 적힌 입력칸 위에 단축어 목록을 강제로 연다(입력값은 건드리지 않음) */
 function openSlashForceMenu(mode, query, baseText) {
+  /* v1.10.15: 메뉴를 열기 전 본편 스크롤 위치를 기억 */
+  rememberMainScroll('slash');
   state.slashForceMode = mode || 'commands';
   state.slashForceQuery = String(query == null ? '' : query);
   state.slashForceBase = String(baseText == null ? (dom.input ? dom.input.value : '') : baseText);
   return updateSlashSuggest(true);
+}
+
+/* v1.10.15: `/` 메뉴가 아이폰 키보드 위에서도 잘리지 않게, 지금 보이는 화면 높이에서 쓸 수 있는 만큼으로 최대 높이를 맞춘다 */
+function syncSlashMenuViewport() {
+  var bar = dom.slashSuggestBar;
+  if (!bar || !bar.style) return;
+  if (bar.hidden) { bar.style.maxHeight = ''; return; }
+  var vv = (typeof window !== 'undefined' && window.visualViewport) || null;
+  var visTop = (vv && typeof vv.offsetTop === 'number') ? vv.offsetTop : 0;
+  var visH = (vv && typeof vv.height === 'number' && vv.height > 0) ? vv.height : ((typeof window !== 'undefined' && window.innerHeight) || 0);
+  if (!visH) { bar.style.maxHeight = ''; return; }
+  var visBottom = visTop + visH;
+  var anchorTop = visBottom;
+  var comp = null;
+  try { comp = (typeof document !== 'undefined' && document.getElementById) ? document.getElementById('composer') : null; } catch (e) { comp = null; }
+  if (comp && typeof comp.getBoundingClientRect === 'function') {
+    try { var r = comp.getBoundingClientRect(); if (r && isFinite(r.top) && r.top > 0) anchorTop = Math.min(anchorTop, r.top); } catch (e2) {}
+  }
+  var topBound = visTop;
+  if (dom.topbar && typeof dom.topbar.getBoundingClientRect === 'function') {
+    try { var tr = dom.topbar.getBoundingClientRect(); if (tr && isFinite(tr.bottom) && tr.bottom > visTop) topBound = Math.min(tr.bottom, visBottom); } catch (e3) {}
+  }
+  var avail = Math.floor(anchorTop - topBound - 6);
+  if (!isFinite(avail) || avail <= 0) { bar.style.maxHeight = ''; return; }
+  /* 화면 높이의 절반을 넘지 않게(데스크톱·키보드 없는 상태에서도 과하게 커지지 않게) */
+  var cap = Math.round(visH * 0.5);
+  var maxPx = Math.max(120, Math.min(avail, cap));
+  bar.style.maxHeight = maxPx + 'px';
 }
 
 function updateSlashSuggest(force) {
@@ -13013,9 +13183,16 @@ function updateSlashSuggest(force) {
   }
   var html = renderSlashSuggestHtml(info);
   if (!html) { hideSlashSuggest(); return false; }
+  var wasHidden = !!dom.slashSuggestBar.hidden;
+  /* v1.10.15: 메뉴를 열기 전(문서가 커지기 전) 본편 스크롤 위치를 기억해 둔다 */
+  if (wasHidden) rememberMainScroll('slash');
   state.slashSuggest = info;
   dom.slashSuggestBar.innerHTML = html;
   dom.slashSuggestBar.hidden = false;
+  /* v1.10.15: 키보드가 올라온 좁은 화면에서도 잘리지 않게 최대 높이를 가용 높이에 맞춘다 */
+  syncSlashMenuViewport();
+  /* v1.10.15: 메뉴 모양(높이)이 바뀌며 문서 높이가 줄어도 본편 스크롤이 그대로이도록 다시 맞춘다 */
+  restoreMainScroll();
   return true;
 }
 
@@ -13200,6 +13377,8 @@ function fillCustomShortcutForm(id) {
 function openCustomShortcutModal(editId) {
   if (!dom.customShortcutModal) return false;
   fillCustomShortcutForm(editId || 0);
+  /* v1.10.15: 모달을 열기 전 본편 스크롤 위치를 기억 (닫혔을 때 그대로 복원) */
+  rememberMainScroll('modal');
   dom.customShortcutModal.hidden = false;
   if (document.documentElement && document.documentElement.classList) {
     document.documentElement.classList.add('custom-shortcut-open');
@@ -13218,6 +13397,8 @@ function closeCustomShortcutModal() {
   }
   state.customShortcutEditingId = 0;
   try { if (document.activeElement && typeof document.activeElement.blur === 'function') document.activeElement.blur(); } catch (e) {}
+  /* v1.10.15: 모달을 닫으면 열기 전 본편 스크롤 위치로 되돌린다 */
+  restoreMainScroll();
 }
 
 async function onCustomShortcutSave() {
@@ -14515,6 +14696,8 @@ function openCommunityModal(id, opts) {
   }
   if (!opts.loading) state.communityError = '';
   renderCommunityModal();
+  /* v1.10.15: 모달을 열기 전 본편 스크롤 위치를 기억 (닫혔을 때 그대로 복원) */
+  rememberMainScroll('modal');
   if (dom.communityModal) dom.communityModal.hidden = false;
   if (document.documentElement && document.documentElement.classList) document.documentElement.classList.add('community-open');
   /* v1.9.5: 본편 2턴 이상 흘렀으면 시간차 새 반응을 백그라운드로 불러온다 */
@@ -14529,6 +14712,8 @@ function closeCommunityModal() {
   if (document.documentElement && document.documentElement.classList) document.documentElement.classList.remove('community-open');
   state.communityReplyTarget = null;
   state.communityFreshBadge = {};
+  /* v1.10.15: 모달을 닫으면 열기 전 본편 스크롤 위치로 되돌린다 */
+  restoreMainScroll();
   return true;
 }
 
@@ -18242,7 +18427,7 @@ function bindGlobalEvents() {
   if (dom.btnRoomClose) dom.btnRoomClose.addEventListener('click', closeRoomModal);
   if (dom.roomModal) dom.roomModal.addEventListener('click', function (ev) { if (ev.target === dom.roomModal) closeRoomModal(); });
   if (dom.roomBody) dom.roomBody.addEventListener('click', onRoomClick);
-  if (dom.btnOpenRoom) dom.btnOpenRoom.addEventListener('click', function () { closeSheet('settingsSheet'); openRoomModal(); });
+  /* v1.10.15: ☰ 설정의 중복 바로가기(내 방·아카이브·커뮤니티) 버튼 제거 — 각각 상단 바·입력 툴바에서 바로 연다 */
   if (dom.btnSpeakerPickerClose) dom.btnSpeakerPickerClose.addEventListener('click', closeSpeakerPicker);
   if (dom.speakerPicker) dom.speakerPicker.addEventListener('click', function (ev) { if (ev.target === dom.speakerPicker) closeSpeakerPicker(); });
   if (dom.speakerPickerBody) dom.speakerPickerBody.addEventListener('click', onSpeakerPickerClick);
@@ -18362,7 +18547,6 @@ function bindGlobalEvents() {
     dom.communityBody.addEventListener('keydown', onCommunityKeydown);
     dom.communityBody.addEventListener('change', onCommunityChange);
   }
-  if (dom.btnOpenCommunity) dom.btnOpenCommunity.addEventListener('click', function () { closeSheet('settingsSheet'); openCommunityModal(); });
   /* v1.9.5: 📋 /상태 팝업 모달 · 📖 본편 소문 연동 스위치 */
   if (dom.btnStatusClose) dom.btnStatusClose.addEventListener('click', closeStatusModal);
   if (dom.statusModal) dom.statusModal.addEventListener('click', function (ev) {
@@ -18408,7 +18592,6 @@ function bindGlobalEvents() {
   if (dom.ebookChapterSelect) dom.ebookChapterSelect.addEventListener('change', function () { scrollToEbookChapter(dom.ebookChapterSelect.value); });
   if (dom.ebookFontGroup) dom.ebookFontGroup.addEventListener('click', onEbookClick);
   if (dom.ebookBody) dom.ebookBody.addEventListener('click', onEbookClick);
-  if (dom.btnOpenArchive) dom.btnOpenArchive.addEventListener('click', function () { closeSheet('settingsSheet'); openArchive('album'); });
   if (dom.btnOpenEbook) dom.btnOpenEbook.addEventListener('click', function () { closeSheet('settingsSheet'); openEbook(); });
   dom.expandModal.addEventListener('click', function (ev) {
     /* v1.10.7: 큰 입력창(작성 중) — 배경 탭으로 닫지 않는다(접기·Escape로 초안을 지키며 닫기) */
@@ -18423,6 +18606,12 @@ function bindGlobalEvents() {
   if (typeof window !== 'undefined' && window.visualViewport) {
     window.visualViewport.addEventListener('resize', syncExpandViewport);
     window.visualViewport.addEventListener('scroll', syncExpandViewport);
+    /* v1.10.15: 키보드가 올라와 보이는 화면 높이가 바뀌면 `/` 메뉴 최대 높이도 다시 맞춘다 */
+    window.visualViewport.addEventListener('resize', syncSlashMenuViewport);
+    window.visualViewport.addEventListener('scroll', syncSlashMenuViewport);
+  }
+  if (typeof window !== 'undefined' && window.addEventListener) {
+    window.addEventListener('resize', syncSlashMenuViewport);
   }
   dom.btnSuggest.addEventListener('click', onSuggestClick);
   dom.input.addEventListener('input', function () { autoGrowInput(); updateSlashSuggest(); });
@@ -18916,6 +19105,16 @@ if (typeof globalThis !== 'undefined') {
     scheduleScrollBottomUpdate: scheduleScrollBottomUpdate,
     onScrollBottomClick: onScrollBottomClick,
     scrollToBottom: scrollToBottom,
+    /* v1.10.15: `/` 메뉴 컴팩트 정리 · 스크롤 튐 방지 (본편 스크롤 위치 기억·복원) */
+    MAIN_SCROLL_MEMO_TTL_MS: MAIN_SCROLL_MEMO_TTL_MS,
+    rememberMainScroll: rememberMainScroll,
+    restoreMainScroll: restoreMainScroll,
+    clearMainScrollMemo: clearMainScrollMemo,
+    isSoftKeyboardOpen: isSoftKeyboardOpen,
+    syncSlashMenuViewport: syncSlashMenuViewport,
+    getMainScrollMemo: function () {
+      return _mainScrollMemo ? { y: _mainScrollMemo.y, atBottom: _mainScrollMemo.atBottom, reason: _mainScrollMemo.reason, userMoved: _mainScrollMemo.userMoved, docH: _mainScrollMemo.docH } : null;
+    },
     /* v1.8.3: 전송·스트리밍 시작 후 하단 고정 보강 */
     BOTTOM_PIN_DELAY_MS: BOTTOM_PIN_DELAY_MS,
     scheduleBottomPin: scheduleBottomPin,

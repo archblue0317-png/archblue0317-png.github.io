@@ -16,7 +16,7 @@
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
   <title>스토리 스튜디오</title>
-  <link rel="stylesheet" href="style.css?v=52">
+  <link rel="stylesheet" href="style.css?v=53">
 </head>
 <body>
 <div id="app">
@@ -53,8 +53,8 @@
     <!-- 💡 추천 대답 3개 (온디맨드) -->
     <div id="suggestBar" class="suggest-bar" hidden></div>
 
-    <!-- v1.9.0: / 슬래시 명령 자동완성 바 (/속마음일기 · /이벤트 · /상태) -->
-    <div id="slashSuggestBar" class="slash-suggest-bar" hidden role="listbox" aria-label="슬래시 명령"></div>
+    <!-- v1.9.0: / 슬래시 명령 자동완성 바 (/속마음일기 · /이벤트 · /상태) · v1.10.15: 컴팩트 2열 메뉴(.slash-menu) -->
+    <div id="slashSuggestBar" class="slash-suggest-bar slash-menu" hidden role="listbox" aria-label="슬래시 명령"></div>
 
     <!-- 입력창: 1겹 플랫 · 2단 구조(v1.3.9: 위 버튼 툴바, 아래 입력칸 — iOS 키보드 보조 바 위로 툴바가 가려지지 않게 / v1.3.10: 2줄 기본 높이 + 하단 여백 확대) -->
     <footer id="composer">
@@ -63,7 +63,7 @@
           <div class="toolbar-left">
             <button id="btnExpandInput" class="mini-btn expand-btn" type="button" title="넓게 쓰기" aria-label="넓게 쓰기">⤢</button>
             <button id="btnAction" class="mini-btn" type="button" title="행동·심리를 *별표*로 감싸기">*행동*</button>
-            <button id="btnSlashTool" class="mini-btn slash-tool-btn" type="button" title="단축어 / 입력 (/속마음일기 · /이벤트 · /커뮤니티 · 내 상황)" aria-label="단축어 / 입력">/</button>
+            <button id="btnSlashTool" class="mini-btn slash-tool-btn" type="button" title="단축어 / 입력 (/속마음일기 · /이벤트 · /상태 · 내 상황)" aria-label="단축어 / 입력">/</button>
             <button id="btnViewMode" class="mini-btn view-mode-btn" type="button" title="지금: 소설형 — 눌러서 채팅·나레이션형으로" aria-label="보기 스타일 전환" aria-pressed="false">📖</button>
             <button id="btnCommunityTool" class="mini-btn community-tool-btn" type="button" title="대나무숲 · 익명 커뮤니티 열기" aria-label="대나무숲 · 익명 커뮤니티 열기" aria-haspopup="dialog">🦉</button>
           </div>
@@ -566,16 +566,14 @@
       </div>
     </details>
 
+    <!-- v1.10.15: 중복 바로가기 정리 — 아카이브(🖼️)·내 방(🛏️)은 상단 바, 익명 게시판(🦉)은 입력 툴바에서 바로 연다. 설정에는 여기서만 여는 전자책만 둔다. -->
     <details>
-      <summary>🖼️ 아카이브 · 전자책</summary>
+      <summary>📖 전자책으로 읽기</summary>
       <div class="sec-body">
         <div class="btn-col">
-          <button id="btnOpenArchive" class="btn" type="button">🖼️ 장면 앨범 · 스토리 회고 열기</button>
-          <button id="btnOpenRoom" class="btn" type="button">🛏️ 내 방 열기 (아지트 · 추억 소품)</button>
           <button id="btnOpenEbook" class="btn" type="button">📖 전자책으로 읽기</button>
-          <button id="btnOpenCommunity" class="btn" type="button">🗣️ 익명 커뮤니티 열기 (지난 게시판 글)</button>
         </div>
-        <p class="hint">그린 장면 그림과 기억(연대기·요약·사건)을 한눈에 되돌아보고, 대화를 소설책처럼 읽거나 HTML·텍스트 파일로 저장해요. 🗣️ 익명 커뮤니티에서 이 세계의 익명 게시판 글을 다시 볼 수 있어요.</p>
+        <p class="hint">대화를 소설책처럼 읽거나 HTML·텍스트·EPUB 파일로 저장해요. 장면 앨범은 상단 바 🖼️, 내 방은 🛏️, 익명 게시판은 입력창 툴바 🦉 버튼으로 바로 열 수 있어요.</p>
       </div>
     </details>
 
@@ -588,10 +586,10 @@
     <div class="reload-section">
       <button id="btnForceReload" class="btn" type="button">🔄 최신 버전 새로고침</button>
       <p class="hint reload-hint">업데이트가 있을 때 눌러 주세요. 홈 화면 아이콘을 지우지 않아도 서버의 최신 버전을 다시 불러오고, 대화·기억·API 키는 그대로 남아 있어요.</p>
-      <p id="appVersion" class="hint version-caption">버전 v1.10.14</p>
+      <p id="appVersion" class="hint version-caption">버전 v1.10.15</p>
     </div>
 
-    <p class="hint app-info">스토리 스튜디오 v1.10.14 · 정적 GitHub Pages · 외부 CDN 없음<br>API 키·대화·기억은 이 브라우저의 IndexedDB에만 저장됩니다.</p>
+    <p class="hint app-info">스토리 스튜디오 v1.10.15 · 정적 GitHub Pages · 외부 CDN 없음<br>API 키·대화·기억은 이 브라우저의 IndexedDB에만 저장됩니다.</p>
   </div>
 </section>
 
@@ -710,6 +708,6 @@
 
 <div id="toastWrap" aria-live="polite"></div>
 
-<script src="app.js?v=66"></script>
+<script src="app.js?v=67"></script>
 </body>
 </html>

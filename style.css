@@ -5653,3 +5653,55 @@ html.custom-shortcut-open, html.custom-shortcut-open body { overflow: hidden; }
   font-size: 11.5px;
   padding: 2px 2px 0;
 }
+
+/* ============================================================
+   v1.10.15 — 🧹 `/` 슬래시 메뉴 컴팩트 정리 · 스크롤 튐(체이닝) 방지
+   ============================================================ */
+/* v1.10.15: `/` 메뉴 내부 스크롤이 본편(문서)으로 이어지지 않게 — iOS 스크롤 체이닝 차단 */
+.slash-menu,
+.slash-suggest-bar {
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+}
+/* v1.10.15: 남은 기본 단축어 3개(/속마음일기 · /이벤트 · /상태)를 2열 그리드 + 슬림 행으로 —
+   아이폰 키보드가 올라와 좁아진 화면에서도 스크롤 없이 한눈에 들어온다 */
+.slash-menu .slash-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+.slash-menu .slash-item {
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 10px;
+  min-height: 0;
+}
+.slash-menu .slash-item-icon { font-size: 15px; }
+.slash-menu .slash-item-text { gap: 1px; }
+.slash-menu .slash-item-text b { font-size: 12.5px; line-height: 1.2; white-space: nowrap; }
+.slash-menu .slash-item-text small {
+  font-size: 10px;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.slash-menu .slash-head { padding: 0 2px 4px; }
+.slash-menu .slash-add-btn { padding: 2px 8px; font-size: 10.5px; }
+.slash-menu .slash-chip { font-size: 11.5px; padding: 6px 9px; }
+.slash-menu .slash-event-chip { padding: 6px 8px; }
+.slash-menu .slash-event-chip small { font-size: 10px; }
+.slash-menu .slash-custom-head { margin-top: 5px; }
+.slash-menu .slash-custom-chips { gap: 5px; }
+.slash-menu .slash-custom-chip { padding: 5px 8px; gap: 1px; border-radius: 10px; }
+.slash-menu .slash-custom-top { font-size: 12px; line-height: 1.25; }
+.slash-menu .slash-custom-chip small {
+  font-size: 9.5px;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.slash-menu .slash-force-note { margin-bottom: 5px; padding: 4px 9px; }
