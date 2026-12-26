@@ -2025,6 +2025,42 @@ details.mem-details.resolved-drawer > summary .count {
 }
 .toast.error { border-color: var(--danger); color: var(--danger); }
 .toast.ok { border-color: var(--ok); }
+/* v1.10.4: 지속형(sticky) 오류 알림 — ✕를 누를 때까지 남는다 */
+.toast.sticky {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  max-width: 560px;
+  padding: 10px 10px 10px 14px;
+  text-align: left;
+  pointer-events: auto;
+}
+.toast.sticky .toast-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.toast-close {
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  margin: 0;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  line-height: 1;
+  color: inherit;
+  background: transparent;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  opacity: 0.75;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.toast-close:active { opacity: 1; transform: scale(0.96); }
 @keyframes toastIn {
   from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: none; }

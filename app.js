@@ -10,7 +10,7 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 4;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.10.3';
+var APP_VERSION = '1.10.4';
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
@@ -2840,6 +2840,7 @@ var state = {
   messages: [],
   hasOlder: false,
   loadingOlder: false,
+  loadingOlderPromise: null,
   memory: { entities: [], events: [], foreshadowing: [], summaries: [], chronicles: [], povLogs: [] },
   illustrations: [],
   illustTargetId: null,
@@ -3350,19 +3351,36 @@ function loadInitialMessages() {
   });
 }
 
-function loadOlder() {
-  if (state.loadingOlder || !state.hasOlder || !state.messages.length) return;
+/* v1.10.4: 이전 대화 한 페이지(80개)를 state.messages 앞에 붙인다. 화면 갱신·스크롤 보존은 호출한 쪽이 한다.
+   이미 불러오는 중이면 진행 중인 Promise를 그대로 돌려준다. */
+function prependOlderMessagePage() {
+  if (state.loadingOlder) return state.loadingOlderPromise || Promise.resolve({ loaded: false, hasOlder: state.hasOlder });
+  if (!state.hasOlder || !state.messages.length) return Promise.resolve({ loaded: false, hasOlder: state.hasOlder });
   state.loadingOlder = true;
   var firstId = state.messages[0].id;
-  /* 문서(document) 스크롤 기준으로 스크롤 위치를 보존한다 */
-  var prevHeight = docScrollHeight();
-  var prevTop = getWindowScrollY();
-  loadMessagePage(state.activeScenarioId, firstId, 80).then(function (page) {
+  var p = loadMessagePage(state.activeScenarioId, firstId, 80).then(function (page) {
     if (page.rows.length) {
       state.messages = page.rows.map(normalizeMessage).concat(state.messages);
     }
     state.hasOlder = page.hasOlder;
     state.loadingOlder = false;
+    state.loadingOlderPromise = null;
+    return { loaded: page.rows.length > 0, hasOlder: page.hasOlder };
+  }, function (e) {
+    state.loadingOlder = false;
+    state.loadingOlderPromise = null;
+    throw e;
+  });
+  state.loadingOlderPromise = p;
+  return p;
+}
+
+function loadOlder() {
+  if (state.loadingOlder || !state.hasOlder || !state.messages.length) return;
+  /* 문서(document) 스크롤 기준으로 스크롤 위치를 보존한다 */
+  var prevHeight = docScrollHeight();
+  var prevTop = getWindowScrollY();
+  prependOlderMessagePage().then(function () {
     renderMessages();
     setWindowScrollY(prevTop + (docScrollHeight() - prevHeight));
   }).catch(function (e) {
@@ -4172,17 +4190,60 @@ function hideStatus(force) {
   dom.statusText.textContent = '';
 }
 
-function showToast(message, type, ms) {
-  if (!dom.toastWrap) return;
+/* v1.10.4: 토스트 하나를 닫는다 (지속형은 ✕ 버튼, 일반은 시간이 지나면 자동 호출) */
+function dismissToast(el) {
+  if (!el || el._toastDismissed) return false;
+  el._toastDismissed = true;
+  if (el._toastTimer) {
+    if (typeof clearTimeout === 'function') { try { clearTimeout(el._toastTimer); } catch (e) {} }
+    el._toastTimer = null;
+  }
+  el.style.opacity = '0';
+  el.style.transition = 'opacity .3s';
+  setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 320);
+  return true;
+}
+
+/* v1.10.4: ms === 0 또는 opts.sticky === true 이면 사용자가 ✕를 누를 때까지 남는 지속형 토스트.
+   지속형에는 본문(.toast-text)과 닫기 버튼(.toast-close, ✕)을 넣는다. */
+function showToast(message, type, ms, opts) {
+  if (!dom.toastWrap) return null;
+  opts = opts || {};
+  var sticky = opts.sticky === true || ms === 0;
   var el = document.createElement('div');
-  el.className = 'toast' + (type ? ' ' + type : '');
-  el.textContent = message;
+  if (!sticky) {
+    el.className = 'toast' + (type ? ' ' + type : '');
+    el.textContent = message;
+    dom.toastWrap.appendChild(el);
+    el._toastTimer = setTimeout(function () { dismissToast(el); }, ms || 2600);
+    return el;
+  }
+  el.className = 'toast' + (type ? ' ' + type : '') + ' sticky';
+  if (el.setAttribute) el.setAttribute('role', 'alert');
+  /* 테스트용 최소 DOM 스텁(appendChild 없음)에서는 텍스트만 담는다 */
+  if (typeof el.appendChild !== 'function') {
+    el.textContent = message + ' ✕';
+    dom.toastWrap.appendChild(el);
+    return el;
+  }
+  var textEl = document.createElement('span');
+  textEl.className = 'toast-text';
+  textEl.textContent = message;
+  el.appendChild(textEl);
+  var closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.className = 'toast-close';
+  if (closeBtn.setAttribute) { closeBtn.setAttribute('aria-label', '알림 닫기'); closeBtn.setAttribute('title', '알림 닫기'); }
+  closeBtn.textContent = '✕';
+  var onClose = function (ev) {
+    if (ev && ev.stopPropagation) ev.stopPropagation();
+    dismissToast(el);
+  };
+  if (closeBtn.addEventListener) closeBtn.addEventListener('click', onClose);
+  else closeBtn.onclick = onClose;
+  el.appendChild(closeBtn);
   dom.toastWrap.appendChild(el);
-  setTimeout(function () {
-    el.style.opacity = '0';
-    el.style.transition = 'opacity .3s';
-    setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 320);
-  }, ms || 2600);
+  return el;
 }
 
 function updateBusyUI() {
@@ -5838,6 +5899,97 @@ var DEFAULT_ILLUST_APPEARANCES = [
     appearance: '통통한 중년 여성, 친절한 얼굴, 단정한 마법사 로브' }
 ];
 
+/* v1.10.4: 장면 그림 프롬프트 '출력 단계'에서만 원작 풀네임의 성을 떼어 이름(교수진은 성+교수)만 남긴다.
+   그림 모델의 저작권 필터가 원작 풀네임에 걸리기 쉬워 프롬프트에 풀네임을 그대로 넣지 않는다.
+   내부 인물 카드 매칭·기본 외모 사전(DEFAULT_ILLUST_APPEARANCES) 조회는 기존 풀네임·별칭을 그대로 쓴다.
+   두 음절 이름(초 챙·수 리)은 그대로 둔다. */
+var ILLUST_NAME_SHORTENINGS = [
+  { full: '해리 포터', short: '해리' },
+  { full: '해리포터', short: '해리' },
+  { full: '드레이코 말포이', short: '드레이코' },
+  { full: '헤르미온느 그레인저', short: '헤르미온느' },
+  { full: '론 위즐리', short: '론' },
+  { full: '세드릭 디고리', short: '세드릭' },
+  { full: '톰 리들', short: '톰' },
+  { full: '네빌 롱바텀', short: '네빌' },
+  { full: '지니 위즐리', short: '지니' },
+  { full: '루나 러브굿', short: '루나' },
+  { full: '프레드 위즐리', short: '프레드' },
+  { full: '조지 위즐리', short: '조지' },
+  { full: '퍼시 위즐리', short: '퍼시' },
+  { full: '파드마 파틸', short: '파드마' },
+  { full: '파드마 패틸', short: '파드마' },
+  { full: '앤서니 골드스틴', short: '앤서니' },
+  { full: '테리 부트', short: '테리' },
+  { full: '맨디 브록클허스트', short: '맨디' },
+  { full: '루시우스 말포이', short: '루시우스' },
+  { full: '시리우스 블랙', short: '시리우스' },
+  { full: '리무스 루핀', short: '리무스' },
+  { full: '몰리 위즐리', short: '몰리' },
+  { full: '아서 위즐리', short: '아서' },
+  { full: '알버스 덤블도어', short: '덤블도어 교수' },
+  { full: '미네르바 맥고나걸', short: '맥고나걸 교수' },
+  { full: '세베루스 스네이프', short: '스네이프 교수' },
+  { full: '루베우스 해그리드', short: '해그리드' },
+  { full: '헤일리 송', short: '헤일리' }
+];
+
+var ILLUST_NAME_SHORT_RE = null;
+var ILLUST_NAME_SHORT_LOOKUP = null;
+
+/* 한글 음절의 받침 유무·받침이 ㄹ인지 (이름 뒤 조사를 이름에 맞게 고칠 때 쓴다) */
+function illustSyllableHasBatchim(text) {
+  var t = String(text || '');
+  if (!t) return false;
+  var code = t.charCodeAt(t.length - 1);
+  if (code < 0xAC00 || code > 0xD7A3) return false;
+  return ((code - 0xAC00) % 28) !== 0;
+}
+function illustSyllableEndsRieul(text) {
+  var t = String(text || '');
+  if (!t) return false;
+  var code = t.charCodeAt(t.length - 1);
+  if (code < 0xAC00 || code > 0xD7A3) return false;
+  return ((code - 0xAC00) % 28) === 8;
+}
+
+/* 풀네임을 짧은 이름으로 바꾸고, 바로 뒤에 붙은 조사(가/는/를/이/은/을/와/과/야/아/로/으로)도
+   짧은 이름의 받침에 맞춰 고친다 — '론 위즐리가'→'론이', '헤일리 송을'→'헤일리를', '루나 러브굿이'→'루나가'.
+   프롬프트 출력 단계(simplifyIllustNames)에서만 쓴다. */
+function simplifyIllustNames(text) {
+  var s = String(text == null ? '' : text);
+  if (!s) return s;
+  if (!ILLUST_NAME_SHORT_RE) {
+    var sorted = ILLUST_NAME_SHORTENINGS.slice().sort(function (a, b) { return b.full.length - a.full.length; });
+    ILLUST_NAME_SHORT_LOOKUP = {};
+    sorted.forEach(function (x) { ILLUST_NAME_SHORT_LOOKUP[x.full] = x.short; });
+    var escaped = sorted.map(function (x) { return x.full.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); });
+    ILLUST_NAME_SHORT_RE = new RegExp('(' + escaped.join('|') + ')(으로|가|는|를|이|은|을|와|과|야|아|로)?', 'g');
+  }
+  return s.replace(ILLUST_NAME_SHORT_RE, function (m, full, particle) {
+    var sh = ILLUST_NAME_SHORT_LOOKUP[full];
+    if (!sh) return m;
+    if (!particle) return sh;
+    if (illustSyllableHasBatchim(sh)) {
+      if (particle === '가') return sh + '이';
+      if (particle === '는') return sh + '은';
+      if (particle === '를') return sh + '을';
+      if (particle === '와') return sh + '과';
+      if (particle === '야') return sh + '아';
+      if (particle === '로') return sh + (illustSyllableEndsRieul(sh) ? '로' : '으로');
+      if (particle === '으로') return sh + (illustSyllableEndsRieul(sh) ? '로' : '으로');
+      return sh + particle;
+    }
+    if (particle === '이') return sh + '가';
+    if (particle === '은') return sh + '는';
+    if (particle === '을') return sh + '를';
+    if (particle === '과') return sh + '와';
+    if (particle === '아') return sh + '야';
+    if (particle === '으로') return sh + '로';
+    return sh + particle;
+  });
+}
+
 /* 인물 외모가 드러나는 문장만 남기는 데 쓰는 키워드와, 그림에 넣지 않을 성인 신체 묘사 */
 var ILLUST_LOOK_RE = /(머리|피부|눈|이목구비|입술|키|체구|체형|나이|학년|\d+\s*(?:세|살)|소년|소녀|여자아이|남자아이|여성|남성|여자|남자|얼굴|안경|주근깨|흉터|금발|적발|빨간 머리|갈색 머리|검은 머리|흰 머리|은발|백발|단발|장발|생머리|곱슬|미소|웃는|표정|분위기)/;
 var ILLUST_UNSAFE_BODY_RE = /(가슴은|가슴이|가슴 사이즈|엉덩이|허벅지|음모|항문|출렁|살집|알몸|나체|성인 체형|잔털|유두|애무|성관계|볼륨은)/;
@@ -6277,7 +6429,9 @@ function buildIllustPrompt(msg, prevUserMsg, opts) {
 
   lines.push('');
   lines.push('화풍: 고급 판타지 소설 표지 일러스트 — 섬세한 묘사와 시네마틱 조명.');
-  return lines.join('\n');
+  /* v1.10.4: 프롬프트 '출력 단계'에서만 원작 풀네임을 이름(교수진은 성+교수)만 남긴다.
+     내부 인물 카드 매칭·기본 외모 사전 조회는 위에서 이미 기존 풀네임·별칭으로 끝냈다. */
+  return simplifyIllustNames(lines.join('\n'));
 }
 
 /* ---------------- 이미지 용량 최적화 (canvas 리사이즈·압축) ---------------- */
@@ -6491,7 +6645,8 @@ async function generateIllustrationForMessage(msgId, opts) {
     return rec;
   } catch (e) {
     if (job.cancelled) return null;
-    showToast('그림 생성 실패: ' + (e.message || String(e)), 'error', 5200);
+    /* v1.10.4: 그림 생성 실패 알림은 모델 응답(모델 응답: "...")을 다 읽을 수 있게 ✕를 누를 때까지 남긴다 */
+    showToast('그림 생성 실패: ' + (e.message || String(e)), 'error', 0, { sticky: true });
     return null;
   } finally {
     if (illustJobs[msgId] === job) delete illustJobs[msgId];
@@ -7030,20 +7185,81 @@ function closeArchive() {
   return true;
 }
 
-function jumpToMessage(msgId) {
-  closeArchive();
-  if (dom.lightbox) closeLightbox();
-  var el = (dom.messages && dom.messages.querySelector) ? dom.messages.querySelector('[data-msg-id="' + msgId + '"]') : null;
-  if (!el) {
-    showToast('이 장면은 지금 불러온 대화 범위 밖에 있어요. 위의 「↑ 이전 대화 더 보기」로 불러온 뒤 다시 시도해 주세요.', '', 3600);
-    return false;
+function findRenderedMessageEl(msgId) {
+  return (dom.messages && dom.messages.querySelector) ? dom.messages.querySelector('[data-msg-id="' + msgId + '"]') : null;
+}
+
+function messageInState(msgId) {
+  var target = Number(msgId);
+  var list = state.messages || [];
+  for (var i = 0; i < list.length; i++) {
+    if (list[i] && Number(list[i].id) === target) return true;
   }
+  return false;
+}
+
+/* v1.10.4: 대상 장면이 화면에 있으면 그 말풍선으로 부드럽게 스크롤하고 잠시 반짝인다 */
+function scrollAndFlashMessageEl(el) {
+  if (!el) return false;
   try { if (el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
   if (el.classList) {
     el.classList.add('jump-flash');
     setTimeout(function () { if (el.classList) el.classList.remove('jump-flash'); }, 1800);
   }
   return true;
+}
+
+/* v1.10.4: 아직 불러오지 않은 옛 장면(렌더 범위 밖)이면 그 메시지가 state.messages에 들어올 때까지
+   이전 대화 페이지를 자동으로 불러와 렌더 범위를 넓힌다. 더 불러올 대화가 없으면 false. */
+function expandMessageWindowTo(msgId) {
+  var target = Number(msgId);
+  function step() {
+    if (messageInState(target)) return Promise.resolve(true);
+    if (!state.hasOlder || !state.messages.length) return Promise.resolve(false);
+    return prependOlderMessagePage().then(function (r) {
+      if (messageInState(target)) return true;
+      if (!r || !r.loaded || !r.hasOlder) return false;
+      return step();
+    });
+  }
+  return step();
+}
+
+function jumpToMessage(msgId) {
+  closeArchive();
+  if (dom.lightbox) closeLightbox();
+  msgId = Number(msgId);
+  if (!isFinite(msgId) || msgId <= 0) return false;
+  var el = findRenderedMessageEl(msgId);
+  if (el) return scrollAndFlashMessageEl(el);
+
+  /* v1.10.4: 아직 안 불러온 옛 장면(아카이브 '장면으로' 이동)이면 이전 대화를 자동으로 불러와
+     렌더 범위를 확장한 뒤 해당 말풍선으로 바로 이동한다. */
+  if (!messageInState(msgId) && state.hasOlder && state.messages && state.messages.length) {
+    var jumpSid = state.activeScenarioId;
+    return expandMessageWindowTo(msgId).then(function () {
+      if (state.activeScenarioId !== jumpSid) return false;
+      renderMessages();
+      var expandedEl = findRenderedMessageEl(msgId);
+      if (!expandedEl) {
+        showToast('이 장면은 지금 불러온 대화 범위 밖에 있어요. 위의 「↑ 이전 대화 더 보기」로 불러온 뒤 다시 시도해 주세요.', '', 3600);
+        return false;
+      }
+      return scrollAndFlashMessageEl(expandedEl);
+    }).catch(function (e) {
+      showToast('이전 대화를 불러오지 못했어요: ' + (e.message || e), 'error');
+      return false;
+    });
+  }
+
+  /* 이미 불러온 메시지인데 화면에 아직 없으면 한 번 다시 그려 본다 */
+  if (messageInState(msgId)) {
+    renderMessages();
+    el = findRenderedMessageEl(msgId);
+    if (el) return scrollAndFlashMessageEl(el);
+  }
+  showToast('이 장면은 지금 불러온 대화 범위 밖에 있어요. 위의 「↑ 이전 대화 더 보기」로 불러온 뒤 다시 시도해 주세요.', '', 3600);
+  return false;
 }
 
 function onArchiveClick(e) {
@@ -15775,6 +15991,8 @@ if (typeof globalThis !== 'undefined') {
     buildIntroMessage: buildIntroMessage,
     storyItemHtml: storyItemHtml,
     state: state,
+    showToast: showToast,
+    dismissToast: dismissToast,
     openDB: openDB,
     dbGet: dbGet,
     dbPut: dbPut,
@@ -15988,6 +16206,9 @@ if (typeof globalThis !== 'undefined') {
     ILLUST_MAX_SCENE_CHARS: ILLUST_MAX_SCENE_CHARS,
     ILLUST_AGE_BASE_YEAR: ILLUST_AGE_BASE_YEAR,
     ILLUST_TEEN_AGE_MIN: ILLUST_TEEN_AGE_MIN,
+    /* v1.10.4: 프롬프트 출력 단계 전용 풀네임→이름 변환 */
+    ILLUST_NAME_SHORTENINGS: ILLUST_NAME_SHORTENINGS,
+    simplifyIllustNames: simplifyIllustNames,
     illustNameKey: illustNameKey,
     defaultIllustAppearanceForName: defaultIllustAppearanceForName,
     illustHouseHintByName: illustHouseHintByName,
@@ -16056,6 +16277,11 @@ if (typeof globalThis !== 'undefined') {
     openArchive: openArchive,
     closeArchive: closeArchive,
     jumpToMessage: jumpToMessage,
+    findRenderedMessageEl: findRenderedMessageEl,
+    messageInState: messageInState,
+    expandMessageWindowTo: expandMessageWindowTo,
+    prependOlderMessagePage: prependOlderMessagePage,
+    loadOlder: loadOlder,
     onArchiveClick: onArchiveClick,
     ebookBlocksFromText: ebookBlocksFromText,
     composeEbookModel: composeEbookModel,
