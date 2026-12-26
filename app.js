@@ -10,7 +10,7 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 4;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.10.2';
+var APP_VERSION = '1.10.3';
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
@@ -5768,13 +5768,83 @@ var HOUSE_HINTS = [
   { name: '후플푸프', en: 'Hufflepuff', aliases: ['후플푸프', 'Hufflepuff'], colorsEn: 'yellow and black', colorsKo: '노랑·검정' }
 ];
 
+/* v1.10.3: 호그와트 주요 인물 기본 외모 사전.
+   인물 카드(traits)에 외모가 없거나 일부만 있을 때 장면 그림 프롬프트의 외모·기숙사 색을 채워 준다.
+   baseAge 는 1991~92 학년도(1991년 9월 시작) 기준 나이 — 작중 날짜가 흐르면 경과 학년도만큼 더해진다.
+   adult: true 인 성인 인물은 house 가 비어 있고 학생 나이 그룹에서 분리된다. */
+var ILLUST_MAX_SCENE_CHARS = 10;
+var ILLUST_AGE_BASE_YEAR = 1991;
+var ILLUST_TEEN_AGE_MIN = 14;
+var DEFAULT_ILLUST_APPEARANCES = [
+  { key: 'harry', name: '해리 포터', aliases: ['해리 포터', '해리포터', '해리'], house: '그리핀도르', baseAge: 11,
+    appearance: '둥근 안경, 흐트러진 검은 머리, 초록 눈, 이마의 번개 모양 흉터, 백인 소년' },
+  { key: 'ron', name: '론 위즐리', aliases: ['론 위즐리', '론'], house: '그리핀도르', baseAge: 11,
+    appearance: '선명한 빨간 머리, 주근깨, 파란 눈, 마른 체형' },
+  { key: 'hermione', name: '헤르미온느 그레인저', aliases: ['헤르미온느 그레인저', '헤르미온느'], house: '그리핀도르', baseAge: 11,
+    appearance: '풍성하고 부스스한 갈색 웨이브 머리, 갈색 눈, 또렷한 이목구비' },
+  { key: 'draco', name: '드레이코 말포이', aliases: ['드레이코 말포이', '드레이코'], house: '슬리데린', baseAge: 11,
+    appearance: '백금발 단정한 머리, 창백한 피부, 회색 눈, 날카로운 인상' },
+  { key: 'cedric', name: '세드릭 디고리', aliases: ['세드릭 디고리', '세드릭'], house: '후플푸프', baseAge: 13,
+    appearance: '단정한 갈색 머리, 회색 눈, 훤칠한 키의 백인 소년' },
+  { key: 'tom', name: '톰 리들', aliases: ['톰 리들'], house: '슬리데린', baseAge: 11,
+    appearance: '단정한 검은 머리, 창백한 피부, 짙은 눈, 또렷한 이목구비' },
+  { key: 'neville', name: '네빌 롱바텀', aliases: ['네빌 롱바텀', '네빌'], house: '그리핀도르', baseAge: 11,
+    appearance: '둥글고 통통한 얼굴, 갈색 머리, 부드러운 눈' },
+  { key: 'ginny', name: '지니 위즐리', aliases: ['지니 위즐리', '지니'], house: '그리핀도르', baseAge: 10,
+    appearance: '긴 빨간 머리, 갈색 눈, 주근깨, 작은 체구' },
+  { key: 'luna', name: '루나 러브굿', aliases: ['루나 러브굿', '루나'], house: '래번클로', baseAge: 10,
+    appearance: '길고 더부룩한 금발 머리, 연한 회색 눈, 몽환적인 표정' },
+  { key: 'cho', name: '초 챙', aliases: ['초 챙'], house: '래번클로', baseAge: 11,
+    appearance: '검은 머리, 갈색 눈, 또렷한 이목구비' },
+  { key: 'suli', name: '수 리', aliases: ['수 리'], house: '래번클로', baseAge: 11,
+    appearance: '검은 올림머리, 갈색 눈, 작은 키' },
+  { key: 'anthony', name: '앤서니 골드스틴', aliases: ['앤서니 골드스틴', '앤서니'], house: '래번클로', baseAge: 11,
+    appearance: '갈색 머리, 갈색 눈, 단정한 인상' },
+  { key: 'terry', name: '테리 부트', aliases: ['테리 부트', '테리'], house: '래번클로', baseAge: 11,
+    appearance: '짧은 갈색 머리, 밝은 눈' },
+  { key: 'mandy', name: '맨디 브록클허스트', aliases: ['맨디 브록클허스트', '맨디'], house: '래번클로', baseAge: 11,
+    appearance: '금발 머리, 파란 눈' },
+  { key: 'padma', name: '파드마 파틸', aliases: ['파드마 파틸', '파드마 패틸', '파드마', '파틸', '패틸'], house: '래번클로', baseAge: 11,
+    appearance: '짙은 갈색 피부, 길고 검은 머리, 짙은 눈' },
+  { key: 'fred', name: '프레드 위즐리', aliases: ['프레드 위즐리', '프레드'], house: '그리핀도르', baseAge: 13,
+    appearance: '빨간 머리, 주근깨, 장난기 어린 표정' },
+  { key: 'george', name: '조지 위즐리', aliases: ['조지 위즐리', '조지'], house: '그리핀도르', baseAge: 13,
+    appearance: '빨간 머리, 주근깨, 장난기 어린 표정' },
+  { key: 'percy', name: '퍼시 위즐리', aliases: ['퍼시 위즐리', '퍼시'], house: '그리핀도르', baseAge: 15,
+    appearance: '빨간 머리, 주근깨, 단정한 안경' },
+  { key: 'dumbledore', name: '알버스 덤블도어', aliases: ['알버스 덤블도어', '덤블도어'], adult: true,
+    appearance: '긴 은발과 허리까지 내려오는 은빛 수염, 반달 모양 안경, 빛나는 푸른 눈의 노인' },
+  { key: 'mcgonagall', name: '미네르바 맥고나걸', aliases: ['미네르바 맥고나걸', '맥고나걸', '맥고나겔'], adult: true,
+    appearance: '단정하게 묶은 검은 머리(회색 섞임), 날카로운 눈, 각진 얼굴, 엄격한 인상의 성인 여성' },
+  { key: 'snape', name: '세베루스 스네이프', aliases: ['세베루스 스네이프', '스네이프'], adult: true,
+    appearance: '윤기 없는 검은 장발, 창백한 피부, 매부리코, 검은 눈, 마른 성인 남성' },
+  { key: 'hagrid', name: '루베우스 해그리드', aliases: ['루베우스 해그리드', '해그리드'], adult: true,
+    appearance: '거대한 체구, 덥수룩한 검은 머리와 수염, 온순한 눈의 성인 남성' },
+  { key: 'pince', name: '핀스 부인', aliases: ['핀스 부인', '핀스'], adult: true,
+    appearance: '회색 머리, 얇은 입술, 날카로운 눈, 단정한 검은 로브의 성인 여성' },
+  { key: 'lucius', name: '루시우스 말포이', aliases: ['루시우스 말포이', '루시우스'], adult: true,
+    appearance: '길고 매끄러운 백금발, 창백한 피부, 차가운 회색 눈, 키 크고 건장한 성인 남성' },
+  { key: 'molly', name: '몰리 위즐리', aliases: ['몰리 위즐리', '몰리'], adult: true,
+    appearance: '빨간 머리, 통통한 체구, 따뜻한 얼굴의 중년 여성' },
+  { key: 'arthur', name: '아서 위즐리', aliases: ['아서 위즐리'], adult: true,
+    appearance: '마른 체구, 갈색 머리, 온화한 눈의 중년 남성' },
+  { key: 'sirius', name: '시리우스 블랙', aliases: ['시리우스 블랙', '시리우스'], adult: true,
+    appearance: '긴 검은 머리, 창백한 피부, 회색 눈, 잘생긴 성인 남성' },
+  { key: 'lupin', name: '리무스 루핀', aliases: ['리무스 루핀', '리무스', '루핀'], adult: true,
+    appearance: '연한 갈색 머리, 창백한 피부, 다정한 눈의 성인 남성' },
+  { key: 'ollivander', name: '올리밴더', aliases: ['올리밴더', '올리밴더스'], adult: true,
+    appearance: '키 크고 마른 노인, 창백한 눈, 긴 은발의 성인 남성' },
+  { key: 'malkin', name: '마담 말킨', aliases: ['마담 말킨'], adult: true,
+    appearance: '통통한 중년 여성, 친절한 얼굴, 단정한 마법사 로브' }
+];
+
 /* 인물 외모가 드러나는 문장만 남기는 데 쓰는 키워드와, 그림에 넣지 않을 성인 신체 묘사 */
 var ILLUST_LOOK_RE = /(머리|피부|눈|이목구비|입술|키|체구|체형|나이|학년|\d+\s*(?:세|살)|소년|소녀|여자아이|남자아이|여성|남성|여자|남자|얼굴|안경|주근깨|흉터|금발|적발|빨간 머리|갈색 머리|검은 머리|흰 머리|은발|백발|단발|장발|생머리|곱슬|미소|웃는|표정|분위기)/;
 var ILLUST_UNSAFE_BODY_RE = /(가슴은|가슴이|가슴 사이즈|엉덩이|허벅지|음모|항문|출렁|살집|알몸|나체|성인 체형|잔털|유두|애무|성관계|볼륨은)/;
 /* v1.4.1: 아동 캐릭터의 그림 프롬프트에서는 성인 시절의 신체 치수·성인 표현 문장을 더 걸러 낸다 */
 var ILLUST_ADULT_SIZE_RE = /(성인|어른|원래\s*만|\d{2,3}\s*cm|\d\s*kg)/;
 /* v1.10.2: 그림에 쓸모없는 비시각 정보(생일·성격·취미·가족·목표 등)는 장면 그림 프롬프트에서 뺀다 */
-var ILLUST_NONVISUAL_RE = /(생일|별자리|혈액형|MBTI|성격|기질|취미|특기|좋아하는|싫어하는|존경하는|가족|부모|형제|자매|목표|비밀|말투|버릇|습관|종교|국적|출신|호칭|역할|임무|지위|서열)/i;
+var ILLUST_NONVISUAL_RE = /(생일|별자리|혈액형|MBTI|성격|기질|취미|특기|좋아하는|싫어하는|존경하는|가족|부모|형제|자매|목표|비밀|말투|버릇|습관|종교|국적|출신|호칭|역할|임무|지위|서열|시작한다)/i;
 /* 기숙사·학년·소속만 적은 조각(외모 단어가 없는 것)을 걸러 낼 때 쓰는 외모 키워드 */
 var ILLUST_VISUAL_ONLY_RE = /(머리|피부|눈|이목구비|입술|키|체구|체형|얼굴|안경|주근깨|흉터|금발|적발|단발|장발|생머리|곱슬|미소|웃는|표정|소년|소녀|여자아이|남자아이|여성|남성|여자|남자|\d+\s*(?:세|살))/;
 
@@ -5887,6 +5957,127 @@ function condenseIllustCharacter(text, maxLen, opts) {
   return clip(joined, limit);
 }
 
+/* ============================================================
+   v1.10.3 — 기본 외모 사전 · 작중 날짜 경과에 따른 나이·학년 자동 반영
+   ============================================================ */
+
+/* 기본 외모 사전의 이름·별칭과 인물 카드 이름을 비교할 때 쓰는 키 (공백·문장부호 무시) */
+function illustNameKey(s) {
+  return String(s == null ? '' : s).toLowerCase().replace(/[\s\u00a0]+/g, '').replace(/[·._\-'"“”‘’]/g, '');
+}
+
+/* 인물 이름으로 기본 외모 사전 항목을 찾는다 (끝 괄호 부연 제거: '톰 리들 (과거의 편린)' → '톰 리들') */
+function defaultIllustAppearanceForName(name) {
+  var base = stripEntityNameParens(name || '');
+  var key = illustNameKey(base);
+  if (!key) return null;
+  for (var i = 0; i < DEFAULT_ILLUST_APPEARANCES.length; i++) {
+    var e = DEFAULT_ILLUST_APPEARANCES[i];
+    if (illustNameKey(e.name) === key) return e;
+    for (var j = 0; j < (e.aliases || []).length; j++) {
+      if (illustNameKey(e.aliases[j]) === key) return e;
+    }
+  }
+  return null;
+}
+
+function illustHouseHintByName(name) {
+  var n = String(name || '').trim();
+  for (var i = 0; i < HOUSE_HINTS.length; i++) if (HOUSE_HINTS[i].name === n) return HOUSE_HINTS[i];
+  return null;
+}
+
+/* 이름 뒤에 붙는 조사·어미만 허용한다 ('해리가'·'론은'은 되고 '지니고'·'초창기에'는 안 된다) */
+var ILLUST_ALIAS_PARTICLE_RE = /^(은|는|이|가|을|를|의|에|와|과|도|만|로|야|랑|하고|한테|부터|까지|보다|처럼|같이|같|데|서|세|들|인|조차|마저|밖에|뿐|네|였|었)/;
+
+function hayHasIllustAlias(hay, alias) {
+  var a = String(alias || '').trim();
+  if (!a) return false;
+  var src = String(hay || '');
+  var idx = src.indexOf(a);
+  while (idx !== -1) {
+    var before = idx > 0 ? src.charAt(idx - 1) : '';
+    var after = src.slice(idx + a.length);
+    var beforeOk = !/[가-힣]/.test(before);
+    var afterOk = !after || !/^[가-힣]/.test(after) || ILLUST_ALIAS_PARTICLE_RE.test(after) || a.length >= 4;
+    if (beforeOk && afterOk) return true;
+    idx = src.indexOf(a, idx + 1);
+  }
+  return false;
+}
+
+function illustDefaultEntryInText(entry, hay) {
+  if (!entry) return false;
+  if (hayHasIllustAlias(hay, entry.name)) return true;
+  for (var i = 0; i < (entry.aliases || []).length; i++) {
+    if (hayHasIllustAlias(hay, entry.aliases[i])) return true;
+  }
+  return false;
+}
+
+/* 작중 날짜 'YYYY년 M월 D일' 을 읽는다 */
+function parseIllustStoryDate(text) {
+  var m = String(text || '').match(/(\d{4})\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일/);
+  if (!m) return null;
+  var y = parseInt(m[1], 10), mo = parseInt(m[2], 10), d = parseInt(m[3], 10);
+  if (!(y >= 1000 && y <= 2999) || !(mo >= 1 && mo <= 12) || !(d >= 1 && d <= 31)) return null;
+  return { year: y, month: mo, day: d };
+}
+
+/* 현재 장면(answer)의 머리글 → 본문 → world.date_str 순으로 작중 날짜를 읽는다 */
+function illustStoryDateForPrompt(answer, world) {
+  var a = String(answer || '');
+  var nl = a.indexOf('\n');
+  var head = nl > 0 ? a.slice(0, nl) : a;
+  var d = parseIllustStoryDate(head) || parseIllustStoryDate(a);
+  if (d) return d;
+  var w = (typeof world === 'string') ? world : (world && world.date_str);
+  return parseIllustStoryDate(w);
+}
+
+/* 기준 연도: opts.ageBaseYear → 시나리오 첫 날짜 메시지의 해 → 호그와트 기본 1991년 */
+function illustAgeBaseYear(opts) {
+  opts = opts || {};
+  var b = parseInt(opts.ageBaseYear, 10);
+  if (b >= 1000 && b <= 2999) return b;
+  var msgs = opts.messages || (typeof state !== 'undefined' && state && state.messages) || [];
+  for (var i = 0; i < msgs.length; i++) {
+    var m = msgs[i];
+    if (!m || m.kind === 'status' || m.kind === 'diary') continue;
+    var found = parseIllustStoryDate(String(currentContent(m) || ''));
+    if (found) return found.year;
+  }
+  return ILLUST_AGE_BASE_YEAR;
+}
+
+/* 호그와트 학년도는 9월에 시작한다: 1991년 9월~1992년 8월 = +0, 1992년 9월~1993년 8월 = +1, 1993년 9월~ = +2 */
+function illustAgeOffsetForDate(date, baseYear) {
+  if (!date || !date.year) return 0;
+  var base = parseInt(baseYear, 10);
+  if (!(base >= 1000 && base <= 2999)) base = ILLUST_AGE_BASE_YEAR;
+  var off = (date.year - base) - (date.month < 9 ? 1 : 0);
+  if (off < 0) off = 0;
+  return off;
+}
+
+/* 경과 연수만큼 학생 설명 속 나이(5~17세)·학년(1~7학년)을 올린다 */
+function shiftIllustAgeText(text, offset) {
+  var s = String(text || '');
+  var off = parseInt(offset, 10);
+  if (!(off > 0)) return s;
+  s = s.replace(/(\d{1,2})(\s*)(세|살)/g, function (m0, n, ws, unit) {
+    var a = parseInt(n, 10);
+    if (a >= 5 && a <= 17) return (a + off) + ws + unit;
+    return m0;
+  });
+  s = s.replace(/([1-7])\s*학년/g, function (m0, g) {
+    var gg = parseInt(g, 10) + off;
+    if (gg >= 1 && gg <= 7) return gg + '학년';
+    return m0;
+  });
+  return s;
+}
+
 /* v1.4.1: 짧은 이름이 다른 낱말 속에 우연히 들어간 경우('리키' ← '가리키자')를 장면 등장인물로 잘못 잡지 않는다.
    앞 글자가 한글이면 이름이 그 낱말의 일부로 보므로, 4자 이상 이름이 아니면 건너뜄다. */
 function hayHasEntityName(hay, name) {
@@ -5932,34 +6123,107 @@ function buildIllustPrompt(msg, prevUserMsg, opts) {
     chars.push(ent);
   });
 
+  /* v1.10.3: 장면 본문에 이름이 나왔지만 인물 카드(entities)가 없는 주요 인물을 기본 외모 사전에서 최대 인원 한도 안에서 보강 */
+  var personaText = String(persona.text || '');
+  var personaBaseName = (persona && (persona.name || persona.text)) ? stripEntityNameParens(persona.name || '') : '';
+  var personaDef = personaBaseName ? defaultIllustAppearanceForName(personaBaseName) : null;
+  var coveredDefKeys = {};
+  var coveredNameKeys = {};
+  if (personaDef) coveredDefKeys[personaDef.key] = 1;
+  if (personaBaseName) coveredNameKeys[illustNameKey(personaBaseName)] = 1;
+  chars.forEach(function (ent) {
+    var d = defaultIllustAppearanceForName(ent.name);
+    if (d) coveredDefKeys[d.key] = 1;
+    var nk = illustNameKey(stripEntityNameParens(ent.name || ''));
+    if (nk) coveredNameKeys[nk] = 1;
+  });
+  var defaultAdds = [];
+  for (var dci = 0; dci < DEFAULT_ILLUST_APPEARANCES.length; dci++) {
+    var dce = DEFAULT_ILLUST_APPEARANCES[dci];
+    if (coveredDefKeys[dce.key]) continue;
+    if (coveredNameKeys[illustNameKey(dce.name)]) continue;
+    if (!illustDefaultEntryInText(dce, hay)) continue;
+    defaultAdds.push(dce);
+  }
+  var defaultRoom = Math.max(0, ILLUST_MAX_SCENE_CHARS - chars.length);
+  if (defaultAdds.length > defaultRoom) defaultAdds = defaultAdds.slice(0, defaultRoom);
+
   /* 최근 요약 2개는 기숙사 색·나이 단서로만 쓰고(본문에 출력하지 않음)
      v1.10.2: world.location은 요약 시차로 현재 장면과 어긋날 수 있어(옛 장소) 그림 프롬프트에 넣지 않는다.
      장소는 본문 장면 묘사를 그대로 따른다. */
   var recentSummaries = '';
   var sarr = Array.isArray(summaries) ? summaries.slice().sort(function (a, b) { return (a.toTurn || a.id || 0) - (b.toTurn || b.id || 0); }) : [];
   for (var si = Math.max(0, sarr.length - 2); si < sarr.length; si++) recentSummaries += ' ' + String(sarr[si].content || '');
-  var personaText = String(persona.text || '');
   var charsText = chars.map(function (ent) {
     return [ent.traits || '', Array.isArray(ent.facts) ? ent.facts.join(' ') : ''].join(' ');
   }).join(' ');
   var dormitory = String(world.dormitory || '').trim();
 
+  /* v1.10.3: 작중 날짜(현재 장면 머리글/본문 → world.date_str)로 기준 연도 대비 경과한 학년도(9월 시작)를 구해
+     플레이어·학생 캐릭터의 나이와 설명 속 나이·학년을 올린다. 성인 인물은 학생 나이 그룹에서 뺀다. */
+  var storyDate = illustStoryDateForPrompt(answer, world);
+  var ageBaseYear = illustAgeBaseYear(opts);
+  var ageOffset = illustAgeOffsetForDate(storyDate, ageBaseYear);
+
+  var studentAges = [];
+  function addStudentAge(a) {
+    a = parseInt(a, 10);
+    if (!(a >= 5 && a < 18)) return;
+    if (studentAges.indexOf(a) === -1) studentAges.push(a);
+  }
+
   /* 기숙사: 플레이어의 기숙사(세계 상태 '기숙사' · 페르소나)는 플레이어에게만, 장면·인물·요약의 기숙사는 인물별로 따로 단서를 붙인다.
      v1.4.0처럼 모든 학생에게 한 기숙사 색을 강제하지 않는다(톰이 슬리데린이라는 이유로 헤일리에게 초록 넥타이를 입히지 않게). */
   var playerHouse = detectIllustHouses([dormitory, personaText].join('\n'))[0] || null;
+  if (!playerHouse && personaDef && personaDef.house) playerHouse = illustHouseHintByName(personaDef.house);
   var sceneHouses = detectIllustHouses([hay, charsText, recentSummaries].join('\n'));
   var houses = [];
   [playerHouse].concat(sceneHouses).forEach(function (h) {
     if (h && !houses.some(function (x) { return x.name === h.name; })) houses.push(h);
   });
-  /* 나이: 인물·장면 단서 우선, 없으면 페르소나(이 세계 나이)에서 */
-  var ages = detectIllustAges([charsText, hay, recentSummaries].join('\n'));
-  if (!ages.length) ages = detectIllustAges(personaText);
-  var studentAges = ages.filter(function (a) { return a < 18; });
+
+  /* 등장인물 줄 — 인물 카드의 시각 묘사가 있으면 우선 쓰고, 없으면 기본 외모 사전으로 채운다.
+     기숙사 색이 빠진 카드는 사전의 기숙사로 보완한다. */
+  var charRows = [];
+  function buildCharRow(ent, def) {
+    var facts = Array.isArray(ent.facts) ? ent.facts.slice(0, 2).join(' / ') : '';
+    var entAges = detectIllustAges([ent.traits || '', facts].join(' '));
+    var isAdult = !!(def && def.adult);
+    var studentDef = !!(def && !def.adult && def.baseAge);
+    var looksMinor = (entAges.length > 0 && entAges[0] < 18) || studentDef;
+    var entMinor = !isAdult && looksMinor;
+    var h = detectIllustHouses([ent.name || '', ent.traits || '', facts].join(' '))[0] || null;
+    if (!h && def && def.house) h = illustHouseHintByName(def.house);
+    var desc = condenseIllustCharacter(ent.traits || '', 220, { dropAdultSize: entMinor });
+    if (!desc && def && def.appearance) desc = def.appearance;
+    if (!desc) desc = '외모 설명 없음';
+    if (entMinor && ageOffset > 0) desc = shiftIllustAgeText(desc, ageOffset);
+    if (!isAdult) {
+      if (entAges.length && entAges[0] < 18) addStudentAge(entAges[0] + ageOffset);
+      else if (studentDef) addStudentAge(def.baseAge + ageOffset);
+    }
+    return { name: ent.name, house: h, desc: desc };
+  }
+  chars.forEach(function (ent) { charRows.push(buildCharRow(ent, defaultIllustAppearanceForName(ent.name))); });
+  defaultAdds.forEach(function (def) { charRows.push(buildCharRow({ name: def.name, traits: '', facts: [] }, def)); });
+  charRows.forEach(function (r) {
+    if (r.house && !houses.some(function (x) { return x.name === r.house.name; })) houses.push(r.house);
+  });
+
+  /* 플레이어 나이: 페르소나의 이 세계 나이 + 경과 연수 */
   var personaAges = detectIllustAges(personaText);
+  if (!personaAges.length && personaDef && !personaDef.adult && personaDef.baseAge) personaAges = [personaDef.baseAge];
   var personaMinor = personaAges.length > 0 && personaAges[0] < 18;
-  var personaAgeNote = personaMinor ? (' · 약 ' + personaAges[0] + '세') : '';
+  var personaAge = personaMinor ? (personaAges[0] + ageOffset) : 0;
+  if (personaMinor && personaAge < 18) addStudentAge(personaAge);
+  var personaAgeNote = personaMinor ? (' · 약 ' + personaAge + '세') : '';
   var personaHouseNote = playerHouse ? (' · ' + playerHouse.name + ' [' + playerHouse.colorsKo + ']') : '';
+
+  /* 학생 카드에서 나이를 못 얻었으면 장면·요약의 나이 단서(18세 미만)로 보충한다 */
+  if (!studentAges.length) {
+    detectIllustAges([hay, recentSummaries].join('\n')).forEach(function (a) { if (a < 18) addStudentAge(a); });
+  }
+  studentAges.sort(function (a, b) { return a - b; });
 
   var lines = [];
   /* 머리말: 긴 문서형 대신 바로 그림 생성을 유도하는 짧은 지시문 (v1.10.2) */
@@ -5969,21 +6233,18 @@ function buildIllustPrompt(msg, prevUserMsg, opts) {
   lines.push('[장면]');
   lines.push(condenseIllustScene(answer, 560) || '(장면 설명 없음)');
 
-  if (chars.length || (persona && (persona.name || persona.text))) {
+  if (charRows.length || (persona && (persona.name || persona.text))) {
     lines.push('');
     lines.push('[등장인물 — 각자 다른 외모로]');
     if (persona && (persona.name || persona.text)) {
-      var pDesc = condenseIllustCharacter(personaText, 240, { dropAdultSize: personaMinor }) || '플레이어';
+      var pDesc = condenseIllustCharacter(personaText, 240, { dropAdultSize: personaMinor });
+      if (!pDesc && personaDef && personaDef.appearance) pDesc = personaDef.appearance;
+      if (!pDesc) pDesc = '플레이어';
+      if (personaMinor && ageOffset > 0) pDesc = shiftIllustAgeText(pDesc, ageOffset);
       lines.push('- ' + (persona.name || '플레이어') + ' (플레이어' + personaAgeNote + personaHouseNote + '): ' + pDesc);
     }
-    chars.forEach(function (ent) {
-      /* facts는 나이·기숙사 단서로만 쓰고 플롯 메모로는 출력하지 않는다 (v1.10.2) */
-      var facts = Array.isArray(ent.facts) ? ent.facts.slice(0, 2).join(' / ') : '';
-      var entAges = detectIllustAges([ent.traits || '', facts].join(' '));
-      var entMinor = entAges.length > 0 && entAges[0] < 18;
-      var entHouse = detectIllustHouses([ent.name || '', ent.traits || '', facts].join(' '))[0] || null;
-      var desc = condenseIllustCharacter(ent.traits || '', 220, { dropAdultSize: entMinor }) || '외모 설명 없음';
-      lines.push('- ' + ent.name + (entHouse ? ' (' + entHouse.name + ' [' + entHouse.colorsKo + '])' : '') + ': ' + desc);
+    charRows.forEach(function (r) {
+      lines.push('- ' + r.name + (r.house ? ' (' + r.house.name + ' [' + r.house.colorsKo + '])' : '') + ': ' + r.desc);
     });
   }
 
@@ -5991,7 +6252,13 @@ function buildIllustPrompt(msg, prevUserMsg, opts) {
   lines.push('[그림 지침]');
   lines.push('- 인물마다 얼굴형·머리·눈·피부톤·체형이 뚜렷하게 달라 보이게 그려 주세요.');
   if (studentAges.length) {
-    lines.push('- 학생들은 약 ' + studentAges.join('·') + '세의 앳된 얼굴과 체형으로 그려 주세요.');
+    /* v1.10.3: 14세 이상은 '앳된 얼굴' 대신 '10대 청소년' 표현으로 안내한다 */
+    var youngAges = studentAges.filter(function (a) { return a < ILLUST_TEEN_AGE_MIN; });
+    var teenAges = studentAges.filter(function (a) { return a >= ILLUST_TEEN_AGE_MIN; });
+    if (youngAges.length) lines.push('- 학생들은 약 ' + youngAges.join('·') + '세의 앳된 얼굴과 체형으로 그려 주세요.');
+    if (teenAges.length) {
+      lines.push('- ' + (youngAges.length ? '나이가 든 학생들은 ' : '학생들은 ') + '약 ' + teenAges.join('·') + '세의 10대 청소년 얼굴과 체형으로 그려 주세요.');
+    }
   }
   if (houses.length) {
     var houseLine = houses.map(function (h) { return h.name + '(' + h.en + ') = ' + h.colorsKo + ' [' + h.colorsEn + ']'; }).join(' / ');
@@ -15716,6 +15983,21 @@ if (typeof globalThis !== 'undefined') {
     illustModelDesc: illustModelDesc,
     syncIllustModelHint: syncIllustModelHint,
     HOUSE_HINTS: HOUSE_HINTS,
+    /* v1.10.3: 기본 외모 사전 · 작중 날짜 경과 나이·학년 */
+    DEFAULT_ILLUST_APPEARANCES: DEFAULT_ILLUST_APPEARANCES,
+    ILLUST_MAX_SCENE_CHARS: ILLUST_MAX_SCENE_CHARS,
+    ILLUST_AGE_BASE_YEAR: ILLUST_AGE_BASE_YEAR,
+    ILLUST_TEEN_AGE_MIN: ILLUST_TEEN_AGE_MIN,
+    illustNameKey: illustNameKey,
+    defaultIllustAppearanceForName: defaultIllustAppearanceForName,
+    illustHouseHintByName: illustHouseHintByName,
+    hayHasIllustAlias: hayHasIllustAlias,
+    illustDefaultEntryInText: illustDefaultEntryInText,
+    parseIllustStoryDate: parseIllustStoryDate,
+    illustStoryDateForPrompt: illustStoryDateForPrompt,
+    illustAgeBaseYear: illustAgeBaseYear,
+    illustAgeOffsetForDate: illustAgeOffsetForDate,
+    shiftIllustAgeText: shiftIllustAgeText,
     detectIllustHouses: detectIllustHouses,
     detectIllustAges: detectIllustAges,
     stripIllustDialogue: stripIllustDialogue,
