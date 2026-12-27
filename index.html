@@ -16,7 +16,7 @@
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
   <title>스토리 스튜디오</title>
-  <link rel="stylesheet" href="style.css?v=61">
+  <link rel="stylesheet" href="style.css?v=62">
 </head>
 <body>
 <div id="app">
@@ -404,6 +404,31 @@
   </section>
 </div>
 
+<!-- 🦉 부엉이 편지함 모달 (v1.12.2): 호감·관계가 쌓인 인물들의 편지·생일 선물 감사 답장 · 답장 쓰기(AI 초안) · 🎁 생일 선물 보내기 -->
+<div id="roomLettersModal" hidden>
+  <section id="roomLettersSheet" role="dialog" aria-modal="true" aria-label="부엉이 편지함">
+    <header class="letters-head">
+      <h2>🦉 부엉이 편지함</h2>
+      <span id="roomLettersBadge" class="letters-badge"></span>
+      <span class="sheet-spacer"></span>
+      <button id="btnRoomLettersClose" class="icon-btn sheet-close" type="button" aria-label="닫기">✕</button>
+    </header>
+    <div class="letters-body" id="roomLettersBody"></div>
+  </section>
+</div>
+
+<!-- 🎁 생일 선물 보내기 모달 (v1.12.2): 선물 후보 6종 중 하나를 골라 보내면 감사 답장이 편지함에 도착 -->
+<div id="roomGiftModal" hidden>
+  <section id="roomGiftSheet" role="dialog" aria-modal="true" aria-label="생일 선물 보내기">
+    <header class="gift-head">
+      <h2 id="roomGiftTitle">🎁 생일 선물 보내기</h2>
+      <span class="sheet-spacer"></span>
+      <button id="btnRoomGiftClose" class="icon-btn sheet-close" type="button" aria-label="닫기">✕</button>
+    </header>
+    <div class="gift-body" id="roomGiftBody"></div>
+  </section>
+</div>
+
 <!-- 🔗 인물 카드 합치기 모달 (v1.11.5): 인물 카드의 '🔗 합치기' → 합칠 상대 인물 선택 -->
 <div id="entityMergeModal" hidden>
   <section id="entityMergeSheet" role="dialog" aria-modal="true" aria-label="인물 카드 합치기">
@@ -678,10 +703,10 @@
     <div class="reload-section">
       <button id="btnForceReload" class="btn" type="button">🔄 최신 버전 새로고침</button>
       <p class="hint reload-hint">업데이트가 있을 때 눌러 주세요. 홈 화면 아이콘을 지우지 않아도 서버의 최신 버전을 다시 불러오고, 대화·기억·API 키는 그대로 남아 있어요.</p>
-      <p id="appVersion" class="hint version-caption">버전 v1.12.1</p>
+      <p id="appVersion" class="hint version-caption">버전 v1.12.2</p>
     </div>
 
-    <p class="hint app-info">스토리 스튜디오 v1.12.1 · 정적 GitHub Pages · 외부 CDN 없음<br>API 키·대화·기억은 이 브라우저의 IndexedDB에만 저장됩니다.</p>
+    <p class="hint app-info">스토리 스튜디오 v1.12.2 · 정적 GitHub Pages · 외부 CDN 없음<br>API 키·대화·기억은 이 브라우저의 IndexedDB에만 저장됩니다.</p>
   </div>
 </section>
 
@@ -800,6 +825,6 @@
 
 <div id="toastWrap" aria-live="polite"></div>
 
-<script src="app.js?v=76"></script>
+<script src="app.js?v=77"></script>
 </body>
 </html>

@@ -6990,3 +6990,221 @@ html.garden-open, html.garden-open body { overflow: hidden; }
   .cauldron-ing-btn span { font-size: 19px; }
   .cauldron-choice-btn { padding: 6px 7px; font-size: 10.5px; }
 }
+
+/* ============================================================
+   v1.12.2 — 🌦️ 작중 날씨 창밖 풍경 · 🦉 부엉이 편지함 · 🎁 생일 선물 · 👑 주인공 능력치
+   ============================================================ */
+
+/* 🌦️ 작중 날씨별 창밖 효과 — computeRoomScene/resolveRoomWeather의 weather 키와 동기화 */
+.room-stage[data-weather="shower"] .room-precip { opacity: 0.5; animation: roomRain 0.45s linear infinite; }
+.room-stage[data-weather="thunder"] .room-precip { opacity: 0.7; animation: roomRain 0.35s linear infinite; }
+.room-stage[data-weather="thunder"] .room-sky::before {
+  content: ""; position: absolute; inset: 0; z-index: 2; background: rgba(255, 255, 255, 0.6);
+  opacity: 0; animation: roomLightning 3.6s steps(1) infinite;
+}
+.room-stage[data-weather="storm"] .room-precip { opacity: 0.65; animation: roomRain 0.3s linear infinite; }
+.room-stage[data-weather="storm"] .room-sky { background: linear-gradient(180deg, rgba(30, 42, 74, 0.32), rgba(70, 86, 120, 0.2)); }
+.room-stage[data-weather="cloudy"] .room-celestial { opacity: 0.22; filter: blur(2px); }
+.room-stage[data-weather="cloudy"] .room-sky::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(180deg, rgba(180, 190, 200, 0.28), rgba(210, 216, 224, 0.34));
+}
+.room-stage[data-weather="clear"] .room-celestial { box-shadow: 0 0 24px rgba(255, 233, 168, 1); }
+.room-stage[data-weather="clear"] .room-sky::before {
+  content: ""; position: absolute; inset: 0;
+  background: radial-gradient(circle at 78% 24%, rgba(255, 244, 200, 0.45), transparent 46%);
+}
+.room-stage[data-weather="sunset"] .room-window {
+  background: linear-gradient(180deg, rgba(92, 58, 128, 0.6), rgba(255, 148, 92, 0.62));
+}
+.room-stage[data-weather="sunset"] .room-sky::before {
+  content: ""; position: absolute; inset: 0;
+  background: radial-gradient(circle at 68% 78%, rgba(255, 190, 120, 0.5), transparent 52%);
+}
+.room-stage[data-weather="blizzard"] .room-precip {
+  opacity: 0.95;
+  background-image:
+    radial-gradient(2.4px 2.4px at 30% 30%, #fff, transparent),
+    radial-gradient(2px 2px at 70% 60%, #fff, transparent),
+    radial-gradient(2.4px 2.4px at 50% 80%, #fff, transparent);
+  background-size: 18px 18px;
+  animation: roomSnow 0.9s linear infinite;
+}
+.room-stage[data-weather="blizzard"] .room-sky { background: linear-gradient(180deg, rgba(214, 226, 246, 0.42), rgba(236, 242, 252, 0.42)); }
+.room-stage[data-weather="frost"] .room-sky::after {
+  content: ""; position: absolute; inset: 0;
+  background:
+    radial-gradient(circle at 0% 0%, rgba(214, 240, 255, 0.55), transparent 40%),
+    radial-gradient(circle at 100% 100%, rgba(214, 240, 255, 0.55), transparent 44%);
+}
+@keyframes roomLightning {
+  0%, 90%, 100% { opacity: 0; }
+  91% { opacity: 0.75; }
+  92% { opacity: 0; }
+  94% { opacity: 0.55; }
+  96% { opacity: 0; }
+}
+
+/* 🎂 내 방 생일 알림 배너 */
+.room-bday-banner {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px;
+  margin: 6px 0 0; padding: 8px 10px; border-radius: 12px;
+  border: 1px solid var(--line); background: var(--surface-2); font-size: 12px; color: var(--text);
+}
+.room-bday-banner.is-today { border-color: rgba(255, 196, 108, 0.55); background: rgba(255, 196, 108, 0.12); }
+.room-bday-banner.is-soon { border-color: rgba(190, 160, 255, 0.42); background: rgba(190, 160, 255, 0.1); }
+.room-bday-banner.is-self { border-color: rgba(255, 150, 190, 0.55); background: rgba(255, 150, 190, 0.12); }
+.room-bday-banner .rbb-text { flex: 1 1 170px; line-height: 1.5; word-break: keep-all; }
+.room-bday-banner .rbb-text b { color: var(--text-strong); }
+.rbb-gift-btn {
+  flex: 0 0 auto; padding: 6px 10px; border-radius: 999px; border: 1px solid var(--accent);
+  background: var(--accent-soft); color: var(--text-strong); font-family: inherit; font-size: 11.5px; font-weight: 700; cursor: pointer;
+}
+.rbb-gift-btn.small { padding: 2px 7px; font-size: 10.5px; vertical-align: middle; }
+.rbb-gift-btn:active { transform: scale(0.97); }
+
+/* 🦉 부엉이 편지함 버튼 + 배지 */
+.room-letters-btn { position: relative; }
+.room-letters-btn.has-unread { border-color: var(--accent); background: var(--accent-soft); }
+.room-letters-badge {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 16px; height: 16px;
+  padding: 0 4px; margin-left: 2px; border-radius: 999px; background: #e2554f; color: #fff;
+  font-size: 10px; font-weight: 800; line-height: 1;
+}
+
+/* 🦉 편지함 모달 */
+#roomLettersModal, #roomGiftModal {
+  position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center;
+  padding: 12px; background: rgba(0, 0, 0, 0.55); overscroll-behavior: contain;
+}
+#roomGiftModal { z-index: 110; }
+#roomLettersModal[hidden], #roomGiftModal[hidden] { display: none; }
+#roomLettersSheet, #roomGiftSheet {
+  width: 100%; max-width: 560px; max-height: calc(100dvh - 24px); margin: auto; box-sizing: border-box;
+  display: flex; flex-direction: column; background: var(--sheet-bg); border: 1px solid var(--line);
+  border-radius: 16px; box-shadow: var(--shadow); overflow: hidden;
+}
+.letters-head, .gift-head {
+  flex: 0 0 auto; display: flex; align-items: center; gap: 8px;
+  padding: calc(env(safe-area-inset-top, 0px) + 10px) 10px 10px 16px; border-bottom: 1px solid var(--line-soft);
+}
+.letters-head h2, .gift-head h2 {
+  margin: 0; font-size: 15.5px; font-weight: 700; color: var(--text-strong); letter-spacing: -0.01em;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.letters-badge { font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.letters-body, .gift-body {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+  padding: 12px 12px calc(env(safe-area-inset-bottom, 0px) + 16px);
+}
+
+.letters-bday-note {
+  margin: 0 0 10px; padding: 9px 11px; border-radius: 12px; font-size: 12.5px; line-height: 1.55;
+  border: 1px solid rgba(255, 150, 190, 0.5); background: rgba(255, 150, 190, 0.12); color: var(--text-strong);
+}
+.letters-bday-box { margin: 0 0 10px; padding: 9px 10px; border: 1px solid var(--line-soft); border-radius: 12px; background: var(--surface); }
+.letters-bday-title { font-size: 11.5px; font-weight: 800; color: var(--muted); margin-bottom: 6px; }
+.letters-bday-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.letters-bday-chip {
+  padding: 6px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2);
+  color: var(--text); font-family: inherit; font-size: 11.5px; font-weight: 600; cursor: pointer;
+}
+.letters-bday-chip.is-today { border-color: rgba(255, 196, 108, 0.65); background: rgba(255, 196, 108, 0.14); color: var(--text-strong); }
+.letters-sent-strip { margin: 0 0 10px; padding: 6px 9px; border-radius: 10px; background: var(--surface-2); font-size: 11px; color: var(--muted); line-height: 1.5; }
+.letters-empty { margin: 16px 4px; text-align: center; font-size: 12.5px; line-height: 1.7; color: var(--muted); word-break: keep-all; }
+.letters-list { display: flex; flex-direction: column; gap: 8px; }
+.letter-card { border: 1px solid var(--line); border-radius: 13px; background: var(--surface); overflow: hidden; }
+.letter-card.is-unread { border-color: rgba(255, 206, 120, 0.6); background: var(--surface-2); }
+.letter-card-head {
+  display: flex; align-items: center; gap: 9px; width: 100%; padding: 10px 11px; border: 0; background: transparent;
+  color: inherit; font-family: inherit; text-align: left; cursor: pointer;
+}
+.letter-wax { flex: 0 0 auto; font-size: 18px; }
+.letter-head-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.letter-from { font-size: 12.5px; font-weight: 800; color: var(--text-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.letter-subject { font-size: 12.5px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.letter-meta { font-size: 10.5px; color: var(--muted); }
+.letter-unread-dot { flex: 0 0 auto; font-size: 9.5px; font-weight: 800; padding: 2px 6px; border-radius: 999px; background: #e2554f; color: #fff; }
+.letter-chev { flex: 0 0 auto; color: var(--muted); font-size: 12px; }
+.letter-body { padding: 2px 12px 12px; border-top: 1px dashed var(--line-soft); }
+.letter-gift-tag {
+  display: inline-flex; align-items: center; gap: 4px; margin: 8px 0 6px; padding: 4px 9px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--accent-soft); font-size: 11.5px; font-weight: 700; color: var(--text-strong);
+}
+.letter-content { margin: 8px 0 0; font-size: 13px; line-height: 1.72; color: var(--text); word-break: keep-all; overflow-wrap: anywhere; }
+.letter-reply-bubble { margin-top: 10px; padding: 9px 11px; border-radius: 12px; background: var(--accent-soft); border: 1px solid var(--line); font-size: 12.5px; line-height: 1.65; color: var(--text); }
+.letter-reply-bubble b { display: block; font-size: 11px; color: var(--muted); margin-bottom: 3px; }
+.letter-reply-box { margin-top: 10px; }
+.letter-reply-input {
+  width: 100%; box-sizing: border-box; padding: 9px 10px; border: 1px solid var(--line); border-radius: 11px;
+  background: var(--bg-soft); color: var(--text); font-family: inherit; font-size: 13px; line-height: 1.55; resize: vertical;
+}
+.letter-reply-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+
+/* 🎁 생일 선물 모달 */
+.gift-lead { margin: 0 2px 10px; font-size: 12.5px; line-height: 1.6; color: var(--text); word-break: keep-all; }
+.gift-lead b { color: var(--text-strong); }
+.gift-recipient-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.gift-recipient-chip {
+  padding: 6px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface);
+  color: var(--text-strong); font-family: inherit; font-size: 12px; font-weight: 700; cursor: pointer;
+}
+.gift-recipient-chip small { font-weight: 500; color: var(--muted); font-size: 10.5px; margin-left: 2px; }
+.gift-recipient-chip.active { border-color: var(--accent); background: var(--accent-soft); }
+.gift-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.gift-card {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; text-align: left;
+  padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface);
+  color: var(--text-strong); font-family: inherit; cursor: pointer;
+}
+.gift-card:active { transform: scale(0.98); background: var(--surface-2); }
+.gift-card[disabled] { opacity: 0.45; cursor: default; }
+.gift-emoji { font-size: 22px; line-height: 1.1; }
+.gift-name { font-size: 12.5px; font-weight: 800; line-height: 1.35; word-break: keep-all; }
+.gift-card small { font-size: 10.5px; line-height: 1.4; color: var(--muted); word-break: keep-all; }
+.gift-sent-list { margin-top: 12px; padding: 9px 10px; border: 1px solid var(--line-soft); border-radius: 12px; background: var(--surface); display: flex; flex-direction: column; gap: 4px; }
+.gift-sent-list b { font-size: 11.5px; color: var(--muted); }
+.gift-sent-row { font-size: 11.5px; color: var(--text); line-height: 1.5; }
+
+/* 👑 주인공 능력치 — 프로필 정보창 · 내 방 상태 카드 */
+.pp-stats { display: flex; flex-direction: column; gap: 9px; }
+.pp-stat-row { display: flex; flex-direction: column; gap: 4px; }
+.pp-stat-head { display: flex; align-items: baseline; gap: 6px; }
+.pp-stat-name { font-size: 12.5px; font-weight: 800; color: var(--text-strong); }
+.pp-stat-lv { font-size: 10.5px; color: var(--muted); }
+.pp-stat-val { margin-left: auto; font-size: 13.5px; font-weight: 800; color: var(--text-strong); font-variant-numeric: tabular-nums; }
+.pp-stat-bar { height: 8px; border-radius: 999px; background: var(--bg-soft); overflow: hidden; border: 1px solid var(--line-soft); }
+.pp-stat-bar i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--accent), #ffd76a); transition: width .25s ease; }
+.pp-stat-row[data-stat="charm"] .pp-stat-bar i { background: linear-gradient(90deg, #ff9fc2, #ffd08a); }
+.pp-stat-row[data-stat="wisdom"] .pp-stat-bar i { background: linear-gradient(90deg, #8fb4ff, #b8d6ff); }
+.pp-stat-row[data-stat="affinity"] .pp-stat-bar i { background: linear-gradient(90deg, #7fd3a0, #c6f0c0); }
+.pp-stat-row[data-stat="charisma"] .pp-stat-bar i { background: linear-gradient(90deg, #ffd76a, #ffb86b); }
+.pp-stat-mods { display: flex; flex-wrap: wrap; gap: 4px; }
+.pp-stat-mod { font-size: 10px; line-height: 1.4; padding: 2px 6px; border-radius: 999px; background: var(--surface-2); color: var(--muted); border: 1px solid var(--line-soft); }
+.pp-stat-mod b { color: #7fd3a0; font-weight: 800; }
+.pp-stat-mod.is-minus b { color: #ff8a8a; }
+.pp-stats-note { margin: 8px 0 0; font-size: 10.5px; line-height: 1.55; color: var(--muted); word-break: keep-all; }
+.room-persona-stats { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 5px; cursor: pointer; }
+.room-persona-stat-chip {
+  display: inline-flex; align-items: center; gap: 2px; padding: 2px 7px; border-radius: 999px;
+  background: var(--surface); border: 1px solid var(--line-soft); font-size: 10.5px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums;
+}
+
+/* 소품 능력치 효과 배지 · 인물 카드 생일 줄 */
+.room-item-stat-badge {
+  display: inline-flex; align-items: center; gap: 3px; margin: 6px 0 2px; padding: 3px 8px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--accent-soft); font-size: 11px; font-weight: 700; color: var(--text-strong);
+}
+.room-item-stat-badge.room-item-stat-mini { margin: 0; padding: 1px 5px; font-size: 9.5px; font-weight: 700; }
+.ent-bday-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 0 6px; }
+.ent-bday-chip { font-size: 11.5px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: rgba(190, 160, 255, 0.14); border: 1px solid rgba(190, 160, 255, 0.4); color: var(--text-strong); }
+.ent-bday-row.is-today .ent-bday-chip { background: rgba(255, 196, 108, 0.16); border-color: rgba(255, 196, 108, 0.6); }
+.ent-bday-gift-btn { white-space: nowrap; }
+
+@media (max-width: 420px) {
+  .gift-grid { gap: 6px; }
+  .gift-card { padding: 8px; }
+  .room-bday-banner { padding: 7px 8px; font-size: 11.5px; }
+  .letters-body, .gift-body { padding: 10px 9px calc(env(safe-area-inset-bottom, 0px) + 14px); }
+  .letters-head, .gift-head { padding-left: 13px; }
+}
