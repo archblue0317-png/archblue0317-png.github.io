@@ -4627,6 +4627,31 @@ html[data-view="chat"] .msg.msg-event > .chat-turn.is-user { width: 100%; }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* v1.11.4: 대나무숲 모달 삭제 버튼 — 현재 글 삭제(.cp-del-btn) · 2개 이상 묶음의 개별 게시글 삭제(.cp-item-del-btn) */
+.cp-del-btn {
+  margin-left: auto;
+  min-height: 28px;
+  padding: 3px 9px;
+  font-size: 11.5px;
+  color: var(--danger);
+  white-space: nowrap;
+}
+.cp-del-btn:active { opacity: 0.75; }
+.cp-item-del-btn {
+  flex: 0 0 auto;
+  margin-left: auto;
+  min-width: 30px;
+  min-height: 28px;
+  padding: 2px 7px;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--danger);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.cp-item-del-btn:active { opacity: 0.75; }
 .cp-posts { display: flex; flex-direction: column; gap: 14px; }
 .cp-post {
   border: 1px solid var(--line);
@@ -6101,3 +6126,205 @@ html.academy-open, html.academy-open body { overflow: hidden; }
 .cp-when { font-size: 10.5px; color: var(--dim); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .cp-comment-when { font-size: 10px; color: var(--dim); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .cp-reply-when { font-size: 9.5px; color: var(--dim); white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* ============================================================
+   v1.11.4 — 👤 주인공 프로필 정보창 (#personaProfileModal) · ⭐ 주인공 카드 · 내 방 프로필 요약
+   ============================================================ */
+#personaProfileModal {
+  position: fixed;
+  inset: 0;
+  z-index: 86;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  background: rgba(0, 0, 0, 0.55);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+#personaProfileModal[hidden] { display: none; }
+#personaProfileSheet {
+  width: 100%;
+  max-width: 460px;
+  max-height: calc(100dvh - 36px);
+  margin: auto;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.persona-profile-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 10px 10px 16px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.persona-profile-head h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-strong);
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+.persona-profile-badge {
+  font-size: 11.5px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 46%;
+}
+.persona-profile-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding: 12px 14px calc(env(safe-area-inset-bottom, 0px) + 16px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.pp-hero {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface-2);
+}
+.pp-avatar-btn {
+  flex: 0 0 auto;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  line-height: 0;
+}
+.pp-avatar-btn:active { opacity: 0.8; }
+.pp-avatar { width: 68px; height: 68px; font-size: 24px; flex: 0 0 auto; }
+.pp-hero-info { flex: 1 1 auto; min-width: 0; }
+.pp-name-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.pp-name { font-size: 17px; font-weight: 700; color: var(--text-strong); word-break: keep-all; }
+.pp-tagline { margin: 4px 0 0; font-size: 12px; line-height: 1.5; color: var(--text); }
+.pp-now { margin: 4px 0 0; font-size: 11.5px; line-height: 1.5; color: var(--muted); }
+.pp-now b { color: var(--text); font-weight: 600; }
+.pp-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.pp-actions .btn { flex: 1 1 auto; min-width: 0; white-space: nowrap; }
+.pp-file-btn { position: relative; overflow: hidden; }
+.pp-edit-btn { flex-basis: 100%; }
+.pp-academy-actions { margin-top: 8px; }
+.pp-sec {
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  background: var(--surface);
+  padding: 10px 12px;
+}
+.pp-sec-title {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+  letter-spacing: 0.01em;
+}
+.pp-grid { margin: 0; display: flex; flex-direction: column; gap: 5px; }
+.pp-row { display: flex; align-items: flex-start; gap: 8px; font-size: 12.5px; line-height: 1.55; }
+.pp-row dt { flex: 0 0 46px; color: var(--muted); font-size: 11.5px; font-weight: 600; padding-top: 1px; }
+.pp-row dd { margin: 0; flex: 1 1 auto; min-width: 0; color: var(--text); word-break: keep-all; overflow-wrap: anywhere; }
+.pp-text { margin: 0; font-size: 12.8px; line-height: 1.7; color: var(--text); word-break: keep-all; overflow-wrap: anywhere; }
+.pp-muted { color: var(--muted); }
+.pp-academy-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.pp-academy-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  font-size: 11.5px;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.pp-academy-chip b { color: var(--text-strong); font-weight: 700; }
+.pp-raw {
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  padding: 8px 12px;
+  background: var(--surface-2);
+}
+.pp-raw summary { font-size: 12px; font-weight: 600; color: var(--muted); cursor: pointer; }
+.pp-raw-text { margin: 8px 0 0; font-size: 12px; line-height: 1.65; color: var(--text); white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; }
+html.persona-profile-open, html.persona-profile-open body { overflow: hidden; }
+
+/* ⭐ 주인공 카드 (인물·관계 목록 맨 위) */
+.persona-card { border-color: var(--warn-line); background: var(--warn-soft); }
+.persona-card-open {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  color: inherit;
+  font-family: var(--font-ui);
+}
+.persona-card-open:active { opacity: 0.8; }
+.persona-card-avatar { flex: 0 0 auto; }
+.persona-card-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.persona-card-top { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.persona-card-sub { font-size: 11.5px; color: var(--muted); word-break: keep-all; }
+.persona-card-go { flex: 0 0 auto; font-size: 11.5px; font-weight: 600; color: var(--accent); white-space: nowrap; }
+
+/* 👤 주인공 프로필 카드 (/상태 모달 맨 위) */
+.status-persona-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin: 0 0 10px;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  text-align: left;
+  color: inherit;
+  font-family: var(--font-ui);
+}
+.status-persona-card:active { opacity: 0.8; }
+.status-persona-avatar { flex: 0 0 auto; width: 38px; height: 38px; font-size: 14px; }
+.status-persona-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.status-persona-text b { font-size: 13px; color: var(--text-strong); display: inline-flex; align-items: center; gap: 5px; }
+.status-persona-text small { font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 🛏️ 내 방 상태 카드 상단 주인공 프로필 요약 */
+.room-persona-card {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-2);
+  padding: 9px 10px;
+  margin-bottom: 8px;
+}
+.room-persona-head { display: flex; align-items: center; gap: 9px; }
+.room-persona-avatar { width: 40px; height: 40px; font-size: 14px; flex: 0 0 auto; }
+.room-persona-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.room-persona-name { font-size: 13px; color: var(--text-strong); display: inline-flex; align-items: center; flex-wrap: wrap; gap: 5px; }
+.room-persona-tags { font-size: 11.5px; color: var(--muted); word-break: keep-all; }
+.room-persona-more { flex: 0 0 auto; min-height: 28px; padding: 3px 8px; font-size: 11px; white-space: nowrap; }
+.room-persona-line { margin: 6px 0 0; font-size: 11.5px; line-height: 1.55; color: var(--text); word-break: keep-all; overflow-wrap: anywhere; }
+.room-persona-line b { color: var(--muted); font-weight: 600; font-size: 11px; margin-right: 4px; }
+
+@media (max-width: 420px) {
+  #personaProfileModal { padding: 0; align-items: flex-end; }
+  #personaProfileSheet { max-width: none; max-height: 92dvh; border-radius: 16px 16px 0 0; border-left: 0; border-right: 0; border-bottom: 0; }
+}

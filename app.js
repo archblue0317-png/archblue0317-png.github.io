@@ -10,7 +10,7 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 4;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.11.3';
+var APP_VERSION = '1.11.4';
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
@@ -2668,6 +2668,8 @@ async function setPersonaAvatar(dataUrl, opts) {
   }
   refreshPersonaAvatarUI();
   renderMessages();
+  if (dom.personaProfileModal && !dom.personaProfileModal.hidden) renderPersonaProfileModal();
+  refreshRoomIfOpen();
   if (!opts.quiet) showToast('내 프로필 사진을 저장했어요.', 'ok', 1500);
   return true;
 }
@@ -2687,6 +2689,8 @@ async function clearPersonaAvatar(opts) {
   }
   refreshPersonaAvatarUI();
   renderMessages();
+  if (dom.personaProfileModal && !dom.personaProfileModal.hidden) renderPersonaProfileModal();
+  refreshRoomIfOpen();
   if (!opts.quiet) showToast('기본 아바타로 되돌렸어요.', '', 1500);
   return true;
 }
@@ -2797,6 +2801,366 @@ function refreshPersonaAvatarUI() {
     dom.btnPersonaAvatarClear.hidden = !personaAvatarUrl();
   }
 }
+
+/* ============================================================
+   v1.11.4 — 👤 주인공(헤일리) 프로필 정보창 (#personaProfileModal)
+   관계도 중심 노드 · 인물·관계 목록 ⭐ 주인공 카드 · /상태 모달 · 내 방(상태 카드)에서 연다.
+   ============================================================ */
+
+function personaProfileGender(text) {
+  var s = String(text || '');
+  if (/(여성|여자|여학생|소녀|female|woman)/i.test(s)) return '여성';
+  if (/(남성|남자|남학생|소년|\bmale\b|\bman\b)/i.test(s)) return '남성';
+  return '';
+}
+
+/* 문장 단위로 나눠(마침표·느낌표·물음표) 외모 묘사와 성격·배경 설명을 가려낸다 */
+function personaProfileSentences(line) {
+  var s = String(line || '');
+  var out = [], buf = '';
+  for (var i = 0; i < s.length; i++) {
+    var ch = s.charAt(i);
+    buf += ch;
+    if (ch === '.' || ch === '!' || ch === '?') {
+      var next = s.charAt(i + 1);
+      if (ch === '.' && next && /\d/.test(next)) continue;
+      out.push(buf.trim()); buf = '';
+    }
+  }
+  if (buf.trim()) out.push(buf.trim());
+  return out.filter(function (x) { return !!x; });
+}
+
+function personaProfileTextParts(text) {
+  var raw = String(text == null ? '' : text).replace(/\r\n?/g, '\n');
+  var lines = raw.split('\n');
+  var lookRe = /(외모|머리|눈매|눈망울|눈썹|피부|입술|얼굴|체형|키는|키가|cm|미인|귀염|생김|근육|볼륨|잔털|곱슬|웃는|표정|목소리|긴머리|단발|흰 피부)/;
+  var traitRe = /(성격|배경|출신|성장|경험|좋아하|싫어하|덕후|호기심|밝|다정|솔직|원리원칙|무뚝뚝|애교|태어|가족|부모|친구|취미|특기|능력|재능|잘하|선호|즐긴|즐기|두려|무서|기준이|융통성|까다|눈치)/;
+  var look = [], trait = [];
+  lines.forEach(function (ln) {
+    var t = String(ln || '').trim();
+    if (!t) return;
+    if (/^#{1,6}\s*/.test(t)) return;
+    t = t.replace(/^[-*•·]\s*/, '').trim();
+    if (!t) return;
+    personaProfileSentences(t).forEach(function (sn) {
+      var s = String(sn || '').trim();
+      if (!s) return;
+      if (lookRe.test(s)) look.push(s);
+      else if (traitRe.test(s)) trait.push(s);
+    });
+  });
+  function joinClip(arr, max) {
+    var out = '';
+    for (var i = 0; i < arr.length; i++) {
+      var next = out ? (out + ' ' + arr[i]) : arr[i];
+      if (next.length > max) { if (!out) out = clip(arr[i], max); break; }
+      out = next;
+    }
+    return out;
+  }
+  var arrow = { appearance: joinClip(look, 340), personality: joinClip(trait, 340) };
+  arrow.lookCount = look.length;
+  arrow.traitCount = trait.length;
+  return arrow;
+}
+
+function personaProfileInfo() {
+  var sc = state.scenario || {};
+  var p = sc.persona || {};
+  var w = sc.world || {};
+  var msgs = state.messages || [];
+  var mem = state.memory || {};
+  var pName = personaDisplayName();
+  var pText = String(p.text || '');
+  var infoText = [pText, String(sc.userNote || '')].join('\n');
+  var grade = 1;
+  try { grade = academyGradeNumber(sc, msgs); } catch (e1) { grade = 1; }
+  var house = '';
+  try { house = detectRoomHouse(sc); } catch (e2) { house = ''; }
+  var dormitory = String(w.dormitory || '').trim();
+  if (!house && dormitory && dormitory !== '미배정') house = dormitory;
+  var gender = personaProfileGender(pText);
+  var birth = parseBirthInfo(infoText);
+  var age = null, ageNote = '', birthdayToday = false, daysUntilBirthday = null;
+  try {
+    var bs = storyBirthdayStatus(sc, mem, msgs, {});
+    if (bs && bs.people) {
+      for (var i = 0; i < bs.people.length; i++) {
+        var pr = bs.people[i];
+        if (pr && pr.isPlayer) {
+          age = (pr.age != null) ? pr.age : null;
+          ageNote = storyAgeBasisNote(pr);
+          birthdayToday = !!pr.birthdayToday;
+          daysUntilBirthday = (pr.daysUntilBirthday != null) ? pr.daysUntilBirthday : null;
+          if (pr.birth) birth = pr.birth;
+          break;
+        }
+      }
+    }
+  } catch (e3) {}
+  var cond = { icon: '💫', label: '', auto: true };
+  var outfitLabel = '', outfitAuto = true;
+  try {
+    var c0 = resolveRoomCondition(sc);
+    if (c0) cond = c0;
+    var scene = computeRoomScene(sc, msgs);
+    var o0 = resolveRoomOutfit(sc, scene);
+    if (o0) { outfitLabel = o0.label || ''; outfitAuto = !!o0.auto; }
+  } catch (e4) {}
+  var inventory = String(w.inventory || '').trim();
+  var invItems = [];
+  if (inventory && inventory !== '없음' && inventory !== '—' && inventory !== '비어 있음') {
+    invItems = inventory.split(/\s*,\s*/).map(function (x) { return String(x).trim(); }).filter(Boolean);
+  }
+  var wand = '';
+  for (var wi = 0; wi < invItems.length; wi++) {
+    if (/지팡이|마법봉|wand/i.test(invItems[wi])) { wand = invItems[wi]; break; }
+  }
+  if (!wand && pText) {
+    var plines = pText.split(/\n/);
+    for (var li = 0; li < plines.length; li++) {
+      var lt = String(plines[li] || '').replace(/^[-*•·]\s*/, '').trim();
+      if (/지팡이/.test(lt)) { wand = clip(lt, 80); break; }
+    }
+  }
+  var vault = String(w.vault_contents || '').trim();
+  var parts = personaProfileTextParts(pText);
+  var acad = (sc.academy && typeof sc.academy === 'object') ? sc.academy : null;
+  var acadInfo = { has: !!acad, count: 0, avg: 0, best: 0, rank: null, rankTotal: null, spellsUnlocked: 0, spellsTotal: 0 };
+  if (acad) {
+    try {
+      var stats = academyOverallStats(acad);
+      acadInfo.count = stats.count;
+      acadInfo.avg = stats.avg;
+      acadInfo.best = stats.best;
+      if (stats.count > 0) {
+        var pos = 1;
+        for (var ri = 0; ri < ACADEMY_RIVALS.length; ri++) {
+          var rScore = academyRivalScore(ACADEMY_RIVALS[ri], grade, ri);
+          if (rScore >= stats.avg) pos++;
+        }
+        acadInfo.rank = pos;
+        acadInfo.rankTotal = ACADEMY_RIVALS.length + 1;
+      }
+      var sps = academySpellStates(acad);
+      acadInfo.spellsTotal = sps.length;
+      acadInfo.spellsUnlocked = sps.filter(function (s) { return s && s.unlocked; }).length;
+    } catch (e5) {}
+  }
+  var birthdayText = '';
+  if (birth) birthdayText = (birth.year ? (birth.year + '년 ') : '') + birth.month + '월 ' + birth.day + '일';
+  var taglineBits = [];
+  taglineBits.push(house || '기숙사 미배정');
+  taglineBits.push(grade + '학년');
+  if (age != null) taglineBits.push('만 ' + age + '세');
+  if (birthdayText) taglineBits.push('생일 ' + birthdayText);
+  return {
+    name: pName, avatarUrl: personaAvatarUrl(), personaText: pText,
+    age: age, ageNote: ageNote, birthdayToday: birthdayToday, daysUntilBirthday: daysUntilBirthday,
+    grade: grade, house: house, dormitory: dormitory, gender: gender, birth: birth, birthdayText: birthdayText,
+    wand: wand, inventory: inventory, invItems: invItems, vault: vault,
+    appearance: parts.appearance, personality: parts.personality,
+    condition: cond, outfit: outfitLabel, outfitAuto: outfitAuto,
+    academy: acadInfo,
+    tagline: taglineBits.join(' · '),
+    summaryLine: taglineBits.join(' · ')
+  };
+}
+
+function ppInfoRowHtml(label, value) {
+  return '<div class="pp-row"><dt>' + esc(label) + '</dt><dd>' + esc(value || '—') + '</dd></div>';
+}
+
+function personaProfileHtml() {
+  var info = personaProfileInfo();
+  var busy = false;
+  try { busy = isAvatarGenerating('persona', null); } catch (e) {}
+  var hasAvatar = !!info.avatarUrl;
+  var html = '<div class="pp-hero">' +
+    '<button type="button" class="pp-avatar-btn" data-persona-act="avatar-view" aria-label="' + esc(info.name + (hasAvatar ? ' 프로필 사진 크게 보기' : ' 프로필 사진 고르기')) + '">' +
+      avatarBadgeHtml(info.name, { avatarUrl: info.avatarUrl, viewKey: 'persona', extraClass: 'pp-avatar' }) +
+    '</button>' +
+    '<div class="pp-hero-info">' +
+      '<div class="pp-name-row"><b class="pp-name">' + esc(info.name) + '</b><span class="badge high pp-role">⭐ 주인공</span></div>' +
+      '<p class="pp-tagline">' + esc(info.tagline) + '</p>' +
+      '<p class="pp-now">지금 기분: <b>' + esc(info.condition.icon + ' ' + info.condition.label + (info.condition.auto ? ' (자동)' : '')) + '</b> · 👗 ' + esc(info.outfit + (info.outfitAuto ? ' (자동)' : '')) + '</p>' +
+    '</div>' +
+  '</div>';
+  html += '<div class="pp-actions">' +
+    '<label class="btn tiny file-btn pp-file-btn">📤 아바타 사진 변경<input type="file" accept="image/*" id="personaProfileAvatarFile" data-persona-avatar-file="1" hidden></label>' +
+    '<button type="button" class="btn tiny" data-persona-act="avatar-ai"' + (busy ? ' disabled' : '') + '>' + (busy ? '✨ 초상화 생성 중…' : '✨ AI 초상화') + '</button>' +
+    '<button type="button" class="btn tiny danger-ghost" data-persona-act="avatar-clear"' + (hasAvatar ? '' : ' disabled') + '>기본 배지로</button>' +
+    '<button type="button" class="btn tiny primary pp-edit-btn" data-persona-act="edit">✏️ 페르소나 직접 수정</button>' +
+  '</div>';
+  html += '<section class="pp-sec"><h3 class="pp-sec-title">📇 기본 정보</h3><dl class="pp-grid">' +
+    ppInfoRowHtml('나이', info.age != null ? ('만 ' + info.age + '세' + (info.ageNote ? ' · ' + info.ageNote : '')) : '—') +
+    ppInfoRowHtml('학년', info.grade + '학년') +
+    ppInfoRowHtml('생일', info.birthdayText ? (info.birthdayText + (info.birthdayToday ? ' · 🎂 오늘 생일!' : (info.daysUntilBirthday != null ? ' · D-' + info.daysUntilBirthday : ''))) : '—') +
+    ppInfoRowHtml('성별', info.gender || '—') +
+    ppInfoRowHtml('기숙사', info.house || '미배정') +
+    ppInfoRowHtml('지팡이', info.wand || '—') +
+    ppInfoRowHtml('소지품', info.invItems.length ? info.invItems.join(', ') : '—') +
+    (info.vault && info.vault !== '없음' && info.vault !== '—' ? ppInfoRowHtml('금고', info.vault) : '') +
+  '</dl></section>';
+  html += '<section class="pp-sec"><h3 class="pp-sec-title">✨ 외모</h3><p class="pp-text">' +
+    esc(info.appearance || '아직 적어 둔 외모 묘사가 없어요. ✏️ 페르소나 직접 수정에서 적을 수 있어요.') + '</p></section>';
+  html += '<section class="pp-sec"><h3 class="pp-sec-title">🧠 성격 · 배경</h3><p class="pp-text">' +
+    esc(info.personality || '아직 적어 둔 성격·배경 설명이 없어요. ✏️ 페르소나 직접 수정에서 적을 수 있어요.') + '</p></section>';
+  html += '<section class="pp-sec"><h3 class="pp-sec-title">🎓 수업 · 성적표</h3>';
+  if (info.academy.count > 0) {
+    html += '<div class="pp-academy-row">' +
+      '<span class="pp-academy-chip">평균 <b>' + info.academy.avg.toFixed(1) + '점</b> (' + info.academy.count + '건)</span>' +
+      (info.academy.rank ? '<span class="pp-academy-chip">학년 석차 <b>' + info.academy.rank + '위</b> / ' + info.academy.rankTotal + '명</span>' : '') +
+      '<span class="pp-academy-chip">해금한 상급 마법 <b>' + info.academy.spellsUnlocked + '개</b> / ' + info.academy.spellsTotal + '</span>' +
+    '</div>';
+  } else {
+    html += '<p class="pp-text pp-muted">아직 수업·시험 기록이 없어요.</p>';
+  }
+  html += '<div class="pp-actions pp-academy-actions"><button type="button" class="btn tiny" data-persona-act="open-academy">🎓 수업·성적표 열기</button></div></section>';
+  if (info.personaText) {
+    html += '<details class="pp-raw"><summary>📄 페르소나 원문 보기</summary><p class="pp-raw-text">' + esc(info.personaText) + '</p></details>';
+  }
+  return html;
+}
+
+/* 내 방 상태 카드 상단에 넣는 주인공 프로필 요약 */
+function personaRoomSummaryHtml() {
+  var info = personaProfileInfo();
+  var bits = [];
+  if (info.house) bits.push('🏠 ' + info.house);
+  bits.push('🎓 ' + info.grade + '학년');
+  if (info.age != null) bits.push('🎂 만 ' + info.age + '세');
+  if (info.birthdayText) bits.push('📅 ' + info.birthdayText + (info.birthdayToday ? ' 🎂' : ''));
+  return '<div class="room-persona-card" id="roomPersonaCard" data-persona-summary="1">' +
+    '<div class="room-persona-head">' +
+      avatarBadgeHtml(info.name, { avatarUrl: info.avatarUrl, viewKey: 'persona', extraClass: 'room-persona-avatar' }) +
+      '<div class="room-persona-main">' +
+        '<b class="room-persona-name">👤 ' + esc(info.name) + ' <span class="badge high">주인공</span></b>' +
+        '<span class="room-persona-tags">' + esc(bits.join(' · ')) + '</span>' +
+      '</div>' +
+      '<button type="button" class="btn tiny room-persona-more" data-room-act="persona-profile">프로필 자세히 ›</button>' +
+    '</div>' +
+    (info.appearance ? '<p class="room-persona-line"><b>외모</b> ' + esc(clip(info.appearance, 90)) + '</p>' : '') +
+    (info.personality ? '<p class="room-persona-line"><b>성격·배경</b> ' + esc(clip(info.personality, 90)) + '</p>' : '') +
+  '</div>';
+}
+
+/* 인물·관계 탭 목록 맨 위의 ⭐ 주인공 카드 */
+function personaListCardHtml() {
+  var info = personaProfileInfo();
+  return '<div class="mem-card persona-card" data-persona-card="1">' +
+    '<button type="button" class="persona-card-open" data-persona-profile="1" aria-label="' + esc(info.name) + ' 주인공 프로필 보기">' +
+      avatarBadgeHtml(info.name, { avatarUrl: info.avatarUrl, viewKey: 'persona', extraClass: 'ent-avatar persona-card-avatar' }) +
+      '<span class="persona-card-main">' +
+        '<span class="persona-card-top"><span class="badge high">⭐ 주인공</span><b class="mem-name">' + esc(info.name) + '</b></span>' +
+        '<span class="persona-card-sub">' + esc(info.tagline) + '</span>' +
+      '</span>' +
+      '<span class="persona-card-go">프로필 ›</span>' +
+    '</button>' +
+  '</div>';
+}
+
+/* /상태 모달 맨 위의 주인공 프로필 카드 */
+function personaStatusCardHtml() {
+  var info = personaProfileInfo();
+  var bits = [info.house || '미배정', info.grade + '학년'];
+  if (info.age != null) bits.push('만 ' + info.age + '세');
+  return '<button type="button" class="status-persona-card" data-persona-profile="1" aria-label="' + esc(info.name) + ' 주인공 프로필 보기">' +
+    avatarBadgeHtml(info.name, { avatarUrl: info.avatarUrl, viewKey: 'persona', extraClass: 'status-persona-avatar' }) +
+    '<span class="status-persona-text"><b>👤 ' + esc(info.name) + ' <span class="badge high">주인공</span></b><small>' + esc(bits.join(' · ')) + ' · 프로필 보기 ›</small></span>' +
+  '</button>';
+}
+
+function renderPersonaProfileModal() {
+  if (!dom.personaProfileBody) return;
+  dom.personaProfileBody.innerHTML = personaProfileHtml();
+  if (dom.personaProfileBadge) {
+    var w = (state.scenario && state.scenario.world) || {};
+    dom.personaProfileBadge.textContent = 'T.' + maxTurn() + (w.date_str ? (' · ' + w.date_str) : '');
+  }
+}
+
+function openPersonaProfileModal() {
+  if (!state.scenario) { showToast('먼저 이야기를 열어 주세요.', '', 2000); return false; }
+  renderPersonaProfileModal();
+  rememberMainScroll('modal');
+  if (dom.personaProfileModal) dom.personaProfileModal.hidden = false;
+  if (document.documentElement && document.documentElement.classList) document.documentElement.classList.add('persona-profile-open');
+  return true;
+}
+
+function closePersonaProfileModal() {
+  if (dom.personaProfileModal) dom.personaProfileModal.hidden = true;
+  if (document.documentElement && document.documentElement.classList) document.documentElement.classList.remove('persona-profile-open');
+  restoreMainScroll();
+  return true;
+}
+
+async function onPersonaProfileFileChange(e) {
+  var input = e && e.target;
+  if (!input || !input.getAttribute || input.getAttribute('data-persona-avatar-file') == null) return;
+  var file = input.files && input.files[0];
+  try { input.value = ''; } catch (e2) {}
+  if (!file) return;
+  await handleAvatarFile('persona', null, file);
+}
+
+/* ✏️ 페르소나 직접 수정 → ☰ 설정의 「📖 현재 이야기 설정」을 열고 이름 입력칸으로 안내 */
+function openPersonaEditFromProfile() {
+  closePersonaProfileModal();
+  try { closeSheet('memorySheet'); } catch (e1) {}
+  if (dom.roomModal && !dom.roomModal.hidden) closeRoomModal();
+  if (dom.archiveModal && !dom.archiveModal.hidden) { try { closeArchive(); } catch (e3) {} }
+  openSettings();
+  if (typeof document !== 'undefined' && document.getElementById) {
+    var det = document.getElementById('scnSettingsDetails');
+    if (det) {
+      det.open = true;
+      if (typeof det.scrollIntoView === 'function') det.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    }
+  }
+  if (dom.scnPersonaName && typeof dom.scnPersonaName.focus === 'function') {
+    try { dom.scnPersonaName.focus(); } catch (e2) {}
+  }
+  showToast('✏️ 페르소나 이름·설명을 고친 뒤 「시나리오 저장」을 눌러 주세요.', '', 2600);
+  return true;
+}
+
+function onPersonaProfileClick(e) {
+  var t = e && e.target;
+  if (!t || !t.closest) return false;
+  var btn = t.closest('[data-persona-act]');
+  if (!btn) return false;
+  var act = btn.getAttribute('data-persona-act');
+  if (act === 'avatar-view') {
+    if (personaAvatarUrl()) { openAvatarLightbox('persona', personaDisplayName()); return true; }
+    var inp = (dom.personaProfileBody && dom.personaProfileBody.querySelector) ? dom.personaProfileBody.querySelector('#personaProfileAvatarFile') : null;
+    if (inp && typeof inp.click === 'function') { inp.click(); return true; }
+    if (pickPersonaAvatarFile()) showToast('내 프로필 사진을 고르면 원형 부위·확대를 조절하는 창이 열려요.', '', 2200);
+    return true;
+  }
+  if (act === 'avatar-ai') {
+    if (isAvatarGenerating('persona', null)) return true;
+    if (dom.personaProfileModal && !dom.personaProfileModal.hidden) renderPersonaProfileModal();
+    generatePersonaAvatar().then(function () {
+      if (dom.personaProfileModal && !dom.personaProfileModal.hidden) renderPersonaProfileModal();
+      refreshRoomIfOpen();
+    });
+    return true;
+  }
+  if (act === 'avatar-clear') {
+    clearPersonaAvatar().then(function () {
+      if (dom.personaProfileModal && !dom.personaProfileModal.hidden) renderPersonaProfileModal();
+      refreshRoomIfOpen();
+    });
+    return true;
+  }
+  if (act === 'edit') { openPersonaEditFromProfile(); return true; }
+  if (act === 'open-academy') { closePersonaProfileModal(); openAcademyModal(); return true; }
+  return false;
+}
+
 function buildStatusReport(scenario, memory) {
   scenario = scenario || {};
   memory = memory || {};
@@ -2989,6 +3353,8 @@ var DOM_IDS = [
   /* v1.11.2: 📔 속마음일기 전용 인물 선택 모달 */
   'diaryPickerModal', 'diaryPickerSheet', 'diaryPickerHeadTitle', 'diaryPickerBadge', 'diaryPickerModel', 'diaryPickerBody', 'btnDiaryPickerClose', 'btnDiaryPickerSettings',
   'statusModal', 'statusSheet', 'statusHeadBadge', 'statusBody', 'btnStatusClose',
+  /* v1.11.4: 👤 주인공 프로필 모달 */
+  'personaProfileModal', 'personaProfileSheet', 'personaProfileBadge', 'personaProfileBody', 'btnPersonaProfileClose',
   /* v1.11.0: 🎓 수업·성적표 모달 · 상단 바 마감 알람 배지 */
   'academyModal', 'academySheet', 'academyHeadBadge', 'academyTabs', 'academyBody', 'btnAcademyClose', 'academyDot',
   'ebookModal', 'ebookSheet', 'btnEbookClose', 'ebookChapterSelect', 'ebookFontGroup', 'btnEbookTheme', 'btnEbookEpub', 'btnEbookHtml', 'btnEbookTxt', 'ebookBody',
@@ -9973,7 +10339,7 @@ function renderStatusModalHtml(text) {
 function renderStatusModal() {
   if (!dom.statusModal) return;
   var text = buildStatusReport(state.scenario, state.memory);
-  if (dom.statusBody) dom.statusBody.innerHTML = renderStatusModalHtml(text);
+  if (dom.statusBody) dom.statusBody.innerHTML = personaStatusCardHtml() + renderStatusModalHtml(text);
   if (dom.statusHeadBadge) {
     var w = (state.scenario && state.scenario.world) || {};
     dom.statusHeadBadge.textContent = 'T.' + maxTurn() + (w.date_str ? (' · ' + w.date_str) : '');
@@ -11575,7 +11941,7 @@ function relDetailHtml(e) {
   '</div>';
 }
 
-/* v1.6.1: 관계도 가운데 '나' 노드 — 사진이 있으면 크게 보기, 없으면 바로 내 프로필 사진 올리기(→ 크롭 창) */
+/* v1.6.1: 내 프로필 사진 파일 선택 열기(☰ 설정 안 #personaAvatarFile) */
 function pickPersonaAvatarFile() {
   if (dom.personaAvatarFile && typeof dom.personaAvatarFile.click === 'function') {
     dom.personaAvatarFile.click();
@@ -11584,15 +11950,9 @@ function pickPersonaAvatarFile() {
   return false;
 }
 
+/* v1.11.4: 관계도 가운데 '나' 노드 → 주인공 프로필 정보창(사진 크게 보기·변경은 정보창 안에서) */
 function onRelCenterTap() {
-  if (personaAvatarUrl()) {
-    return openAvatarLightbox('persona', personaDisplayName());
-  }
-  if (pickPersonaAvatarFile()) {
-    showToast('내 프로필 사진을 고르면 원형 부위·확대를 조절하는 창이 열려요.', '', 2200);
-    return true;
-  }
-  return false;
+  return openPersonaProfileModal();
 }
 
 /* v1.6.1: 상세 패널을 열 때 아래로 스크롤하되, 그래프 위쪽(12시 노드)이 시야 위로 잘릴 만큼은 내리지 않는다 */
@@ -11654,7 +12014,7 @@ function memEntityGraphHtml() {
       '<line class="rel-edge-line" x1="' + c.x1 + '" y1="' + c.y1 + '" x2="' + c.x2 + '" y2="' + c.y2 + '"/>' +
     '</g>';
   });
-  svg += '<g class="rel-center" data-rel-center="1" tabindex="0" role="button" aria-label="내 프로필 사진 — ' + esc(pname) + (isImageDataUrl(pav) ? ' 크게 보기' : ' 올리기') + '">' +
+  svg += '<g class="rel-center" data-rel-center="1" tabindex="0" role="button" aria-label="주인공 프로필 보기 — ' + esc(pname) + '">' +
     '<circle class="rel-center-ring" cx="' + GRAPH_CX + '" cy="' + GRAPH_CY + '" r="' + GRAPH_CENTER_R + '"/>' +
     renderRelNodeInner(pname, pav, GRAPH_CX, GRAPH_CY, GRAPH_CENTER_R - 2, 'relClipCenter', { symbolKey: 'wizardHat' }) +
     '<text class="rel-center-label" x="' + GRAPH_CX + '" y="' + (GRAPH_CY + GRAPH_CENTER_R + 14) + '" text-anchor="middle">나 · ' + esc(shortGraphName(pname, 8)) + '</text>' +
@@ -11681,7 +12041,7 @@ function memEntityGraphHtml() {
     '<button class="btn tiny rel-zoom-btn" type="button" data-mem-act="rel-zoom">' + (zoom > 1 ? '🔍 원래 크기' : '🔍 크게 보기') + '</button>' +
   '</div>';
   html += '<p class="hint rel-graph-hint">' + (filter === 'important' ? '⭐ 중요 인물(고정 · 자주 등장 · 기록 풍부) 상위 ' + visible.length + '명만 보여요. ' : '전체 ' + visible.length + '명을 안쪽 링(중요) → 바깥 링 순으로 보여요. ') +
-    '노드나 선을 누르면 아래에 자세히 열려요. ' + (all.length > visible.length ? '숨은 인물은 <b>전체</b>로 볼 수 있어요.' : '') + '</p>';
+    '노드나 선을 누르면 아래에 자세히 열려요. 가운데 <b>' + esc(pname) + '</b>(나)를 누르면 <b>👤 주인공 프로필</b>이 열려요. ' + (all.length > visible.length ? '숨은 인물은 <b>전체</b>로 볼 수 있어요.' : '') + '</p>';
   if (selectedEnt) html += relDetailHtml(selectedEnt);
   return html;
 }
@@ -14739,10 +15099,13 @@ function renderCommunityPostHtml(post, rec, postIndex) {
   var fresh = communityFreshBadgeCount(rec, postIndex);
   var followCount = Number(post.followupCount) || 0;
   var limitReached = followCount >= COMMUNITY_FOLLOWUP_MAX_ACCUM;
+  /* v1.11.4: 한 묶음(rec.posts)에 게시글이 2개 이상일 때만 개별 게시글 삭제 🗑 버튼을 보여 준다 */
+  var multiPost = !!(rec && Array.isArray(rec.posts) && rec.posts.length >= 2);
   var html = '<article class="cp-post" data-cp-post="' + postIndex + '">' +
     '<div class="cp-post-head">' +
       '<span class="cp-tag">' + esc(post.tag || '[소문]') + '</span>' +
       '<h3 class="cp-title">' + esc(post.title || '') + '</h3>' +
+      (multiPost ? '<button type="button" class="cp-item-del-btn" data-community-delete-item="' + rec.id + ':' + postIndex + '" title="이 게시글만 삭제" aria-label="이 게시글만 삭제">🗑</button>' : '') +
     '</div>' +
     '<div class="cp-meta">' +
       '<span class="cp-author">' + esc(post.author || '익명') + '</span>' +
@@ -14846,6 +15209,8 @@ function renderCommunityRecordHtml(rec) {
   if (rec.topic) html += '<span class="cp-topic-chip">🔎 주제: ' + esc(clip(rec.topic, 40)) + '</span>';
   html += '<span>T.' + (rec.turnNum || 0) + ' 시점</span><span>' + esc(formatCommunityStoryWhen(rec, null, rec && rec.turnNum)) + '</span>';
   if (rec.costUsd != null) html += '<span>' + esc(povCostText(rec.costUsd)) + '</span>';
+  /* v1.11.4: 새로고침 전에도 현재 열린 대나무숲 글을 모달에서 바로 삭제 */
+  html += '<button type="button" class="btn tiny cp-del-btn" data-community-delete="' + rec.id + '" title="이 대나무숲 글 삭제" aria-label="대나무숲 글 삭제">🗑 삭제</button>';
   html += '</div></div>';
   html += '<div class="cp-posts">' + posts.map(function (p, i) { return renderCommunityPostHtml(p, rec, i); }).join('') + '</div>';
   if (!posts.length) html += communityErrorHtml('게시글 내용을 복구하지 못했어요. 다시 시도해 주세요.');
@@ -15004,6 +15369,14 @@ function onCommunityClick(e) {
   }
   var openBtn = t.closest('[data-community-open]');
   if (openBtn) { openCommunityModal(parseInt(openBtn.getAttribute('data-community-open'), 10)); return true; }
+  /* v1.11.4: 게시글이 2개 이상인 묶음에서 개별 게시글만 삭제 */
+  var itemDelBtn = t.closest('[data-community-delete-item]');
+  if (itemDelBtn) {
+    var delParts = String(itemDelBtn.getAttribute('data-community-delete-item') || '').split(':');
+    var delRecId = parseInt(delParts[0], 10), delPostIdx = parseInt(delParts[1], 10);
+    if (isFinite(delRecId) && isFinite(delPostIdx)) deleteCommunityPostItemFlow(delRecId, delPostIdx);
+    return true;
+  }
   var delBtn = t.closest('[data-community-delete]');
   if (delBtn) { deleteCommunityPostFlow(parseInt(delBtn.getAttribute('data-community-delete'), 10)); return true; }
   return false;
@@ -15350,9 +15723,47 @@ async function deleteCommunityPostFlow(id) {
     var latest = latestCommunityPost();
     state.communityOpenId = latest ? latest.id : null;
   }
+  /* v1.11.4: 삭제로 글 번호가 바뀌므로 초안·답글 대상·새 반응 배지를 비운다 */
+  state.communityDrafts = {};
+  state.communityReplyTarget = null;
+  if (state.communityFreshBadge) {
+    Object.keys(state.communityFreshBadge).forEach(function (k) {
+      if (k.indexOf(rec.id + ':') === 0) delete state.communityFreshBadge[k];
+    });
+  }
   if (dom.communityModal && !dom.communityModal.hidden) renderCommunityModal();
   if (dom.archiveModal && !dom.archiveModal.hidden) renderArchive();
   showToast('🗑 커뮤니티 글을 삭제했어요.', '', 1400);
+  return true;
+}
+
+/* v1.11.4: 한 묶음(rec.posts)에 게시글이 2개 이상일 때 마음에 안 드는 게시글 하나만 삭제한다.
+   게시글이 하나뿐인 묶음이면 기록 자체를 지우는 deleteCommunityPostFlow로 넘긴다. */
+async function deleteCommunityPostItemFlow(recId, postIndex) {
+  var rec = findCommunityPost(recId);
+  var idx = parseInt(postIndex, 10);
+  if (!rec || !isFinite(idx)) return false;
+  var posts = Array.isArray(rec.posts) ? rec.posts : [];
+  if (idx < 0 || idx >= posts.length) return false;
+  if (posts.length <= 1) return deleteCommunityPostFlow(rec.id);
+  var post = posts[idx] || {};
+  var label = post.title ? ('「' + clip(post.title, 40) + '」') : ((post.tag || '') + ' 게시글');
+  var ok = await confirmModal('커뮤니티 게시글 삭제', '이 게시글 ' + label + '을(를) 삭제할까요?\n이 묶음의 다른 게시글 ' + (posts.length - 1) + '개는 그대로 남아요.\n삭제하면 되돌릴 수 없어요.', '삭제', true);
+  if (!ok) return false;
+  var original = posts;
+  rec.posts = posts.filter(function (p, i) { return i !== idx; });
+  try { await dbPut('communityPosts', rec); } catch (e) { rec.posts = original; showToast('삭제하지 못했어요.', 'error'); return false; }
+  /* 게시글 번호가 앞당겨지므로 초안·답글 대상·새 반응 배지를 비운다 */
+  state.communityDrafts = {};
+  state.communityReplyTarget = null;
+  if (state.communityFreshBadge) {
+    Object.keys(state.communityFreshBadge).forEach(function (k) {
+      if (k.indexOf(rec.id + ':') === 0) delete state.communityFreshBadge[k];
+    });
+  }
+  if (dom.communityModal && !dom.communityModal.hidden) renderCommunityModal();
+  if (dom.archiveModal && !dom.archiveModal.hidden) renderArchive();
+  showToast('🗑 게시글을 삭제했어요. (남은 게시글 ' + rec.posts.length + '개)', '', 1400);
   return true;
 }
 
@@ -16661,6 +17072,7 @@ function roomOutfitOptions(scene) {
 function roomStatusPanelHtml(cond, outfit, scene) {
   var html = '<div class="room-panel" id="roomStatusPanel">' +
     '<div class="room-panel-head"><b>🪞 내 상태 카드 — ' + esc(personaDisplayName()) + '</b><button type="button" class="icon-btn" data-room-act="close-panel" aria-label="닫기">✕</button></div>' +
+    personaRoomSummaryHtml() +
     '<p class="room-status-now">지금 기분: <b>' + esc(cond.icon + ' ' + cond.label) + '</b>' + (cond.auto ? ' <span class="hint">(최근 대화·세계 상태에서 자동으로 읽음)</span>' : ' <span class="hint">(직접 고름)</span>') +
       ' · 차림새: <b>' + esc(outfit.label) + '</b>' + (outfit.auto ? ' <span class="hint">(자동)</span>' : ' <span class="hint">(직접 고름)</span>') + '</p>';
   html += '<h4 class="room-panel-sub">컨디션·기분</h4><div class="room-chip-row">';
@@ -17190,6 +17602,7 @@ async function onRoomClick(e) {
     return;
   }
   if (act === 'mirror') { state.roomPanel = (state.roomPanel === 'status') ? '' : 'status'; state.roomItemId = null; renderRoom(); return; }
+  if (act === 'persona-profile') { openPersonaProfileModal(); return; }
   if (act === 'theme') { await setRoomTheme(btn.getAttribute('data-theme')); return; }
   if (act === 'persona-avatar') {
     /* v1.7.0: 상태창 작은 아바타 — 사진이 있으면 크게 보기(라이트박스) · 없으면 사진 고르기(원형 크롭 창) */
@@ -17301,6 +17714,8 @@ function memEntitiesHtml() {
     html += '<button class="btn tiny merge-dup-btn" type="button" data-mem-act="merge-duplicates">🔗 중복 인물 합치기 (' + dupGroups.length + '쌍)</button>';
   }
   html += '<button class="btn tiny compact-facts-btn" type="button" data-mem-act="compact-facts">✨ 사실 압축</button>';
+  /* v1.11.4: 목록 맨 위 ⭐ 주인공 카드 — 누르면 주인공 프로필 정보창 */
+  html += personaListCardHtml();
   if (!list.length) html += '<p class="empty">아직 기록된 인물이 없어요.</p>';
   list.forEach(function (e) {
     var cat = e.category || 'current';
@@ -17526,7 +17941,10 @@ function readCardValues(card, selectorPrefix, fields) {
 }
 
 async function onMemoryClick(e) {
-  /* v1.6.1: 가운데 주인공('나') 노드 탭 → 내 사진 크게 보기(사진 있음) 또는 사진 올리기(없음) */
+  /* v1.11.4: 인물·관계 목록의 ⭐ 주인공 카드 → 주인공 프로필 정보창 */
+  var personaCardBtn = (e && e.target && e.target.closest) ? e.target.closest('[data-persona-profile]') : null;
+  if (personaCardBtn) { return openPersonaProfileModal(); }
+  /* v1.11.4: 가운데 주인공('나') 노드 탭 → 주인공 프로필 정보창 */
   var centerEl = (e && e.target && e.target.closest) ? e.target.closest('[data-rel-center]') : null;
   if (centerEl) { return onRelCenterTap(); }
   /* v1.5.0: 🕸️ 관계도 — 노드나 연결선을 누르면 하단 상세 패널이 열린다(다시 누르면 닫힘) */
@@ -18921,7 +19339,18 @@ function bindGlobalEvents() {
   if (dom.btnStatusClose) dom.btnStatusClose.addEventListener('click', closeStatusModal);
   if (dom.statusModal) dom.statusModal.addEventListener('click', function (ev) {
     if (ev.target === dom.statusModal) closeStatusModal();
+    /* v1.11.4: /상태 모달 상단 주인공 프로필 카드 → 주인공 프로필 정보창 */
+    if (ev.target && ev.target.closest && ev.target.closest('[data-persona-profile]')) openPersonaProfileModal();
   });
+  /* v1.11.4: 👤 주인공 프로필 모달 — 닫기 · 배경 탭 닫기 · 사진 변경 흐름 */
+  if (dom.btnPersonaProfileClose) dom.btnPersonaProfileClose.addEventListener('click', closePersonaProfileModal);
+  if (dom.personaProfileModal) {
+    dom.personaProfileModal.addEventListener('click', function (ev) {
+      if (ev.target === dom.personaProfileModal) { closePersonaProfileModal(); return; }
+      onPersonaProfileClick(ev);
+    });
+    dom.personaProfileModal.addEventListener('change', onPersonaProfileFileChange);
+  }
   /* v1.11.0: 🎓 수업·성적표 모달 — 탭·미니게임 터치 버튼 이벤트 위임 · 배경 탭으로 닫기 */
   if (dom.btnAcademyClose) dom.btnAcademyClose.addEventListener('click', closeAcademyModal);
   if (dom.academyModal) dom.academyModal.addEventListener('click', function (ev) {
@@ -19137,6 +19566,7 @@ function bindGlobalEvents() {
       return;
     }
     if (dom.lightbox && !dom.lightbox.hidden) { closeLightbox(); return; }
+    if (dom.personaProfileModal && !dom.personaProfileModal.hidden) { closePersonaProfileModal(); return; }
     if (dom.povModal && !dom.povModal.hidden) { closePovModal(); return; }
     if (dom.speakerPicker && !dom.speakerPicker.hidden) { closeSpeakerPicker(); return; }
     if (dom.roomModal && !dom.roomModal.hidden) { closeRoomModal(); return; }
@@ -21591,6 +22021,21 @@ if (typeof globalThis !== 'undefined') {
     openStatusModal: openStatusModal,
     closeStatusModal: closeStatusModal,
     addStatusExchange: addStatusExchange,
+    /* v1.11.4: 👤 주인공 프로필 정보창 */
+    personaProfileGender: personaProfileGender,
+    personaProfileSentences: personaProfileSentences,
+    personaProfileTextParts: personaProfileTextParts,
+    personaProfileInfo: personaProfileInfo,
+    personaProfileHtml: personaProfileHtml,
+    personaRoomSummaryHtml: personaRoomSummaryHtml,
+    personaListCardHtml: personaListCardHtml,
+    personaStatusCardHtml: personaStatusCardHtml,
+    renderPersonaProfileModal: renderPersonaProfileModal,
+    openPersonaProfileModal: openPersonaProfileModal,
+    closePersonaProfileModal: closePersonaProfileModal,
+    onPersonaProfileClick: onPersonaProfileClick,
+    onPersonaProfileFileChange: onPersonaProfileFileChange,
+    openPersonaEditFromProfile: openPersonaEditFromProfile,
     /* v1.10.12: 🔍 전체 찾기·바꾸기 (#bulkReplaceModal) */
     BULK_REPLACE_SECTIONS: BULK_REPLACE_SECTIONS,
     BULK_SNIPPET_TAGS: BULK_SNIPPET_TAGS,
@@ -21618,6 +22063,7 @@ if (typeof globalThis !== 'undefined') {
     scheduleBulkPreview: scheduleBulkPreview,
     onBulkReplaceApplyClick: onBulkReplaceApplyClick,
     deleteCommunityPostFlow: deleteCommunityPostFlow,
+    deleteCommunityPostItemFlow: deleteCommunityPostItemFlow,
     archiveCommunityHtml: archiveCommunityHtml,
     loadCommunityPosts: loadCommunityPosts,
     topbarHeightPx: topbarHeightPx,
