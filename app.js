@@ -10,7 +10,7 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 4;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.11.2';
+var APP_VERSION = '1.11.3';
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
@@ -15567,9 +15567,15 @@ function roomItemsList(scenario) {
   return (sc && Array.isArray(sc.roomItems)) ? sc.roomItems : [];
 }
 
+/* v1.11.3: 소품 id는 보통 숫자지만 가져온 백업·문자열 id도 있을 수 있어 data-item-id(문자열)와 안전하게 비교한다 */
+function roomItemIdEq(a, b) {
+  if (a == null || b == null) return false;
+  return String(a) === String(b);
+}
+
 function findRoomItem(id) {
   var list = roomItemsList();
-  for (var i = 0; i < list.length; i++) if (list[i] && list[i].id === id) return list[i];
+  for (var i = 0; i < list.length; i++) if (list[i] && roomItemIdEq(list[i].id, id)) return list[i];
   return null;
 }
 
@@ -15641,9 +15647,9 @@ async function deleteRoomItem(id) {
   if (!state.scenario) return false;
   var list = roomItemsList();
   var before = list.length;
-  state.scenario.roomItems = list.filter(function (it) { return !it || it.id !== id; });
+  state.scenario.roomItems = list.filter(function (it) { return !it || !roomItemIdEq(it.id, id); });
   if (state.scenario.roomItems.length === before) return false;
-  if (state.roomItemId === id) state.roomItemId = null;
+  if (state.roomItemId != null && roomItemIdEq(state.roomItemId, id)) state.roomItemId = null;
   await persistScenarioRoom();
   refreshRoomIfOpen();
   return true;
@@ -16716,7 +16722,7 @@ function roomStageItems(allItems, maxCount, selectedId) {
   var picked = [], seen = {};
   if (selectedId != null) {
     for (var s = 0; s < sortedAll.length; s++) {
-      if (sortedAll[s] && sortedAll[s].id === selectedId) { picked.push(sortedAll[s]); seen[selectedId] = 1; break; }
+      if (sortedAll[s] && roomItemIdEq(sortedAll[s].id, selectedId)) { picked.push(sortedAll[s]); seen[selectedId] = 1; break; }
     }
   }
   for (var i = 0; i < sortedAll.length && picked.length < limit; i++) {
@@ -16815,7 +16821,7 @@ function renderRoom() {
   featuredItems.forEach(function (it, idx) {
     var slot = theme.slots[slotPick[idx]];
     if (!slot) return;
-    var active = state.roomItemId === it.id;
+    var active = roomItemIdEq(state.roomItemId, it.id);
     html += '<button class="room-spot room-item-spot' + (active ? ' active' : '') + '" type="button" data-room-act="item" data-item-id="' + it.id + '" data-slot="' + (slotPick[idx] + 1) + '" data-where="' + esc(slot.where || '') + '" style="' + roomSpotStyle(slot.x, slot.y) + '" aria-label="' + esc(it.name) + ' — 자세히 보기" title="' + esc(it.name) + '">' +
       '<span class="room-item-bubble">' + roomIconSvg(it.iconKey) + '</span>' +
       '<span class="room-spot-label">' + esc(it.name) + '</span></button>';
@@ -16826,6 +16832,14 @@ function renderRoom() {
     html += '<button class="room-item-more" type="button" data-room-act="show-more-items" aria-label="소품 ' + hiddenOnStage + '개 더 보기 — 아래 소품 보관함으로 이동">＋' + hiddenOnStage + '개 더보기</button>';
   }
   html += '</div>'; /* /.room-stage */
+
+  /* v1.11.3: 소품 상세 카드(#roomItemDetail)와 일정·상태·소품 추가 패널은 방 그림 바로 아래(#roomShelf 위)에 — 소품이 많아도 화면 위쪽에서 바로 보인다 */
+  var detailItem = (state.roomItemId != null) ? findRoomItem(state.roomItemId) : null;
+  if (state.roomItemId != null && !detailItem) state.roomItemId = null;
+  if (detailItem) html += roomItemDetailHtml(detailItem);
+  if (state.roomPanel === 'events') html += roomEventsHtml();
+  else if (state.roomPanel === 'status') html += roomStatusPanelHtml(cond, outfit, scene);
+  else if (state.roomPanel === 'add-item') html += roomItemEditorHtml();
 
   /* v1.10.1: 🎁 놓인 추억의 소품 보관함 — 2열 그리드로 전부 표시(가로 스크롤 잘림 없음) */
   var shelfItems = items.slice().reverse(); /* 최신 소품이 맨 위 */
@@ -16842,7 +16856,7 @@ function renderRoom() {
   } else {
     html += '<div class="room-shelf-items">';
     visibleShelfItems.forEach(function (it) {
-      var active = state.roomItemId === it.id;
+      var active = roomItemIdEq(state.roomItemId, it.id);
       var hasPov = !!povLogForRoomItem(it);
       html += '<button type="button" class="room-item' + (active ? ' active' : '') + '" data-room-act="item" data-item-id="' + it.id + '" data-has-pov="' + (hasPov ? '1' : '0') + '" aria-label="' + esc(it.name) + ' — 자세히 보기" title="' + esc(it.name) + '">' +
         '<span class="room-item-top"><span class="room-item-icon">' + roomIconSvg(it.iconKey) + '</span>' +
@@ -16864,13 +16878,6 @@ function renderRoom() {
     '<button type="button" class="btn tiny" data-room-act="find-items"' + (state.roomFinding ? ' disabled' : '') + '>' + (state.roomFinding ? '✨ 기억 뒤지는 중…' : '✨ 지나간 대화에서 소품 찾기') + '</button>' +
     '<button type="button" class="btn tiny" data-room-act="ebook">📖 전자책으로 읽기</button>' +
   '</div>';
-
-  var detailItem = (state.roomItemId != null) ? findRoomItem(state.roomItemId) : null;
-  if (state.roomItemId != null && !detailItem) state.roomItemId = null;
-  if (detailItem) html += roomItemDetailHtml(detailItem);
-  if (state.roomPanel === 'events') html += roomEventsHtml();
-  else if (state.roomPanel === 'status') html += roomStatusPanelHtml(cond, outfit, scene);
-  else if (state.roomPanel === 'add-item') html += roomItemEditorHtml();
 
   dom.roomBody.innerHTML = html;
   if (dom.roomSceneBadge) dom.roomSceneBadge.textContent = scene.skyLabel;
@@ -17097,6 +17104,18 @@ async function findRoomItemsFromMemory() {
 
 /* ---------------- 방 클릭 처리 ---------------- */
 
+/* v1.11.3: 소품 상세 카드(#roomItemDetail)를 화면 안으로 — 방 그림 바로 아래에 그려지지만, 보관함 아래쪽 소품을 눌렀을 때도 놓치지 않게 부드럽게 이동 */
+function scrollRoomItemDetailIntoView() {
+  try {
+    var el = (dom.roomBody && dom.roomBody.querySelector) ? dom.roomBody.querySelector('#roomItemDetail') : null;
+    if (el && typeof el.scrollIntoView === 'function') {
+      el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      return true;
+    }
+  } catch (e) {}
+  return false;
+}
+
 async function onRoomClick(e) {
   var btn = (e && e.target && e.target.closest) ? e.target.closest('[data-room-act]') : null;
   if (!btn) return;
@@ -17192,22 +17211,28 @@ async function onRoomClick(e) {
   }
   if (act === 'toggle-shelf') { state.roomShelfFolded = !state.roomShelfFolded; renderRoom(); return; }
   if (act === 'item') {
-    var iid = parseInt(btn.getAttribute('data-item-id'), 10);
-    if (isNaN(iid)) return;
-    state.roomItemId = (state.roomItemId === iid) ? null : iid;
+    /* v1.11.3: data-item-id(문자열)는 findRoomItem과 같은 문자열 비교로 찾고 · 열면 상세 카드로 스크롤 */
+    var rawItemId = btn.getAttribute('data-item-id');
+    if (rawItemId == null || rawItemId === '') return;
+    var pickedItem = findRoomItem(rawItemId);
+    if (!pickedItem) return;
+    var willOpen = !(state.roomItemId != null && roomItemIdEq(state.roomItemId, pickedItem.id));
+    state.roomItemId = willOpen ? pickedItem.id : null;
     state.roomPanel = '';
     renderRoom();
+    if (willOpen) scrollRoomItemDetailIntoView();
     return;
   }
   if (act === 'close-item') { state.roomItemId = null; renderRoom(); return; }
   if (act === 'del-item') {
-    var did = parseInt(btn.getAttribute('data-item-id'), 10);
-    if (isNaN(did)) return;
-    var dit = findRoomItem(did);
+    /* v1.11.3: 문자열 id 소품도 치울 수 있게 findRoomItem과 같은 문자열 비교 */
+    var rawDelId = btn.getAttribute('data-item-id');
+    if (rawDelId == null || rawDelId === '') return;
+    var dit = findRoomItem(rawDelId);
     if (!dit) return;
     var okDel = await confirmModal('소품 치우기', '「' + dit.name + '」을(를) 방에서 치울까요?', '치우기', true);
     if (!okDel) return;
-    await deleteRoomItem(did);
+    await deleteRoomItem(dit.id);
     showToast('소품을 치웠어요.', '', 1400);
     return;
   }
@@ -21628,7 +21653,9 @@ if (typeof globalThis !== 'undefined') {
     roomIconSvg: roomIconSvg,
     roomItemNameKey: roomItemNameKey,
     roomItemsList: roomItemsList,
+    roomItemIdEq: roomItemIdEq,
     findRoomItem: findRoomItem,
+    scrollRoomItemDetailIntoView: scrollRoomItemDetailIntoView,
     roomStateOf: roomStateOf,
     ensureRoomStateShape: ensureRoomStateShape,
     addRoomItem: addRoomItem,
