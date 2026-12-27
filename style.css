@@ -6490,3 +6490,42 @@ html.persona-profile-open, html.persona-profile-open body { overflow: hidden; }
   .rpov-pick-head, .merge-head { padding: 10px 10px 10px 14px; }
   .rpov-pick-list { gap: 6px; }
 }
+
+/* ============================================================
+   v1.11.6 — 🎓 학년별 미니게임 난이도 상승 · 📋 미해결 과제 누적 · 🔄 지연 도전
+   ============================================================ */
+.acad-diff-badge {
+  display: inline-flex; align-items: center; gap: 3px; flex: 0 0 auto;
+  font-size: 10.5px; font-weight: 800; padding: 3px 7px; border-radius: 999px;
+  background: rgba(255, 215, 106, .14); color: #ffd76a;
+  border: 1px solid rgba(255, 215, 106, .35); white-space: nowrap;
+}
+.acad-alarm-badge-row { display: flex; align-items: center; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+.acad-task-summary { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 10px; font-size: 11.5px; color: var(--muted); }
+.acad-task-summary span {
+  display: inline-flex; align-items: center; gap: 4px; padding: 4px 9px;
+  border-radius: 999px; background: var(--pill); border: 1px solid var(--line-soft);
+}
+.acad-task-summary b { color: var(--text-strong); }
+.acad-missed-list { display: flex; flex-direction: column; gap: 8px; }
+.acad-alarm-card.is-missed {
+  border-color: rgba(255, 138, 138, .35);
+  background: linear-gradient(135deg, rgba(255, 138, 138, .07), var(--surface));
+}
+.acad-alarm-card.is-missed .acad-alarm-banner { color: var(--danger); }
+.acad-alarm-card.is-missed .acad-alarm-banner b { color: var(--text-strong); }
+.acad-late-btn { background: linear-gradient(135deg, rgba(255, 215, 106, .22), rgba(255, 215, 106, .08)); }
+.acad-dismiss-btn { flex: 0 0 auto; }
+.acad-missed-more { margin: 6px 2px 0; font-size: 11px; color: var(--muted); line-height: 1.5; }
+.acad-late-note { margin: 6px 0; font-size: 12px; font-weight: 800; color: var(--warn); }
+.acad-game-head { flex-wrap: wrap; }
+.acad-game-head small { margin-left: auto; }
+.acad-game-head .acad-diff-badge { margin-left: 4px; }
+.room-academy-banner.is-missed { border-color: rgba(255, 138, 138, .4); }
+.room-academy-banner.is-missed .ra-count { background: #e0654f; color: #fff; }
+@media (max-width: 420px) {
+  .acad-alarm-badge-row .acad-diff-badge { font-size: 10px; }
+  .acad-game-head small { flex: 1 1 100%; order: 3; margin-left: 0; text-align: left; }
+  .acad-game-head .acad-diff-badge { margin-left: auto; order: 2; }
+  .acad-task-summary { font-size: 11px; }
+}
