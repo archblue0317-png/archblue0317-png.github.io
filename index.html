@@ -16,7 +16,7 @@
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
   <title>스토리 스튜디오</title>
-  <link rel="stylesheet" href="style.css?v=55">
+  <link rel="stylesheet" href="style.css?v=56">
 </head>
 <body>
 <div id="app">
@@ -66,6 +66,8 @@
             <button id="btnSlashTool" class="mini-btn slash-tool-btn" type="button" title="단축어 / 입력 (/속마음일기 · /이벤트 · /상태 · 내 상황)" aria-label="단축어 / 입력">/</button>
             <button id="btnViewMode" class="mini-btn view-mode-btn" type="button" title="지금: 소설형 — 눌러서 채팅·나레이션형으로" aria-label="보기 스타일 전환" aria-pressed="false">📖</button>
             <button id="btnCommunityTool" class="mini-btn community-tool-btn" type="button" title="대나무숲 · 익명 커뮤니티 열기" aria-label="대나무숲 · 익명 커뮤니티 열기" aria-haspopup="dialog">🦉</button>
+            <!-- v1.11.2: 📔 속마음일기 전용 단축 버튼 — 키보드 없이 인물 선택 모달(#diaryPickerModal)을 연다 -->
+            <button id="btnDiaryTool" class="mini-btn diary-tool-btn" type="button" title="속마음일기 · 인물 속마음 읽기" aria-label="속마음일기 · 인물 속마음 읽기" aria-haspopup="dialog">📔</button>
           </div>
           <div class="toolbar-right">
             <button id="btnSuggest" class="mini-btn" type="button" title="추천 대답 3개" aria-label="추천 대답">💡</button>
@@ -241,6 +243,24 @@
       <button class="tab" type="button" data-archive-tab="bookmarks" role="tab" aria-selected="false">🔖 북마크</button>
     </div>
     <div class="sheet-body" id="archiveBody"></div>
+  </section>
+</div>
+
+<!-- 📔 속마음일기 전용 인물 선택 모달 (v1.11.2): 키보드 없이 인물 카드만 골라 /속마음일기 실행 -->
+<div id="diaryPickerModal" hidden>
+  <section id="diaryPickerSheet" role="dialog" aria-modal="true" aria-label="속마음일기 인물 선택">
+    <header class="diary-picker-head">
+      <h2 id="diaryPickerHeadTitle">📔 속마음일기</h2>
+      <span id="diaryPickerBadge" class="diary-picker-badge"></span>
+      <span class="sheet-spacer"></span>
+      <button id="btnDiaryPickerClose" class="icon-btn sheet-close" type="button" aria-label="닫기">✕</button>
+    </header>
+    <div class="diary-picker-model">
+      <span class="diary-picker-model-label">모델</span>
+      <span id="diaryPickerModel" class="diary-picker-model-name"></span>
+      <button id="btnDiaryPickerSettings" class="diary-picker-settings-btn" type="button" title="모델·설정 열기">⚙️ 모델/설정</button>
+    </div>
+    <div class="diary-picker-body" id="diaryPickerBody"></div>
   </section>
 </div>
 
@@ -604,10 +624,10 @@
     <div class="reload-section">
       <button id="btnForceReload" class="btn" type="button">🔄 최신 버전 새로고침</button>
       <p class="hint reload-hint">업데이트가 있을 때 눌러 주세요. 홈 화면 아이콘을 지우지 않아도 서버의 최신 버전을 다시 불러오고, 대화·기억·API 키는 그대로 남아 있어요.</p>
-      <p id="appVersion" class="hint version-caption">버전 v1.11.1</p>
+      <p id="appVersion" class="hint version-caption">버전 v1.11.2</p>
     </div>
 
-    <p class="hint app-info">스토리 스튜디오 v1.11.1 · 정적 GitHub Pages · 외부 CDN 없음<br>API 키·대화·기억은 이 브라우저의 IndexedDB에만 저장됩니다.</p>
+    <p class="hint app-info">스토리 스튜디오 v1.11.2 · 정적 GitHub Pages · 외부 CDN 없음<br>API 키·대화·기억은 이 브라우저의 IndexedDB에만 저장됩니다.</p>
   </div>
 </section>
 
@@ -726,6 +746,6 @@
 
 <div id="toastWrap" aria-live="polite"></div>
 
-<script src="app.js?v=69"></script>
+<script src="app.js?v=70"></script>
 </body>
 </html>

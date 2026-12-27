@@ -10,7 +10,7 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 4;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.11.1';
+var APP_VERSION = '1.11.2';
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
@@ -2973,7 +2973,7 @@ var state = {
 var DOM_IDS = [
   'topbar', 'btnSettings', 'btnStories', 'btnArchive', 'btnRoom', 'modelSelect', 'btnTheme', 'btnMemory', 'memDot',
   'story', 'btnLoadOlder', 'btnScrollBottom', 'messages', 'statusBar', 'statusText',
-  'suggestBar', 'slashSuggestBar', 'btnExpandInput', 'btnAction', 'btnSlashTool', 'btnViewMode', 'btnCommunityTool', 'input', 'btnSuggest', 'btnSend', 'btnStop',
+  'suggestBar', 'slashSuggestBar', 'btnExpandInput', 'btnAction', 'btnSlashTool', 'btnViewMode', 'btnCommunityTool', 'btnDiaryTool', 'input', 'btnSuggest', 'btnSend', 'btnStop',
   'expandModal', 'expandComposerSheet', 'expandInput', 'btnExpandAction', 'btnExpandClose', 'btnExpandSend',
   'regenModal', 'regenSheet', 'regenUserInput', 'regenDirectionInput', 'btnRegenClose', 'btnRegenSubmit', 'btnRegenAction',
   'customShortcutModal', 'customShortcutSheet', 'btnCustomShortcutClose', 'customShortcutFormTitle', 'customShortcutEmoji', 'customShortcutName', 'customShortcutPrompt', 'customShortcutModeGroup', 'btnCustomShortcutCancelEdit', 'btnCustomShortcutSave', 'customShortcutList',
@@ -2986,6 +2986,8 @@ var DOM_IDS = [
   'avatarLightbox', 'avatarLightboxStage', 'avatarLightboxCaption', 'btnAvatarLightboxClose', 'btnAvatarLightboxClose2', 'btnAvatarLightboxChange',
   'archiveModal', 'archiveSheet', 'archiveTabs', 'archiveBody', 'btnArchiveClose', 'btnArchiveEbook',
   'communityModal', 'communitySheet', 'communityHeadTitle', 'communityHeadBadge', 'communityBody', 'btnCommunityClose', 'btnCommunityNew', 'communityMainSyncToggle', 'communityModalModelSelect', 'communityModelEffective',
+  /* v1.11.2: 📔 속마음일기 전용 인물 선택 모달 */
+  'diaryPickerModal', 'diaryPickerSheet', 'diaryPickerHeadTitle', 'diaryPickerBadge', 'diaryPickerModel', 'diaryPickerBody', 'btnDiaryPickerClose', 'btnDiaryPickerSettings',
   'statusModal', 'statusSheet', 'statusHeadBadge', 'statusBody', 'btnStatusClose',
   /* v1.11.0: 🎓 수업·성적표 모달 · 상단 바 마감 알람 배지 */
   'academyModal', 'academySheet', 'academyHeadBadge', 'academyTabs', 'academyBody', 'btnAcademyClose', 'academyDot',
@@ -4930,6 +4932,10 @@ async function runStream(targetMsg, mode, turn, opts) {
     }
 
     touchScenario();
+    /* v1.11.2: 본문이 저장·완료되면 장면 머리글에서 world(날짜·시각·장소)를 즉시 동기화 — 내 방 달력·속마음 일기 날짜가 뒤처지지 않게 */
+    if (acc.trim()) {
+      try { if (syncWorldFromMessageHeader(state.scenario, state.messages, null)) touchScenario(); } catch (eSyncWorld) {}
+    }
     if (mode === 'send' && acc.trim() && !streamError) {
       maybeAutoSummarize();
       /* v1.11.0: 🎓 턴 종료 — 마감 경과 자동 T 처리 · 본문 시험/퀴디치 일정 감지 · 비주기적 과제 출제 */
@@ -4966,9 +4972,10 @@ async function sendMessage(text, opts) {
   }
   if (slash && slash.type === 'diary') {
     if (!slash.target) {
-      if (dom.input) dom.input.value = '/' + SLASH_DIARY_COMMAND + ' ';
-      updateSlashSuggest(true);
-      showToast('📔 속마음을 읽을 인물을 골라 주세요.', '', 2200);
+      /* v1.11.2: 대상 없는 /속마음일기는 인물 선택 모달로 — 입력칸 포커스를 빼 키보드가 올라오지 않게 한다 */
+      if (dom.input) dom.input.value = '';
+      hideSlashSuggest();
+      if (openDiaryPickerModal()) showToast('📔 속마음을 읽을 인물을 골라 주세요.', '', 2200);
       return null;
     }
     return runDiaryCommandByName(slash.target);
@@ -5038,14 +5045,14 @@ async function onSendClick() {
     await addStatusExchange();
     return;
   }
-  /* v1.9.0: /속마음일기 — 대상이 없거나 못 찾으면 인물 선택 칩을 띄우고 입력을 남긴다 */
+  /* v1.9.0: /속마음일기 — 대상이 없거나 못 찾으면 인물 선택을 안내한다 (v1.11.2: 대상이 없으면 전용 인물 선택 모달) */
   var slash = parseSlashCommand(text);
   if (slash && slash.type === 'diary') {
     if (!slash.target) {
-      dom.input.value = '/' + SLASH_DIARY_COMMAND + ' ';
+      dom.input.value = '';
       autoGrowInput();
-      updateSlashSuggest(true);
-      showToast('📔 속마음을 읽을 인물을 골라 주세요.', '', 2200);
+      hideSlashSuggest();
+      if (openDiaryPickerModal()) showToast('📔 속마음을 읽을 인물을 골라 주세요.', '', 2200);
       return;
     }
     if (!resolveDiaryTargetEntity(slash.target)) {
@@ -13259,9 +13266,15 @@ function onSlashSuggestClick(e) {
   if (cmdBtn) {
     var cmd = cmdBtn.getAttribute('data-slash-cmd');
     if (cmd === 'diary') {
-      /* v1.9.8: 적어 둔 글이 있으면 입력은 그대로 두고 속마음일기 인물 칩으로 전환 */
-      if (pending) { openSlashForceMenu('diary', '', String(dom.input.value)); return true; }
-      setComposerValue('/' + SLASH_DIARY_COMMAND + ' '); updateSlashSuggest(true); return true;
+      /* v1.11.2: 키보드·입력 보조 바를 내리고 전용 인물 선택 모달을 연다.
+         적어 둔 일반 글(pending)은 지우지 않고 남긴다. 직접 입력한 '/속마음일기 [이름]'과 인물 칩은 그대로 호환. */
+      hideSlashSuggest();
+      if (!pending && dom.input && String(dom.input.value || '').charAt(0) === '/') {
+        dom.input.value = '';
+        try { autoGrowInput(); } catch (eDiary) {}
+      }
+      openDiaryPickerModal();
+      return true;
     }
     if (cmd === 'event') {
       if (pending) { openSlashForceMenu('event', '', String(dom.input.value)); return true; }
@@ -13647,11 +13660,19 @@ function storyDatePartsFromMessageTurn(turn) {
 
 function storyDatePartsFromWorldDate() {
   var sc = (state && state.scenario) || null;
+  var msgs = (state && state.messages) || [];
   var w = (sc && sc.world) || {};
   var s = w.date_str != null ? String(w.date_str) : '';
-  if (!s.trim()) return null;
-  var p = parseStoryDateParts(s);
-  return storyDateWithYear(p, storyBaseYear(sc, (state && state.messages) || []));
+  var baseYear = storyBaseYear(sc, msgs);
+  var p = s.trim() ? storyDateWithYear(parseStoryDateParts(s), baseYear) : null;
+  /* v1.11.2: world.date_str이 오래된 값이면 최신 본문 머리글 날짜로 보정한다 */
+  var head = null;
+  try { head = latestSceneHeaderFromMessages(msgs, null); } catch (e) { head = null; }
+  if (head && head.dateParts) {
+    var hp = storyDateWithYear(head.dateParts, baseYear);
+    if (hp && storyDateOrdinal(hp) > storyDateOrdinal(p)) p = hp;
+  }
+  return p;
 }
 
 /* 글 속에 적힌 전체 날짜들 (예: '1938년 12월 25일' · '1939.04.26') */
@@ -13976,6 +13997,123 @@ async function runDiaryCommandByName(target) {
   return generateDeepDiaryForEntity(entity.id);
 }
 
+/* ---------------- v1.11.2: 📔 속마음일기 전용 인물 선택 모달 (#diaryPickerModal) ----------------
+   하단 툴바 📔 버튼(또는 / 메뉴의 📔 /속마음일기)으로 연다.
+   입력칸 포커스를 먼저 빼(iOS 키보드·입력 보조 바가 올라오지 않음) 인물 카드만 골라
+   한 번 탭하면 기존 /속마음일기 [인물] 실행 흐름(startStreamingSend)을 그대로 탄다. */
+
+var DIARY_PICKER_MAX = 24;
+
+/* 모달에 띄울 인물 — 현재 시나리오의 활성 인물(주인공 본인 제외), ⭐ 고정 → 최근 등장·관계도 순 */
+function diaryPickerCandidates() {
+  var all = [];
+  try { all = graphOtherEntities((state.memory && state.memory.entities) || []); } catch (e) { all = ((state.memory && state.memory.entities) || []).slice(); }
+  var sorted = [];
+  try { sorted = sortEntitiesForGraph(all); } catch (e2) { sorted = all; }
+  sorted = sorted.filter(function (e) { return e && e.active !== 0; });
+  return sorted.slice(0, DIARY_PICKER_MAX);
+}
+
+/* 속마음일기는 메인 대화 모델(state.settings.model)로 생성된다 — 모달 안내 줄 문구 */
+function diaryPickerModelText() {
+  var m = (state.settings && state.settings.model) || '';
+  var label = '';
+  try { label = modelLabel(m); } catch (e) { label = m; }
+  return (label || m || '모델 미선택') + ' · 메인 대화 모델';
+}
+
+function renderDiaryPickerModalHtml() {
+  var list = diaryPickerCandidates();
+  if (!list.length) {
+    return '<div class="diary-picker-empty">아직 속마음을 읽을 인물 카드가 없어요.<br>이야기를 조금 진행하면 등장 인물이 여기에 모여요.</div>';
+  }
+  var html = '<div class="diary-picker-grid">';
+  html += list.map(function (e) {
+    var nm = entityDisplayName(e) || e.name || '';
+    var pinned = false;
+    try { pinned = isEntityPinned(e); } catch (e1) {}
+    var hasDiary = !!(e.innerPsyche && String(e.innerPsyche).trim());
+    var turn = 0;
+    try { turn = graphEntityLastSeenTurn(e) || 0; } catch (e2) {}
+    var sub = pinned ? '⭐ 고정 인물' : (turn ? ('최근 T.' + turn + ' 등장') : '등장 인물');
+    if (hasDiary) sub = '📔 ' + sub;
+    return '<button class="diary-pick-card' + (pinned ? ' is-pinned' : '') + (hasDiary ? ' has-diary' : '') + '" type="button" data-diary-pick="' + e.id + '" title="' + esc(nm + '의 심층 속마음 일기 쓰기') + '">' +
+      '<span class="diary-pick-name">' + (pinned ? '⭐ ' : '') + esc(nm) + '</span>' +
+      '<small class="diary-pick-sub">' + esc(sub) + '</small></button>';
+  }).join('');
+  html += '</div>';
+  return html;
+}
+
+function renderDiaryPickerModal() {
+  if (!dom.diaryPickerModal) return;
+  var list = diaryPickerCandidates();
+  if (dom.diaryPickerBadge) dom.diaryPickerBadge.textContent = list.length ? (list.length + '명') : '';
+  if (dom.diaryPickerModel) dom.diaryPickerModel.textContent = diaryPickerModelText();
+  if (dom.diaryPickerBody) dom.diaryPickerBody.innerHTML = renderDiaryPickerModalHtml();
+}
+
+/* 입력칸 포커스를 빼 iOS 키보드·입력 보조 바(∧ ∨ ✓)가 올라오지 않게 한다 */
+function dismissComposerKeyboard() {
+  try { if (dom.input && typeof dom.input.blur === 'function') dom.input.blur(); } catch (e) {}
+  try { if (dom.expandInput && typeof dom.expandInput.blur === 'function') dom.expandInput.blur(); } catch (e2) {}
+  try { if (document.activeElement && document.activeElement !== document.body && typeof document.activeElement.blur === 'function') document.activeElement.blur(); } catch (e3) {}
+}
+
+function openDiaryPickerModal() {
+  if (!dom.diaryPickerModal) return false;
+  if (!state.scenario) { showToast('먼저 이야기를 열어 주세요.', ''); return false; }
+  if (state.busy || state.streaming || state.diaryBusy || state.communityBusy) {
+    showToast('지금 생성 중이에요. 끝난 뒤에 속마음 일기를 골라 주세요.', '', 2400);
+    return false;
+  }
+  hideSlashSuggest();
+  dismissComposerKeyboard();
+  renderDiaryPickerModal();
+  /* v1.10.15 연동: 모달을 열기 전 본편 스크롤 위치를 기억 (닫혔을 때 그대로 복원) */
+  rememberMainScroll('modal');
+  dom.diaryPickerModal.hidden = false;
+  if (document.documentElement && document.documentElement.classList) document.documentElement.classList.add('diary-picker-open');
+  return true;
+}
+
+function closeDiaryPickerModal() {
+  if (dom.diaryPickerModal) dom.diaryPickerModal.hidden = true;
+  if (document.documentElement && document.documentElement.classList) document.documentElement.classList.remove('diary-picker-open');
+  restoreMainScroll();
+  return true;
+}
+
+/* 툴바 📔 버튼 — 키보드 없이 인물 선택 모달만 연다 (🦉 대나무숲 버튼과 같은 전용 단축 버튼) */
+function openDiaryTool() {
+  return openDiaryPickerModal();
+}
+
+/* 인물 카드 한 번 탭 → 모달을 닫고 기존 /속마음일기 [인물] 실행 흐름 그대로 시작 */
+function pickDiaryEntity(entityId) {
+  var eid = parseInt(entityId, 10);
+  var ent = findEntityById(eid);
+  if (!ent) { showToast('인물 카드를 찾을 수 없어요.', 'error', 2200); return false; }
+  var nm = entityDisplayName(ent) || ent.name || '';
+  var pending = slashPendingInputText();
+  closeDiaryPickerModal();
+  /* 적어 둔 일반 글이 있으면 기존 칩 탭처럼 지우지 않고 남긴다. '/' 명령만 있으면 포커스 없이 비운다 */
+  if (!pending && dom.input) {
+    dom.input.value = '';
+    try { autoGrowInput(); } catch (e) {}
+  }
+  startStreamingSend('/' + SLASH_DIARY_COMMAND + ' ' + nm);
+  return true;
+}
+
+function onDiaryPickerClick(e) {
+  var t = e && e.target;
+  if (!t || !t.closest) return false;
+  var card = t.closest('[data-diary-pick]');
+  if (!card) return false;
+  return pickDiaryEntity(card.getAttribute('data-diary-pick'));
+}
+
 /* ============================================================
    v1.9.1 — 🗣️ 익명 커뮤니티 게시판 (/커뮤니티)
    디시·레딧·에브리타임 스타일의 익명 게시판. 세계관에 맞춰 게시판 이름·닉네임이 바뀐다.
@@ -14191,6 +14329,41 @@ function formatCommunityWhen(iso) {
   if (isNaN(d.getTime())) return '';
   function p(n) { return (n < 10 ? '0' : '') + n; }
   return d.getFullYear() + '.' + p(d.getMonth() + 1) + '.' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+}
+
+/* v1.11.2: 대나무숲 작성 시각을 작중 날짜로 — item.storyDate → rec.storyDate → 해당 턴(headers) → 세계 날짜 순 */
+function communityStoryDateParts(rec, item, turn) {
+  var sc = state.scenario || null;
+  var msgs = state.messages || [];
+  var fb = storyBaseYear(sc, msgs);
+  var raw = (item && item.storyDate) ? String(item.storyDate) : '';
+  var p = raw ? storyDateWithYear(parseStoryDateParts(raw), fb) : null;
+  if (!p) {
+    raw = (rec && rec.storyDate) ? String(rec.storyDate) : '';
+    p = raw ? storyDateWithYear(parseStoryDateParts(raw), fb) : null;
+  }
+  if (!p) {
+    var t = (turn != null && turn !== '') ? parseInt(turn, 10) : (rec && rec.turnNum != null ? parseInt(rec.turnNum, 10) : NaN);
+    if (isFinite(t) && t > 0) { try { p = storyDatePartsFromMessageTurn(t); } catch (e1) { p = null; } }
+  }
+  if (!p) { try { p = storyDatePartsFromWorldDate(); } catch (e2) { p = null; } }
+  return p;
+}
+
+/* 대나무숲에 보여 줄 작성 시각 — 작중 날짜(1992.10.03) 우선, 정말 없을 때만 현실 시각 폴백 */
+function formatCommunityStoryWhen(rec, item, turn) {
+  var p = communityStoryDateParts(rec, item, turn);
+  if (p && p.year) return storyDateDotText(p);
+  return formatCommunityWhen((item && item.createdAt) || (rec && rec.createdAt));
+}
+
+/* 새 대나무숲 글·댓글에 저장할 현재 작중 날짜(YYYY.MM.DD) */
+function communityCurrentStoryDateText() {
+  var p = null;
+  try { p = storyDatePartsFromWorldDate(); } catch (e) { p = null; }
+  if (!p) { try { p = storyCurrentDateInfo(state.scenario, state.messages); } catch (e2) { p = null; } }
+  if (!p || !p.year) return '';
+  return storyDateDotText(p);
 }
 
 /* 커뮤니티 생성 요청 payload — 본편 buildContext와 무관한 독립 빌더 */
@@ -14519,15 +14692,17 @@ function communityFreshBadgeCount(rec, postIndex) {
   return (state.communityFreshBadge && state.communityFreshBadge[key]) || 0;
 }
 
-function renderCommunityCommentHtml(c, ci, postIndex) {
+function renderCommunityCommentHtml(c, ci, postIndex, rec) {
   var isMe = !!(c && c.isMe);
   var replies = Array.isArray(c && c.replies) ? c.replies : [];
   var pi = (postIndex != null ? postIndex : 0);
   var target = state.communityReplyTarget;
   var onComment = !!(target && target.postIndex === pi && target.commentIndex === ci && target.replyIndex == null);
+  var cWhen = formatCommunityStoryWhen(rec, c, rec && rec.turnNum);
   var html = '<div class="cp-comment' + (isMe ? ' is-me' : '') + '" data-cp-comment="' + ci + '">' +
     '<div class="cp-comment-head">' +
       '<span class="cp-comment-author">' + esc((c && c.author) || '익명') + '</span>' +
+      (cWhen ? '<span class="cp-comment-when">🕰️ ' + esc(cWhen) + '</span>' : '') +
       (isMe ? '<span class="badge cp-me-badge">나</span>' : '') +
       (c && c.likes != null ? '<span class="cp-comment-likes">👍 ' + communityNum(c.likes) + '</span>' : '') +
       '<button type="button" class="cp-reply-to-btn' + (onComment ? ' is-active' : '') + '" data-community-reply-to="' + pi + ':' + ci + '"' + (onComment ? ' aria-pressed="true"' : '') + ' aria-label="' + esc(((c && c.author) || '익명') + '에게 답글') + '">↳ 답글</button>' +
@@ -14537,8 +14712,10 @@ function renderCommunityCommentHtml(c, ci, postIndex) {
     html += '<div class="cp-replies">' + replies.map(function (r, ri) {
       var rMe = !!(r && r.isMe);
       var activeR = !!(target && target.postIndex === pi && target.commentIndex === ci && target.replyIndex === ri);
+      var rWhen = formatCommunityStoryWhen(rec, r, rec && rec.turnNum);
       return '<div class="cp-reply' + (rMe ? ' is-me' : '') + '" data-cp-reply="' + ri + '">' +
         '<span class="cp-reply-author">↳ ' + esc((r && r.author) || '익명') + '</span>' +
+        (rWhen ? '<span class="cp-reply-when">🕰️ ' + esc(rWhen) + '</span>' : '') +
         ((r && r.replyToAuthor) ? '<span class="cp-reply-to-name">→ ' + esc(r.replyToAuthor) + '</span>' : '') +
         (rMe ? '<span class="badge cp-me-badge">나</span>' : '') + ' ' +
         '<span class="cp-reply-text">' + esc((r && r.text) || '') + '</span>' +
@@ -14569,6 +14746,7 @@ function renderCommunityPostHtml(post, rec, postIndex) {
     '</div>' +
     '<div class="cp-meta">' +
       '<span class="cp-author">' + esc(post.author || '익명') + '</span>' +
+      '<span class="cp-when">🕰️ ' + esc(formatCommunityStoryWhen(rec, post, rec && rec.turnNum)) + '</span>' +
       '<span class="cp-stat">👍 ' + communityNum(post.upvotes) + '</span>' +
       '<span class="cp-stat">👀 ' + communityNum(post.views) + '</span>' +
       '<span class="cp-stat">💬 ' + totals.total + '</span>' +
@@ -14576,7 +14754,7 @@ function renderCommunityPostHtml(post, rec, postIndex) {
     '</div>' +
     '<div class="cp-body">' + communityTextHtml(post.body) + '</div>' +
     '<div class="cp-comments">' +
-      (comments.length ? comments.map(function (c, ci) { return renderCommunityCommentHtml(c, ci, postIndex); }).join('') : '<p class="cp-nocomments">아직 댓글이 없어요. 첫 댓글을 달아 보세요!</p>') +
+      (comments.length ? comments.map(function (c, ci) { return renderCommunityCommentHtml(c, ci, postIndex, rec); }).join('') : '<p class="cp-nocomments">아직 댓글이 없어요. 첫 댓글을 달아 보세요!</p>') +
     '</div>' +
     '<div class="cp-more-row">' +
       '<button type="button" class="btn tiny cp-more-btn" data-community-more="' + postIndex + '"' + ((followBusy || limitReached) ? ' disabled' : '') + '>' + (followBusy ? '반응 불러오는 중…' : '🔄 반응 더 보기') + '</button>' +
@@ -14660,13 +14838,13 @@ function renderCommunityRecordHtml(rec) {
       list.map(function (r) {
         var rPosts = (r === rec) ? posts : communityRecoveredPosts(r);
         var first = rPosts[0] || {};
-        var lbl = formatCommunityWhen(r.createdAt) + ' · ' + (r.topic ? ('🔎 ' + r.topic) : (first.title || '복구하지 못한 글'));
+        var lbl = formatCommunityStoryWhen(r, null, r && r.turnNum) + ' · ' + (r.topic ? ('🔎 ' + r.topic) : (first.title || '복구하지 못한 글'));
         return '<option value="' + r.id + '"' + (r.id === rec.id ? ' selected' : '') + '>' + esc(clip(lbl, 52)) + '</option>';
       }).join('') + '</select></label>';
   }
   html += '<div class="cp-record-meta">';
   if (rec.topic) html += '<span class="cp-topic-chip">🔎 주제: ' + esc(clip(rec.topic, 40)) + '</span>';
-  html += '<span>T.' + (rec.turnNum || 0) + ' 시점</span><span>' + esc(formatCommunityWhen(rec.createdAt)) + '</span>';
+  html += '<span>T.' + (rec.turnNum || 0) + ' 시점</span><span>' + esc(formatCommunityStoryWhen(rec, null, rec && rec.turnNum)) + '</span>';
   if (rec.costUsd != null) html += '<span>' + esc(povCostText(rec.costUsd)) + '</span>';
   html += '</div></div>';
   html += '<div class="cp-posts">' + posts.map(function (p, i) { return renderCommunityPostHtml(p, rec, i); }).join('') + '</div>';
@@ -14686,7 +14864,7 @@ function renderCommunityModal() {
   if (dom.communityHeadTitle) dom.communityHeadTitle.textContent = rec ? (rec.forumTitle || '🗣️ 익명 커뮤니티') : '🗣️ 익명 커뮤니티';
   if (dom.communityHeadBadge) {
     var count = (state.communityPosts || []).length;
-    dom.communityHeadBadge.textContent = rec ? (formatCommunityWhen(rec.createdAt) + (count > 1 ? (' · 지난 글 ' + count + '편') : '')) : (count ? ('지난 글 ' + count + '편') : '');
+    dom.communityHeadBadge.textContent = rec ? (formatCommunityStoryWhen(rec, null, rec && rec.turnNum) + (count > 1 ? (' · 지난 글 ' + count + '편') : '')) : (count ? ('지난 글 ' + count + '편') : '');
   }
   if (!dom.communityBody) return;
   if (state.communityLoading) { dom.communityBody.innerHTML = communityLoadingHtml(state.communityLastTopic); return; }
@@ -14897,6 +15075,8 @@ async function generateCommunityPost(topic, opts) {
   var sid = state.activeScenarioId;
   var world = detectCommunityWorld(state.scenario);
   var ts = nowIso();
+  /* v1.11.2: 글 작성 시점의 작중 날짜를 함께 저장 */
+  var storyDateNow = communityCurrentStoryDateText();
   /* v1.10.1: 대나무숲 전용 모델(effectiveCommunityModel)로 호출하고 rec.model에도 실제 사용 모델을 저장 */
   var model = effectiveCommunityModel();
   try {
@@ -14914,12 +15094,15 @@ async function generateCommunityPost(topic, opts) {
     var promptTokens = (usage && usage.prompt_tokens != null && isFinite(Number(usage.prompt_tokens))) ? Number(usage.prompt_tokens) : null;
     var completionTokens = (usage && usage.completion_tokens != null && isFinite(Number(usage.completion_tokens))) ? Number(usage.completion_tokens) : null;
     var rec = {
-      scenarioId: sid, turnNum: maxTurn(), createdAt: ts,
+      scenarioId: sid, turnNum: maxTurn(), createdAt: ts, storyDate: storyDateNow,
       worldKey: world.key, forumTitle: world.forumTitle, topic: cleanTopic,
       posts: parsed.posts, model: model, costUsd: costUsd,
       promptTokens: promptTokens, completionTokens: completionTokens,
       lastFollowupTurn: maxTurn()
     };
+    if (storyDateNow) {
+      (rec.posts || []).forEach(function (p) { if (p && typeof p === 'object' && !p.storyDate) p.storyDate = storyDateNow; });
+    }
     rec.id = await dbAdd('communityPosts', rec);
     if (state.activeScenarioId !== sid) {
       /* 그 사이 다른 이야기로 바뀌었으면 저장만 하고 현재 화면은 건드리지 않는다 */
@@ -14969,7 +15152,7 @@ async function addCommunityUserComment(recId, postIndex, text) {
   var world = communityWorldByKey(rec.worldKey) || detectCommunityWorld(state.scenario);
   var comment = {
     id: 'u' + Date.now(), author: communityUserNickname(world.key), text: clean.slice(0, 300),
-    likes: 0, isMe: true, createdAt: nowIso(), replies: []
+    likes: 0, isMe: true, createdAt: nowIso(), storyDate: communityCurrentStoryDateText(), replies: []
   };
   post.comments.push(comment);
   rec.lastFollowupTurn = maxTurn();
@@ -15023,7 +15206,7 @@ async function addCommunityUserReply(recId, postIndex, commentIndex, text, opts)
   var world = communityWorldByKey(rec.worldKey) || detectCommunityWorld(state.scenario);
   var reply = {
     id: 'ur' + Date.now(), author: communityUserNickname(world.key), text: clean.slice(0, 300),
-    isMe: true, createdAt: nowIso(), replyToAuthor: targetAuthor
+    isMe: true, createdAt: nowIso(), storyDate: communityCurrentStoryDateText(), replyToAuthor: targetAuthor
   };
   comment.replies.push(reply);
   rec.lastFollowupTurn = maxTurn();
@@ -15098,16 +15281,17 @@ async function generateCommunityFollowups(recId, opts) {
     if (items.length) {
       if (!Array.isArray(post.comments)) post.comments = [];
       var ts = nowIso();
+      var storyDateFollow = communityCurrentStoryDateText();
       items.slice(0, remain).forEach(function (it) {
         if (it.replyTo != null && post.comments[it.replyTo]) {
           var target = post.comments[it.replyTo];
           if (!Array.isArray(target.replies)) target.replies = [];
-          target.replies.push({ author: it.author, text: it.text, followup: true, createdAt: ts, replyToAuthor: target.author });
+          target.replies.push({ author: it.author, text: it.text, followup: true, createdAt: ts, storyDate: storyDateFollow, replyToAuthor: target.author });
         } else {
           post.comments.push({
             id: 'f' + Date.now() + '_' + added, author: it.author, text: it.text,
             likes: communityNum(it.likes != null && it.likes ? it.likes : (1 + (it.text.length % 7))),
-            replies: [], followup: true, createdAt: ts
+            replies: [], followup: true, createdAt: ts, storyDate: storyDateFollow
           });
         }
         added++;
@@ -15158,7 +15342,7 @@ function maybeAutoCommunityFollowup(rec) {
 async function deleteCommunityPostFlow(id) {
   var rec = findCommunityPost(id);
   if (!rec) return false;
-  var ok = await confirmModal('커뮤니티 글 삭제', '이 익명 게시판 글(' + formatCommunityWhen(rec.createdAt) + ')을 삭제할까요?\n삭제하면 되돌릴 수 없어요.', '삭제', true);
+  var ok = await confirmModal('커뮤니티 글 삭제', '이 익명 게시판 글(' + formatCommunityStoryWhen(rec, null, rec && rec.turnNum) + ')을 삭제할까요?\n삭제하면 되돌릴 수 없어요.', '삭제', true);
   if (!ok) return false;
   try { await dbDelete('communityPosts', rec.id); } catch (e) { showToast('삭제하지 못했어요.', 'error'); return false; }
   state.communityPosts = (state.communityPosts || []).filter(function (x) { return x.id !== rec.id; });
@@ -15195,7 +15379,7 @@ function archiveCommunityHtml() {
     html += '<div class="community-archive-card">' +
       '<button type="button" class="community-archive-main" data-community-open="' + rec.id + '">' +
         '<span class="community-archive-forum">' + esc(rec.forumTitle || '🗣️ 익명 커뮤니티') + '</span>' +
-        '<span class="community-archive-when">' + esc(formatCommunityWhen(rec.createdAt)) + ' · T.' + (rec.turnNum || 0) + '</span>' +
+        '<span class="community-archive-when">' + esc(formatCommunityStoryWhen(rec, null, rec && rec.turnNum)) + ' · T.' + (rec.turnNum || 0) + '</span>' +
         (rec.topic ? '<span class="community-archive-topic">🔎 ' + esc(rec.topic) + '</span>' : '') +
         '<span class="community-archive-post">' + esc(recPosts.length ? (((first.tag || '') ? (first.tag + ' ') : '') + (first.title || '')) : '복구하지 못한 글') + '</span>' +
         '<span class="community-archive-meta">글 ' + recPosts.length + ' · 💬 ' + totals.total + (rec.costUsd != null ? (' · ' + povCostText(rec.costUsd)) : '') + '</span>' +
@@ -16136,20 +16320,130 @@ function detectRoomWeather(messages) {
   return { key: 'clear', label: '맑음', icon: '☀️' };
 }
 
+/* ============================================================
+   v1.11.2 — 🕰️ 장면 머리글 → world 즉시 동기화 (작중 날짜·시각·장소)
+   본문 첫 줄 머리글('1992년 10월 3일 (토요일) · 오전 11:15 · 호그와트 병동')을 읽어
+   world.date_str · time_str · location이 주기적 메모리 요약(extractWorldState) 때만 갱신되어
+   내 방 달력·계절·속마음 일기 날짜가 뒤쳐지던 문제를 고친다.
+   ============================================================ */
+
+/* 날짜 순서 비교용 정수 (YYYYMMDD) — 연도가 없으면 -1 */
+function storyDateOrdinal(parts) {
+  if (!parts) return -1;
+  var y = parseInt(parts.year, 10), mo = parseInt(parts.month, 10), da = parseInt(parts.day, 10);
+  if (!(y >= 1000 && y <= 2999) || !(mo >= 1 && mo <= 12) || !(da >= 1 && da <= 31)) return -1;
+  return y * 10000 + mo * 100 + da;
+}
+
+/* 장면 머리글 한 줄에서 날짜·시각·장소를 뽑는다 — '날짜 [ (요일) ] · 시각 · 장소'
+   예: '1992년 10월 3일 (토요일) · 오전 11:15 · 호그와트 병동' */
+function parseSceneHeaderParts(text) {
+  var s = String(text == null ? '' : text).replace(/\r\n?/g, '\n').trim();
+  if (!s) return null;
+  var lines = s.split('\n');
+  var first = '';
+  for (var li = 0; li < lines.length && li < 3; li++) {
+    if (String(lines[li] || '').trim()) { first = lines[li].trim(); break; }
+  }
+  if (!first) return null;
+  var head = first.replace(/^[\s*#_>\-]+/, '').slice(0, 180);
+  /* 날짜: 머리글 첫머리의 'YYYY년 M월 D일 [(요일)]' 또는 'YYYY.MM.DD' */
+  var dm = head.match(/^((?:19|20)\d{2}\s*년\s*\d{1,2}\s*월\s*\d{1,2}\s*일(?:\s*\(\s*[일월화수목금토](?:요일)?\s*\))?)/);
+  if (!dm) dm = head.match(/^((?:19|20)\d{2}[.\-\/]\d{1,2}[.\-\/]\d{1,2})/);
+  if (!dm) return null;
+  var dateText = dm[1].replace(/\s+/g, ' ').trim();
+  var dp = parseStoryDateParts(dateText);
+  if (!dp || !(dp.year >= 1000 && dp.year <= 2999)) return null;
+  var rest = head.slice(dm[0].length).replace(/^\s*[·•|ㆍ\-–—]\s*/, '').trim();
+  var segs = rest ? rest.split(/\s*[·•|ㆍ]\s*/) : [];
+  var timeText = '', locationText = '';
+  for (var i = 0; i < segs.length; i++) {
+    var seg = String(segs[i] || '').trim();
+    if (!seg) continue;
+    if (!timeText) {
+      var tt = extractStoryTimeTextFromText(seg);
+      /* 시각만 있는 조각('오전 11:15' · '밤 10시' · '14:30')만 시각으로 받는다 */
+      if (tt && seg.length <= 24 && /^(오전|오후|새벽|아침|점심|저녁|밤|낮|\d{1,2}\s*:)/.test(seg)) { timeText = seg.slice(0, 40); continue; }
+      locationText = seg.slice(0, 120);
+      continue;
+    }
+    if (seg.length <= 120) locationText = (locationText ? (locationText + ' · ') : '') + seg;
+  }
+  return { dateText: dateText, dateParts: { year: dp.year, month: dp.month, day: dp.day }, timeText: timeText, locationText: locationText.slice(0, 160) };
+}
+
+/* 최신 본문(assistant) 장면 머리글 — extraText(이번 답변) → 최근 메시지부터 거슬러 올라가 첫 머리글 */
+function latestSceneHeaderFromMessages(messages, extraText) {
+  if (extraText) {
+    var eh = parseSceneHeaderParts(extraText);
+    if (eh) return eh;
+  }
+  var msgs = messages || [];
+  var seen = 0;
+  for (var i = msgs.length - 1; i >= 0 && seen < 12; i--) {
+    var m = msgs[i];
+    if (!m || m.kind === 'status' || m.kind === 'diary') continue;
+    if (m.role !== 'assistant') continue;
+    seen++;
+    var p = parseSceneHeaderParts(currentContent(m));
+    if (p) return p;
+  }
+  return null;
+}
+
+/* 최신 본문 머리글을 scenario.world에 즉시 반영한다 (기존 world.date_str보다 최신이거나 비어 있을 때만).
+   반영한 것이 있으면 true — 호출부가 시나리오를 DB에 저장한다. */
+function syncWorldFromMessageHeader(scenario, messages, extraText) {
+  var sc = scenario || (typeof state !== 'undefined' && state && state.scenario) || null;
+  if (!sc || typeof sc !== 'object') return false;
+  var msgs = messages || (typeof state !== 'undefined' && state && state.messages) || [];
+  var head = latestSceneHeaderFromMessages(msgs, extraText);
+  if (!head) return false;
+  var w = (sc.world && typeof sc.world === 'object') ? sc.world : (sc.world = {});
+  var curStr = String(w.date_str || '').trim();
+  var curParts = storyDateWithYear(parseStoryDateParts(curStr), storyBaseYear(sc, msgs));
+  var curOrd = storyDateOrdinal(curParts);
+  var newOrd = storyDateOrdinal(head.dateParts);
+  if (newOrd < 0) return false;
+  var changed = false;
+  var isEmpty = !curStr;
+  if (isEmpty || curOrd < 0 || newOrd >= curOrd) {
+    if (head.dateText && head.dateText !== curStr) { w.date_str = head.dateText.slice(0, 60); changed = true; }
+    /* 본문 머리글이 world보다 최신이거나 같은 날이면 시각·장소도 머리글을 따른다 (world가 앞서 있으면 건드리지 않음) */
+    if (head.timeText && head.timeText !== String(w.time_str || '').trim()) { w.time_str = head.timeText.slice(0, 40); changed = true; }
+    if (head.locationText && head.locationText !== String(w.location || '').trim()) { w.location = head.locationText.slice(0, 120); changed = true; }
+  }
+  if (changed) { try { sc.updatedAt = nowIso(); } catch (e) {} }
+  return changed;
+}
+
 function computeRoomScene(scenario, messages) {
   var sc = scenario || state.scenario || {};
   var w = sc.world || {};
   var msgs = messages || (state && state.messages) || [];
-  var dp = parseStoryDateParts(w.date_str);
+  /* v1.11.2: 최신 본문 머리글이 world.date_str보다 앞서 있으면 그 날짜를 우선한다 */
+  var wd = weekdayForStoryDate(w.date_str, sc, { messages: msgs });
+  var sceneHead = null;
+  try { sceneHead = latestSceneHeaderFromMessages(msgs, null); } catch (eHead) { sceneHead = null; }
+  var headOrd = -1;
+  if (sceneHead) {
+    var hWd = weekdayForStoryDate(sceneHead.dateText, sc, { messages: msgs });
+    var hOrd = hWd ? (hWd.year * 10000 + hWd.month * 100 + hWd.day) : -1;
+    var wOrd = wd ? (wd.year * 10000 + wd.month * 100 + wd.day) : -1;
+    if (hWd && hOrd > wOrd) { wd = hWd; headOrd = hOrd; } else { headOrd = wOrd; }
+  }
+  var dp = wd ? { year: wd.year, month: wd.month, day: wd.day } : parseStoryDateParts(w.date_str);
   var today = new Date();
   var month = dp ? dp.month : (today.getMonth() + 1);
   var day = dp ? dp.day : today.getDate();
   var season = seasonForMonth(month);
-  var tp = parseStoryTimeParts(w.time_str);
+  /* v1.11.2: 유효 날짜가 최신 머리글과 같을 때만 시각·장소도 머리글을 따른다 (world가 이미 앞서면 world 유지) */
+  var useHead = !!(sceneHead && wd && storyDateOrdinal(sceneHead.dateParts) >= storyDateOrdinal(wd));
+  var timeStr = (useHead && sceneHead.timeText) ? sceneHead.timeText : w.time_str;
+  var locStr = (useHead && sceneHead.locationText) ? sceneHead.locationText : w.location;
+  var tp = parseStoryTimeParts(timeStr);
   var weather = detectRoomWeather(msgs);
   var timeLabel = ROOM_TOD_LABELS[tp.tod] || '낮';
-  /* v1.8.1: 작중 날짜의 실제 요일 (예: 1991년 9월 4일 → 수) */
-  var wd = weekdayForStoryDate(w.date_str, sc, { messages: msgs });
   return {
     season: season.key, seasonLabel: season.label, month: month, day: day, year: dp ? dp.year : null,
     weekday: wd ? wd.weekday : null, weekdayShort: wd ? wd.short : '', weekdayLong: wd ? wd.long : '', weekdayLabel: wd ? wd.label : '',
@@ -16158,8 +16452,8 @@ function computeRoomScene(scenario, messages) {
     dateLongWithWeekday: wd ? wd.fullLongText : String(w.date_str || '').trim(),
     timeOfDay: tp.tod, timeLabel: timeLabel, hour: tp.hour, minute: tp.minute,
     weather: weather.key, weatherLabel: weather.label, weatherIcon: weather.icon,
-    dateText: String(w.date_str || '').trim(), timeText: String(w.time_str || '').trim(),
-    locationText: String(w.location || '').trim(), dormitory: String(w.dormitory || '').trim(),
+    dateText: String(w.date_str || '').trim(), timeText: String(timeStr || '').trim(),
+    locationText: String(locStr || '').trim(), dormitory: String(w.dormitory || '').trim(),
     isNight: tp.tod === 'night' || tp.tod === 'dawn',
     skyLabel: season.label + ' · ' + timeLabel + ' · ' + weather.label
   };
@@ -17676,6 +17970,12 @@ async function activateScenario(id) {
   /* v1.10.10: 전체 대화에서 메시지 날짜 캐시를 채우고, 시작 날짜(startDate)가 없으면 가장 이른 날짜로 보정한다 */
   await loadAlbumMessageDates();
   await loadCommunityPosts();
+  /* v1.11.2: 시나리오를 열 때 최신 본문 머리글로 world(날짜·시각·장소)를 즉시 동기화하고 DB에 저장 */
+  try {
+    if (syncWorldFromMessageHeader(state.scenario, state.messages, null)) {
+      await dbPut('scenarios', state.scenario);
+    }
+  } catch (eSyncOpen) {}
   /* v1.10.7: 시나리오를 열면 불러온 메시지에서 🔖 북마크를 모아 둔다(북마크 탭을 열면 전체에서 다시 읽어 온다) */
   state.bookmarks = bookmarkedMessagesFromState();
   if (dom.communityModal && !dom.communityModal.hidden) renderCommunityModal();
@@ -18503,6 +18803,17 @@ function bindGlobalEvents() {
   if (dom.btnSlashTool) dom.btnSlashTool.addEventListener('click', insertSlashTool);
   /* v1.9.6: 🦉 툴바 대나무숲 전용 열람 버튼 — 새 글 생성 없이 기존 익명 게시판 모달만 연다 */
   if (dom.btnCommunityTool) dom.btnCommunityTool.addEventListener('click', openCommunityTool);
+  /* v1.11.2: 📔 속마음일기 전용 단축 버튼 · 인물 선택 모달 */
+  if (dom.btnDiaryTool) dom.btnDiaryTool.addEventListener('click', openDiaryTool);
+  if (dom.btnDiaryPickerClose) dom.btnDiaryPickerClose.addEventListener('click', closeDiaryPickerModal);
+  if (dom.diaryPickerModal) dom.diaryPickerModal.addEventListener('click', function (ev) {
+    if (ev.target === dom.diaryPickerModal) closeDiaryPickerModal();
+  });
+  if (dom.diaryPickerBody) dom.diaryPickerBody.addEventListener('click', onDiaryPickerClick);
+  if (dom.btnDiaryPickerSettings) dom.btnDiaryPickerSettings.addEventListener('click', function () {
+    closeDiaryPickerModal();
+    openSettings();
+  });
   dom.btnExpandInput.addEventListener('click', openExpandEditor);
   dom.btnExpandAction.addEventListener('click', insertExpandActionMark);
   dom.btnExpandClose.addEventListener('click', function () { closeExpandEditor(true); });
@@ -18806,6 +19117,7 @@ function bindGlobalEvents() {
     if (dom.roomModal && !dom.roomModal.hidden) { closeRoomModal(); return; }
     if (dom.illustModal && !dom.illustModal.hidden) { closeIllustModal(); return; }
     if (dom.ebookModal && !dom.ebookModal.hidden) { closeEbook(); return; }
+    if (dom.diaryPickerModal && !dom.diaryPickerModal.hidden) { closeDiaryPickerModal(); return; }
     if (dom.communityModal && !dom.communityModal.hidden) { closeCommunityModal(); return; }
     if (dom.statusModal && !dom.statusModal.hidden) { closeStatusModal(); return; }
     if (dom.academyModal && !dom.academyModal.hidden) { closeAcademyModal(); return; }
@@ -21141,6 +21453,11 @@ if (typeof globalThis !== 'undefined') {
     storyDatePartsFromRecordFields: storyDatePartsFromRecordFields,
     storyDatePartsFromMessageTurn: storyDatePartsFromMessageTurn,
     storyDatePartsFromWorldDate: storyDatePartsFromWorldDate,
+    /* v1.11.2: 장면 머리글 → world 즉시 동기화 */
+    storyDateOrdinal: storyDateOrdinal,
+    parseSceneHeaderParts: parseSceneHeaderParts,
+    latestSceneHeaderFromMessages: latestSceneHeaderFromMessages,
+    syncWorldFromMessageHeader: syncWorldFromMessageHeader,
     storyDatesInText: storyDatesInText,
     diaryStoryDateInfo: diaryStoryDateInfo,
     diaryDisplayWhen: diaryDisplayWhen,
@@ -21151,6 +21468,18 @@ if (typeof globalThis !== 'undefined') {
     renderEventBadgeHtml: renderEventBadgeHtml,
     generateDeepDiaryForEntity: generateDeepDiaryForEntity,
     runDiaryCommandByName: runDiaryCommandByName,
+    /* v1.11.2: 📔 속마음일기 전용 인물 선택 모달 */
+    DIARY_PICKER_MAX: DIARY_PICKER_MAX,
+    diaryPickerCandidates: diaryPickerCandidates,
+    diaryPickerModelText: diaryPickerModelText,
+    renderDiaryPickerModalHtml: renderDiaryPickerModalHtml,
+    renderDiaryPickerModal: renderDiaryPickerModal,
+    dismissComposerKeyboard: dismissComposerKeyboard,
+    openDiaryPickerModal: openDiaryPickerModal,
+    closeDiaryPickerModal: closeDiaryPickerModal,
+    openDiaryTool: openDiaryTool,
+    pickDiaryEntity: pickDiaryEntity,
+    onDiaryPickerClick: onDiaryPickerClick,
     onSendClick: onSendClick,
     startStreamingSend: startStreamingSend,
     scrollToEntityCard: scrollToEntityCard,
@@ -21183,6 +21512,10 @@ if (typeof globalThis !== 'undefined') {
     parseCommunityReplies: parseCommunityReplies,
     communityCommentTotals: communityCommentTotals,
     formatCommunityWhen: formatCommunityWhen,
+    /* v1.11.2: 대나무숲 글·댓글 작성 시각 → 작중 날짜 */
+    communityStoryDateParts: communityStoryDateParts,
+    formatCommunityStoryWhen: formatCommunityStoryWhen,
+    communityCurrentStoryDateText: communityCurrentStoryDateText,
     buildCommunityPrompt: buildCommunityPrompt,
     buildCommunityMessages: buildCommunityMessages,
     buildCommunityReplyPrompt: buildCommunityReplyPrompt,
