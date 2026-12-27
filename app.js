@@ -10,7 +10,7 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 4;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.11.4';
+var APP_VERSION = '1.11.5';
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
@@ -1398,22 +1398,100 @@ function findEntityById(id) {
   return null;
 }
 
+/* v1.11.5: 인물 별칭(aliases) — 이름이 바뀐 인물('L.' → '루시우스 말포이')을 합칠 때 남긴 옛 이름 목록.
+   공백 정리·중복 제거 후 문자열 배열로 돌려준다. */
+function entityAliases(e) {
+  var out = [], seen = {};
+  var raw = (e && Array.isArray(e.aliases)) ? e.aliases : [];
+  raw.forEach(function (a) {
+    var s = String(a == null ? '' : a).trim().replace(/\s+/g, ' ');
+    if (!s) return;
+    var k = normalizeEntityName(s) || s.toLowerCase();
+    if (seen[k]) return;
+    seen[k] = 1;
+    out.push(s);
+  });
+  return out;
+}
+
+/* v1.11.5: findEntityByName 이 e.name 뿐 아니라 e.aliases 도 함께 매칭한다. */
 function findEntityByName(name) {
   var want = normalizeEntityName(name);
   if (!want) return null;
   var list = (state.memory && state.memory.entities) || [];
-  var best = null;
+  var best = null, bestLen = 0;
   for (var i = 0; i < list.length; i++) {
     var e = list[i];
     if (!e || e.active === 0) continue;
-    var n = normalizeEntityName(e.name || '');
-    if (!n) continue;
-    if (n === want) return e;
-    if (n.indexOf(want) !== -1 || want.indexOf(n) !== -1) {
-      if (!best || n.length > normalizeEntityName(best.name || '').length) best = e;
+    var names = [e.name || ''];
+    if (Array.isArray(e.aliases)) {
+      for (var a = 0; a < e.aliases.length; a++) names.push(e.aliases[a]);
+    }
+    for (var j = 0; j < names.length; j++) {
+      var n = normalizeEntityName(names[j]);
+      if (!n) continue;
+      if (n === want) return e;
+      if (n.indexOf(want) !== -1 || want.indexOf(n) !== -1) {
+        if (!best || n.length > bestLen) { best = e; bestLen = n.length; }
+      }
     }
   }
   return best;
+}
+
+/* v1.11.5: 내 방 소품 '누가 주었나(from)' 매칭 —
+   '앤서니, 테리, 파드마'·'해리, 론, 헤르미온느 등'처럼 여럿이 준 선물, '마담 폼프리'·'스네이프 교수' 같은 호칭,
+   'L.' 같은 별칭(aliases)까지 찾아 matchedEntities[] 와 unmatchedNames[] 로 돌려준다. */
+var ROOM_FROM_SPLIT_RE = /\s*(?:,|，|\/|&|·|\n)\s*|\s+(?:및|와|과|랑|이랑|하고)\s+/;
+
+function stripRoomFromToken(tok) {
+  var s = String(tok == null ? '' : tok).trim().replace(/\s+/g, ' ');
+  if (!s) return '';
+  var prev = null;
+  while (prev !== s) {
+    prev = s;
+    s = s.replace(/\s*(?:에게서|한테서|로부터|에게|한테)\s*(?:받음|받았다|줌|줬음)?\s*$/, '').trim();
+    s = s.replace(/\s*(?:등|외)\s*$/, '').trim();
+  }
+  return s;
+}
+
+function stripNameHonorifics(name) {
+  var s = String(name == null ? '' : name).trim().replace(/\s+/g, ' ');
+  if (!s) return '';
+  var prev = null;
+  while (prev !== s) {
+    prev = s;
+    s = s.replace(/^(?:마담|부인|미스터|미스)\s+/, '').trim();
+    s = s.replace(/\s*(?:교수|선생님|선배|부인|씨|님)$/, '').trim();
+  }
+  return s;
+}
+
+function findEntitiesForRoomItem(fromStr) {
+  var matched = [], unmatched = [], seenIds = {}, seenNames = {};
+  var raw = String(fromStr == null ? '' : fromStr).trim();
+  if (!raw) return { matchedEntities: matched, unmatchedNames: unmatched };
+  /* 붙여 쓴 '해리와 론'도 나누고, 쉼표·가운뎃점·슬래시·&·및/와/과/랑 으로 분리 */
+  var prepared = raw.replace(/([가-힣])와\s+/g, '$1, ').replace(/([가-힣])과\s+/g, '$1, ').replace(/([가-힣])랑\s+/g, '$1, ');
+  var tokens = prepared.split(ROOM_FROM_SPLIT_RE);
+  for (var i = 0; i < tokens.length; i++) {
+    var tok = stripRoomFromToken(tokens[i]);
+    if (!tok || /^T\.\d+$/i.test(tok)) continue;
+    var ent = findEntityByName(tok);
+    if (!ent) {
+      var alt = stripNameHonorifics(tok);
+      if (alt && alt !== tok) ent = findEntityByName(alt);
+    }
+    if (ent) {
+      var eid = parseInt(ent.id, 10);
+      if (!seenIds[eid]) { seenIds[eid] = 1; matched.push(ent); }
+    } else {
+      var nk = normalizeEntityName(tok) || tok.toLowerCase();
+      if (!seenNames[nk]) { seenNames[nk] = 1; unmatched.push(tok); }
+    }
+  }
+  return { matchedEntities: matched, unmatchedNames: unmatched };
 }
 
 /* v1.7.1: 화자 추론용 별칭 — '톰 리들'→'톰', '론 위즐리'→'론', '수 리'→'수'처럼 첫 토큰이 1글자여도
@@ -3317,6 +3395,10 @@ var state = {
   roomOutfitDraft: '',
   /* v1.10.1: 🎁 소품 보관함 접기/펼치기 */
   roomShelfFolded: false,
+  /* v1.11.5: 👁️ 내 방 소품 속마음 인물 고르기 · 🔗 인물 카드 합치기 모달 */
+  roomPovPickItemId: null,
+  roomPovPickName: '',
+  entityMergeSourceId: null,
   /* v1.8.1: 📅 월간 달력 · 날짜별 사건·약속 · 전체 타임라인 · 일정 추가 */
   roomCalYear: 0,
   roomCalMonth: 0,
@@ -3355,6 +3437,9 @@ var DOM_IDS = [
   'statusModal', 'statusSheet', 'statusHeadBadge', 'statusBody', 'btnStatusClose',
   /* v1.11.4: 👤 주인공 프로필 모달 */
   'personaProfileModal', 'personaProfileSheet', 'personaProfileBadge', 'personaProfileBody', 'btnPersonaProfileClose',
+  /* v1.11.5: 👁️ 내 방 소품 속마음 인물 고르기 · 🔗 인물 카드 합치기 모달 */
+  'roomPovPickerModal', 'roomPovPickerSheet', 'roomPovPickerTitle', 'roomPovPickerBody', 'btnRoomPovPickerClose',
+  'entityMergeModal', 'entityMergeSheet', 'entityMergeTitle', 'entityMergeBody', 'btnEntityMergeClose',
   /* v1.11.0: 🎓 수업·성적표 모달 · 상단 바 마감 알람 배지 */
   'academyModal', 'academySheet', 'academyHeadBadge', 'academyTabs', 'academyBody', 'btnAcademyClose', 'academyDot',
   'ebookModal', 'ebookSheet', 'btnEbookClose', 'ebookChapterSelect', 'ebookFontGroup', 'btnEbookTheme', 'btnEbookEpub', 'btnEbookHtml', 'btnEbookTxt', 'ebookBody',
@@ -9420,6 +9505,87 @@ function jumpToMessage(msgId) {
   return false;
 }
 
+/* v1.11.5: 📜 T.N 그때 상황 보기 — 내 방 소품 상세에서 소품을 받은 턴의 장면으로 이동한다.
+   아직 안 불러온 옛 턴이면 이전 대화 페이지를 자동으로 불러와 렌더 범위를 넓히고(expandMessageWindowToTurn),
+   해당 턴 말풍선(assistant 우선)으로 부드럽게 스크롤 + jump-flash 하이라이트한다. */
+function findMessageByTurn(turn) {
+  var t = parseInt(turn, 10) || 0;
+  if (t <= 0) return null;
+  var list = state.messages || [];
+  var fallback = null;
+  for (var i = 0; i < list.length; i++) {
+    var m = list[i];
+    if (!m || (parseInt(m.turnNum, 10) || 0) !== t) continue;
+    if (m.role === 'assistant' && m.kind !== 'status' && m.kind !== 'diary') return m;
+    if (!fallback) fallback = m;
+  }
+  return fallback;
+}
+
+function oldestLoadedTurnNum() {
+  var list = state.messages || [];
+  var min = 0;
+  for (var i = 0; i < list.length; i++) {
+    var t = parseInt(list[i] && list[i].turnNum, 10) || 0;
+    if (t > 0 && (min === 0 || t < min)) min = t;
+  }
+  return min;
+}
+
+function expandMessageWindowToTurn(turn) {
+  var t = parseInt(turn, 10) || 0;
+  if (t <= 0) return Promise.resolve(false);
+  function step() {
+    if (findMessageByTurn(t)) return Promise.resolve(true);
+    if (!state.hasOlder || !state.messages.length) return Promise.resolve(false);
+    var minBefore = oldestLoadedTurnNum();
+    /* 이미 불러온 가장 오래된 턴보다 t 가 더 작으면 기대할 수 없다(턴 번호 건너뜀 등) */
+    if (minBefore > 0 && minBefore < t) return Promise.resolve(false);
+    return prependOlderMessagePage().then(function (r) {
+      if (findMessageByTurn(t)) return true;
+      if (!r || !r.loaded || !r.hasOlder) return false;
+      var minAfter = oldestLoadedTurnNum();
+      if (minAfter > 0 && minAfter < t) return false;
+      if (minAfter === minBefore) return false;
+      return step();
+    });
+  }
+  return step();
+}
+
+function jumpToItemTurn(turn) {
+  var t = parseInt(turn, 10) || 0;
+  if (t <= 0) { showToast('이 소품에는 턴 기록이 없어요.', '', 2000); return Promise.resolve(false); }
+  closeRoomModal();
+  if (dom.lightbox && !dom.lightbox.hidden) closeLightbox();
+  var finish = function () {
+    var msg = findMessageByTurn(t);
+    if (!msg) {
+      showToast('T.' + t + ' 장면은 지금 불러온 대화 범위 밖에 있어요. 위의 「↑ 이전 대화 더 보기」로 불러온 뒤 다시 시도해 주세요.', '', 3600);
+      return false;
+    }
+    var el = findRenderedMessageEl(msg.id);
+    if (!el) { renderMessages(); el = findRenderedMessageEl(msg.id); }
+    if (!el) {
+      showToast('T.' + t + ' 장면을 화면에 띄우지 못했어요. 위의 「↑ 이전 대화 더 보기」로 불러온 뒤 다시 시도해 주세요.', '', 3600);
+      return false;
+    }
+    return scrollAndFlashMessageEl(el);
+  };
+  if (findMessageByTurn(t) || !state.hasOlder || !state.messages || !state.messages.length) {
+    return Promise.resolve(finish());
+  }
+  var sid = state.activeScenarioId;
+  return expandMessageWindowToTurn(t).then(function (ok) {
+    if (state.activeScenarioId !== sid) return false;
+    if (ok) renderMessages();
+    return finish();
+  }).catch(function (e) {
+    showToast('이전 대화를 불러오지 못했어요: ' + (e && e.message ? e.message : e), 'error');
+    return false;
+  });
+}
+
 function onArchiveClick(e) {
   var t = e.target;
   if (!t || !t.closest) return;
@@ -11404,6 +11570,195 @@ async function mergeDuplicateEntities() {
   renderMemoryTab();
   showToast('중복 인물 ' + mergedCount + '명을 하나로 합쳤어요', 'ok', 2200);
   return mergedCount;
+}
+
+/* ---------------- v1.11.5: 🔗 인물 카드 합치기(병합) ----------------
+   'L.'처럼 스토리가 진행되며 이름이 새로 생긴 인물 카드를 다른 인물 카드에 합친다.
+   source.name·source.aliases 는 target.aliases 로 남아 앞으로 'L.' 이 나와도 같은 인물로 이어지고,
+   facts·traits·attitude·firstTurn·avatar·povLogs·roomItems.from 이 target 으로 옮겨진다. */
+
+function entityMergeCandidates(sourceId) {
+  var srcId = parseInt(sourceId, 10);
+  var list = (state.memory && state.memory.entities) || [];
+  var out = [];
+  for (var i = 0; i < list.length; i++) {
+    var e = list[i];
+    if (!e || e.active === 0) continue;
+    if (parseInt(e.id, 10) === srcId) continue;
+    out.push(e);
+  }
+  try { out = sortEntitiesForSheet(out); } catch (e2) {}
+  return out;
+}
+
+function entityMergeCandidatesHtml(source) {
+  var list = entityMergeCandidates(source && source.id);
+  if (!list.length) return '<p class="empty merge-empty">이 카드를 합칠 다른 인물 카드가 없어요.</p>';
+  var html = '<div class="merge-target-list">';
+  list.forEach(function (e) {
+    var nm = entityDisplayName(e) || e.name || '';
+    var als = entityAliases(e);
+    var bits = [catLabel(e.category || 'current')];
+    if (e.firstTurn) bits.push('첫 등장 T.' + e.firstTurn);
+    if (als.length) bits.push('별칭 ' + clip(als.join(', '), 40));
+    html += '<button type="button" class="merge-target-btn" data-merge-target="' + e.id + '"><b>' + esc(nm) + '</b><small>' + esc(bits.join(' · ')) + '</small></button>';
+  });
+  html += '</div>';
+  return html;
+}
+
+function renderEntityMergeModal() {
+  if (!dom.entityMergeBody) return;
+  var src = findEntityById(state.entityMergeSourceId);
+  if (!src) {
+    dom.entityMergeBody.innerHTML = '<p class="empty merge-empty">합칠 인물 카드를 찾지 못했어요.</p>';
+    return;
+  }
+  var sname = entityDisplayName(src) || src.name || '';
+  if (dom.entityMergeTitle) dom.entityMergeTitle.textContent = '🔗 「' + sname + '」 카드 합치기';
+  dom.entityMergeBody.innerHTML = '<p class="merge-lead">「' + esc(sname) + '」 카드를 어느 인물로 합칠까요?</p>' +
+    '<p class="hint merge-note">합치면 「' + esc(sname) + '」 이름과 별칭은 상대 인물의 <b>별칭(aliases)</b>으로 남아 앞으로 그 이름이 나와도 같은 인물로 이어지고, 알려진 사실·속마음 기록·내 방 소품의 보낸 사람 이름도 상대 인물로 옮겨요.</p>' +
+    entityMergeCandidatesHtml(src);
+}
+
+function openEntityMergeModal(sourceId) {
+  var srcId = parseInt(sourceId, 10);
+  var src = findEntityById(srcId);
+  if (!src) { showToast('합칠 인물 카드를 찾지 못했어요.', 'error', 2000); return false; }
+  if (!entityMergeCandidates(srcId).length) { showToast('합칠 다른 인물 카드가 없어요.', '', 2000); return false; }
+  state.entityMergeSourceId = srcId;
+  renderEntityMergeModal();
+  if (dom.entityMergeModal) dom.entityMergeModal.hidden = false;
+  if (document.documentElement && document.documentElement.classList) document.documentElement.classList.add('entity-merge-open');
+  return true;
+}
+
+function closeEntityMergeModal() {
+  if (dom.entityMergeModal) dom.entityMergeModal.hidden = true;
+  if (document.documentElement && document.documentElement.classList) document.documentElement.classList.remove('entity-merge-open');
+  state.entityMergeSourceId = null;
+}
+
+async function onEntityMergeClick(e) {
+  var t = e && e.target;
+  if (!t || !t.closest) return;
+  var targetBtn = t.closest('[data-merge-target]');
+  if (!targetBtn) return;
+  var targetId = parseInt(targetBtn.getAttribute('data-merge-target'), 10);
+  var sourceId = state.entityMergeSourceId;
+  var source = findEntityById(sourceId);
+  var target = findEntityById(targetId);
+  if (!source || !target || parseInt(source.id, 10) === parseInt(target.id, 10)) return;
+  var srcName = entityDisplayName(source) || source.name || '';
+  var tgtName = entityDisplayName(target) || target.name || '';
+  closeEntityMergeModal();
+  var ok = await confirmModal('인물 카드 합치기',
+    '「' + srcName + '」 카드를 「' + tgtName + '」에 합칠까요?\n\n' +
+    '· 「' + srcName + '」은(는) 「' + tgtName + '」의 별칭(aliases)으로 남아요.\n' +
+    '· 알려진 사실·성격/태도·첫 등장 턴·프로필 사진을 합쳐요.\n' +
+    '· 속마음 기록과 내 방 소품의 보낸 사람도 「' + tgtName + '」으로 옮겨요.\n' +
+    '· 합친 뒤에는 되돌릴 수 없어요.',
+    '합치기', false);
+  if (!ok) return;
+  await mergeEntitiesFlow(sourceId, targetId);
+}
+
+async function mergeEntitiesFlow(sourceId, targetId) {
+  var sId = parseInt(sourceId, 10), tId = parseInt(targetId, 10);
+  if (!isFinite(sId) || !isFinite(tId) || sId === tId) {
+    showToast('합칠 인물을 찾지 못했어요.', 'error', 2000);
+    return null;
+  }
+  var list = (state.memory && state.memory.entities) || [];
+  var source = null, target = null;
+  for (var i = 0; i < list.length; i++) {
+    if (list[i] && parseInt(list[i].id, 10) === sId) source = list[i];
+    if (list[i] && parseInt(list[i].id, 10) === tId) target = list[i];
+  }
+  if (!source || !target) { showToast('합칠 인물을 찾지 못했어요.', 'error', 2000); return null; }
+  var ts = nowIso();
+  var targetName = String(target.name || '').trim();
+
+  /* 1) aliases: source.name + source.aliases — target.name·기존 별칭과 normalized 중복 제외 */
+  var aliases = entityAliases(target);
+  var seenAlias = {};
+  seenAlias[normalizeEntityName(target.name)] = 1;
+  aliases.forEach(function (a) { seenAlias[normalizeEntityName(a)] = 1; });
+  function addMergeAlias(a) {
+    var s = String(a == null ? '' : a).trim().replace(/\s+/g, ' ');
+    var k = normalizeEntityName(s);
+    if (!s || !k || seenAlias[k]) return;
+    seenAlias[k] = 1;
+    aliases.push(s);
+  }
+  addMergeAlias(source.name);
+  entityAliases(source).forEach(addMergeAlias);
+  target.aliases = aliases;
+
+  /* 2) facts: factKey 중복 없이 병합(최대 30) */
+  target.facts = collectMergedFacts([target, source]);
+
+  /* 3) traits / attitude: target 이 비어 있을 때만 source 값으로 채운다 */
+  if (!String(target.traits || '').trim() && String(source.traits || '').trim()) target.traits = String(source.traits).trim();
+  if (!String(target.attitude || '').trim() && String(source.attitude || '').trim()) target.attitude = String(source.attitude).trim();
+  if (!target.fixedNote && target.traits) target.fixedNote = target.traits;
+
+  /* 4) firstTurn: 더 이른 양수 턴 유지 */
+  var st = parseInt(source.firstTurn, 10) || 0;
+  var tt = parseInt(target.firstTurn, 10) || 0;
+  if (st > 0 && (tt <= 0 || st < tt)) target.firstTurn = st;
+
+  /* 5) avatar(·avatarOriginal): target 에 없고 source 에 있으면 이어받기 */
+  if (!isImageDataUrl(target.avatar) && isImageDataUrl(source.avatar)) target.avatar = source.avatar;
+  if (!isImageDataUrl(target.avatarOriginal) && isImageDataUrl(source.avatarOriginal)) target.avatarOriginal = source.avatarOriginal;
+  if (isEntityPinned(source)) { target.pinned = 1; target.important = 1; }
+  if (target.active === 0 && source.active !== 0) target.active = 1;
+  target.updatedAt = ts;
+  try { await dbPut('entities', target); } catch (e1) { console.error('entity 병합 저장 실패', e1); }
+
+  /* 6) povLogs: source.id 의 속마음·속마음일기 기록 → target.id · target 이름 */
+  var dispName = entityDisplayName(target) || target.name || '';
+  var logs = (state.memory && state.memory.povLogs) || [];
+  for (var l = 0; l < logs.length; l++) {
+    var log = logs[l];
+    if (!log || parseInt(log.entityId, 10) !== sId) continue;
+    log.entityId = target.id;
+    log.entityName = dispName;
+    try { await dbPut('povLogs', log); } catch (e2) { console.error('povLog 이전 실패', e2); }
+  }
+
+  /* 7) roomItems: it.from 이 source.name 과 정확히 같으면 target.name 으로 */
+  var srcName = String(source.name || '').trim();
+  var changedScenario = false;
+  var sItems = (state.scenario && Array.isArray(state.scenario.roomItems)) ? state.scenario.roomItems : [];
+  for (var ri = 0; ri < sItems.length; ri++) {
+    var it = sItems[ri];
+    if (!it) continue;
+    if (String(it.from == null ? '' : it.from).trim() === srcName) {
+      it.from = targetName;
+      changedScenario = true;
+    }
+  }
+  if (changedScenario && state.scenario) {
+    await persistScenarioRoom();
+  }
+
+  /* 8) state.memory.entities 에서 source 제거 · IndexedDB 삭제 */
+  state.memory.entities = list.filter(function (e) { return !(e && parseInt(e.id, 10) === sId); });
+  for (var ti = 0; ti < state.memory.entities.length; ti++) {
+    if (state.memory.entities[ti] && parseInt(state.memory.entities[ti].id, 10) === tId) { state.memory.entities[ti] = target; break; }
+  }
+  try { await dbDelete('entities', source.id); } catch (e4) { console.error('entity 병합 삭제 실패', e4); }
+  if (state.avatarEditId === sId) state.avatarEditId = null;
+  if (state.relSelectedId === sId) state.relSelectedId = null;
+  if (state.povEntityId === sId) state.povEntityId = tId;
+  bumpRenderCacheEpoch();
+  if (dom.messages) renderMessages();
+  renderMemoryTab();
+  refreshRoomIfOpen();
+  if (dom.povModal && !dom.povModal.hidden) renderPovModal();
+  showToast('🔗 「' + (source.name || '') + '」을(를) 「' + (target.name || '') + '」에 합쳤어요.', 'ok', 2600);
+  return target;
 }
 
 /* ---------------- v1.3.8: 인물 알려진 사실 AI 압축 ---------------- */
@@ -17013,16 +17368,36 @@ async function toggleRoomFeaturedIllust(id) {
 
 function roomItemDetailHtml(it) {
   if (!it) return '';
-  var ent = it.from ? findEntityByName(it.from) : null;
-  var when = it.turn ? ('T.' + it.turn) : '턴 기록 없음';
+  /* v1.11.5: 여러 명('앤서니, 테리, 파드마' · '해리, 론, 헤르미온느 등') · 호칭('마담 폼프리' · '스네이프 교수') ·
+     미등록 인물 · 별칭(aliases)까지 매칭해 각 인물별 속마음 버튼 + 미등록 인물 고르기 + 그때 상황 보기를 띄운다. */
+  var fromMatch = findEntitiesForRoomItem(it.from);
+  var matchedEnts = fromMatch.matchedEntities;
+  var unmatchedNames = fromMatch.unmatchedNames;
+  var turnNum = parseInt(it.turn, 10) || 0;
+  var when = turnNum ? ('T.' + turnNum) : '턴 기록 없음';
   var fromLabel = it.from ? (esc(it.from) + '에게서 받음') : '어디선가 얻음';
+  var multiMatched = matchedEnts.length > 1;
+  var povBtns = '';
+  matchedEnts.forEach(function (ent) {
+    var nm = entityDisplayName(ent) || ent.name || '';
+    povBtns += '<button type="button" class="btn tiny primary room-pov-btn" data-room-act="pov-item" data-pov-entity="' + ent.id + '">👁️ 그때 ' + esc(nm) + '의 속마음' + (multiMatched ? '' : ' 보기') + '</button>';
+  });
+  unmatchedNames.forEach(function (nm) {
+    povBtns += '<button type="button" class="btn tiny room-pov-btn room-pov-pick-btn" data-room-act="pov-item-pick" data-pov-name="' + esc(nm) + '">👁️ 그때 ' + esc(nm) + '의 속마음 보기</button>';
+  });
+  if (!String(it.from || '').trim() || (!matchedEnts.length && !unmatchedNames.length)) {
+    povBtns += '<button type="button" class="btn tiny room-pov-btn room-pov-pick-btn" data-room-act="pov-item-pick" data-pov-name="">👁️ 그때 인물 속마음 보기</button>';
+  }
+  var jumpBtn = turnNum > 0
+    ? ('<button type="button" class="btn tiny room-jump-btn" data-room-act="jump-item-turn" data-turn="' + turnNum + '">📜 T.' + turnNum + ' 그때 상황 보기</button>')
+    : '';
   return '<div class="room-panel room-item-detail" id="roomItemDetail" data-room-item-card="' + it.id + '">' +
     '<div class="room-item-detail-head"><span class="room-item-detail-icon">' + roomIconSvg(it.iconKey) + '</span>' +
       '<div class="room-item-detail-title"><b>' + esc(it.name) + '</b><span class="room-item-meta">' + when + ' · ' + fromLabel + '</span></div>' +
       '<button type="button" class="icon-btn" data-room-act="close-item" aria-label="닫기">✕</button></div>' +
     (it.note ? '<p class="room-item-note">' + esc(it.note) + '</p>' : '<p class="room-item-note room-item-note-empty">어떤 상황에서 받았는지 메모가 아직 없어요.</p>') +
     '<div class="room-item-actions">' +
-      (ent ? ('<button type="button" class="btn tiny primary room-pov-btn" data-room-act="pov-item" data-pov-entity="' + ent.id + '">👁️ 그때 ' + esc(entityDisplayName(ent) || ent.name) + '의 속마음 보기</button>') : '') +
+      povBtns + jumpBtn +
       '<button type="button" class="btn tiny danger-ghost" data-room-act="del-item" data-item-id="' + it.id + '">🗑 소품 치우기</button>' +
     '</div></div>';
 }
@@ -17148,7 +17523,12 @@ function roomStageItems(allItems, maxCount, selectedId) {
 /* 소품 시점 속마음 기록이 이미 있는지 (아카이브·보관함 배지용) */
 function povLogForRoomItem(it) {
   if (!it) return null;
-  var ent = it.from ? findEntityByName(it.from) : null;
+  /* v1.11.5: matchedEntities 중 한 명의 로그만 턴(±2)으로 인정하고, itemId · itemName 이 정확히 같은 기록은
+     소품 시점 기록으로 본다. 미등록 이름('마담 폼프리') · 빈 from 은 다른 사람의 같은 턴 로그로 배지가 잘못 뜨지 않는다. */
+  var fromMatch = findEntitiesForRoomItem(it.from);
+  var entIds = {};
+  fromMatch.matchedEntities.forEach(function (e) { entIds[parseInt(e.id, 10)] = 1; });
+  var hasMatched = fromMatch.matchedEntities.length > 0;
   var logs = (state.memory && state.memory.povLogs) || [];
   var name = String(it.name || '').trim().toLowerCase();
   var turn = parseInt(it.turn, 10) || 0;
@@ -17156,12 +17536,146 @@ function povLogForRoomItem(it) {
   for (var i = 0; i < logs.length; i++) {
     var log = logs[i];
     if (!log) continue;
-    if (ent && parseInt(log.entityId, 10) !== parseInt(ent.id, 10)) continue;
-    if (isFinite(id) && log.itemId != null && parseInt(log.itemId, 10) === id) return log;
-    if (name && String(log.itemName || '').trim().toLowerCase() === name) return log;
-    if (turn > 0 && povLogMatchesContext(log, turn, '', null)) return log;
+    var exactItem = (isFinite(id) && log.itemId != null && parseInt(log.itemId, 10) === id)
+      || (!!name && String(log.itemName || '').trim().toLowerCase() === name);
+    if (exactItem) return log;
+    if (hasMatched && entIds[parseInt(log.entityId, 10)] === 1 && turn > 0 && povLogMatchesContext(log, turn, '', null)) return log;
   }
   return null;
+}
+
+/* ---------------- v1.11.5: 👁️ 내 방 소품 '그때 속마음' 인물 고르기 모달 (#roomPovPickerModal) ----------------
+   entities 에 없는 인물('마담 폼프리' · 'L.')이나 from 이 빈 소품에서
+   그 이름으로 새 인물 카드를 만들거나 기존 인물 카드 중에서 골라 소품 시점 속마음을 연다. */
+
+function roomPovPickerItem() {
+  if (state.roomPovPickItemId == null) return null;
+  return findRoomItem(state.roomPovPickItemId);
+}
+
+function roomPovItemContext(item) {
+  var it = item || {};
+  var turn = parseInt(it.turn, 10) || 0;
+  return {
+    aroundTurn: turn,
+    targetTurn: turn,
+    itemName: it.name ? String(it.name) : '',
+    itemId: it.id != null ? it.id : null,
+    fromRoomItem: true
+  };
+}
+
+function roomPovPickerHtml() {
+  var item = roomPovPickerItem();
+  var name = String(state.roomPovPickName || '').trim();
+  var itemName = item ? (item.name || '') : '';
+  var turnNum = item ? (parseInt(item.turn, 10) || 0) : 0;
+  var html = '';
+  if (name) {
+    html += '<p class="rpov-pick-lead">「' + esc(name) + '」의 인물 카드가 아직 없어요.<br>' +
+      (itemName ? ('「' + esc(itemName) + '」을(를) 준 ') : '') + '그때 속마음을 보려면 아래에서 골라 주세요.</p>' +
+      '<button type="button" class="rpov-pick-new" data-pov-pick="new"><b>✨ 「' + esc(name) + '」 카드를 새로 만들어 바로 속마음 보기</b><small>현재 시점 인물 카드를 만들고, 그 이름으로 속마음을 이어서 읽어요.</small></button>';
+  } else {
+    html += '<p class="rpov-pick-lead">' + (turnNum ? ('T.' + turnNum + ' ') : '그때 ') + '어느 인물의 속마음을 볼까요?' +
+      (itemName ? ('<br>「' + esc(itemName) + '」의 소품 시점 기록을 맨 위에 펼쳐요.') : '') + '</p>';
+  }
+  var list = [];
+  try { list = sortEntitiesForSheet((state.memory && state.memory.entities) || []); } catch (e0) { list = ((state.memory && state.memory.entities) || []).slice(); }
+  list = (list || []).filter(function (e) { return e && e.active !== 0; });
+  if (list.length) {
+    html += '<div class="rpov-pick-list-head">' + (name ? '또는 기존 인물 카드에서 고르기' : '인물 카드에서 고르기') + '</div><div class="rpov-pick-list">';
+    list.forEach(function (e) {
+      var nm = entityDisplayName(e) || e.name || '';
+      var als = entityAliases(e);
+      var sub = catLabel(e.category || 'current') + (als.length ? (' · 별칭 ' + clip(als.join(', '), 28)) : '');
+      html += '<button type="button" class="rpov-pick-item" data-pov-pick-entity="' + e.id + '"><b>' + esc(nm) + '</b><small>' + esc(sub) + '</small></button>';
+    });
+    html += '</div>';
+  } else if (!name) {
+    html += '<p class="empty rpov-pick-empty">아직 인물 카드가 없어요. 이야기를 조금 진행하면 등장 인물이 여기에 모여요.</p>';
+  }
+  return html;
+}
+
+function renderRoomPovPicker() {
+  if (dom.roomPovPickerBody) dom.roomPovPickerBody.innerHTML = roomPovPickerHtml();
+  if (dom.roomPovPickerTitle) {
+    var item = roomPovPickerItem();
+    var nm = String(state.roomPovPickName || '').trim();
+    dom.roomPovPickerTitle.textContent = nm ? ('👁️ 「' + nm + '」의 속마음')
+      : (item && item.turn ? ('👁️ T.' + (parseInt(item.turn, 10) || 0) + ' 그때 속마음') : '👁️ 그때 속마음');
+  }
+}
+
+function openRoomPovPicker(itemOrId, name) {
+  var item = null;
+  if (itemOrId && typeof itemOrId === 'object') item = itemOrId;
+  else if (itemOrId != null) item = findRoomItem(itemOrId);
+  if (!item && state.roomItemId != null) item = findRoomItem(state.roomItemId);
+  state.roomPovPickItemId = item ? item.id : null;
+  state.roomPovPickName = String(name == null ? '' : name).trim();
+  renderRoomPovPicker();
+  if (dom.roomPovPickerModal) dom.roomPovPickerModal.hidden = false;
+  if (document.documentElement && document.documentElement.classList) document.documentElement.classList.add('room-pov-pick-open');
+  return true;
+}
+
+function closeRoomPovPicker() {
+  if (dom.roomPovPickerModal) dom.roomPovPickerModal.hidden = true;
+  if (document.documentElement && document.documentElement.classList) document.documentElement.classList.remove('room-pov-pick-open');
+  state.roomPovPickItemId = null;
+  state.roomPovPickName = '';
+}
+
+async function createRoomPovPickEntity(name) {
+  var nm = String(name || '').trim();
+  if (!nm) return null;
+  var existing = findEntityByName(nm);
+  if (existing) return existing;
+  var item = roomPovPickerItem();
+  var ts = nowIso();
+  var ent = {
+    scenarioId: state.activeScenarioId, name: nm, category: 'current', traits: '', attitude: '',
+    facts: [], firstTurn: (item && (parseInt(item.turn, 10) || 0)) || maxTurn(), fixedNote: '', active: 1,
+    createdAt: ts, updatedAt: ts
+  };
+  try {
+    ent.id = await dbAdd('entities', ent);
+  } catch (e) {
+    showToast('인물 카드를 만들지 못했어요.', 'error', 2200);
+    return null;
+  }
+  if (!state.memory.entities) state.memory.entities = [];
+  state.memory.entities.push(ent);
+  bumpRenderCacheEpoch();
+  if (dom.messages) renderMessages();
+  try { renderMemoryTab(); } catch (e2) {}
+  refreshRoomIfOpen();
+  return ent;
+}
+
+async function onRoomPovPickerClick(e) {
+  var t = e && e.target;
+  if (!t || !t.closest) return;
+  var newBtn = t.closest('[data-pov-pick="new"]');
+  var entBtn = t.closest('[data-pov-pick-entity]');
+  if (!newBtn && !entBtn) return;
+  var item = roomPovPickerItem();
+  var ctx = roomPovItemContext(item);
+  if (newBtn) {
+    var nm = String(state.roomPovPickName || '').trim();
+    if (!nm) return;
+    var created = await createRoomPovPickEntity(nm);
+    if (!created) return;
+    closeRoomPovPicker();
+    showToast('🧠 「' + nm + '」 인물 카드를 만들었어요.', 'ok', 1800);
+    openPovModal(created.id, ctx);
+    return;
+  }
+  var eid = parseInt(entBtn.getAttribute('data-pov-pick-entity'), 10);
+  if (!isFinite(eid)) return;
+  closeRoomPovPicker();
+  openPovModal(eid, ctx);
 }
 
 function renderRoom() {
@@ -17276,7 +17790,7 @@ function renderRoom() {
         (it.from ? ('<span class="room-item-from">' + esc(it.from) + '</span>') : '') +
         '<span class="room-item-meta">' +
           (it.turn ? ('<span class="room-item-turn">T.' + it.turn + '</span>') : '') +
-          (hasPov ? '<span class="room-item-pov">👁️ 속마음</span>' : '') +
+          (hasPov ? '<span data-room-pov-badge="1" data-item-id="' + it.id + '" title="그때 속마음 바로 보기" class="room-item-pov">👁️ 속마음</span>' : '') +
         '</span>' +
       '</button>';
     });
@@ -17529,6 +18043,27 @@ function scrollRoomItemDetailIntoView() {
 }
 
 async function onRoomClick(e) {
+  /* v1.11.5: 목록 카드 안 '👁️ 속마음' 배지를 직접 누르면 상세 카드를 열면서 그 소품 시점 속마음 모달을 바로 연다 */
+  var povBadge = (e && e.target && e.target.closest) ? e.target.closest('[data-room-pov-badge]') : null;
+  if (povBadge) {
+    var badgeItemId = povBadge.getAttribute('data-item-id');
+    var badgeItem = findRoomItem(badgeItemId);
+    if (!badgeItem) return;
+    state.roomItemId = badgeItem.id;
+    state.roomPanel = '';
+    renderRoom();
+    scrollRoomItemDetailIntoView();
+    var badgeLog = povLogForRoomItem(badgeItem);
+    var badgeMatch = findEntitiesForRoomItem(badgeItem.from);
+    var badgeEnt = (badgeLog && badgeLog.entityId != null) ? findEntityById(parseInt(badgeLog.entityId, 10)) : null;
+    if (!badgeEnt && badgeMatch.matchedEntities.length) badgeEnt = badgeMatch.matchedEntities[0];
+    if (badgeEnt) {
+      openPovModal(badgeEnt.id, roomPovItemContext(badgeItem));
+    } else {
+      openRoomPovPicker(badgeItem, badgeMatch.unmatchedNames.length ? badgeMatch.unmatchedNames[0] : '');
+    }
+    return;
+  }
   var btn = (e && e.target && e.target.closest) ? e.target.closest('[data-room-act]') : null;
   if (!btn) return;
   var act = btn.getAttribute('data-room-act');
@@ -17652,8 +18187,9 @@ async function onRoomClick(e) {
   if (act === 'pov-item') {
     var pEid = parseInt(btn.getAttribute('data-pov-entity'), 10);
     var pItem = (state.roomItemId != null) ? findRoomItem(state.roomItemId) : null;
-    if (isNaN(pEid)) {
-      if (pItem && pItem.from) { var pe = findEntityByName(pItem.from); if (pe) pEid = pe.id; }
+    if (isNaN(pEid) && pItem && pItem.from) {
+      var peMatch = findEntitiesForRoomItem(pItem.from);
+      if (peMatch.matchedEntities.length) pEid = parseInt(peMatch.matchedEntities[0].id, 10);
     }
     if (isNaN(pEid)) { showToast('보낸 인물의 카드를 찾지 못했어요.', '', 2000); return; }
     openPovModal(pEid, {
@@ -17664,6 +18200,17 @@ async function onRoomClick(e) {
       fromRoomItem: true
     });
     return;
+  }
+  /* v1.11.5: 미등록 인물('마담 폼프리' · 'L.')이거나 from 이 빈 소품 → 인물 고르기 모달 → 새 카드 생성 / 기존 인물 선택 */
+  if (act === 'pov-item-pick') {
+    var pickName = btn.getAttribute('data-pov-name') || '';
+    var pickItem = (state.roomItemId != null) ? findRoomItem(state.roomItemId) : null;
+    openRoomPovPicker(pickItem, pickName);
+    return;
+  }
+  /* v1.11.5: 📜 T.N 그때 상황 보기 → 내 방을 닫고 해당 턴 장면으로 이동 */
+  if (act === 'jump-item-turn') {
+    return await jumpToItemTurn(btn.getAttribute('data-turn'));
   }
   if (act === 'find-items') { await findRoomItemsFromMemory(); return; }
   if (act === 'set-condition') { await setRoomCondition(btn.getAttribute('data-condition')); return; }
@@ -17755,6 +18302,8 @@ function memEntitiesHtml() {
     html += '<label class="field"><span>첫 등장 턴</span><input type="number" inputmode="numeric" data-ent="firstTurn" value="' + (e.firstTurn || 0) + '"></label>';
     html += '<div class="mem-actions"><label class="check-field"><input type="checkbox" data-ent="active"' + (e.active !== 0 ? ' checked' : '') + '><span>프롬프트에 사용</span></label>' +
       '<button class="btn primary tiny" type="button" data-mem-act="save-entity">저장</button>' +
+      /* v1.11.5: 🔗 인물 카드 합치기 — 이름이 바뀐 인물('L.' → '루시우스 말포이')을 별칭으로 이어 붙인다 */
+      '<button class="btn tiny merge-entity-btn" type="button" data-mem-act="merge-entity" title="이 인물 카드를 다른 인물에 합치기">🔗 합치기</button>' +
       (entityFactCount(e) >= FACT_COMPACT_MIN_FACTS ? '<button class="btn tiny compact-one-btn" type="button" data-mem-act="compact-entity-facts" title="일회성·중복 사실을 걸러 핵심만 남기기">✨ 압축</button>' : '') +
       '<button class="btn tiny danger-ghost" type="button" data-mem-act="del-entity">삭제</button></div>';
     html += '</div>';
@@ -18054,6 +18603,15 @@ async function onMemoryClick(e) {
         '합치기', false);
       if (!okMerge) return;
       await mergeDuplicateEntities();
+      return;
+    }
+
+    /* v1.11.5: 🔗 인물 카드 합치기 — 다른 활성 인물 목록에서 합칠 대상을 고르는 모달 */
+    if (act === 'merge-entity') {
+      var mergeCard = btn.closest('[data-entity-id]');
+      var mergeEid = parseInt(mergeCard ? mergeCard.getAttribute('data-entity-id') : '', 10);
+      if (isNaN(mergeEid)) return;
+      openEntityMergeModal(mergeEid);
       return;
     }
 
@@ -19204,6 +19762,13 @@ function bindGlobalEvents() {
   if (dom.btnRoomClose) dom.btnRoomClose.addEventListener('click', closeRoomModal);
   if (dom.roomModal) dom.roomModal.addEventListener('click', function (ev) { if (ev.target === dom.roomModal) closeRoomModal(); });
   if (dom.roomBody) dom.roomBody.addEventListener('click', onRoomClick);
+  /* v1.11.5: 👁️ 내 방 소품 속마음 인물 고르기 모달 · 🔗 인물 카드 합치기 모달 */
+  if (dom.btnRoomPovPickerClose) dom.btnRoomPovPickerClose.addEventListener('click', closeRoomPovPicker);
+  if (dom.roomPovPickerModal) dom.roomPovPickerModal.addEventListener('click', function (ev) { if (ev.target === dom.roomPovPickerModal) closeRoomPovPicker(); });
+  if (dom.roomPovPickerBody) dom.roomPovPickerBody.addEventListener('click', onRoomPovPickerClick);
+  if (dom.btnEntityMergeClose) dom.btnEntityMergeClose.addEventListener('click', closeEntityMergeModal);
+  if (dom.entityMergeModal) dom.entityMergeModal.addEventListener('click', function (ev) { if (ev.target === dom.entityMergeModal) closeEntityMergeModal(); });
+  if (dom.entityMergeBody) dom.entityMergeBody.addEventListener('click', onEntityMergeClick);
   /* v1.10.15: ☰ 설정의 중복 바로가기(내 방·아카이브·커뮤니티) 버튼 제거 — 각각 상단 바·입력 툴바에서 바로 연다 */
   if (dom.btnSpeakerPickerClose) dom.btnSpeakerPickerClose.addEventListener('click', closeSpeakerPicker);
   if (dom.speakerPicker) dom.speakerPicker.addEventListener('click', function (ev) { if (ev.target === dom.speakerPicker) closeSpeakerPicker(); });
@@ -19569,6 +20134,8 @@ function bindGlobalEvents() {
     if (dom.personaProfileModal && !dom.personaProfileModal.hidden) { closePersonaProfileModal(); return; }
     if (dom.povModal && !dom.povModal.hidden) { closePovModal(); return; }
     if (dom.speakerPicker && !dom.speakerPicker.hidden) { closeSpeakerPicker(); return; }
+    if (dom.roomPovPickerModal && !dom.roomPovPickerModal.hidden) { closeRoomPovPicker(); return; }
+    if (dom.entityMergeModal && !dom.entityMergeModal.hidden) { closeEntityMergeModal(); return; }
     if (dom.roomModal && !dom.roomModal.hidden) { closeRoomModal(); return; }
     if (dom.illustModal && !dom.illustModal.hidden) { closeIllustModal(); return; }
     if (dom.ebookModal && !dom.ebookModal.hidden) { closeEbook(); return; }
@@ -21293,6 +21860,18 @@ if (typeof globalThis !== 'undefined') {
     pickMergedEntityText: pickMergedEntityText,
     collectMergedFacts: collectMergedFacts,
     mergeDuplicateEntities: mergeDuplicateEntities,
+    /* v1.11.5: 🔗 인물 카드 합치기(병합) · 별칭(aliases) · 내 방 소품 다중 인물 매칭 */
+    entityAliases: entityAliases,
+    findEntitiesForRoomItem: findEntitiesForRoomItem,
+    stripRoomFromToken: stripRoomFromToken,
+    stripNameHonorifics: stripNameHonorifics,
+    entityMergeCandidates: entityMergeCandidates,
+    entityMergeCandidatesHtml: entityMergeCandidatesHtml,
+    renderEntityMergeModal: renderEntityMergeModal,
+    openEntityMergeModal: openEntityMergeModal,
+    closeEntityMergeModal: closeEntityMergeModal,
+    onEntityMergeClick: onEntityMergeClick,
+    mergeEntitiesFlow: mergeEntitiesFlow,
     FACT_COMPACT_MIN_FACTS: FACT_COMPACT_MIN_FACTS,
     FACT_COMPACT_MAX_FACTS: FACT_COMPACT_MAX_FACTS,
     FACT_COMPACT_BATCH_SIZE: FACT_COMPACT_BATCH_SIZE,
@@ -21391,6 +21970,7 @@ if (typeof globalThis !== 'undefined') {
     findEntityById: findEntityById,
     findEntityByName: findEntityByName,
     speakerAliasesForEntity: speakerAliasesForEntity,
+    subjectAliasesForEntity: subjectAliasesForEntity,
     extractExplicitSpeaker: extractExplicitSpeaker,
     findSubjectSpeaker: findSubjectSpeaker,
     resolveSpeaker: resolveSpeaker,
@@ -21713,6 +22293,9 @@ if (typeof globalThis !== 'undefined') {
     openArchive: openArchive,
     closeArchive: closeArchive,
     jumpToMessage: jumpToMessage,
+    findMessageByTurn: findMessageByTurn,
+    expandMessageWindowToTurn: expandMessageWindowToTurn,
+    jumpToItemTurn: jumpToItemTurn,
     findRenderedMessageEl: findRenderedMessageEl,
     messageInState: messageInState,
     expandMessageWindowTo: expandMessageWindowTo,
@@ -22089,6 +22672,14 @@ if (typeof globalThis !== 'undefined') {
     ROOM_SHELF_FOLD_SHOW: ROOM_SHELF_FOLD_SHOW,
     roomStageItems: roomStageItems,
     povLogForRoomItem: povLogForRoomItem,
+    /* v1.11.5: 👁️ 내 방 소품 '그때 속마음' 인물 고르기 모달 */
+    roomPovPickerHtml: roomPovPickerHtml,
+    renderRoomPovPicker: renderRoomPovPicker,
+    openRoomPovPicker: openRoomPovPicker,
+    closeRoomPovPicker: closeRoomPovPicker,
+    onRoomPovPickerClick: onRoomPovPickerClick,
+    createRoomPovPickEntity: createRoomPovPickEntity,
+    roomPovItemContext: roomPovItemContext,
     ROOM_ITEM_ICONS: ROOM_ITEM_ICONS,
     ROOM_ITEM_ICON_LABELS: ROOM_ITEM_ICON_LABELS,
     ROOM_ICON_SVG: ROOM_ICON_SVG,
