@@ -10,7 +10,7 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 4;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.11.6';
+var APP_VERSION = '1.12.0';
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
@@ -1102,6 +1102,10 @@ function buildSystemPrompt(scenario, settings, memory, related, introText) {
   /* v1.11.0: 🎓 호그와트 학업·성적·마법 숙련도 — 교수·친구들이 본문에서 직접 언급·반응 */
   var academyPromptBlock = buildAcademyPromptBlock(scenario, memory, promptMsgs);
   if (academyPromptBlock) parts.push('\n\n' + academyPromptBlock);
+
+  /* v1.12.0: 🪴 나만의 화원 — 최근 만개한 화분·수확 소식·만개 이벤트를 본편에서 자연스럽게 언급 */
+  var gardenPromptBlock = buildGardenPromptBlock(scenario, memory, promptMsgs);
+  if (gardenPromptBlock) parts.push('\n\n' + gardenPromptBlock);
 
   var chronicles = (memory.chronicles || []).slice();
   if (chronicles.length) {
@@ -3413,7 +3417,10 @@ var state = {
   bulkPreviewSeq: 0,
   /* v1.11.0: 🎓 수업·성적표 모달 탭('tasks'|'report'|'spells') · 진행 중인 미니게임 상태 */
   academyTab: 'tasks',
-  academyGame: null
+  academyGame: null,
+  /* v1.12.0: 🪴 나만의 화원 — 방금 수확한 결과 카드 · 진열대에서 고른 화분 */
+  gardenLastBloom: null,
+  gardenSelectedCollectionId: null
 };
 
 var DOM_IDS = [
@@ -3442,6 +3449,8 @@ var DOM_IDS = [
   'entityMergeModal', 'entityMergeSheet', 'entityMergeTitle', 'entityMergeBody', 'btnEntityMergeClose',
   /* v1.11.0: 🎓 수업·성적표 모달 · 상단 바 마감 알람 배지 */
   'academyModal', 'academySheet', 'academyHeadBadge', 'academyTabs', 'academyBody', 'btnAcademyClose', 'academyDot',
+  /* v1.12.0: 🪴 나만의 화원 모달 */
+  'gardenModal', 'gardenSheet', 'gardenBadge', 'gardenBody', 'btnGardenClose',
   'ebookModal', 'ebookSheet', 'btnEbookClose', 'ebookChapterSelect', 'ebookFontGroup', 'btnEbookTheme', 'btnEbookEpub', 'btnEbookHtml', 'btnEbookTxt', 'ebookBody',
   'lightbox', 'btnLightboxClose', 'lightboxStage', 'lightboxCaption', 'btnLightboxMotion', 'btnLightboxDownload', 'btnLightboxDelete', 'btnLightboxFeature',
   'btnOpenEbook',
@@ -5391,6 +5400,11 @@ async function runStream(targetMsg, mode, turn, opts) {
       maybeAutoSummarize();
       /* v1.11.0: 🎓 턴 종료 — 마감 경과 자동 T 처리 · 본문 시험/퀴디치 일정 감지 · 비주기적 과제 출제 */
       try { academyProcessTurn(acc, turn); } catch (eAcad) {}
+      /* v1.12.0: 🪴 턴 종료 — 화원 화분 자연 성장(+5%/턴) · 만개 도달 시 토스트 */
+      try {
+        var gTurn = gardenProcessTurn(state.scenario, turn);
+        if (gTurn && gTurn.bloomedNow) showToast('🌸 화원의 「' + gTurn.potName + '」이(가) 활짝 피었어요! 🪴 화원에서 수확해 보세요.', 'ok', 3200);
+      } catch (eGardenTurn) {}
     }
   }
 }
@@ -5432,6 +5446,8 @@ async function sendMessage(text, opts) {
     return runDiaryCommandByName(slash.target);
   }
   var eventTag = (slash && slash.type === 'event') ? slash.tag : null;
+  /* v1.12.0: 🪴 화원 만개 이벤트에서 넘어온 전용 이벤트 태그 */
+  if (opts && opts.eventTag) eventTag = opts.eventTag;
   /* v1.9.8: 적어 둔 글은 끊지 않고 이벤트/단축키 지시와 함께 한 메시지로 합쳐 저장하고 표시한다 */
   if (eventTag && pendingUserText) eventTag.userText = pendingUserText;
   var eventPart = eventTag ? (eventBadgeText(eventTag) + (eventTag.detail ? ' — ' + eventTag.detail : '')) : '';
@@ -6053,6 +6069,10 @@ async function branchFromMessage(msgId, title) {
     scenario.academy = academyForBranch(src.academy, branchTurn);
     academyRefreshGrades(scenario);
     academyRecalcSpells(scenario);
+  }
+  /* v1.12.0: 🪴 화원 — 분기 시점까지의 화분·수집·만개 이벤트만 복사한다 */
+  if (src.garden && typeof src.garden === 'object') {
+    scenario.garden = gardenForBranch(src.garden, branchTurn);
   }
   scenario.turnCount = branchTurn;
   scenario.createdAt = ts;
@@ -9248,7 +9268,7 @@ function archiveBookmarksHtml() {
 }
 
 function normalizeArchiveTab(tab) {
-  return (tab === 'retro' || tab === 'community' || tab === 'pov' || tab === 'bookmarks') ? tab : 'album';
+  return (tab === 'retro' || tab === 'community' || tab === 'pov' || tab === 'bookmarks' || tab === 'garden') ? tab : 'album';
 }
 
 /* v1.10.1: 👁️ 아카이브 — 캐릭터별 속마음 모아보기.
@@ -9387,7 +9407,8 @@ function renderArchive() {
   dom.archiveBody.innerHTML = (state.archiveTab === 'retro') ? archiveRetroHtml()
     : (state.archiveTab === 'community') ? archiveCommunityHtml()
     : (state.archiveTab === 'pov') ? archivePovHtml()
-    : (state.archiveTab === 'bookmarks') ? archiveBookmarksHtml() : archiveAlbumHtml();
+    : (state.archiveTab === 'bookmarks') ? archiveBookmarksHtml()
+    : (state.archiveTab === 'garden') ? archiveGardenHtml() : archiveAlbumHtml();
 }
 
 function openArchive(tab, opts) {
@@ -9589,6 +9610,9 @@ function jumpToItemTurn(turn) {
 function onArchiveClick(e) {
   var t = e.target;
   if (!t || !t.closest) return;
+  /* v1.12.0: 🪴 아카이브 → 화원 탭 이벤트 카드 액션(본편에서 시작 · 화원 열기 · 삭제) */
+  var gardenActBtn = t.closest('[data-garden-act]');
+  if (gardenActBtn) { onGardenClick(e); return; }
   var tab = t.closest('[data-archive-tab]');
   if (tab) {
     var tb = tab.getAttribute('data-archive-tab');
@@ -13585,6 +13609,8 @@ function parseSlashCommand(text) {
 
 function eventBadgeText(tag) {
   if (!tag) return '';
+  /* v1.12.0: 🪴 화원 만개 이벤트 배지 */
+  if (tag.garden) return '🌸 화원 이벤트 · ' + (tag.emoji || '🌸') + ' ' + (tag.genre || tag.label || '만개');
   /* v1.9.3: 내 상황 단축키는 '⚡ 단독면담'처럼 깔끔한 배지로 · v1.9.4: 📖 본편에 반영은 '📖 꿈' */
   if (tag.shortcut) return (tag.persist ? '📖 ' : '⚡ ') + (tag.label || '상황');
   return '⚡ 돌발 이벤트 · ' + (tag.emoji || '⚡') + ' ' + (tag.label || '돌발');
@@ -13593,6 +13619,20 @@ function eventBadgeText(tag) {
 /* buildContext가 이번 요청의 마지막에 주입하는 돌발 이벤트 디렉션 */
 function buildEventDirective(tag) {
   if (!tag) return '';
+  /* v1.12.0: 🪴 화원 만개 이벤트 — 기록에서 이벤트를 찾아 전용 장면 디렉션을 만든다 */
+  if (tag.garden) {
+    var gEv = null;
+    try {
+      var gd0 = (typeof state !== 'undefined' && state && state.scenario && state.scenario.garden) || null;
+      if (gd0 && Array.isArray(gd0.events)) {
+        for (var gei = 0; gei < gd0.events.length; gei++) {
+          if (String(gd0.events[gei].id) === String(tag.gardenEventId)) { gEv = gd0.events[gei]; break; }
+        }
+      }
+    } catch (eGd0) {}
+    if (!gEv) gEv = { id: tag.gardenEventId, title: tag.detail || tag.label || '화원 이벤트', entityName: tag.entityName || '인물', genre: tag.genre || '로맨스', genreEmoji: tag.emoji || '🌸', flowerEmoji: '🌸', flowerName: tag.flowerName || '', flowerMeaning: tag.flowerMeaning || '', rarity: tag.rarity || '', summary: tag.desc || '', promptSeed: '' };
+    return gardenBuildEventDirective(gEv);
+  }
   var label = tag.label || '돌발';
   var emoji = tag.emoji || '⚡';
   var desc = String(tag.desc || '').trim();
@@ -17698,6 +17738,8 @@ function renderRoom() {
   var html = roomThemeChipsHtml(themeKey);
   /* v1.11.0: 🎓 수업·성적표 진입 배너 (대기 중인 과제·시험·퀴디치가 있으면 📅 [마감 알람] 배너) */
   html += academyRoomBannerHtml(sc);
+  /* v1.12.0: 🪴 나만의 화원 진입 배너 */
+  html += gardenRoomBannerHtml(sc);
   html += '<div class="room-stage" id="roomStage" data-time="' + esc(scene.timeOfDay) + '" data-season="' + esc(scene.season) + '" data-weather="' + esc(scene.weather) + '" data-theme="' + esc(themeKey) + '">';
   html += '<div class="room-art" id="roomArt">';
   html += '<img class="room-bg" src="' + esc(theme.file) + '" alt="' + esc(theme.alt) + '" width="960" height="540" draggable="false">';
@@ -17800,6 +17842,7 @@ function renderRoom() {
   html += '</div>';
 
   html += '<div class="room-tools">' +
+    '<button type="button" class="btn tiny" data-room-act="garden">🪴 화원</button>' +
     '<button type="button" class="btn tiny" data-room-act="add-item">➕ 소품 직접 놓기</button>' +
     '<button type="button" class="btn tiny" data-room-act="find-items"' + (state.roomFinding ? ' disabled' : '') + '>' + (state.roomFinding ? '✨ 기억 뒤지는 중…' : '✨ 지나간 대화에서 소품 찾기') + '</button>' +
     '<button type="button" class="btn tiny" data-room-act="ebook">📖 전자책으로 읽기</button>' +
@@ -18069,6 +18112,8 @@ async function onRoomClick(e) {
   var act = btn.getAttribute('data-room-act');
   if (act === 'frame') { closeRoomModal(); openArchive('album'); return; }
   if (act === 'academy') { closeRoomModal(); openAcademyModal(); return; }
+  /* v1.12.0: 🪴 나만의 화원 */
+  if (act === 'garden') { closeRoomModal(); openGardenModal(); return; }
   if (act === 'diary') { closeRoomModal(); openArchive('retro'); return; }
   if (act === 'ebook') { closeRoomModal(); openEbook(); return; }
   if (act === 'calendar') {
@@ -18923,6 +18968,8 @@ function blankScenario(id) {
     turnCount: 0,
     /* v1.10.13: 🖼️ 내 방 액자 대표 사진(빈 값 = 최신 그림 자동) */
     roomFeaturedIllustId: '',
+    /* v1.12.0: 🪴 나만의 화원 상태 */
+    garden: blankGarden(),
     createdAt: ts,
     updatedAt: ts
   };
@@ -18992,6 +19039,10 @@ async function activateScenario(id) {
   var acadReleasedOnOpen = releaseOffSessionAcademyTasks(state.scenario, state.messages);
   if (acadReleasedOnOpen) clearAcademyAlarmToast();
   if (acadReleasedOnOpen || resolveOverdueAcademyTasks(state.scenario, state.messages)) academyPersistScenario(state.scenario);
+  /* v1.12.0: 🪴 이야기를 열면 화원 상태를 보정하고, 지난 턴만큼 자연 성장을 반영한다 */
+  ensureGardenShape(state.scenario);
+  var gardenGrownOnOpen = gardenApplyTurnGrowth(state.scenario, maxTurn());
+  if (gardenGrownOnOpen) { try { await dbPut('scenarios', state.scenario); } catch (eGardenOpen) {} }
   renderSuggest();
   renderAll();
   scrollToBottom(true);
@@ -19419,6 +19470,11 @@ async function applyBackup(data) {
     academyRefreshGrades(scenario);
     academyRecalcSpells(scenario);
   }
+  /* v1.12.0: 🪴 백업에 담긴 화원 상태(키우는 화분·수집 진열대·만개 이벤트) 복원 */
+  if (data.scenario && data.scenario.garden && typeof data.scenario.garden === 'object') {
+    try { scenario.garden = JSON.parse(JSON.stringify(data.scenario.garden)); } catch (eGardenBk) {}
+  }
+  ensureGardenShape(scenario);
   scenario.lastSummarizedTurn = parseInt(scenario.lastSummarizedTurn, 10) || 0;
   var msgs = data.messages || [];
   /* v1.10.10: 백업으로 가져온 이야기도 시작 날짜(작중 첫 날짜)를 기억한다 */
@@ -19922,6 +19978,12 @@ function bindGlobalEvents() {
     if (ev.target === dom.academyModal) closeAcademyModal();
     else onAcademyClick(ev);
   });
+  /* v1.12.0: 🪴 나만의 화원 모달 — 씨앗 심기·돌보기·수확·이벤트 시작 · 배경 탭으로 닫기 */
+  if (dom.btnGardenClose) dom.btnGardenClose.addEventListener('click', closeGardenModal);
+  if (dom.gardenModal) dom.gardenModal.addEventListener('click', function (ev) {
+    if (ev.target === dom.gardenModal) closeGardenModal();
+    else onGardenClick(ev);
+  });
   /* v1.10.12: 🔍 전체 찾기·바꾸기 — ☰ 설정의 버튼으로 열고, 입력하면 자동 미리보기 */
   if (dom.btnOpenBulkReplace) dom.btnOpenBulkReplace.addEventListener('click', openBulkReplaceModal);
   if (dom.btnBulkReplaceClose) dom.btnBulkReplaceClose.addEventListener('click', closeBulkReplaceModal);
@@ -20143,6 +20205,7 @@ function bindGlobalEvents() {
     if (dom.communityModal && !dom.communityModal.hidden) { closeCommunityModal(); return; }
     if (dom.statusModal && !dom.statusModal.hidden) { closeStatusModal(); return; }
     if (dom.academyModal && !dom.academyModal.hidden) { closeAcademyModal(); return; }
+    if (dom.gardenModal && !dom.gardenModal.hidden) { closeGardenModal(); return; }
     if (dom.bulkReplaceModal && !dom.bulkReplaceModal.hidden) { closeBulkReplaceModal(); return; }
     if (dom.archiveModal && !dom.archiveModal.hidden) { closeArchive(); return; }
     if (expandOpen) {
@@ -20222,7 +20285,7 @@ var ACADEMY_GAME_TYPES = {
   charms:    { key: 'charms',    name: '주문학',             emoji: '✨', label: '주문학 · 타이밍 시전' },
   dada:      { key: 'dada',      name: '어둠의 마법 방어술', emoji: '🪄', label: '어둠의 마법 방어술 · 5초 퀴즈' },
   herbology: { key: 'herbology', name: '약초학',             emoji: '🌿', label: '약초학 · 짝 맞추기' },
-  quidditch: { key: 'quidditch', name: '퀴디치',             emoji: '🧹', label: '퀴디치 · 스니치·블러저' }
+  quidditch: { key: 'quidditch', name: '퀴디치',             emoji: '🧹', label: '퀴디치 · 함정 승부차기 / 스니치 추격전' }
 };
 
 var ACADEMY_SUBJECTS = [
@@ -20285,10 +20348,11 @@ var ACADEMY_LATE_PENALTY = 10;
 var ACADEMY_MISSED_LIMIT = 20;
 
 /* v1.11.6: 학년별 미니게임 난이도 (1~2학년 · 3~4학년 · 5~7학년 3단계) */
+/* v1.12.0: 🧹 퀴디치가 「함정 승부차기(4·5·6라운드)」와 「스니치 15회 추격전(제한시간 16·13.5·11초)」 두 가지 방식으로 개편됐다 */
 var ACADEMY_DIFFICULTY_TIERS = [
-  { tier: 1, min: 1, max: 2, label: '1~2학년', potionMin: 3, potionMax: 4, potionShowMs: 2200, charmsCycleMs: 2200, quizCount: 3, quidditchRounds: 3, quidditchReactMs: 2800 },
-  { tier: 2, min: 3, max: 4, label: '3~4학년', potionMin: 4, potionMax: 5, potionShowMs: 1800, charmsCycleMs: 1750, quizCount: 4, quidditchRounds: 4, quidditchReactMs: 2200 },
-  { tier: 3, min: 5, max: 7, label: '5~7학년', potionMin: 5, potionMax: 6, potionShowMs: 1500, charmsCycleMs: 1400, quizCount: 5, quidditchRounds: 5, quidditchReactMs: 1800 }
+  { tier: 1, min: 1, max: 2, label: '1~2학년', potionMin: 3, potionMax: 4, potionShowMs: 2200, charmsCycleMs: 2200, quizCount: 3, quidditchRounds: 4, quidditchReactMs: 2800, quidditchSnitchTarget: 15, quidditchSnitchMs: 16000, quidditchSnitchMoveMs: 820, quidditchSnitchBludgers: 1, quidditchGustPct: 25, quidditchOppGoalPct: 45 },
+  { tier: 2, min: 3, max: 4, label: '3~4학년', potionMin: 4, potionMax: 5, potionShowMs: 1800, charmsCycleMs: 1750, quizCount: 4, quidditchRounds: 5, quidditchReactMs: 2200, quidditchSnitchTarget: 16, quidditchSnitchMs: 13500, quidditchSnitchMoveMs: 680, quidditchSnitchBludgers: 2, quidditchGustPct: 50, quidditchOppGoalPct: 55 },
+  { tier: 3, min: 5, max: 7, label: '5~7학년', potionMin: 5, potionMax: 6, potionShowMs: 1500, charmsCycleMs: 1400, quizCount: 5, quidditchRounds: 6, quidditchReactMs: 1800, quidditchSnitchTarget: 18, quidditchSnitchMs: 11000, quidditchSnitchMoveMs: 560, quidditchSnitchBludgers: 2, quidditchGustPct: 75, quidditchOppGoalPct: 62 }
 ];
 /* v1.11.6: 주문학 타이밍 판정 구간 (50% 기준 ±perfect/good/ok) — 학년이 오를수록 좁아진다 */
 var ACADEMY_CHARMS_WINDOWS = {
@@ -20305,6 +20369,20 @@ var ACADEMY_HERB_UNFLIP_MS = 700;
 var ACADEMY_QUIDDITCH_TIME_MS = 12000;
 var ACADEMY_QUIDDITCH_MOVE_MS = 750;
 var ACADEMY_QUIDDITCH_SLOTS = 9;
+/* v1.12.0: 🧹 퀴디치 개편 — 함정 승부차기(3×2 골대 보드) + 스니치 15회 추격전(3×3 하늘 보드) */
+var ACADEMY_QUIDDITCH_BOARD_COLS = 3;
+var ACADEMY_QUIDDITCH_BOARD_ROWS = 2;
+var ACADEMY_QUIDDITCH_BOARD_SLOTS = 6;
+var ACADEMY_QUIDDITCH_GOAL_POINTS = 10;
+var ACADEMY_QUIDDITCH_CHANCE_POINTS = 20;
+var ACADEMY_QUIDDITCH_SNITCH_BONUS_POINTS = 30;
+var ACADEMY_QUIDDITCH_BLUDGER_PENALTY = 5;
+var ACADEMY_QUIDDITCH_SNITCH_CATCH_POINTS = 150;
+var ACADEMY_QUIDDITCH_SNITCH_FREEZE_MS = 500;
+var ACADEMY_QUIDDITCH_MODES = { penalty: '🥅 함정 승부차기', snitch: '🟡 스니치 추격전' };
+var ACADEMY_QUIDDITCH_HOUSES = ['그리핀도르', '슬리데린', '래번클로', '후플푸프'];
+/* v1.12.0: 5종 미니게임을 직접 완주하면 최소 55점 바닥 보장(랜덤 성적·미제출 T 제외) */
+var ACADEMY_PLAY_FLOOR_SCORE = 55;
 
 var ACADEMY_POTION_INGREDIENTS = [
   { emoji: '💧', name: '물' }, { emoji: '🐛', name: '애벌레' }, { emoji: '🌿', name: '쑥' }, { emoji: '🍄', name: '버섯' },
@@ -20413,6 +20491,11 @@ function academyGradeLabel(grade) {
   return String(grade || '');
 }
 
+/* v1.12.0: 🧹 퀴디치 승/패 전적 — 함정 승부차기·스니치 추격전 모두 누적 */
+function blankQuidditchRecord() {
+  return { wins: 0, losses: 0, played: 0, lastResult: '', lastOpponent: '', lastHouse: '', lastScore: '', lastMode: '', lastAt: '' };
+}
+
 function blankAcademy() {
   return {
     assignments: [],
@@ -20420,6 +20503,7 @@ function blankAcademy() {
     spells: {},
     lastAutoAssignTurn: 0,
     nextAssignId: 1,
+    quidditchRecord: blankQuidditchRecord(),
     createdAt: nowIso(),
     updatedAt: nowIso()
   };
@@ -20434,6 +20518,14 @@ function ensureAcademyShape(scenario) {
   if (!ac.grades.years || typeof ac.grades.years !== 'object') ac.grades.years = {};
   if (!ac.spells || typeof ac.spells !== 'object') ac.spells = {};
   if (!isFinite(Number(ac.lastAutoAssignTurn))) ac.lastAutoAssignTurn = 0;
+  /* v1.12.0: 🧹 퀴디치 전적(승/패) 필드 보정 */
+  if (!ac.quidditchRecord || typeof ac.quidditchRecord !== 'object') ac.quidditchRecord = blankQuidditchRecord();
+  else {
+    ac.quidditchRecord.wins = Math.max(0, parseInt(ac.quidditchRecord.wins, 10) || 0);
+    ac.quidditchRecord.losses = Math.max(0, parseInt(ac.quidditchRecord.losses, 10) || 0);
+    ac.quidditchRecord.played = Math.max(ac.quidditchRecord.wins + ac.quidditchRecord.losses, parseInt(ac.quidditchRecord.played, 10) || 0);
+    if (ac.quidditchRecord.lastResult !== 'win' && ac.quidditchRecord.lastResult !== 'loss') ac.quidditchRecord.lastResult = '';
+  }
   var maxId = parseInt(ac.nextAssignId, 10) || 1;
   for (var i = 0; i < ac.assignments.length; i++) {
     var a = ac.assignments[i];
@@ -21187,6 +21279,10 @@ function academyForBranch(srcAcademy, branchTurn) {
   out.updatedAt = nowIso();
   out.lastAutoAssignTurn = Math.min(parseInt(cloned.lastAutoAssignTurn, 10) || 0, bt);
   out.nextAssignId = parseInt(cloned.nextAssignId, 10) || 1;
+  /* v1.12.0: 🧹 퀴디치 승/패 전적은 분기에 그대로 복사 */
+  if (cloned.quidditchRecord && typeof cloned.quidditchRecord === 'object') {
+    try { out.quidditchRecord = JSON.parse(JSON.stringify(cloned.quidditchRecord)); } catch (eQrBr) { out.quidditchRecord = blankQuidditchRecord(); }
+  }
   var list = Array.isArray(cloned.assignments) ? cloned.assignments : [];
   for (var i = 0; i < list.length; i++) {
     var a = list[i];
@@ -21248,7 +21344,18 @@ function buildAcademyPromptBlock(scenario, memory, messages) {
   var lockedNames = spells.filter(function (s) { return !s.unlocked; }).map(function (s) { return s.name + '(' + s.hint + ')'; });
   lines.push('- 해금된 상급 마법: ' + (unlocked.length ? unlocked.map(function (s) { return s.name + ' ' + s.levelLabel + ' (평균 ' + s.avg.toFixed(1) + '점)'; }).join(' · ') : '아직 없음') + (lockedNames.length ? (' / 아직 못 쓰는 상급 마법: ' + lockedNames.join(', ')) : ''));
   lines.push('- 다가오는 마감 알람: ' + (pending.length ? pending.slice(0, 4).map(function (a) { return academyAlarmBanner(a) + ' [' + a.subject + ' · ' + academyKindLabel(a.kind) + ']'; }).join(' / ') : '없음'));
-  lines.push('- 본문 연출 규칙: 교수와 친구들(헤르미온느·드레이코·해리·론·앤서니·맨디 등)은 플레이어의 이 성적·학년 석차·해금된 상급 마법·다가오는 마감을 알고 있다. 수업·시험·퀴디치·식당 장면에서 성적(O·E는 칭찬·경계·질투, P·D·T와 미제출은 야단·놀림·걱정)과 석차, 상급 마법 숙련도를 자연스럽게 언급·반응하라. 다가오는 마감은 “○월 ○일까지”처럼 본문에서 자연스럽게 알려 주고, 미제출 낙제(T)가 있으면 교수·친구가 그 일을 꺼내 반응한다. 아직 해금되지 않은 상급 마법은 플레이어가 시도해도 실패하거나 쓸 수 없다.');
+  /* v1.12.0: 🧹 퀴디치 승/패 전적 — 지난 상대전 승부차기·스니치 추격전 결과를 캐릭터들이 기억하고 언급 */
+  var qrec = acad.quidditchRecord || blankQuidditchRecord();
+  var qrecLine = '아직 경기 기록 없음';
+  if (qrec.wins || qrec.losses) {
+    qrecLine = (qrec.wins || 0) + '승 ' + (qrec.losses || 0) + '패';
+    if (qrec.played) {
+      qrecLine += ' · 최근 ' + (qrec.lastResult === 'win' ? '🏆 승리' : '😢 패배') + ' ' + (qrec.lastHouse || '') + ' ' + (qrec.lastScore || '') + ' ' + (qrec.lastOpponent || '')
+        + (qrec.lastMode === 'snitch' ? ' (스니치 추격전)' : (qrec.lastMode === 'penalty' ? ' (함정 승부차기)' : ''));
+    }
+  }
+  lines.push('- 퀴디치 전적: ' + qrecLine);
+  lines.push('- 본문 연출 규칙: 교수와 친구들(헤르미온느·드레이코·해리·론·앤서니·맨디 등)은 플레이어의 이 성적·학년 석차·해금된 상급 마법·다가오는 마감을 알고 있다. 수업·시험·퀴디치·식당 장면에서 성적(O·E는 칭찬·경계·질투, P·D·T와 미제출은 야단·놀림·걱정)과 석차, 상급 마법 숙련도, 퀴디치 승/패 전적을 자연스럽게 언급·반응하라. 퀴디치 전적이 있으면 지난 상대전 승부차기·스니치 추격전의 승리/패배를 교수·친구들이 기억하고 그 장면을 떠올리며 언급한다. 다가오는 마감은 “○월 ○일까지”처럼 본문에서 자연스럽게 알려 주고, 미제출 낙제(T)가 있으면 교수·친구가 그 일을 꺼내 반응한다. 아직 해금되지 않은 상급 마법은 플레이어가 시도해도 실패하거나 쓸 수 없다.');
   return lines.join('\n');
 }
 
@@ -21345,6 +21452,8 @@ function renderAcademyTasksHtml() {
         '<div class="acad-alarm-badge-row">' + academyDifficultyBadgeHtml(a.gradeYear) + '</div>' +
         '<p class="acad-alarm-banner">' + esc(academyAlarmBanner(a)) + '</p>' +
         '<div class="acad-alarm-actions"><button type="button" class="btn primary acad-play-btn" data-academy-act="start" data-assign-id="' + a.id + '">' + info.emoji + ' 미니게임 도전하기</button>' +
+        /* v1.12.0: 🎲 랜덤 성적(0~100점) 버튼 — 미니게임 없이 바로 완료 */
+        '<button type="button" class="btn tiny acad-random-btn" data-academy-act="random-score" data-assign-id="' + a.id + '" aria-label="🎲 랜덤 성적으로 바로 완료하기">🎲 랜덤 성적</button>' +
         '<button type="button" class="btn tiny acad-release-btn" data-academy-act="release" data-assign-id="' + a.id + '" aria-label="일정 안 맞음 — 이 과제 알람 해제">✖ 일정 안 맞음 (해제)</button></div>' +
       '</div>';
     });
@@ -21363,6 +21472,7 @@ function renderAcademyTasksHtml() {
         '<div class="acad-alarm-badge-row">' + academyDifficultyBadgeHtml(a.gradeYear) + '</div>' +
         '<p class="acad-alarm-banner">' + esc(academyFormatDateKey(a.dueDateStr)) + ' 마감 지남 · 지연 도전하면 <b>-' + ACADEMY_LATE_PENALTY + '점</b> 보정으로 다시 도전할 수 있어요</p>' +
         '<div class="acad-alarm-actions"><button type="button" class="btn primary acad-play-btn acad-late-btn" data-academy-act="start-late" data-assign-id="' + a.id + '">🔄 지연 도전하기 (-' + ACADEMY_LATE_PENALTY + '점)</button>' +
+        '<button type="button" class="btn tiny acad-random-btn" data-academy-act="random-score" data-assign-id="' + a.id + '" aria-label="🎲 랜덤 성적으로 지연 완료하기">🎲 랜덤 성적</button>' +
         '<button type="button" class="btn tiny acad-release-btn acad-dismiss-btn" data-academy-act="dismiss-missed" data-assign-id="' + a.id + '" aria-label="미해결 과제 정리">✖ 정리</button></div>' +
       '</div>';
     });
@@ -21385,6 +21495,8 @@ function renderAcademyResultHtml(g) {
   var r = g.result || {};
   var a = r.assignment || {};
   var html = '<div class="acad-result-card">';
+  /* v1.12.0: 🧹 퀴디치 결과 카드 — 🏆 승리/😢 패배 스코어보드 + 라운드별 슛 기록 */
+  if (g.quidResult) html += renderQuidditchResultBlock(g);
   html += '<div class="acad-result-top"><span class="acad-grade grade-' + esc(r.grade || 'T') + '">' + esc(r.grade || 'T') + '</span><div><b>' + esc(a.title || g.title) + '</b><small>' + esc(academyGradeLabel(r.grade) || '') + '</small></div></div>';
   html += '<div class="acad-result-scores"><span>최종 <b>' + (r.score != null ? r.score : 0) + '점</b></span>' +
     (a.kind === 'exam' ? '<span>시험 보정 <b>' + ((r.adjustment || 0) > 0 ? '+' : '') + (r.adjustment || 0) + '점</b> (평소 과제 성적)</span>' : '') +
@@ -21392,6 +21504,11 @@ function renderAcademyResultHtml(g) {
     ((a.kind === 'exam' || r.late) && r.raw != null ? '<span>미니게임 원점수 ' + r.raw + '점</span>' : '') + '</div>';
   if (r.late) html += '<p class="acad-late-note">🔄 지연 도전 완료 · 마감 지남 보정 -' + (r.latePenalty || ACADEMY_LATE_PENALTY) + '점</p>';
   if (r.newSpells && r.newSpells.length) html += '<p class="acad-spell-unlock">✨ 새 상급 마법 해금: ' + r.newSpells.map(function (s) { return esc(s.name) + ' ' + esc(s.levelLabel); }).join(' · ') + '</p>';
+  if (g.quidResult) {
+    var qRec = null;
+    try { qRec = (state.scenario ? ensureAcademyShape(state.scenario).quidditchRecord : null) || r.quidditchRecord || null; } catch (eQr) {}
+    if (qRec) html += '<p class="acad-quid-record-line">🧹 퀴디치 전적: <b>' + (qRec.wins || 0) + '승 ' + (qRec.losses || 0) + '패</b></p>';
+  }
   html += '<div class="acad-result-actions"><button type="button" class="btn primary" data-academy-act="report-go">📜 성적표 · 순위 보기</button><button type="button" class="btn" data-academy-act="game-close">🎮 과제 목록으로</button></div>';
   html += '</div>';
   return html;
@@ -21480,21 +21597,88 @@ function renderAcademyHerbologyHtml(g) {
   return html;
 }
 
-function renderAcademyQuidditchHtml(g) {
-  if (g.phase === 'result') return renderAcademyResultHtml(g);
+/* v1.12.0: 🧹 퀴디치 — 경기 방식 선택(랜덤 배정 · 함정 승부차기 · 스니치 추격전) */
+function renderAcademyQuidditchChooseHtml(g) {
+  var diff = academyDifficultyForGrade(g.gradeYear);
+  var auto = g.autoMode || academyQuidditchModeForAssignment(g.assignmentId);
+  var autoLabel = (auto === 'snitch')
+    ? ('🟡 스니치 ' + diff.quidditchSnitchTarget + '회 추격전 (' + (diff.quidditchSnitchMs / 1000) + '초)')
+    : ('🥅 함정 승부차기 (' + diff.quidditchRounds + '라운드 · ' + (diff.quidditchReactMs / 1000) + '초)');
+  var html = academyGameHeadHtml('🧹', g, '퀴디치 · 경기 방식을 고르세요');
+  html += '<div class="acad-quid-choose-lead">🎲 이 경기 랜덤 배정: <b>' + esc(autoLabel) + '</b><small>과제·경기마다 정해지는 시드 랜덤 배정이에요 — 원하는 방식으로 바로 시작해도 좋아요!</small></div>';
+  html += '<div class="acad-quid-modes">' +
+    '<button type="button" class="acad-quid-mode-btn random" data-academy-act="quidditch-mode" data-mode="random"><span class="qmode-emoji">🎲</span><span class="qmode-body"><b>🎲 랜덤 경기</b><small>이 경기에 랜덤 배정된 방식으로 시작 — ' + esc(autoLabel) + '</small></span></button>' +
+    '<button type="button" class="acad-quid-mode-btn" data-academy-act="quidditch-mode" data-mode="penalty"><span class="qmode-emoji">🥅</span><span class="qmode-body"><b>🥅 함정 승부차기</b><small>' + diff.quidditchRounds + '라운드 · ' + (diff.quidditchReactMs / 1000) + '초 안에 🧤키퍼·💥블러저·💨돌풍을 피해 빈틈을 슛! (우리 기숙사 vs 상대 기숙사 점수판 · 동점이면 ✨연장 슛)</small></span></button>' +
+    '<button type="button" class="acad-quid-mode-btn" data-academy-act="quidditch-mode" data-mode="snitch"><span class="qmode-emoji">🟡</span><span class="qmode-body"><b>🟡 스니치 ' + diff.quidditchSnitchTarget + '회 추격전</b><small>' + (diff.quidditchSnitchMs / 1000) + '초 안에 튀는 🟡골든 스니치를 ' + diff.quidditchSnitchTarget + '회 터치하면 스니치 포획(+150점) 승리! 💥블러저를 누르면 감점 + 잠깐 튕김</small></span></button>' +
+    '<button type="button" class="btn tiny acad-quid-random-score" data-academy-act="random-score" data-assign-id="' + g.assignmentId + '">🎲 랜덤 성적으로 바로 완료</button>' +
+  '</div>';
+  return html;
+}
+
+function renderAcademyQuidditchPenaltyHtml(g, now) {
   var roundMs = g.roundMs || 2800;
-  var rounds = g.rounds || 3;
-  var remain = Math.max(0, roundMs - (Date.now() - (g.roundStartedAt || g.startedAt || Date.now())));
+  var rounds = g.rounds || 4;
+  var remain = Math.max(0, roundMs - (now - (g.roundStartedAt || g.startedAt || now)));
   var roundNo = Math.min((g.round || 0) + 1, rounds);
-  var html = academyGameHeadHtml('🧹', g, '퀴디치 · 라운드마다 스니치 잡기 · 블러저 피하기') +
-    '<div class="acad-dada-top"><span>🧹 라운드 ' + roundNo + ' / ' + rounds + '</span><span class="acad-dada-timer">⏱ <b id="academyQuidditchTimer">' + (remain / 1000).toFixed(1) + '</b>초</span><span>🟡 ' + g.hits + ' · 💥 ' + g.bludgerHits + '</span></div>' +
-    '<div class="acad-quid-grid">';
-  for (var i = 0; i < g.slots; i++) {
+  var head = g.suddenDeath ? ('✨ 골든 스니치 연장 슛' + ((g.suddenDeathCount || 0) ? (' ' + ((g.suddenDeathCount || 0) + 1)) : '')) : ('🥅 라운드 ' + roundNo + ' / ' + rounds);
+  var icons = { keeper: '🧤', bludger: '💥', chance: '🌟', snitch: '🟡', goal: '🥅' };
+  var names = { keeper: '키퍼 수비 (선방 · 0점)', bludger: '블러저 함정 (-5점)', chance: '빈틈 골찬스 (+20점)', snitch: '스니치 보너스 (+30점)', goal: '빈 골대 (+10점)' };
+  var html = academyGameHeadHtml('🧹', g, '퀴디치 · 함정 승부차기') +
+    '<div class="acad-quid-scoreboard"><span class="qs-house">🏠 ' + esc(g.ourHouse || '우리 기숙사') + '</span><b class="qs-score">' + (g.ourScore || 0) + ' : ' + (g.oppScore || 0) + '</b><span class="qs-house">' + esc(g.oppHouse || '상대 기숙사') + ' 🚩</span></div>' +
+    '<div class="acad-dada-top"><span>' + esc(head) + '</span><span class="acad-dada-timer">⏱ <b id="academyQuidditchTimer">' + (remain / 1000).toFixed(1) + '</b>초</span><span>🌟 ' + (g.hits || 0) + ' · 💥 ' + (g.bludgerHits || 0) + '</span></div>';
+  if (g.gust) html += '<div class="acad-quid-gust">💨 돌풍 ' + (g.gust.dir > 0 ? '→ 오른쪽' : '← 왼쪽') + '으로 조준이 한 칸 밀려요! ' + (g.gust.dir > 0 ? '→' : '←') + '</div>';
+  html += '<div class="acad-quid-goal-grid">';
+  for (var i = 0; i < (g.slots || ACADEMY_QUIDDITCH_BOARD_SLOTS); i++) {
+    var cell = (g.board && g.board[i]) || { type: 'goal' };
+    html += '<button type="button" class="acad-quid-goal-cell cell-' + cell.type + '" data-academy-act="quidditch-slot" data-slot="' + i + '" aria-label="' + esc(names[cell.type] || '골대') + '">' + icons[cell.type] + '</button>';
+  }
+  html += '</div><p class="acad-game-tip">' + (roundMs / 1000).toFixed(1).replace(/\.0$/, '') + '초 안에 <b>🥅 빈 골대</b>·<b>🌟 빈틈 골찬스</b>·<b>🟡 스니치 보너스</b> 중 하나를 터치해 슛! <b>🧤 키퍼</b>·<b>💥 블러저</b>를 피하세요' + (g.gust ? ' · <b>💨 돌풍</b>이 조준을 한 칸 밀어요' : '') + '. 우리 슛과 상대 공격을 합산해 🏆승리·🤝무승부(→✨연장 승부)·😢패배가 갈려요!</p>';
+  if (g.lastRoundText) html += '<p class="acad-quid-last">이번 슛: ' + esc(g.lastRoundText) + '</p>';
+  return html;
+}
+
+function renderAcademyQuidditchSnitchHtml(g, now) {
+  var deadline = g.snitchDeadline || ((g.startedAt || now) + (g.snitchTimeMs || 16000));
+  var remain = Math.max(0, deadline - now);
+  var target = g.snitchTarget || 15;
+  var frozen = !!(g.snitchFreezeUntil && now < g.snitchFreezeUntil);
+  var html = academyGameHeadHtml('🧹', g, '퀴디치 · 스니치 ' + target + '회 추격전') +
+    '<div class="acad-quid-scoreboard"><span class="qs-house">🏠 ' + esc(g.ourHouse || '우리 기숙사') + '</span><b class="qs-score">' + (g.ourScore || 0) + ' : ' + (g.oppScore || 0) + '</b><span class="qs-house">' + esc(g.oppHouse || '상대 기숙사') + ' 🚩</span></div>' +
+    '<div class="acad-dada-top"><span>🟡 스니치 <b>' + (g.snitchCaught || 0) + '</b> / ' + target + '회</span><span class="acad-dada-timer">⏱ <b id="academyQuidditchTimer">' + (remain / 1000).toFixed(1) + '</b>초</span><span>💥 ' + (g.snitchMisses || 0) + '</span></div>' +
+    '<div class="acad-dada-bar"><span id="academyQuidditchTimerFill" style="width:' + Math.round(Math.max(0, Math.min(1, remain / (g.snitchTimeMs || 1))) * 100) + '%"></span></div>' +
+    '<div class="acad-quid-grid' + (frozen ? ' is-shake' : '') + '">';
+  for (var i = 0; i < (g.slots || ACADEMY_QUIDDITCH_SLOTS); i++) {
     var isSnitch = i === g.snitchSlot;
-    var isBludger = g.bludgerSlots.indexOf(i) >= 0;
+    var isBludger = (g.bludgerSlots || []).indexOf(i) >= 0;
     html += '<button type="button" class="acad-quid-slot' + (isSnitch ? ' snitch' : '') + (isBludger ? ' bludger' : '') + '" data-academy-act="quidditch-slot" data-slot="' + i + '" aria-label="' + (isSnitch ? '황금 스니치' : (isBludger ? '블러저' : '빈 하늘')) + '">' + (isSnitch ? '🟡' : (isBludger ? '💥' : '☁️')) + '</button>';
   }
-  html += '</div><p class="acad-game-tip">제한시간(' + (roundMs / 1000).toFixed(1).replace(/\.0$/, '') + '초) 안에 <b>황금 스니치(🟡)</b>를 잡으세요. 총 ' + rounds + '라운드 · <b>블러저(💥)</b>를 누르면 감점!</p>';
+  html += '</div><p class="acad-game-tip">' + (g.snitchTimeMs / 1000).toFixed(1).replace(/\.0$/, '') + '초 안에 이리저리 튀는 <b>🟡 골든 스니치</b>를 <b>' + target + '회</b> 터치하면 스니치 포획(+150점)으로 <b>🏆 승리!</b> <b>💥 블러저</b>를 누르면 1회 감점 + 잠깐 튕겨요. 시간 안에 못 잡으면 상대 수색꾼이 먼저 잡아 😢 패배.</p>';
+  if (g.lastRoundText) html += '<p class="acad-quid-last">' + esc(g.lastRoundText) + '</p>';
+  return html;
+}
+
+function renderAcademyQuidditchHtml(g) {
+  if (g.phase === 'result') return renderAcademyResultHtml(g);
+  if (g.phase === 'choose') return renderAcademyQuidditchChooseHtml(g);
+  var now = Date.now();
+  if (g.mode === 'snitch') return renderAcademyQuidditchSnitchHtml(g, now);
+  return renderAcademyQuidditchPenaltyHtml(g, now);
+}
+
+/* v1.12.0: 🧹 퀴디치 결과 카드 — 🏆 승리/😢 패배 스코어보드 + 라운드별 슛 기록 */
+function renderQuidditchResultBlock(g) {
+  var qr = g && g.quidResult;
+  if (!qr) return '';
+  var win = !!qr.won;
+  var html = '<div class="acad-quid-result' + (win ? ' win' : ' lose') + '">';
+  html += '<div class="aqr-head">' + (win ? '🏆 승리!' : '😢 패배…') + '</div>';
+  html += '<div class="aqr-score">' + esc(qr.house || '우리 기숙사') + ' <b>' + (qr.ourScore || 0) + '</b> : <b>' + (qr.oppScore || 0) + '</b> ' + esc(qr.opponent || '상대 기숙사') + '</div>';
+  html += '<div class="aqr-mode">' + (qr.mode === 'snitch'
+    ? ('🟡 스니치 ' + (qr.target || 15) + '회 추격전 · 포획 ' + (qr.caught || 0) + '/' + (qr.target || 15) + ' · 💥 ' + (qr.misses || 0))
+    : ('🥅 함정 승부차기 · ' + (qr.shots || 0) + '번의 슛' + (qr.suddenDeath ? ' · ✨ 골든 스니치 연장 승부' : ''))) + '</div>';
+  var logs = qr.logs || [];
+  if (logs.length) html += '<div class="aqr-logs">' + logs.map(function (l) { return '<div class="aqr-log-row">' + esc(l) + '</div>'; }).join('') + '</div>';
+  html += '</div>';
   return html;
 }
 
@@ -21518,6 +21702,13 @@ function renderAcademyReportHtml() {
   var stats = academyOverallStats(acad);
   var ranking = academyRanking(sc, state.messages);
   var html = '<div class="acad-report-head"><div class="acad-report-title">📜 ' + grade + '학년 성적표</div><div class="acad-report-summary"><span>평균 <b>' + (stats.count ? stats.avg.toFixed(1) : '—') + '점</b></span><span>학년 석차 <b>' + (ranking.playerRank ? (ranking.playerRank + '위 / ' + ranking.total + '명') : '미정') + '</b></span><span>응시 <b>' + stats.count + '건</b></span></div></div>';
+  /* v1.12.0: 🧹 퀴디치 승/패 전적 (함정 승부차기 · 스니치 추격전) */
+  var qrec = acad.quidditchRecord || blankQuidditchRecord();
+  html += '<div class="acad-quid-record"><span class="aqrec-label">🧹 퀴디치 전적</span><b class="aqrec-score">' + (qrec.wins || 0) + '승 ' + (qrec.losses || 0) + '패</b>' +
+    (qrec.played
+      ? ('<small>최근: ' + (qrec.lastResult === 'win' ? '🏆 승리' : '😢 패배') + ' · ' + esc(qrec.lastHouse || '') + ' ' + esc(qrec.lastScore || '') + ' ' + esc(qrec.lastOpponent || '') + (qrec.lastMode === 'snitch' ? ' (스니치 추격전)' : (qrec.lastMode === 'penalty' ? ' (함정 승부차기)' : '')) + '</small>')
+      : '<small>아직 경기 기록 없음</small>') +
+  '</div>';
   html += '<div class="acad-subject-table">';
   ACADEMY_SUBJECTS.forEach(function (s) {
     var st = stats.bySubject[s.name];
@@ -21848,40 +22039,267 @@ function academyHerbAnswer(optIdx) {
   renderAcademyModal();
 }
 
+/* v1.12.0: 🧹 퀴디치 공용 — 기숙사·모드·전적·점수 */
+function academyQuidditchHouses(scenario, title) {
+  var sc = scenario || (typeof state !== 'undefined' && state ? state.scenario : null) || {};
+  var raw = String((sc.world && sc.world.dormitory) || '');
+  var hm = raw.match(/(그리핀도르|슬리데린|래번클로|후플푸프)/);
+  var our = hm ? hm[1] : '래번클로';
+  var tm = String(title || '').match(/(그리핀도르|슬리데린|래번클로|후플푸프)/);
+  var opp = '';
+  if (tm && tm[1] !== our) opp = tm[1];
+  if (!opp) opp = (our !== '슬리데린') ? '슬리데린' : '그리핀도르';
+  return { our: our, opp: opp };
+}
+
+/* 과제·경기마다 시드로 정해지는 랜덤 배정 모드 */
+function academyQuidditchModeForAssignment(assignmentId) {
+  var n = Math.abs(parseInt(assignmentId, 10) || 1);
+  return (academyPseudoInt(n * 37 + 13, 2) === 0) ? 'penalty' : 'snitch';
+}
+
+function academyQuidditchModeLabel(mode) {
+  return ACADEMY_QUIDDITCH_MODES[mode] || ACADEMY_QUIDDITCH_MODES.penalty;
+}
+
+function academyQuidditchRecord(scenario) {
+  var acad = ensureAcademyShape(scenario);
+  return (acad && acad.quidditchRecord) || blankQuidditchRecord();
+}
+
+function academyQuidditchRecordLine(acad) {
+  var r = (acad && acad.quidditchRecord) || blankQuidditchRecord();
+  if (!(r.wins || r.losses)) return '아직 경기 기록 없음';
+  return (r.wins || 0) + '승 ' + (r.losses || 0) + '패';
+}
+
+function academyRecordQuidditchResult(scenario, info) {
+  var acad = ensureAcademyShape(scenario);
+  if (!acad || !info) return null;
+  var rec = acad.quidditchRecord || (acad.quidditchRecord = blankQuidditchRecord());
+  var won = !!info.won;
+  if (won) rec.wins = (parseInt(rec.wins, 10) || 0) + 1;
+  else rec.losses = (parseInt(rec.losses, 10) || 0) + 1;
+  rec.played = (parseInt(rec.wins, 10) || 0) + (parseInt(rec.losses, 10) || 0);
+  rec.lastResult = won ? 'win' : 'loss';
+  rec.lastOpponent = info.opponent || '';
+  rec.lastHouse = info.house || '';
+  rec.lastScore = (info.ourScore != null && info.oppScore != null) ? (info.ourScore + ':' + info.oppScore) : '';
+  rec.lastMode = info.mode || '';
+  rec.lastAt = nowIso();
+  acad.updatedAt = nowIso();
+  return rec;
+}
+
+function academyQuidditchPenaltyScore(ourScore, oppScore, rounds, bludgerHits) {
+  var r = Math.max(1, parseInt(rounds, 10) || 4);
+  var our = Math.max(0, Number(ourScore) || 0);
+  var opp = Math.max(0, Number(oppScore) || 0);
+  var bl = Math.max(0, parseInt(bludgerHits, 10) || 0);
+  var base = Math.round(Math.min(1, our / (r * ACADEMY_QUIDDITCH_GOAL_POINTS)) * 70);
+  var winBonus = our > opp ? 30 : 0;
+  return academyClampScore(base + winBonus - bl * ACADEMY_QUIDDITCH_BLUDGER_PENALTY);
+}
+
+function academyQuidditchSnitchScore(caught, target, bludgerHits, won, remainMs, totalMs) {
+  var t = Math.max(1, parseInt(target, 10) || 15);
+  var c = Math.max(0, Math.min(t, parseInt(caught, 10) || 0));
+  var bl = Math.max(0, parseInt(bludgerHits, 10) || 0);
+  var base = Math.round((c / t) * 60);
+  var winBonus = won ? 30 : 0;
+  var timeBonus = 0;
+  if (won && totalMs > 0 && remainMs != null) timeBonus = Math.round(Math.max(0, Math.min(1, Number(remainMs) / Number(totalMs))) * 10);
+  return academyClampScore(base + winBonus + timeBonus - bl * 3);
+}
+
+function academyQuidditchTotalScore(g) {
+  if (g.mode === 'snitch') return academyQuidditchSnitchScore(g.snitchCaught, g.snitchTarget, g.snitchMisses, (g.ourScore || 0) > (g.oppScore || 0), g._remainMs, g.snitchTimeMs);
+  return academyQuidditchPenaltyScore(g.ourScore, g.oppScore, g.rounds, g.bludgerHits);
+}
+
+/* 🥅 함정 승부차기 — 3×2 골대 보드 배치 (키퍼 1 · 블러저 1~2 · 🌟 빈틈 골찬스 · 🟡 스니치 보너스 · 빈 골대) */
 function academyQuidditchPlace(g, seed) {
-  var total = ACADEMY_QUIDDITCH_SLOTS;
-  var snitch = academyPseudoInt(seed, total);
-  var b1 = academyPseudoInt(seed + 17, total);
-  if (b1 === snitch) b1 = (b1 + 1) % total;
-  var b2 = academyPseudoInt(seed + 31, total);
+  var total = g.slots || ACADEMY_QUIDDITCH_BOARD_SLOTS;
+  var cells = [];
+  for (var i = 0; i < total; i++) cells.push({ type: 'goal' });
+  var keeper = academyPseudoInt(seed, total);
+  var diff = academyDifficultyForGrade(g.gradeYear);
+  var bCount = diff.tier >= 2 ? 2 : 1;
+  var used = {};
+  used[keeper] = true;
+  var bludgers = [];
   var guard = 0;
-  while ((b2 === snitch || b2 === b1) && guard < 30) { b2 = (b2 + 1) % total; guard++; }
-  if (b2 === snitch) b2 = (b1 + 1) % total === snitch ? (b1 + 2) % total : (b1 + 1) % total;
+  while (bludgers.length < bCount && guard < 80) {
+    guard++;
+    var b = academyPseudoInt(seed + 17 + guard * 7, total);
+    if (used[b]) continue;
+    used[b] = true;
+    bludgers.push(b);
+  }
+  var rest = [];
+  for (var j = 0; j < total; j++) if (!used[j]) rest.push(j);
+  for (var k = rest.length - 1; k > 0; k--) {
+    var r = academyPseudoInt(seed + 31 + k * 5, k + 1);
+    var tmp = rest[k]; rest[k] = rest[r]; rest[r] = tmp;
+  }
+  var chanceSlot = rest.length ? rest[0] : -1;
+  var snitchSlot = rest.length > 1 ? rest[1] : -1;
+  cells[keeper].type = 'keeper';
+  for (var bi = 0; bi < bludgers.length; bi++) cells[bludgers[bi]].type = 'bludger';
+  if (chanceSlot >= 0) cells[chanceSlot].type = 'chance';
+  if (snitchSlot >= 0) cells[snitchSlot].type = 'snitch';
+  g.board = cells;
+  g.keeperSlot = keeper;
+  g.bludgerSlots = bludgers;
+  g.chanceSlot = chanceSlot;
+  g.snitchBonusSlot = snitchSlot;
+}
+
+function academyQuidditchPenaltyStartRound(g, seed) {
+  var diff = academyDifficultyForGrade(g.gradeYear);
+  var gustPct = diff.quidditchGustPct != null ? diff.quidditchGustPct : 0;
+  var gDir = academyPseudoInt(seed + 59, 2) ? 1 : -1;
+  g.gust = (academyPseudoInt(seed + 53, 100) < gustPct) ? { dir: gDir, label: (gDir > 0 ? '→' : '←') } : null;
+  g.oppWillScore = academyPseudoInt(seed + 101, 100) < (diff.quidditchOppGoalPct || 50);
+  g.placeSeed = seed;
+  g.lockedRound = false;
+  g.roundStartedAt = Date.now();
+  g.lastReposition = g.roundStartedAt;
+  academyQuidditchPlace(g, seed);
+}
+
+function academyQuidditchLogRound(g, log) {
+  g.roundLogs = g.roundLogs || [];
+  g.roundLogs.push(log);
+  g.quidLogs = g.quidLogs || [];
+  g.quidLogs.push('R' + log.round + ': ' + log.text);
+  g.lastRoundText = log.text;
+}
+
+function academyQuidditchAdvanceRound(g) {
+  g.round = (g.round || 0) + 1;
+  var regulation = g.rounds || 4;
+  if (!g.suddenDeath) {
+    if (g.round >= regulation) {
+      if (g.ourScore !== g.oppScore) { academyQuidditchFinish(g); return false; }
+      g.suddenDeath = true;
+      g.suddenDeathCount = 0;
+    }
+  } else {
+    if (g.ourScore !== g.oppScore) { academyQuidditchFinish(g); return false; }
+    g.suddenDeathCount = (g.suddenDeathCount || 0) + 1;
+  }
+  g.roundSeed = (g.roundSeed || 1) + 13;
+  g.lockedRound = false;
+  academyQuidditchPenaltyStartRound(g, g.roundSeed);
+  return true;
+}
+
+function academyQuidditchFinish(g) {
+  var won = (g.ourScore || 0) > (g.oppScore || 0);
+  g.quidResult = {
+    won: won, ourScore: g.ourScore || 0, oppScore: g.oppScore || 0,
+    house: g.ourHouse || '우리 기숙사', opponent: g.oppHouse || '상대 기숙사',
+    mode: g.mode || 'penalty', suddenDeath: !!g.suddenDeath,
+    shots: (g.roundLogs || []).length, logs: (g.quidLogs || []).slice(),
+    roundLogs: (g.roundLogs || []).slice()
+  };
+  g.phase = 'resolving';
+  academyCompleteGame(academyQuidditchTotalScore(g));
+}
+
+/* 🟡 스니치 추격전 — 3×3 하늘 보드에서 골든 스니치와 블러저가 실시간으로 튄다 */
+function academyQuidditchSnitchPlace(g, seed) {
+  var total = g.slots || ACADEMY_QUIDDITCH_SLOTS;
+  var snitch = academyPseudoInt(seed, total);
+  var blCount = Math.max(0, Math.min(3, g.snitchBludgerCount != null ? g.snitchBludgerCount : 1));
+  var bl = [];
+  var used = {};
+  used[snitch] = true;
+  var guard = 0;
+  while (bl.length < blCount && guard < 80) {
+    guard++;
+    var b = academyPseudoInt(seed + 23 + guard * 11, total);
+    if (used[b]) continue;
+    used[b] = true;
+    bl.push(b);
+  }
   g.snitchSlot = snitch;
-  g.bludgerSlots = [b1, b2];
+  g.bludgerSlots = bl;
+}
+
+function academyQuidditchSnitchFinish(g, caughtAll) {
+  var target = g.snitchTarget || 15;
+  var caught = Math.max(0, Math.min(target, g.snitchCaught || 0));
+  var won = !!caughtAll && caught >= target;
+  var seed = (parseInt(g.assignmentId, 10) || 1) * 31 + 7;
+  if (won) {
+    g.ourScore = ACADEMY_QUIDDITCH_SNITCH_CATCH_POINTS + caught * 10;
+    g.oppScore = 100 + academyPseudoInt(seed, 30);
+  } else {
+    g.ourScore = caught * 10;
+    g.oppScore = ACADEMY_QUIDDITCH_SNITCH_CATCH_POINTS + (target - caught) * 5;
+  }
+  g.snitchWon = won;
+  var remain = (g._remainMs != null) ? g._remainMs : Math.max(0, (g.snitchDeadline || Date.now()) - Date.now());
+  g.quidLogs = (g.quidLogs || []).concat([won
+    ? ('🟡 골든 스니치 포획! ' + caught + '/' + target + '회 · +' + ACADEMY_QUIDDITCH_SNITCH_CATCH_POINTS + '점')
+    : ('😢 상대 수색꾼이 먼저 스니치를 잡았다 (' + caught + '/' + target + '회 · 💥 ' + (g.snitchMisses || 0) + '회)')]);
+  g.quidResult = {
+    won: won, ourScore: g.ourScore, oppScore: g.oppScore,
+    house: g.ourHouse || '우리 기숙사', opponent: g.oppHouse || '상대 기숙사',
+    mode: 'snitch', caught: caught, target: target, misses: g.snitchMisses || 0,
+    remainMs: remain, logs: g.quidLogs.slice(), roundLogs: []
+  };
+  g.phase = 'resolving';
+  academyCompleteGame(academyQuidditchSnitchScore(caught, target, g.snitchMisses, won, remain, g.snitchTimeMs));
 }
 
 function academyQuidditchTick(g) {
   if (state.academyGame !== g || g.gameType !== 'quidditch' || g.phase !== 'play') return;
   var now = Date.now();
+  if (g.mode === 'snitch') {
+    var deadline = g.snitchDeadline || ((g.startedAt || now) + (g.snitchTimeMs || 16000));
+    var remainS = deadline - now;
+    if (remainS <= 0) { g._remainMs = 0; academyQuidditchSnitchFinish(g, false); return; }
+    if (now - (g.lastMoveAt || g.startedAt || now) >= (g.snitchMoveMs || 800)) {
+      g.lastMoveAt = now;
+      g.moveSeed = (g.moveSeed || 1) + 3;
+      academyQuidditchSnitchPlace(g, g.moveSeed);
+      renderAcademyModal();
+    }
+    if (typeof document !== 'undefined' && document.getElementById) {
+      var st = document.getElementById('academyQuidditchTimer');
+      if (st) st.textContent = (Math.max(0, remainS) / 1000).toFixed(1);
+      var sf = document.getElementById('academyQuidditchTimerFill');
+      if (sf && sf.style) sf.style.width = Math.round(Math.max(0, Math.min(1, remainS / (g.snitchTimeMs || 1))) * 100) + '%';
+    }
+    g.tickTimer = setTimeout(function () { academyQuidditchTick(g); }, 100);
+    return;
+  }
+  /* 🥅 함정 승부차기 — 라운드 제한시간 안에 슛해야 한다 */
   var roundMs = g.roundMs || 2800;
-  var remain = roundMs - (now - g.roundStartedAt);
+  var remain = roundMs - (now - (g.roundStartedAt || g.startedAt || now));
   if (remain <= 0) {
-    /* v1.11.6: 라운드 제한시간 초과 → 이번 라운드 놓침, 다음 라운드로 */
-    g.round = (g.round || 0) + 1;
-    if (g.round >= g.rounds) { academyCompleteGame(academyQuidditchScore(g.hits, g.bludgerHits, now - g.startedAt, g.rounds)); return; }
-    g.roundStartedAt = now;
-    g.lastReposition = now;
-    g.moveSeed += 9;
-    academyQuidditchPlace(g, g.moveSeed);
+    if (g.lockedRound) { g.tickTimer = setTimeout(function () { academyQuidditchTick(g); }, 120); return; }
+    g.lockedRound = true;
+    g.ourScore = g.ourScore || 0;
+    var oppGoalT = !!g.oppWillScore;
+    if (oppGoalT) g.oppScore = (g.oppScore || 0) + ACADEMY_QUIDDITCH_GOAL_POINTS;
+    academyQuidditchLogRound(g, {
+      round: (g.round || 0) + 1, our: 'timeout', ourPoints: 0, tappedSlot: null, slot: null, shifted: false,
+      oppGoal: oppGoalT, oppPoints: oppGoalT ? ACADEMY_QUIDDITCH_GOAL_POINTS : 0, suddenDeath: !!g.suddenDeath,
+      text: '⏱ 시간 초과 — 슛 실패 · ' + (oppGoalT ? ('상대 ⚽ 골 (+' + ACADEMY_QUIDDITCH_GOAL_POINTS + ')') : '우리 🧤 선방! 상대 실점 0')
+    });
+    if (!academyQuidditchAdvanceRound(g)) return;
     renderAcademyModal();
     g.tickTimer = setTimeout(function () { academyQuidditchTick(g); }, 120);
     return;
   }
-  if (now - g.lastReposition >= ACADEMY_QUIDDITCH_MOVE_MS) {
+  if (now - (g.lastReposition || now) >= ACADEMY_QUIDDITCH_MOVE_MS) {
     g.lastReposition = now;
-    g.moveSeed += 3;
-    academyQuidditchPlace(g, g.moveSeed);
+    g.placeSeed = (g.placeSeed || g.roundSeed || 1) + 3;
+    academyQuidditchPlace(g, g.placeSeed);
     if (g.phase === 'play') renderAcademyModal();
   }
   if (typeof document !== 'undefined' && document.getElementById) {
@@ -21891,41 +22309,134 @@ function academyQuidditchTick(g) {
   g.tickTimer = setTimeout(function () { academyQuidditchTick(g); }, 120);
 }
 
-function academyInitQuidditchGame(g) {
+function academyInitQuidditchGame(g, opts) {
+  opts = opts || {};
   var diff = academyDifficultyForGrade(g.gradeYear);
   g.diffTier = diff.tier;
   g.phase = 'play';
-  g.slots = ACADEMY_QUIDDITCH_SLOTS;
-  /* v1.11.6: 학년별 라운드 수(3/4/5) · 라운드 반응 제한시간(2800/2200/1800ms) */
+  /* v1.12.0: 학년별 라운드 수(4/5/6) · 라운드 제한시간(2800/2200/1800ms) · 스니치 목표(15/16/18회) · 스니치 제한시간(16/13.5/11초) */
   g.rounds = diff.quidditchRounds;
   g.roundMs = diff.quidditchReactMs;
-  g.round = 0;
+  g.snitchTarget = diff.quidditchSnitchTarget;
+  g.snitchTimeMs = diff.quidditchSnitchMs;
+  g.autoMode = g.autoMode || academyQuidditchModeForAssignment(g.assignmentId);
+  var mode = opts.mode;
+  if (mode === 'random') mode = g.autoMode;
+  if (mode !== 'snitch' && mode !== 'penalty') mode = (g.mode === 'snitch' ? 'snitch' : 'penalty');
+  g.mode = mode;
+  var houses = academyQuidditchHouses((typeof state !== 'undefined' && state ? state.scenario : null), g.title);
+  g.ourHouse = houses.our;
+  g.oppHouse = houses.opp;
+  g.quidResult = null;
+  g.quidLogs = [];
+  g.roundLogs = [];
   g.hits = 0;
   g.bludgerHits = 0;
-  g.moveSeed = g.assignmentId * 10 + 1;
+  g.ourScore = 0;
+  g.oppScore = 0;
+  g.round = 0;
+  g.suddenDeath = false;
+  g.suddenDeathCount = 0;
+  g.lastRoundText = '';
+  g.moveSeed = (parseInt(g.assignmentId, 10) || 1) * 10 + 1;
   g.startedAt = Date.now();
-  g.roundStartedAt = g.startedAt;
-  g.lastReposition = g.startedAt;
-  academyQuidditchPlace(g, g.moveSeed);
+  if (mode === 'snitch') {
+    g.slots = ACADEMY_QUIDDITCH_SLOTS;
+    g.snitchCaught = 0;
+    g.snitchMisses = 0;
+    g.snitchMoveMs = diff.quidditchSnitchMoveMs;
+    g.snitchBludgerCount = diff.quidditchSnitchBludgers;
+    g.snitchFreezeUntil = 0;
+    g.lastMoveAt = g.startedAt;
+    g.snitchDeadline = g.startedAt + g.snitchTimeMs;
+    academyQuidditchSnitchPlace(g, g.moveSeed);
+    academyQuidditchTick(g);
+    return;
+  }
+  g.slots = ACADEMY_QUIDDITCH_BOARD_SLOTS;
+  g.roundSeed = g.moveSeed;
+  academyQuidditchPenaltyStartRound(g, g.roundSeed);
   academyQuidditchTick(g);
+}
+
+/* 경기 방식 선택 화면에서 바로 시작 — 'penalty' | 'snitch' | 'random'(과제 시드 랜덤 배정) */
+function academyChooseQuidditchMode(mode) {
+  var g = state.academyGame;
+  if (!g || g.gameType !== 'quidditch') return false;
+  var m = (mode === 'penalty' || mode === 'snitch') ? mode : academyQuidditchModeForAssignment(g.assignmentId);
+  academyStopTimers();
+  g.phase = 'play';
+  academyInitQuidditchGame(g, { mode: m });
+  renderAcademyModal();
+  return true;
 }
 
 function academyQuidditchTap(slot) {
   var g = state.academyGame;
   if (!g || g.gameType !== 'quidditch' || g.phase !== 'play') return;
-  if (slot === g.snitchSlot) {
-    g.hits++;
-    g.round = (g.round || 0) + 1;
-    if (g.round >= g.rounds) { academyCompleteGame(academyQuidditchScore(g.hits, g.bludgerHits, Date.now() - g.startedAt, g.rounds)); return; }
-    g.roundStartedAt = Date.now();
-    g.lastReposition = g.roundStartedAt;
-    g.moveSeed += 5;
-    academyQuidditchPlace(g, g.moveSeed);
-  } else if (g.bludgerSlots.indexOf(slot) >= 0) {
-    g.bludgerHits++;
-    g.moveSeed += 7;
-    academyQuidditchPlace(g, g.moveSeed);
+  var now = Date.now();
+  if (g.mode === 'snitch') {
+    if (g.snitchFreezeUntil && now < g.snitchFreezeUntil) return;
+    if (slot === g.snitchSlot) {
+      g.snitchCaught = (g.snitchCaught || 0) + 1;
+      g.hits = g.snitchCaught;
+      g.moveSeed = (g.moveSeed || 1) + 5;
+      g.lastMoveAt = now;
+      if (g.snitchCaught >= (g.snitchTarget || 15)) {
+        g._remainMs = Math.max(0, (g.snitchDeadline || now) - now);
+        academyQuidditchSnitchFinish(g, true);
+        return;
+      }
+      academyQuidditchSnitchPlace(g, g.moveSeed);
+      renderAcademyModal();
+      return;
+    }
+    if ((g.bludgerSlots || []).indexOf(slot) >= 0) {
+      g.snitchMisses = (g.snitchMisses || 0) + 1;
+      g.bludgerHits = g.snitchMisses;
+      g.snitchCaught = Math.max(0, (g.snitchCaught || 0) - 1);
+      g.hits = g.snitchCaught;
+      g.snitchFreezeUntil = now + ACADEMY_QUIDDITCH_SNITCH_FREEZE_MS;
+      g.lastRoundText = '💥 블러저에 부딪혔다! -1 감점 + 잠깐 튕김';
+      g.moveSeed = (g.moveSeed || 1) + 7;
+      g.lastMoveAt = now;
+      academyQuidditchSnitchPlace(g, g.moveSeed);
+      renderAcademyModal();
+    }
+    return;
   }
+  var total = g.slots || ACADEMY_QUIDDITCH_BOARD_SLOTS;
+  if (slot == null || slot < 0 || slot >= total) return;
+  if (g.lockedRound) return;
+  g.lockedRound = true;
+  var actual = slot;
+  var shifted = false;
+  if (g.gust && g.gust.dir) {
+    var cols = ACADEMY_QUIDDITCH_BOARD_COLS;
+    var col = slot % cols;
+    var nc = col + g.gust.dir;
+    if (nc < 0) nc = 0; else if (nc >= cols) nc = cols - 1;
+    var shiftedSlot = Math.floor(slot / cols) * cols + nc;
+    if (shiftedSlot !== slot) { actual = shiftedSlot; shifted = true; }
+  }
+  var cell = (g.board && g.board[actual]) || { type: 'goal' };
+  var outcome = '', pts = 0, label = '';
+  if (cell.type === 'keeper') { outcome = 'save'; label = '🧤 키퍼 선방! 0점'; }
+  else if (cell.type === 'bludger') { outcome = 'bludger'; pts = -ACADEMY_QUIDDITCH_BLUDGER_PENALTY; g.bludgerHits = (g.bludgerHits || 0) + 1; label = '💥 블러저에 맞았다! -' + ACADEMY_QUIDDITCH_BLUDGER_PENALTY + '점'; }
+  else if (cell.type === 'chance') { outcome = 'chance'; pts = ACADEMY_QUIDDITCH_CHANCE_POINTS; g.hits = (g.hits || 0) + 1; label = '🌟 빈틈 골찬스 성공! +' + pts + '점'; }
+  else if (cell.type === 'snitch') { outcome = 'snitch'; pts = ACADEMY_QUIDDITCH_SNITCH_BONUS_POINTS; g.hits = (g.hits || 0) + 1; label = '🟡 스니치 보너스! +' + pts + '점'; }
+  else { outcome = 'goal'; pts = ACADEMY_QUIDDITCH_GOAL_POINTS; g.hits = (g.hits || 0) + 1; label = '🥅 골! +' + pts + '점'; }
+  if (shifted) label += ' (💨 돌풍으로 조준이 한 칸 밀림)';
+  g.ourScore = Math.max(0, (g.ourScore || 0) + pts);
+  var oppGoal = !!g.oppWillScore;
+  var oppPts = oppGoal ? ACADEMY_QUIDDITCH_GOAL_POINTS : 0;
+  g.oppScore = (g.oppScore || 0) + oppPts;
+  var oppLabel = oppGoal ? ('상대 ⚽ 골 (+' + oppPts + ')') : '우리 🧤 선방! 상대 실점 0';
+  academyQuidditchLogRound(g, {
+    round: (g.round || 0) + 1, our: outcome, ourPoints: pts, tappedSlot: slot, slot: actual, shifted: shifted,
+    oppGoal: oppGoal, oppPoints: oppPts, suddenDeath: !!g.suddenDeath, text: label + ' · ' + oppLabel
+  });
+  if (!academyQuidditchAdvanceRound(g)) return;
   renderAcademyModal();
 }
 
@@ -21943,33 +22454,99 @@ function academyStartGame(assignmentId, opts) {
   var gradeYear = String(a.gradeYear || academyGradeNumber(sc, state.messages));
   var g = { assignmentId: a.id, subject: a.subject, kind: a.kind, title: a.title, gameType: gameType, gradeYear: gradeYear, late: isLate || opts.late === true, phase: 'play', startedAt: Date.now(), result: null };
   state.academyGame = g;
+  /* v1.12.0: 🧹 퀴디치는 경기 방식 선택 화면(🎲 랜덤 경기 · 🥅 함정 승부차기 · 🟡 스니치 추격전)을 먼지 보여 준다.
+     opts.mode('penalty'|'snitch'|'random')를 넘긴 자동 시작 경로는 모드 선택 없이 바로 입장한다. */
+  if (gameType === 'quidditch' && !(opts.mode === 'penalty' || opts.mode === 'snitch' || opts.mode === 'random')) {
+    g.phase = 'choose';
+    g.mode = '';
+    g.autoMode = academyQuidditchModeForAssignment(a.id);
+    var qdiff = academyDifficultyForGrade(gradeYear);
+    g.rounds = qdiff.quidditchRounds;
+    g.roundMs = qdiff.quidditchReactMs;
+    g.snitchTarget = qdiff.quidditchSnitchTarget;
+    g.snitchTimeMs = qdiff.quidditchSnitchMs;
+    var qh = academyQuidditchHouses(sc, g.title);
+    g.ourHouse = qh.our; g.oppHouse = qh.opp;
+    renderAcademyModal();
+    return true;
+  }
   if (gameType === 'charms') academyInitCharmsGame(g);
   else if (gameType === 'dada') academyInitDadaGame(g);
   else if (gameType === 'herbology') academyInitHerbologyGame(g);
-  else if (gameType === 'quidditch') academyInitQuidditchGame(g);
+  else if (gameType === 'quidditch') academyInitQuidditchGame(g, { mode: opts.mode });
   else academyInitPotionGame(g);
   renderAcademyModal();
   return true;
 }
 
-function academyCompleteGame(rawScore) {
+function academyCompleteGame(rawScore, opts) {
+  opts = opts || {};
   var g = state.academyGame;
   if (!g) return null;
   academyClearTimer(g.animTimer); academyClearTimer(g.tickTimer); academyClearTimer(g.hideTimer); academyClearTimer(g.unflipTimer); academyClearTimer(g.moveTimer);
   g.animTimer = null; g.tickTimer = null; g.hideTimer = null; g.unflipTimer = null; g.moveTimer = null;
-  var res = academyFinishAssignment(state.scenario, g.assignmentId, rawScore, { turn: (typeof maxTurn === 'function' ? maxTurn() : 0), late: g.late === true });
+  /* v1.12.0: 5종 미니게임을 직접 완주한 경우 최소 55점 바닥 보장(랜덤 성적·미제출 T 제외) — 순수 점수 함수 공식은 그대로 둔다 */
+  var directRaw = Math.max(0, Math.round(Number(rawScore) || 0));
+  var finalRaw = opts.randomScore ? directRaw : Math.max(ACADEMY_PLAY_FLOOR_SCORE, directRaw);
+  g.floorApplied = !opts.randomScore && finalRaw > directRaw;
+  var res = academyFinishAssignment(state.scenario, g.assignmentId, finalRaw, { turn: (typeof maxTurn === 'function' ? maxTurn() : 0), late: g.late === true });
   g.phase = 'result';
   g.result = res;
+  /* v1.12.0: 🧹 퀴디치 승부차기·스니치 추격전 결과를 acad.quidditchRecord(승/패 전적)에 누적 */
+  if (g.gameType === 'quidditch' && g.quidResult) {
+    var qRec = academyRecordQuidditchResult(state.scenario, g.quidResult);
+    if (res) { res.quidditchRecord = qRec; res.quidditchResult = g.quidResult; }
+    g.result = res;
+  }
   state.academyGame = g;
   academyPersistScenario(state.scenario);
   updateAcademyBadge();
   renderAcademyModal();
   if (res && !res.already) {
-    var msg = '🎓 ' + res.assignment.subject + ' ' + academyGradeLabel(res.grade) + ' · ' + res.score + '점';
+    var msg;
+    if (g.gameType === 'quidditch' && g.quidResult) {
+      msg = (g.quidResult.won ? '🏆 승리! ' : '😢 패배… ') + g.quidResult.house + ' ' + g.quidResult.ourScore + ' : ' + g.quidResult.oppScore + ' ' + g.quidResult.opponent + ' · ' + academyGradeLabel(res.grade) + ' · ' + res.score + '점';
+    } else {
+      msg = '🎓 ' + res.assignment.subject + ' ' + academyGradeLabel(res.grade) + ' · ' + res.score + '점';
+    }
+    if (g.floorApplied) msg += ' · ✅ 최저 ' + ACADEMY_PLAY_FLOOR_SCORE + '점 보장';
     if (res.late) msg += ' · 🔄 지연 도전 -' + (res.latePenalty || ACADEMY_LATE_PENALTY) + '점 보정';
     if (res.newSpells && res.newSpells.length) msg += ' · ✨ ' + res.newSpells.map(function (s) { return s.name + ' 해금!'; }).join(' ');
     showToast(msg, (res.grade === 'T' || res.grade === 'D') ? '' : 'ok', 3600);
   }
+  return res;
+}
+
+/* v1.12.0: 🎲 랜덤 성적 — 0점부터 100점까지 완전 랜덤 정수로 즉시 과제 완료(바닥 55점·지연 도전 적용 제외) */
+function academyRandomScore(assignmentId, opts) {
+  opts = opts || {};
+  var sc = state.scenario;
+  if (!sc) return null;
+  var acad = ensureAcademyShape(sc);
+  var a = academyFindAssignment(acad, assignmentId);
+  if (!a || (a.status !== 'pending' && a.status !== 'missed')) {
+    showToast('이미 끝났거나 찾을 수 없는 과제예요.', '', 1800);
+    return null;
+  }
+  var roll;
+  if (opts.roll != null) roll = Math.max(0, Math.min(100, Math.floor(Number(opts.roll) || 0)));
+  else roll = Math.floor(Math.random() * 101);
+  var isLate = a.status === 'missed' || opts.late === true;
+  var res = academyFinishAssignment(sc, assignmentId, roll, { turn: (typeof maxTurn === 'function' ? maxTurn() : 0), late: isLate });
+  if (!res) return null;
+  res.randomScore = true;
+  res.randomRoll = roll;
+  /* 모드 선택 화면·미니게임이 열려 있던 과제면 진행 중이던 게임을 닫고 목록으로 돌아간다 */
+  if (state.academyGame && parseInt(state.academyGame.assignmentId, 10) === parseInt(assignmentId, 10)) {
+    academyStopTimers();
+    state.academyGame = null;
+  }
+  academyPersistScenario(sc);
+  updateAcademyBadge();
+  if (dom.academyModal && !dom.academyModal.hidden) renderAcademyModal();
+  var tmsg = '🎲 랜덤 성적: ' + (res.assignment ? res.assignment.title : '과제') + ' → ' + academyGradeLabel(res.grade) + ' · ' + res.score + '점';
+  if (res.late) tmsg += ' (지연 도전 -' + (res.latePenalty || ACADEMY_LATE_PENALTY) + '점 보정)';
+  showToast(tmsg, (res.grade === 'T' || res.grade === 'D') ? '' : 'ok', 3600);
   return res;
 }
 
@@ -22056,6 +22633,833 @@ function onAcademyClick(e) {
   if (act === 'herb-card') { var hc = parseInt(btn.getAttribute('data-card'), 10); if (!isNaN(hc)) academyHerbTap(hc); return; }
   if (act === 'herb-answer') { var ho = parseInt(btn.getAttribute('data-opt'), 10); if (!isNaN(ho)) academyHerbAnswer(ho); return; }
   if (act === 'quidditch-slot') { var qs = parseInt(btn.getAttribute('data-slot'), 10); if (!isNaN(qs)) academyQuidditchTap(qs); return; }
+  /* v1.12.0: 🧹 퀴디치 경기 방식 선택 · 🎲 랜덤 성적 */
+  if (act === 'quidditch-mode') { academyChooseQuidditchMode(btn.getAttribute('data-mode')); return; }
+  if (act === 'random-score') {
+    var rsId = parseInt(btn.getAttribute('data-assign-id'), 10);
+    if (!isNaN(rsId)) academyRandomScore(rsId);
+    return;
+  }
+}
+
+
+/* ============================================================
+   v1.12.0 — 🪴 나만의 화원 (온실 화분 키우기 · 수집 진열대 · 만개 랜덤 캐릭터 이벤트 · 아카이브)
+   - scenario.garden: activePot · collection · events · nextPotId · nextCollectId · nextEventId
+   - 씨앗 10종(일반·희귀·전설) → 돌보기(물·햇빛·마법 비료) + 본편 턴 자연 성장 → 만개 · 수확 → 운에 따라 특별 이벤트 개화
+   - 만개 이벤트: 활성 인물 1명 × 5장르(로맨스·우정·코믹·장난·호러) → 💬 본편에서 이 이벤트 시작하기
+   ============================================================ */
+
+var GARDEN_STAGE_LABELS = ['씨앗', '새싹', '줄기', '꽃봉오리', '만개'];
+var GARDEN_STAGE_THRESHOLDS = [0, 25, 50, 75, 100];
+var GARDEN_BLOOM_AT = 100;
+var GARDEN_WATER_GAIN = 15;
+var GARDEN_SUN_GAIN = 10;
+var GARDEN_FERTILIZER_GAIN = 25;
+var GARDEN_FERTILIZER_MAX = 3;
+var GARDEN_TURN_GROWTH = 5;
+var GARDEN_RARITIES = ['일반', '희귀', '전설'];
+var GARDEN_RARITY_EVENT_CHANCE = { '일반': 0.3, '희귀': 0.55, '전설': 0.85 };
+
+var GARDEN_SEEDS = [
+  { id: 'moon_dew_daisy', emoji: '🌙', name: '문듀 데이지', rarity: '일반', color: '#c9d6ff', accent: '#7d8fd6', meaning: '달빛 아래 맺힌 이슬처럼 맑은 첫인상', desc: '밤에만 은은하게 빛나는 하얀 데이지' },
+  { id: 'smiling_flutterby', emoji: '🌿', name: '웃는 플러터비', rarity: '일반', color: '#b6e3c4', accent: '#4d9a6a', meaning: '웃음이 옮겨 붙는 유쾌한 기운', desc: '잎을 건드리면 나비처럼 웃으며 흔들린다' },
+  { id: 'honeyduke_clover', emoji: '🍀', name: '허니듀 클로버', rarity: '일반', color: '#d8f0a6', accent: '#7aa83d', meaning: '작은 행운이 굴러드는 자리', desc: '네잎클로버 사이로 꿀 향기가 번진다' },
+  { id: 'silver_snitch_grass', emoji: '✨', name: '은빛 스니치 풀', rarity: '희귀', color: '#ffe9a8', accent: '#cfa63a', meaning: '빛보다 빠른 포착의 순간', desc: '바람이 불면 금빛 날개처럼 반짝인다' },
+  { id: 'salamander_flame', emoji: '🔥', name: '샐러맨더 불꽃초', rarity: '희귀', color: '#ffc4a1', accent: '#e0654f', meaning: '꺼지지 않는 열정과 용기', desc: '잎끝에 작은 불꽃이 띄워진다' },
+  { id: 'ghost_mushroom_orchid', emoji: '👻', name: '유령 버섯 난초', rarity: '희귀', color: '#d8e0f5', accent: '#8c9ed1', meaning: '보이지 않는 것과 나누는 비밀', desc: '안개 속에서 뿌연 먼지처럼 떠다닌다' },
+  { id: 'lumos_star_rose', emoji: '🌹', name: '루미너스 별장미', rarity: '전설', color: '#ffc6d6', accent: '#e2557a', meaning: '어둠 속에서도 누군가를 밝히는 마음', desc: '꽃잎마다 작은 별빛이 내려앉는다' },
+  { id: 'silver_serpent_lily', emoji: '🐍', name: '실버 서펀트 백합', rarity: '전설', color: '#c7f0e2', accent: '#4d9a85', meaning: '은밀한 결심과 흔들리지 않는 자존심', desc: '뱀처럼 휘감은 잎과 은빛 백합이 핀다' },
+  { id: 'crystal_mandrake', emoji: '💎', name: '크리스탈 만드라고라', rarity: '전설', color: '#cfe8ff', accent: '#5f8fd6', meaning: '단단한 뿌리에서 피어나는 기적', desc: '유리처럼 맑은 잎에 수정 같은 뿌리' },
+  { id: 'phoenix_ember_bloom', emoji: '🦚', name: '피닉스 깃꽃', rarity: '전설', color: '#ffd9a8', accent: '#d9772f', meaning: '다시 타오르는 재생과 불굴', desc: '깃털 같은 꽃잎이 불꽃 색으로 번쩍인다' }
+];
+
+var GARDEN_EVENT_GENRES = [
+  { key: 'romance', genre: '로맨스', emoji: '💘', label: '💘 로맨스' },
+  { key: 'friendship', genre: '우정', emoji: '🤝', label: '🤝 우정' },
+  { key: 'comic', genre: '코믹', emoji: '😂', label: '😂 코믹' },
+  { key: 'prank', genre: '장난', emoji: '😜', label: '😜 동급생 장난' },
+  { key: 'horror', genre: '호러', emoji: '👻', label: '👻 호러/미스터리' }
+];
+
+var GARDEN_EVENT_TEMPLATES = {
+  '로맨스': {
+    emoji: '💘',
+    titles: ['{f} 아래의 두 사람', '별빛 화원의 고백', '꽃향기보다 달콤한 순간'],
+    summary: '{e}과(와) {f}이(가) 만개한 온실에서 단둘이 마주친다. 꽃의 의미 「{m}」처럼 공기가 달아오르고 평소와 다른 눈빛이 오간다.',
+    prompt: '{e}과(와) 화원 온실에서 {fe} {f}이(가) 활짝 피는 순간을 함께 지켜보게 한다. 「{m}」이라는 꽃말처럼 둘 사이에 말로 다 못 한 설렘이 오가는 장면.'
+  },
+  '우정': {
+    emoji: '🤝',
+    titles: ['{f}을(를) 나눈 우정', '온실 한구석의 진심', '서로를 아는 마음'],
+    summary: '{e}이(가) 정성껏 키운 {f}을(를) 보고 진심 어린 조언과 응원을 건넨다. 「{m}」의 의미가 두 사람 사이의 신뢰를 한층 깊게 만든다.',
+    prompt: '{e}과(와) 화원에서 {fe} {f}을(를) 함께 돌보며 서로의 진심을 확인하는 우정 장면. 꽃의 의미 「{m}」을(를) 대화의 소재로 삼는다.'
+  },
+  '코믹': {
+    emoji: '😂',
+    titles: ['{f} 소동', '온실 대참사', '꽃이 사람을 이겼다'],
+    summary: '{e}이(가) {f}을(를) 관찰하려다 황당한 실수로 온실이 아수라장이 된다. 「{m}」과는 전혀 어울리지 않는 웃픈 소동이 벌어진다.',
+    prompt: '{e}과(와) {fe} {f} 때문에 벌어지는 유쾌한 온실 소동. 과장된 실수와 오해, 웃음이 터지는 장면으로 가볍게 전개한다.'
+  },
+  '장난': {
+    emoji: '😜',
+    titles: ['{f}를 노린 장난', '동급생의 작은 복수', '온실 몰래 선물'],
+    summary: '{e}이(가) 장난기 가득한 눈으로 {f}을(를) 살짝 건드린다. 「{m}」이라는 꽃말이 그 장난에 묘한 의미를 더한다.',
+    prompt: '{e}이(가) {fe} {f}을(를) 두고 벌이는 동급생다운 장난과 티키타카. 미워할 수 없는 짓궂음으로 관계의 친밀감을 보여 준다.'
+  },
+  '호러': {
+    emoji: '👻',
+    titles: ['{f}의 속삭임', '자정의 온실', '꽃이 너를 부른다'],
+    summary: '자정의 온실, {f}이(가) 피어난 자리에서 {e}과(와) 섬뜩한 기운을 느낀다. 「{m}」 뒤에 숨은 기묘한 진실이 드러난다.',
+    prompt: '{e}과(와) 자정의 화원에서 {fe} {f}이(가) 일으키는 미스터리한 현상. 으스스하지만 과하지 않은 호러·미스터리 분위기로 전개한다.'
+  }
+};
+
+function blankGarden() {
+  return {
+    activePot: null,
+    collection: [],
+    events: [],
+    nextPotId: 1,
+    nextCollectId: 1,
+    nextEventId: 1,
+    createdAt: nowIso(),
+    updatedAt: nowIso()
+  };
+}
+
+function gardenSeedById(seedId) {
+  var id = String(seedId == null ? '' : seedId);
+  for (var i = 0; i < GARDEN_SEEDS.length; i++) if (GARDEN_SEEDS[i].id === id) return GARDEN_SEEDS[i];
+  return null;
+}
+
+function gardenSeedOfPot(pot) {
+  if (!pot) return null;
+  var s = gardenSeedById(pot.seedId);
+  if (s) return s;
+  return { id: pot.seedId || '', emoji: pot.emoji || '🌸', name: pot.name || '꽃', rarity: pot.rarity || '일반', color: '#e8c8ff', accent: '#b28dd6', meaning: '', desc: '' };
+}
+
+function gardenRarityOf(rarity) {
+  return GARDEN_RARITIES.indexOf(rarity) >= 0 ? rarity : '일반';
+}
+
+function gardenStageForGrowth(growth) {
+  var g = Number(growth) || 0;
+  if (g >= GARDEN_BLOOM_AT) return 4;
+  if (g >= GARDEN_STAGE_THRESHOLDS[3]) return 3;
+  if (g >= GARDEN_STAGE_THRESHOLDS[2]) return 2;
+  if (g >= GARDEN_STAGE_THRESHOLDS[1]) return 1;
+  return 0;
+}
+
+function gardenStageLabel(stage) {
+  var s = Math.max(0, Math.min(4, parseInt(stage, 10) || 0));
+  return GARDEN_STAGE_LABELS[s] || GARDEN_STAGE_LABELS[0];
+}
+
+function gardenRarityBadgeHtml(rarity) {
+  var r = gardenRarityOf(rarity);
+  return '<span class="garden-rarity r-' + r + '">' + r + '</span>';
+}
+
+function ensureGardenShape(scenario) {
+  if (!scenario || typeof scenario !== 'object') return null;
+  var gd = scenario.garden;
+  if (!gd || typeof gd !== 'object') { gd = blankGarden(); scenario.garden = gd; }
+  if (!Array.isArray(gd.collection)) gd.collection = [];
+  if (!Array.isArray(gd.events)) gd.events = [];
+  var maxPot = 0, maxCol = 0, maxEv = 0;
+  if (gd.activePot && typeof gd.activePot === 'object') {
+    var pot = gd.activePot;
+    pot.growth = Math.max(0, Math.min(GARDEN_BLOOM_AT, Math.round(Number(pot.growth) || 0)));
+    pot.stage = gardenStageForGrowth(pot.growth);
+    if (!Array.isArray(pot.careLog)) pot.careLog = [];
+    pot.waterCount = Math.max(0, parseInt(pot.waterCount, 10) || 0);
+    pot.fertilizerCount = Math.max(0, parseInt(pot.fertilizerCount, 10) || 0);
+    if (!pot.rarity) pot.rarity = '일반';
+    if (!pot.emoji) { var ps = gardenSeedById(pot.seedId); pot.emoji = ps ? ps.emoji : '🌸'; }
+    var pid = parseInt(String(pot.id || '').replace(/^pot-/, ''), 10) || 0;
+    if (pid > maxPot) maxPot = pid;
+  } else if (gd.activePot !== null && gd.activePot !== undefined) {
+    gd.activePot = null;
+  }
+  for (var i = 0; i < gd.collection.length; i++) {
+    var c = gd.collection[i];
+    if (!c || typeof c !== 'object') continue;
+    var cid = parseInt(String(c.id || '').replace(/^col-/, ''), 10) || 0;
+    if (cid > maxCol) maxCol = cid;
+    if (!c.rarity) c.rarity = '일반';
+    if (!c.emoji) { var cs = gardenSeedById(c.seedId); c.emoji = cs ? cs.emoji : '🌸'; }
+    c.eventTriggered = !!c.eventTriggered;
+  }
+  for (var j = 0; j < gd.events.length; j++) {
+    var e = gd.events[j];
+    if (!e || typeof e !== 'object') continue;
+    var eid = parseInt(String(e.id || '').replace(/^ev-/, ''), 10) || 0;
+    if (eid > maxEv) maxEv = eid;
+    e.playedInChat = !!e.playedInChat;
+    e.playCount = Math.max(0, parseInt(e.playCount, 10) || 0);
+  }
+  gd.nextPotId = Math.max(parseInt(gd.nextPotId, 10) || 1, maxPot + 1);
+  gd.nextCollectId = Math.max(parseInt(gd.nextCollectId, 10) || 1, maxCol + 1);
+  gd.nextEventId = Math.max(parseInt(gd.nextEventId, 10) || 1, maxEv + 1);
+  if (!gd.createdAt) gd.createdAt = nowIso();
+  if (!gd.updatedAt) gd.updatedAt = nowIso();
+  return gd;
+}
+
+function gardenStateOf(scenario) {
+  return ensureGardenShape(scenario);
+}
+
+/* 활성 인물 후보 — 등장 빈도·밀착도 순(sortEntitiesForGraph) 상위 5명 중에서 뽑는다 */
+function gardenEventEntityPool() {
+  var ents = ((typeof state !== 'undefined' && state && state.memory && state.memory.entities) || []).filter(function (e) { return e && e.active !== 0; });
+  var others = [];
+  try { others = graphOtherEntities(ents); } catch (e1) { others = ents; }
+  if (!others.length) others = ents;
+  try { return sortEntitiesForGraph(others); } catch (e2) { return others; }
+}
+
+function gardenFindEvent(scenario, eventId) {
+  var gd = scenario && ensureGardenShape(scenario);
+  if (!gd) return null;
+  var k = String(eventId == null ? '' : eventId);
+  for (var i = 0; i < gd.events.length; i++) if (String(gd.events[i].id) === k) return gd.events[i];
+  return null;
+}
+
+function gardenFindCollection(scenario, collectionId) {
+  var gd = scenario && ensureGardenShape(scenario);
+  if (!gd) return null;
+  var k = String(collectionId == null ? '' : collectionId);
+  for (var i = 0; i < gd.collection.length; i++) if (String(gd.collection[i].id) === k) return gd.collection[i];
+  return null;
+}
+
+function gardenCreateEvent(scenario, pot, seed, entry, opts) {
+  opts = opts || {};
+  var gd = ensureGardenShape(scenario);
+  if (!gd || !pot) return null;
+  var seedNo = (opts.seedNo != null) ? (parseInt(opts.seedNo, 10) || 1) : ((parseInt(gd.nextEventId, 10) || 1) * 41 + (parseInt(scenario && scenario.id, 10) || 1) * 7 + 3);
+  var pool = gardenEventEntityPool();
+  var ent = null;
+  if (pool.length) {
+    var topN = Math.min(pool.length, 5);
+    ent = pool[academyPseudoInt(seedNo + 3, topN)];
+  }
+  var entityName = ent ? (entityDisplayName(ent) || ent.name || '인물') : '수수께끼의 인물';
+  var genreDef = null;
+  if (opts.genre) {
+    for (var gi = 0; gi < GARDEN_EVENT_GENRES.length; gi++) if (GARDEN_EVENT_GENRES[gi].genre === opts.genre) genreDef = GARDEN_EVENT_GENRES[gi];
+  }
+  if (!genreDef) genreDef = GARDEN_EVENT_GENRES[academyPseudoInt(seedNo + 11, GARDEN_EVENT_GENRES.length)];
+  var tpl = GARDEN_EVENT_TEMPLATES[genreDef.genre] || GARDEN_EVENT_TEMPLATES['코믹'];
+  var flowerName = pot.name || (seed && seed.name) || '꽃';
+  var flowerEmoji = (seed && seed.emoji) || pot.emoji || '🌸';
+  var flowerMeaning = (seed && seed.meaning) || '';
+  function fill(s) {
+    return String(s || '').replace(/\{e\}/g, entityName).replace(/\{f\}/g, flowerName).replace(/\{fe\}/g, flowerEmoji).replace(/\{m\}/g, flowerMeaning);
+  }
+  var title = fill(tpl.titles[academyPseudoInt(seedNo + 19, tpl.titles.length)]);
+  var summary = fill(tpl.summary);
+  var promptSeed = fill(tpl.prompt);
+  var turn = (opts.turn != null) ? (parseInt(opts.turn, 10) || 0) : (typeof maxTurn === 'function' ? maxTurn() : 0);
+  var rec = {
+    id: 'ev-' + (gd.nextEventId++),
+    potName: flowerName, rarity: gardenRarityOf(pot.rarity),
+    entityId: (ent && ent.id != null) ? ent.id : null,
+    entityName: entityName,
+    genre: genreDef.genre, genreEmoji: genreDef.emoji,
+    title: title, summary: summary, promptSeed: promptSeed,
+    flowerEmoji: flowerEmoji, flowerName: flowerName, flowerMeaning: flowerMeaning,
+    turn: turn, dateStr: String(opts.dateStr || ''), playedInChat: false, playCount: 0,
+    createdAt: nowIso(), playedAt: ''
+  };
+  gd.events.push(rec);
+  gd.updatedAt = nowIso();
+  return rec;
+}
+
+/* ---------------- 화원 액션 ---------------- */
+
+function gardenPlantSeed(scenario, seedId, opts) {
+  opts = opts || {};
+  if (!scenario || typeof scenario !== 'object') return null;
+  var gd = ensureGardenShape(scenario);
+  if (gd.activePot) return null; /* 키우는 화분이 있으면 먼저 수확해야 새 씨앗을 심는다 */
+  var seed = gardenSeedById(seedId);
+  if (!seed && opts.random) {
+    var rn = academyPseudoInt(((parseInt(scenario.id, 10) || 1) * 17 + (gd.nextPotId || 1) * 7 + 3), GARDEN_SEEDS.length);
+    seed = GARDEN_SEEDS[rn];
+  }
+  if (!seed) return null;
+  var turn = (opts.turn != null) ? (parseInt(opts.turn, 10) || 0) : (typeof maxTurn === 'function' ? maxTurn() : 0);
+  var pot = {
+    id: 'pot-' + (gd.nextPotId++),
+    seedId: seed.id, name: seed.name, emoji: seed.emoji, rarity: seed.rarity,
+    stage: 0, growth: 0, waterCount: 0, sunCount: 0, fertilizerCount: 0,
+    careLog: [], startedTurn: turn, lastGrowthTurn: turn, plantedAt: nowIso()
+  };
+  gd.activePot = pot;
+  gd.updatedAt = nowIso();
+  return pot;
+}
+
+function gardenCare(scenario, action, opts) {
+  opts = opts || {};
+  var gd = ensureGardenShape(scenario);
+  if (!gd || !gd.activePot) return null;
+  var pot = gd.activePot;
+  if (pot.growth >= GARDEN_BLOOM_AT) return { pot: pot, gain: 0, bloomed: true, already: true };
+  var gain = 0, label = '';
+  if (action === 'water') { gain = GARDEN_WATER_GAIN; pot.waterCount = (pot.waterCount || 0) + 1; label = '💧 물 주기'; }
+  else if (action === 'sun') { gain = GARDEN_SUN_GAIN; pot.sunCount = (pot.sunCount || 0) + 1; label = '☀️ 햇빛 쬐기'; }
+  else if (action === 'fertilizer') {
+    if ((pot.fertilizerCount || 0) >= GARDEN_FERTILIZER_MAX) return { pot: pot, gain: 0, fertilizerEmpty: true };
+    gain = GARDEN_FERTILIZER_GAIN;
+    pot.fertilizerCount = (pot.fertilizerCount || 0) + 1;
+    label = '✨ 마법 비료 주기';
+  } else return null;
+  var before = pot.growth;
+  pot.growth = Math.min(GARDEN_BLOOM_AT, Math.round((Number(pot.growth) || 0) + gain));
+  pot.stage = gardenStageForGrowth(pot.growth);
+  var turn = (opts.turn != null) ? (parseInt(opts.turn, 10) || 0) : (typeof maxTurn === 'function' ? maxTurn() : 0);
+  pot.careLog.push({ action: action, label: label, gain: pot.growth - before, turn: turn, at: nowIso() });
+  gd.updatedAt = nowIso();
+  return { pot: pot, gain: pot.growth - before, stage: pot.stage, bloomed: pot.growth >= GARDEN_BLOOM_AT, bloomedNow: pot.growth >= GARDEN_BLOOM_AT && before < GARDEN_BLOOM_AT };
+}
+
+/* 본편 턴이 진행될수록 자연 성장 — startedTurn(또는 lastGrowthTurn) 대비 턴 증가 × 5% */
+function gardenApplyTurnGrowth(scenario, turn) {
+  var gd = ensureGardenShape(scenario);
+  if (!gd || !gd.activePot) return 0;
+  var pot = gd.activePot;
+  if (pot.growth >= GARDEN_BLOOM_AT) return 0;
+  var t = (turn != null) ? parseInt(turn, 10) : (typeof maxTurn === 'function' ? maxTurn() : 0);
+  if (!isFinite(t)) return 0;
+  var last = (pot.lastGrowthTurn != null) ? parseInt(pot.lastGrowthTurn, 10) : (parseInt(pot.startedTurn, 10) || 0);
+  if (!isFinite(last)) last = 0;
+  if (t <= last) return 0;
+  var before = pot.growth;
+  pot.growth = Math.min(GARDEN_BLOOM_AT, Math.round((Number(pot.growth) || 0) + (t - last) * GARDEN_TURN_GROWTH));
+  pot.stage = gardenStageForGrowth(pot.growth);
+  pot.lastGrowthTurn = t;
+  gd.updatedAt = nowIso();
+  return pot.growth - before;
+}
+
+function gardenProcessTurn(scenario, turn) {
+  if (!scenario || typeof scenario !== 'object') return null;
+  var gd = ensureGardenShape(scenario);
+  var pot = gd.activePot;
+  if (!pot) return null;
+  var wasBloom = gardenStageForGrowth(pot.growth) >= 4;
+  var gain = gardenApplyTurnGrowth(scenario, turn);
+  var bloomedNow = !wasBloom && gardenStageForGrowth(pot.growth) >= 4;
+  if (gain || bloomedNow) { try { academyPersistScenario(scenario); } catch (e) {} }
+  return { gain: gain, bloomedNow: bloomedNow, potName: pot.name, stage: pot.stage };
+}
+
+/* 🌸 꽃 피우기(수확) — collection 진열대 등록 + 운에 따라 특별 캐릭터 이벤트 발동 */
+function gardenBloomPot(scenario, opts) {
+  opts = opts || {};
+  var gd = ensureGardenShape(scenario);
+  if (!gd || !gd.activePot) return null;
+  var pot = gd.activePot;
+  if ((Number(pot.growth) || 0) < GARDEN_BLOOM_AT || gardenStageForGrowth(pot.growth) < 4) return null;
+  var seed = gardenSeedOfPot(pot);
+  var turn = (opts.turn != null) ? (parseInt(opts.turn, 10) || 0) : (typeof maxTurn === 'function' ? maxTurn() : 0);
+  var dateStr = String(opts.dateStr || '');
+  if (!dateStr) {
+    try {
+      var di = storyCurrentDateInfo(scenario, (typeof state !== 'undefined' && state && state.messages) || []);
+      if (di) dateStr = storyDateKeyOf(di.year, di.month, di.day);
+    } catch (eDate) {}
+    if (!dateStr) dateStr = academyTodayKey(scenario) || '';
+  }
+  var entry = {
+    id: 'col-' + (gd.nextCollectId++),
+    seedId: seed.id, name: pot.name, rarity: gardenRarityOf(pot.rarity), emoji: pot.emoji || seed.emoji,
+    bloomedTurn: turn, bloomedDateStr: dateStr, eventTriggered: false, eventId: null, createdAt: nowIso()
+  };
+  gd.collection.push(entry);
+  var chance = GARDEN_RARITY_EVENT_CHANCE[entry.rarity] != null ? GARDEN_RARITY_EVENT_CHANCE[entry.rarity] : 0.3;
+  var roll = (opts.roll != null) ? Number(opts.roll) : Math.random();
+  var force = (opts.forceEvent != null) ? !!opts.forceEvent : null;
+  var eventRec = null;
+  if (force != null ? force : (roll < chance)) {
+    eventRec = gardenCreateEvent(scenario, pot, seed, entry, { turn: turn, dateStr: dateStr, seedNo: opts.eventSeed, genre: opts.genre });
+    if (eventRec) { entry.eventTriggered = true; entry.eventId = eventRec.id; }
+  }
+  gd.activePot = null;
+  gd.updatedAt = nowIso();
+  return { entry: entry, event: eventRec, seed: seed };
+}
+
+function gardenEventTag(ev) {
+  if (!ev) return null;
+  return {
+    key: 'garden', emoji: ev.genreEmoji || '🌸', label: '화원 이벤트 · ' + (ev.genre || '만개'),
+    desc: ev.summary || '', detail: ev.title || '', genre: ev.genre || '',
+    garden: true, gardenEventId: ev.id, entityName: ev.entityName || '',
+    flowerName: ev.flowerName || ev.potName || '', flowerMeaning: ev.flowerMeaning || '', rarity: ev.rarity || ''
+  };
+}
+
+function gardenBuildEventDirective(ev) {
+  if (!ev) return '';
+  var genre = ev.genre || '로맨스';
+  var emoji = ev.genreEmoji || (GARDEN_EVENT_TEMPLATES[genre] && GARDEN_EVENT_TEMPLATES[genre].emoji) || '🌸';
+  var lines = [];
+  lines.push('[🌸 화원 만개 이벤트 발동: ' + (ev.title || '화원 이벤트') + ']');
+  lines.push('플레이어가 🪴 나만의 화원에서 정성껏 키운 「' + (ev.flowerEmoji || '🌸') + ' ' + (ev.flowerName || ev.potName || '꽃') + '」이(가) 만개하며 터진 특별 이벤트다. 이번 답변에서 아래 인물·장르·꽃의 의미를 담아 본편 장면으로 자연스럽게 전개하라.');
+  lines.push('- 꽃: ' + (ev.flowerEmoji || '🌸') + ' ' + (ev.flowerName || ev.potName || '꽃') + ' (' + (ev.rarity || '일반') + ') — 꽃의 의미: ' + (ev.flowerMeaning || '—'));
+  lines.push('- 이벤트 장르: ' + emoji + ' ' + genre + ' (' + (GARDEN_EVENT_GENRES.filter(function (g) { return g.genre === genre; })[0] || {}).label + ')');
+  lines.push('- 중심 인물: ' + (ev.entityName || '인물'));
+  lines.push('- 이벤트 제목: ' + (ev.title || ''));
+  lines.push('- 장면 요약: ' + (ev.summary || ''));
+  if (ev.promptSeed) lines.push('- 장면 씨앗: ' + ev.promptSeed);
+  lines.push('- ' + (ev.entityName || '그 인물') + '의 성격·말투·주인공과의 관계(attitude)·알려진 사실·숨은 내면 심리를 지키며, 꽃의 의미 「' + (ev.flowerMeaning || '') + '」와 ' + genre + ' 장르의 분위기를 살려 2~4문단의 생생한 장면을 쓰라.');
+  lines.push('- 이 장면으로 인물과의 관계가 더욱 돈독해지는 에피소드가 자연스럽게 이어지게 하라.');
+  lines.push('- 이 지시는 이번 답변 한 번에만 적용되는 메타 명령이다. 대사·서술에 "이벤트"·"화원"·"지시" 같은 메타 표현을 쓰지 말고 소설 본문으로만 보여 주라. 이후 대화 기록에는 이 명령을 남기지 마라.');
+  return lines.join('\n');
+}
+
+function gardenStartEvent(eventId) {
+  var sc = state.scenario;
+  if (!sc) { showToast('먼저 이야기를 열어 주세요.', '', 2000); return false; }
+  var ev = gardenFindEvent(sc, eventId);
+  if (!ev) { showToast('화원 이벤트를 찾지 못했어요.', '', 2000); return false; }
+  if (state.busy || state.streaming) { showToast('지금 생성 중이에요. 끝나거나 정지한 뒤에 시작해 주세요.', '', 2200); return false; }
+  if (typeof ensureApiKey === 'function' && !ensureApiKey()) return false;
+  ev.playedInChat = true;
+  ev.playCount = (parseInt(ev.playCount, 10) || 0) + 1;
+  ev.playedAt = nowIso();
+  ev.playedTurn = (typeof maxTurn === 'function' ? maxTurn() + 1 : 0);
+  var gd = ensureGardenShape(sc);
+  gd.updatedAt = nowIso();
+  try { academyPersistScenario(sc); } catch (e) {}
+  closeGardenModal();
+  if (dom.archiveModal && !dom.archiveModal.hidden) closeArchive();
+  if (dom.roomModal && !dom.roomModal.hidden) closeRoomModal();
+  startStreamingSend('', { eventTag: gardenEventTag(ev) });
+  return true;
+}
+
+function gardenForBranch(srcGarden, branchTurn) {
+  if (!srcGarden || typeof srcGarden !== 'object') return null;
+  var cloned;
+  try { cloned = JSON.parse(JSON.stringify(srcGarden)); } catch (e) { cloned = null; }
+  if (!cloned) return null;
+  var bt = parseInt(branchTurn, 10) || 0;
+  var out = blankGarden();
+  out.createdAt = cloned.createdAt || nowIso();
+  out.updatedAt = nowIso();
+  out.nextPotId = parseInt(cloned.nextPotId, 10) || 1;
+  out.nextCollectId = parseInt(cloned.nextCollectId, 10) || 1;
+  out.nextEventId = parseInt(cloned.nextEventId, 10) || 1;
+  out.events = (Array.isArray(cloned.events) ? cloned.events : []).filter(function (e) { return e && (parseInt(e.turn, 10) || 0) <= bt; }).map(function (e) { return Object.assign({}, e); });
+  var evIds = {};
+  out.events.forEach(function (e) { evIds[String(e.id)] = true; });
+  out.collection = (Array.isArray(cloned.collection) ? cloned.collection : []).filter(function (c) { return c && (parseInt(c.bloomedTurn, 10) || 0) <= bt; }).map(function (c) {
+    var cp = Object.assign({}, c);
+    if (cp.eventId && !evIds[String(cp.eventId)]) { cp.eventId = null; cp.eventTriggered = false; }
+    return cp;
+  });
+  var pot = cloned.activePot;
+  if (pot && typeof pot === 'object') {
+    var st = parseInt(pot.startedTurn, 10) || 0;
+    if (st <= bt) {
+      var cp2 = JSON.parse(JSON.stringify(pot));
+      if (Array.isArray(cp2.careLog)) cp2.careLog = cp2.careLog.filter(function (l) { return l && (parseInt(l.turn, 10) || 0) <= bt; });
+      if ((parseInt(cp2.lastGrowthTurn, 10) || 0) > bt) cp2.lastGrowthTurn = bt;
+      out.activePot = cp2;
+    }
+  }
+  return out;
+}
+
+/* 본편 시스템 프롬프트 — 최근 만개한 화분·수확 소식 1줄 요약 포함 */
+function buildGardenPromptBlock(scenario, memory, messages) {
+  if (!scenario || typeof scenario !== 'object') return '';
+  var gd = scenario.garden;
+  if (!gd || typeof gd !== 'object') return '';
+  var col = Array.isArray(gd.collection) ? gd.collection : [];
+  var evs = Array.isArray(gd.events) ? gd.events : [];
+  var pot = gd.activePot;
+  if (!col.length && !evs.length && !pot) return '';
+  var lines = ['══════════ [나만의 화원 — 키운 마법 화분과 만개 소식] ══════════'];
+  if (pot) lines.push('- 지금 키우는 화분: ' + pot.name + ' (' + pot.rarity + ' · ' + gardenStageLabel(pot.stage) + ' · 성장 ' + Math.round(pot.growth || 0) + '%)');
+  if (col.length) {
+    var recent = col.slice().sort(function (a, b) { return (b.bloomedTurn || 0) - (a.bloomedTurn || 0); }).slice(0, 3);
+    lines.push('- 최근 만개한 화분: ' + recent.map(function (c) { return (c.emoji || '🌸') + ' ' + c.name + ' (' + c.rarity + (c.bloomedDateStr ? ' · ' + academyFormatDateKey(c.bloomedDateStr) : '') + ')'; }).join(' / '));
+  }
+  if (evs.length) {
+    var recentEv = evs.slice().sort(function (a, b) { return (b.turn || 0) - (a.turn || 0); }).slice(0, 2);
+    lines.push('- 최근 만개 이벤트: ' + recentEv.map(function (e) { return '「' + e.title + '」 (' + e.entityName + ' · ' + (e.genreEmoji || '') + ' ' + e.genre + ')'; }).join(' / '));
+  }
+  lines.push('- 본문 연출 규칙: 플레이어가 온실 화원에서 키운 마법 꽃이 만개하면 특별한 일이 벌어진다. 최근 만개한 화분·수확 소식·화원 이벤트가 있으면 대화·장면에서 자연스럽게 언급할 수 있다(예: 선물한 꽃, 온실에서 마주친 장면).');
+  return lines.join('\n');
+}
+
+/* ---------------- 🪴 화원 UI ---------------- */
+
+function gardenPlantSvg(stage, seed) {
+  var s = Math.max(0, Math.min(4, parseInt(stage, 10) || 0));
+  var col = (seed && seed.color) || '#d9c8ff';
+  var acc = (seed && seed.accent) || '#8f7ad6';
+  var p = [];
+  p.push('<ellipse cx="80" cy="144" rx="44" ry="6" fill="rgba(0,0,0,.28)"/>');
+  p.push('<path d="M48 112h64l-8 32H56z" fill="#9c6b4a" stroke="#6e4730" stroke-width="2"/>');
+  p.push('<rect x="44" y="103" width="72" height="12" rx="4" fill="#b07c57" stroke="#6e4730" stroke-width="2"/>');
+  p.push('<ellipse cx="80" cy="105" rx="30" ry="5" fill="#4a3527"/>');
+  if (s === 0) {
+    p.push('<ellipse cx="80" cy="102" rx="8" ry="6" fill="' + acc + '"/><ellipse cx="77" cy="100" rx="2.5" ry="2" fill="rgba(255,255,255,.5)"/>');
+    p.push('<circle class="garden-spark" cx="97" cy="93" r="2.5" fill="' + col + '"/>');
+  } else if (s === 1) {
+    p.push('<path d="M80 104 C80 94 80 90 80 84" stroke="#4d9a6a" stroke-width="4" stroke-linecap="round" fill="none"/>');
+    p.push('<path d="M80 88 C70 80 62 84 58 90 C68 94 76 94 80 88Z" fill="#7ac48a"/>');
+    p.push('<path d="M80 92 C90 84 98 88 102 94 C92 98 84 98 80 92Z" fill="#6bb47c"/>');
+  } else if (s === 2) {
+    p.push('<path d="M80 104 C80 86 80 76 80 64" stroke="#4d9a6a" stroke-width="5" stroke-linecap="round" fill="none"/>');
+    p.push('<path d="M80 88 C68 78 58 82 53 90 C64 96 75 95 80 88Z" fill="#7ac48a"/>');
+    p.push('<path d="M80 78 C92 68 102 72 107 80 C96 86 85 85 80 78Z" fill="#6bb47c"/>');
+    p.push('<path d="M80 68 C72 60 66 62 63 67 C70 71 76 71 80 68Z" fill="#8fd39c"/>');
+  } else if (s === 3) {
+    p.push('<path d="M80 104 C80 86 80 74 80 58" stroke="#4d9a6a" stroke-width="5" stroke-linecap="round" fill="none"/>');
+    p.push('<path d="M80 90 C68 80 58 84 53 92 C64 98 75 97 80 90Z" fill="#7ac48a"/>');
+    p.push('<path d="M80 80 C92 70 102 74 107 82 C96 88 85 87 80 80Z" fill="#6bb47c"/>');
+    p.push('<ellipse cx="80" cy="50" rx="12" ry="17" fill="' + acc + '" stroke="' + col + '" stroke-width="3"/>');
+    p.push('<path d="M80 60 C74 52 74 44 80 36 C86 44 86 52 80 60Z" fill="' + col + '" opacity=".85"/>');
+  } else {
+    p.push('<path d="M80 104 C80 88 80 76 80 62" stroke="#4d9a6a" stroke-width="5" stroke-linecap="round" fill="none"/>');
+    p.push('<path d="M80 92 C66 82 54 86 49 95 C62 101 74 100 80 92Z" fill="#7ac48a"/>');
+    p.push('<path d="M80 82 C94 72 106 76 111 85 C98 91 86 90 80 82Z" fill="#6bb47c"/>');
+    for (var i = 0; i < 8; i++) {
+      var ang = i * Math.PI / 4;
+      var px = 80 + Math.cos(ang) * 20;
+      var py = 46 + Math.sin(ang) * 20;
+      p.push('<ellipse cx="' + px.toFixed(1) + '" cy="' + py.toFixed(1) + '" rx="9" ry="15" transform="rotate(' + (i * 45 + 90) + ' ' + px.toFixed(1) + ' ' + py.toFixed(1) + ')" fill="' + (i % 2 ? col : acc) + '" opacity=".92"/>');
+    }
+    p.push('<circle cx="80" cy="46" r="11" fill="' + col + '"/><circle cx="80" cy="46" r="5" fill="' + acc + '"/>');
+    p.push('<circle class="garden-spark" cx="42" cy="34" r="3" fill="' + col + '"/><circle class="garden-spark d2" cx="118" cy="28" r="2.5" fill="' + col + '"/><circle class="garden-spark d3" cx="124" cy="68" r="2" fill="' + col + '"/>');
+  }
+  return '<svg class="garden-plant-svg stage-' + s + '" viewBox="0 0 160 150" role="img" aria-label="' + esc(gardenStageLabel(s) + ' 단계 화분') + '">' + p.join('') + '</svg>';
+}
+
+function gardenPotCardHtml(pot) {
+  var seed = gardenSeedOfPot(pot);
+  var pct = Math.max(0, Math.min(100, Math.round(pot.growth || 0)));
+  var stage = gardenStageForGrowth(pot.growth);
+  var canBloom = stage >= 4;
+  var fertLeft = Math.max(0, GARDEN_FERTILIZER_MAX - (pot.fertilizerCount || 0));
+  var html = '<div class="garden-pot-card rarity-' + gardenRarityOf(pot.rarity) + (canBloom ? ' is-bloom' : '') + '">';
+  html += '<div class="garden-pot-art">' + gardenPlantSvg(stage, seed) + '</div>';
+  html += '<div class="garden-pot-info">' +
+    '<div class="garden-pot-title"><span class="garden-pot-emoji">' + esc(pot.emoji || seed.emoji) + '</span><b>' + esc(pot.name) + '</b>' + gardenRarityBadgeHtml(pot.rarity) + '</div>' +
+    '<div class="garden-pot-stage">' + (canBloom ? '🌸 만개! 꽃을 피울 준비가 됐어요' : ('🌱 ' + esc(gardenStageLabel(stage)) + ' 단계 · 성장 ' + pct + '%')) + '</div>' +
+    '<div class="garden-growth-bar"><i style="width:' + pct + '%"></i></div>' +
+    '<p class="garden-pot-meaning">꽃말: ' + esc(seed.meaning || '—') + '</p>' +
+    '<p class="garden-pot-meta">💧 ' + (pot.waterCount || 0) + '회 · ☀️ ' + (pot.sunCount || 0) + '회 · ✨ 비료 ' + (pot.fertilizerCount || 0) + '/' + GARDEN_FERTILIZER_MAX + ' · 본편 턴마다 +' + GARDEN_TURN_GROWTH + '% 자연 성장</p>' +
+  '</div>';
+  html += '<div class="garden-care-row">' +
+    '<button type="button" class="garden-care-btn water" data-garden-act="water">💧 물 주기<small>+' + GARDEN_WATER_GAIN + '%</small></button>' +
+    '<button type="button" class="garden-care-btn sun" data-garden-act="sun">☀️ 햇빛 쬐기<small>+' + GARDEN_SUN_GAIN + '%</small></button>' +
+    '<button type="button" class="garden-care-btn fertilizer" data-garden-act="fertilizer"' + (fertLeft <= 0 ? ' disabled' : '') + '>✨ 마법 비료<small>' + (fertLeft > 0 ? ('+' + GARDEN_FERTILIZER_GAIN + '% · ' + fertLeft + '회 남음') : '다 씀') + '</small></button>' +
+  '</div>';
+  if (canBloom) {
+    html += '<button type="button" class="garden-bloom-btn" data-garden-act="bloom">🌸 꽃 피우기 (수확)</button>';
+  } else {
+    html += '<p class="garden-pot-tip">🌱 성장 100%가 되면 <b>🌸 꽃 피우기 (수확)</b> 버튼이 빛나요 — 운에 따라 특별 캐릭터 이벤트가 터져요!</p>';
+  }
+  html += '</div>';
+  return html;
+}
+
+function gardenSeedPickerHtml() {
+  var html = '<div class="garden-seed-head"><span class="hint">마음에 드는 씨앗을 골라 온실 화분에 심어 보세요. 등급이 높을수록 특별 이벤트 확률이 높아요!</span>' +
+    '<button type="button" class="btn tiny garden-random-seed-btn" data-garden-act="plant-random">🎲 랜덤 씨앗 심기</button></div><div class="garden-seed-grid">';
+  GARDEN_SEEDS.forEach(function (s) {
+    html += '<button type="button" class="garden-seed-card rarity-' + gardenRarityOf(s.rarity) + '" data-garden-act="plant" data-seed="' + esc(s.id) + '">' +
+      '<span class="garden-seed-emoji">' + esc(s.emoji) + '</span>' +
+      '<span class="garden-seed-name">' + esc(s.name) + '</span>' +
+      gardenRarityBadgeHtml(s.rarity) +
+      '<small>' + esc(s.meaning) + '</small>' +
+    '</button>';
+  });
+  html += '</div>';
+  return html;
+}
+
+function gardenCollectionGridHtml(gd) {
+  if (!gd.collection.length) {
+    return '<p class="garden-empty">아직 만개시켜 수확한 화분이 없어요. 위에서 씨앗을 심고 키워 🌸 꽃을 피워 보세요!</p>';
+  }
+  var list = gd.collection.slice().sort(function (a, b) { return (b.bloomedTurn || 0) - (a.bloomedTurn || 0); });
+  var html = '<div class="garden-col-grid">';
+  list.forEach(function (c) {
+    var sel = String(state.gardenSelectedCollectionId || '') === String(c.id);
+    html += '<button type="button" class="garden-col-card rarity-' + gardenRarityOf(c.rarity) + (sel ? ' active' : '') + '" data-garden-act="collection-detail" data-collection-id="' + esc(c.id) + '">' +
+      '<span class="garden-col-emoji">' + esc(c.emoji || '🌸') + '</span>' +
+      '<span class="garden-col-name">' + esc(c.name) + '</span>' +
+      gardenRarityBadgeHtml(c.rarity) +
+      '<small>' + (c.bloomedDateStr ? esc(academyFormatDateKey(c.bloomedDateStr)) + ' 만개 · ' : '') + 'T.' + (c.bloomedTurn || 0) + '</small>' +
+      (c.eventTriggered ? '<span class="garden-col-event">🎟️ 이벤트</span>' : '<span class="garden-col-event none">이벤트 없음</span>') +
+    '</button>';
+  });
+  html += '</div>';
+  return html;
+}
+
+function gardenCollectionDetailHtml(sc, cid) {
+  var c = gardenFindCollection(sc, cid);
+  if (!c) return '';
+  var seed = gardenSeedById(c.seedId);
+  var ev = c.eventId ? gardenFindEvent(sc, c.eventId) : null;
+  var html = '<div class="garden-col-detail">' +
+    '<div class="gcd-head"><span class="garden-col-emoji">' + esc(c.emoji || '🌸') + '</span><div><b>' + esc(c.name) + '</b> ' + gardenRarityBadgeHtml(c.rarity) + '<small>' + (c.bloomedDateStr ? esc(academyFormatDateKey(c.bloomedDateStr)) + ' · ' : '') + 'T.' + (c.bloomedTurn || 0) + ' 만개</small></div>' +
+    '<button type="button" class="icon-btn" data-garden-act="collection-close" aria-label="닫기">✕</button></div>' +
+    (seed ? '<p class="gcd-meaning">🌸 꽃말: ' + esc(seed.meaning) + ' — ' + esc(seed.desc) + '</p>' : '') +
+    (ev ? ('<div class="gcd-event"><b>🎟️ 연결된 만개 이벤트</b><p>' + esc(ev.genreEmoji || '') + ' ' + esc(ev.genre) + ' · ' + esc(ev.entityName) + ' — 「' + esc(ev.title) + '」</p><p class="gcd-ev-sum">' + esc(ev.summary) + '</p>' +
+      '<button type="button" class="btn primary tiny" data-garden-act="start-event" data-event-id="' + esc(ev.id) + '">💬 본편에서 이 이벤트 시작하기</button></div>')
+      : '<p class="gcd-no-ev">이 꽃은 특별 이벤트 없이 만개했어요. 다음 꽃에서는 이벤트가 터질지도 몰라요!</p>') +
+  '</div>';
+  return html;
+}
+
+function gardenEventCardHtml(ev, opts) {
+  opts = opts || {};
+  var played = !!ev.playedInChat;
+  var html = '<article class="garden-event-card' + (played ? ' is-played' : '') + '" data-event-id="' + esc(ev.id) + '">' +
+    '<div class="ge-top"><span class="ge-flower">' + esc(ev.flowerEmoji || '🌸') + '</span><span class="ge-genre">' + esc((ev.genreEmoji || '') + ' ' + (ev.genre || '')) + '</span>' + gardenRarityBadgeHtml(ev.rarity) + (played ? '<span class="ge-played">📖 전개됨' + (ev.playCount > 1 ? (' ×' + ev.playCount) : '') + '</span>' : '<span class="ge-played none">미전개</span>') + '</div>' +
+    '<b class="ge-title">' + esc(ev.title) + '</b>' +
+    '<p class="ge-meta">👤 ' + esc(ev.entityName || '인물') + ' · 🪴 ' + esc(ev.flowerName || ev.potName || '꽃') + (ev.dateStr ? (' · ' + esc(academyFormatDateKey(ev.dateStr))) : '') + ' · T.' + (ev.turn || 0) + '</p>' +
+    '<p class="ge-summary">' + esc(ev.summary) + '</p>' +
+    (ev.flowerMeaning ? '<p class="ge-meaning">🌸 꽃말: ' + esc(ev.flowerMeaning) + '</p>' : '') +
+    '<div class="ge-actions"><button type="button" class="btn primary tiny" data-garden-act="start-event" data-event-id="' + esc(ev.id) + '">💬 본편에서 이 이벤트 시작하기</button>' +
+      (opts.allowDelete ? '<button type="button" class="btn tiny danger-ghost" data-garden-act="delete-event" data-event-id="' + esc(ev.id) + '">🗑</button>' : '') + '</div>' +
+  '</article>';
+  return html;
+}
+
+function gardenEventsListHtml(sc, gd) {
+  if (!gd.events.length) {
+    return '<p class="garden-empty">아직 만개 이벤트가 없어요. 화분을 만개시켜 수확하면 운에 따라 활성 인물 한 명과 5가지 장르(💘 로맨스 · 🤝 우정 · 😂 코믹 · 😜 장난 · 👻 호러) 중 하나가 뽑혀 특별 이벤트가 터져요!</p>';
+  }
+  var list = gd.events.slice().sort(function (a, b) { return (b.turn || 0) - (a.turn || 0) || (parseInt(String(b.id).replace(/^ev-/, ''), 10) || 0) - (parseInt(String(a.id).replace(/^ev-/, ''), 10) || 0); });
+  var html = '<div class="garden-events-list">';
+  list.forEach(function (ev) { html += gardenEventCardHtml(ev, { allowDelete: true }); });
+  html += '</div>';
+  return html;
+}
+
+function renderGardenBloomResultHtml(sc) {
+  var lb = state.gardenLastBloom;
+  if (!lb) return '';
+  var entry = lb.entryId ? gardenFindCollection(sc, lb.entryId) : null;
+  var ev = lb.eventId ? gardenFindEvent(sc, lb.eventId) : null;
+  var html = '<div class="garden-bloom-result' + (ev ? ' has-event' : '') + '">';
+  if (ev) {
+    html += '<div class="gbr-head">🎟️ 특별 이벤트 개화!</div>' +
+      '<div class="gbr-flower">' + esc(ev.flowerEmoji || '🌸') + ' ' + esc(ev.flowerName || '') + ' ' + gardenRarityBadgeHtml(ev.rarity) + '</div>' +
+      '<div class="gbr-invite"><div class="gbr-genre">' + esc((ev.genreEmoji || '') + ' ' + (ev.genre || '')) + '</div>' +
+      '<b class="gbr-title">' + esc(ev.title) + '</b>' +
+      '<p class="gbr-with">👤 ' + esc(ev.entityName) + '</p>' +
+      '<p class="gbr-summary">' + esc(ev.summary) + '</p>' +
+      (ev.flowerMeaning ? '<p class="gbr-meaning">🌸 꽃말: ' + esc(ev.flowerMeaning) + '</p>' : '') + '</div>' +
+      '<div class="gbr-actions"><button type="button" class="btn primary garden-start-event-btn" data-garden-act="start-event" data-event-id="' + esc(ev.id) + '">💬 본편에서 이 이벤트 시작하기</button>' +
+      '<button type="button" class="btn tiny" data-garden-act="dismiss-bloom">나중에</button></div>';
+  } else if (entry) {
+    html += '<div class="gbr-head">🌸 꽃이 만개했어요!</div>' +
+      '<div class="gbr-flower">' + esc(entry.emoji || '🌸') + ' ' + esc(entry.name) + ' ' + gardenRarityBadgeHtml(entry.rarity) + '</div>' +
+      '<p class="gbr-summary">수확한 화분이 <b>🌸 내가 키운 화분들</b> 진열대에 등록됐어요. 이번에는 특별 이벤트가 터지지 않았지만 다음 꽃에서는 터질지도 몰라요!</p>' +
+      '<div class="gbr-actions"><button type="button" class="btn tiny" data-garden-act="dismiss-bloom">닫기</button></div>';
+  }
+  html += '</div>';
+  return html;
+}
+
+function renderGardenHtml() {
+  var sc = state.scenario || {};
+  var gd = ensureGardenShape(sc);
+  if (!gd) return '';
+  var pot = gd.activePot;
+  var html = '';
+  html += '<div class="garden-topline"><span>🌱 ' + (pot ? esc(gardenStageLabel(gardenStageForGrowth(pot.growth))) : '심을 씨앗 고르기') + '</span><span>🌸 수집 <b>' + gd.collection.length + '</b>개</span><span>🎟️ 이벤트 <b>' + gd.events.length + '</b>개</span></div>';
+  html += renderGardenBloomResultHtml(sc);
+  html += '<section class="garden-section garden-pot-section"><div class="garden-section-head">' + (pot ? '🌱 지금 키우는 화분' : '🌱 씨앗 심기') + '</div>';
+  html += pot ? gardenPotCardHtml(pot) : gardenSeedPickerHtml();
+  html += '</section>';
+  html += '<section class="garden-section garden-collection-section"><div class="garden-section-head">🌸 내가 키운 화분들 <span class="garden-count">' + gd.collection.length + '개</span></div>';
+  html += gardenCollectionGridHtml(gd);
+  if (state.gardenSelectedCollectionId) html += gardenCollectionDetailHtml(sc, state.gardenSelectedCollectionId);
+  html += '</section>';
+  html += '<section class="garden-section garden-events-section"><div class="garden-section-head">🎟️ 만개 이벤트 기록 <span class="garden-count">' + gd.events.length + '개</span></div>';
+  html += gardenEventsListHtml(sc, gd);
+  html += '</section>';
+  return html;
+}
+
+function renderGardenModal() {
+  if (!dom.gardenBody) return;
+  var sc = state.scenario;
+  if (!sc) return;
+  var gd = ensureGardenShape(sc);
+  dom.gardenBody.innerHTML = renderGardenHtml();
+  if (dom.gardenBadge) {
+    dom.gardenBadge.textContent = gd.activePot
+      ? (gd.activePot.name + ' · ' + Math.round(gd.activePot.growth || 0) + '%')
+      : ('수집 ' + gd.collection.length + ' · 이벤트 ' + gd.events.length);
+  }
+}
+
+function openGardenModal() {
+  if (!state.scenario) { showToast('먼저 이야기를 열어 주세요.', '', 2000); return false; }
+  var gd = ensureGardenShape(state.scenario);
+  var turn = (typeof maxTurn === 'function' ? maxTurn() : 0);
+  var grown = gardenApplyTurnGrowth(state.scenario, turn);
+  if (grown) { try { academyPersistScenario(state.scenario); } catch (e) {} }
+  state.gardenSelectedCollectionId = null;
+  renderGardenModal();
+  rememberMainScroll('modal');
+  if (dom.gardenModal) dom.gardenModal.hidden = false;
+  if (document.documentElement && document.documentElement.classList) document.documentElement.classList.add('garden-open');
+  return true;
+}
+
+function closeGardenModal() {
+  if (dom.gardenModal) dom.gardenModal.hidden = true;
+  if (document.documentElement && document.documentElement.classList) document.documentElement.classList.remove('garden-open');
+  state.gardenLastBloom = null;
+  state.gardenSelectedCollectionId = null;
+  restoreMainScroll();
+  return true;
+}
+
+function gardenRoomBannerHtml(sc) {
+  if (!sc) return '';
+  var gd = ensureGardenShape(sc);
+  var pot = gd.activePot;
+  var line;
+  if (pot) {
+    var st = gardenStageForGrowth(pot.growth);
+    line = (pot.emoji || '🌱') + ' ' + esc(pot.name) + ' · ' + esc(gardenStageLabel(st)) + ' ' + Math.round(pot.growth || 0) + '%' + (st >= 4 ? ' — 🌸 꽃 피우기 준비 완료!' : '');
+  } else if (gd.collection.length) {
+    line = '🌸 키운 화분 ' + gd.collection.length + '개 · 만개 이벤트 ' + gd.events.length + '개';
+  } else {
+    line = '씨앗을 심어 꽃을 피우고 특별 이벤트를 불러 보세요';
+  }
+  return '<button class="room-garden-banner' + (pot && gardenStageForGrowth(pot.growth) >= 4 ? ' is-ready' : '') + '" type="button" data-room-act="garden" aria-label="나만의 화원 열기">' +
+    '<span class="rg-icon">🪴</span>' +
+    '<span class="rg-body"><b>🪴 나만의 화원</b><small>' + line + '</small></span>' +
+    '<span class="rg-count">' + (pot && gardenStageForGrowth(pot.growth) >= 4 ? '수확!' : '열기') + '</span></button>';
+}
+
+/* 🖼️ 아카이브 → 🪴 화원 탭 */
+function archiveGardenHtml() {
+  var sc = state.scenario;
+  var gd = ensureGardenShape(sc) || blankGarden();
+  var html = '<div class="archive-garden-head"><p class="hint mem-tip">🪴 화분을 만개시켜 수확할 때마다 터진 특별 캐릭터 이벤트가 이곳에 차곡차곡 쌓여요. 언제든 다시 읽고 본편으로 이어 갈 수 있어요.</p>' +
+    '<div class="ag-summary"><span>🎟️ 이벤트 <b>' + gd.events.length + '</b>개</span><span>🌸 수집한 화분 <b>' + gd.collection.length + '</b>개</span>' +
+    '<button type="button" class="btn tiny" data-garden-act="open-garden">🪴 화원 열기</button></div></div>';
+  if (!gd.events.length) {
+    html += '<p class="empty">아직 만개 이벤트가 없어요.<br><b>🛏️ 내 방 → 🪴 화원</b>에서 씨앗을 심고 꽃을 피우면 특별 이벤트가 이곳에 모여요.</p>';
+    return html;
+  }
+  html += '<div class="garden-events-list archive-garden-events">';
+  gd.events.slice().sort(function (a, b) { return (b.turn || 0) - (a.turn || 0); }).forEach(function (ev) {
+    html += gardenEventCardHtml(ev, { allowDelete: false });
+  });
+  html += '</div>';
+  return html;
+}
+
+function onGardenClick(e) {
+  var btn = (e && e.target && e.target.closest) ? e.target.closest('[data-garden-act]') : null;
+  if (!btn) return false;
+  var act = btn.getAttribute('data-garden-act');
+  var sc = state.scenario;
+  if (!sc) return false;
+  if (act === 'open-garden') {
+    if (dom.archiveModal && !dom.archiveModal.hidden) closeArchive();
+    openGardenModal();
+    return true;
+  }
+  if (act === 'plant') {
+    var seedId = btn.getAttribute('data-seed');
+    var pot = gardenPlantSeed(sc, seedId, { turn: (typeof maxTurn === 'function' ? maxTurn() : 0) });
+    if (!pot) { showToast('이미 키우는 화분이 있어요. 먼저 🌸 꽃을 피워 수확해 주세요.', '', 2200); return true; }
+    try { academyPersistScenario(sc); } catch (e1) {}
+    state.gardenLastBloom = null;
+    renderGardenModal();
+    if (dom.roomModal && !dom.roomModal.hidden) renderRoom();
+    showToast('🌱 씨앗을 심었어요: ' + pot.emoji + ' ' + pot.name, 'ok', 1800);
+    return true;
+  }
+  if (act === 'plant-random') {
+    var rp = gardenPlantSeed(sc, null, { random: true, turn: (typeof maxTurn === 'function' ? maxTurn() : 0) });
+    if (!rp) { showToast('이미 키우는 화분이 있어요. 먼저 🌸 꽃을 피워 수확해 주세요.', '', 2200); return true; }
+    try { academyPersistScenario(sc); } catch (e2) {}
+    state.gardenLastBloom = null;
+    renderGardenModal();
+    if (dom.roomModal && !dom.roomModal.hidden) renderRoom();
+    showToast('🎲 랜덤 씨앗을 심었어요: ' + rp.emoji + ' ' + rp.name + ' (' + rp.rarity + ')', 'ok', 2000);
+    return true;
+  }
+  if (act === 'water' || act === 'sun' || act === 'fertilizer') {
+    var cr = gardenCare(sc, act, { turn: (typeof maxTurn === 'function' ? maxTurn() : 0) });
+    if (!cr) return true;
+    try { academyPersistScenario(sc); } catch (e3) {}
+    renderGardenModal();
+    if (cr.fertilizerEmpty) showToast('✨ 마법 비료를 다 썼어요. 이 화분에는 더 뿌릴 수 없어요.', '', 2000);
+    else if (cr.bloomedNow) showToast('🌸 꽃이 활짝 피었어요! 이제 🌸 꽃 피우기 (수확)를 눌러 보세요!', 'ok', 2600);
+    else if (cr.gain > 0) showToast('성장 +' + cr.gain + '% → ' + cr.pot.growth + '% (' + gardenStageLabel(cr.pot.stage) + ')', 'ok', 1400);
+    return true;
+  }
+  if (act === 'bloom') {
+    var res = gardenBloomPot(sc, { turn: (typeof maxTurn === 'function' ? maxTurn() : 0) });
+    if (!res) { showToast('아직 꽃이 활짝 피지 않았어요. 성장 100%를 채워 주세요!', '', 2000); return true; }
+    try { academyPersistScenario(sc); } catch (e4) {}
+    state.gardenLastBloom = { entryId: res.entry.id, eventId: res.event ? res.event.id : null };
+    state.gardenSelectedCollectionId = null;
+    renderGardenModal();
+    if (dom.roomModal && !dom.roomModal.hidden) renderRoom();
+    if (res.event) showToast('🎟️ 특별 이벤트 개화! ' + (res.event.genreEmoji || '') + ' ' + res.event.genre + ' · ' + res.event.entityName + ' — 「' + res.event.title + '」', 'ok', 3600);
+    else showToast('🌸 꽃이 만개했어요! 「' + res.entry.name + '」이(가) 화원 진열대에 등록됐어요.', 'ok', 2600);
+    return true;
+  }
+  if (act === 'dismiss-bloom') { state.gardenLastBloom = null; renderGardenModal(); return true; }
+  if (act === 'collection-detail') {
+    var cid = btn.getAttribute('data-collection-id');
+    state.gardenSelectedCollectionId = (String(state.gardenSelectedCollectionId || '') === String(cid)) ? null : cid;
+    renderGardenModal();
+    return true;
+  }
+  if (act === 'collection-close') { state.gardenSelectedCollectionId = null; renderGardenModal(); return true; }
+  if (act === 'start-event') {
+    var evId = btn.getAttribute('data-event-id');
+    gardenStartEvent(evId);
+    return true;
+  }
+  if (act === 'delete-event') {
+    var delId = btn.getAttribute('data-event-id');
+    var gd = ensureGardenShape(sc);
+    var before = gd.events.length;
+    gd.events = gd.events.filter(function (ev) { return String(ev.id) !== String(delId); });
+    if (gd.events.length === before) return true;
+    gd.collection.forEach(function (c) { if (String(c.eventId) === String(delId)) { c.eventId = null; c.eventTriggered = false; } });
+    gd.updatedAt = nowIso();
+    if (state.gardenLastBloom && String(state.gardenLastBloom.eventId) === String(delId)) state.gardenLastBloom = null;
+    try { academyPersistScenario(sc); } catch (e5) {}
+    renderGardenModal();
+    if (dom.archiveModal && !dom.archiveModal.hidden) renderArchive();
+    showToast('🗑 화원 이벤트 기록을 지웠어요.', '', 1800);
+    return true;
+  }
+  return false;
 }
 
 
@@ -23151,7 +24555,85 @@ if (typeof globalThis !== 'undefined') {
     academyStartGame: academyStartGame,
     academyCompleteGame: academyCompleteGame,
     academyNewChallenge: academyNewChallenge,
-    onAcademyClick: onAcademyClick
+    onAcademyClick: onAcademyClick,
+    /* v1.12.0: 🧹 퀴디치 개편(함정 승부차기 · 스니치 추격전 · 전적) · 🎲 랜덤 성적 · 최저 55점 바닥 */
+    ACADEMY_QUIDDITCH_BOARD_COLS: ACADEMY_QUIDDITCH_BOARD_COLS,
+    ACADEMY_QUIDDITCH_BOARD_ROWS: ACADEMY_QUIDDITCH_BOARD_ROWS,
+    ACADEMY_QUIDDITCH_BOARD_SLOTS: ACADEMY_QUIDDITCH_BOARD_SLOTS,
+    ACADEMY_QUIDDITCH_GOAL_POINTS: ACADEMY_QUIDDITCH_GOAL_POINTS,
+    ACADEMY_QUIDDITCH_CHANCE_POINTS: ACADEMY_QUIDDITCH_CHANCE_POINTS,
+    ACADEMY_QUIDDITCH_SNITCH_BONUS_POINTS: ACADEMY_QUIDDITCH_SNITCH_BONUS_POINTS,
+    ACADEMY_QUIDDITCH_BLUDGER_PENALTY: ACADEMY_QUIDDITCH_BLUDGER_PENALTY,
+    ACADEMY_QUIDDITCH_SNITCH_CATCH_POINTS: ACADEMY_QUIDDITCH_SNITCH_CATCH_POINTS,
+    ACADEMY_QUIDDITCH_SNITCH_FREEZE_MS: ACADEMY_QUIDDITCH_SNITCH_FREEZE_MS,
+    ACADEMY_QUIDDITCH_MODES: ACADEMY_QUIDDITCH_MODES,
+    ACADEMY_QUIDDITCH_HOUSES: ACADEMY_QUIDDITCH_HOUSES,
+    ACADEMY_PLAY_FLOOR_SCORE: ACADEMY_PLAY_FLOOR_SCORE,
+    blankQuidditchRecord: blankQuidditchRecord,
+    academyQuidditchHouses: academyQuidditchHouses,
+    academyQuidditchModeForAssignment: academyQuidditchModeForAssignment,
+    academyQuidditchModeLabel: academyQuidditchModeLabel,
+    academyQuidditchRecord: academyQuidditchRecord,
+    academyQuidditchRecordLine: academyQuidditchRecordLine,
+    academyRecordQuidditchResult: academyRecordQuidditchResult,
+    academyQuidditchPenaltyScore: academyQuidditchPenaltyScore,
+    academyQuidditchSnitchScore: academyQuidditchSnitchScore,
+    academyQuidditchTotalScore: academyQuidditchTotalScore,
+    academyQuidditchPlace: academyQuidditchPlace,
+    academyQuidditchPenaltyStartRound: academyQuidditchPenaltyStartRound,
+    academyQuidditchSnitchPlace: academyQuidditchSnitchPlace,
+    academyQuidditchTick: academyQuidditchTick,
+    academyChooseQuidditchMode: academyChooseQuidditchMode,
+    renderAcademyQuidditchHtml: renderAcademyQuidditchHtml,
+    renderAcademyQuidditchChooseHtml: renderAcademyQuidditchChooseHtml,
+    renderAcademyQuidditchPenaltyHtml: renderAcademyQuidditchPenaltyHtml,
+    renderAcademyQuidditchSnitchHtml: renderAcademyQuidditchSnitchHtml,
+    renderQuidditchResultBlock: renderQuidditchResultBlock,
+    academyRandomScore: academyRandomScore,
+    /* v1.12.0: 🪴 나만의 화원 */
+    GARDEN_STAGE_LABELS: GARDEN_STAGE_LABELS,
+    GARDEN_BLOOM_AT: GARDEN_BLOOM_AT,
+    GARDEN_WATER_GAIN: GARDEN_WATER_GAIN,
+    GARDEN_SUN_GAIN: GARDEN_SUN_GAIN,
+    GARDEN_FERTILIZER_GAIN: GARDEN_FERTILIZER_GAIN,
+    GARDEN_FERTILIZER_MAX: GARDEN_FERTILIZER_MAX,
+    GARDEN_TURN_GROWTH: GARDEN_TURN_GROWTH,
+    GARDEN_RARITIES: GARDEN_RARITIES,
+    GARDEN_RARITY_EVENT_CHANCE: GARDEN_RARITY_EVENT_CHANCE,
+    GARDEN_SEEDS: GARDEN_SEEDS,
+    GARDEN_EVENT_GENRES: GARDEN_EVENT_GENRES,
+    GARDEN_EVENT_TEMPLATES: GARDEN_EVENT_TEMPLATES,
+    blankGarden: blankGarden,
+    ensureGardenShape: ensureGardenShape,
+    gardenStateOf: gardenStateOf,
+    gardenSeedById: gardenSeedById,
+    gardenStageForGrowth: gardenStageForGrowth,
+    gardenStageLabel: gardenStageLabel,
+    gardenRarityBadgeHtml: gardenRarityBadgeHtml,
+    gardenEventEntityPool: gardenEventEntityPool,
+    gardenCreateEvent: gardenCreateEvent,
+    gardenPlantSeed: gardenPlantSeed,
+    gardenCare: gardenCare,
+    gardenApplyTurnGrowth: gardenApplyTurnGrowth,
+    gardenProcessTurn: gardenProcessTurn,
+    gardenBloomPot: gardenBloomPot,
+    gardenEventTag: gardenEventTag,
+    gardenBuildEventDirective: gardenBuildEventDirective,
+    gardenStartEvent: gardenStartEvent,
+    gardenForBranch: gardenForBranch,
+    buildGardenPromptBlock: buildGardenPromptBlock,
+    gardenPlantSvg: gardenPlantSvg,
+    gardenPotCardHtml: gardenPotCardHtml,
+    gardenSeedPickerHtml: gardenSeedPickerHtml,
+    gardenCollectionGridHtml: gardenCollectionGridHtml,
+    gardenEventCardHtml: gardenEventCardHtml,
+    renderGardenHtml: renderGardenHtml,
+    renderGardenModal: renderGardenModal,
+    openGardenModal: openGardenModal,
+    closeGardenModal: closeGardenModal,
+    gardenRoomBannerHtml: gardenRoomBannerHtml,
+    archiveGardenHtml: archiveGardenHtml,
+    onGardenClick: onGardenClick
   };
 }
 
