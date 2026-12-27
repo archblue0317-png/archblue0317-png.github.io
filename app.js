@@ -10,7 +10,7 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 4;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.12.5';
+var APP_VERSION = '1.12.6';
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
@@ -1042,6 +1042,16 @@ function buildSystemPrompt(scenario, settings, memory, related, introText) {
   memory = memory || {};
   var parts = [];
 
+  /* v1.12.6: 프롬프트 캐싱 구조 최적화 — OpenRouter 자동 프리픽스 캐싱(implicit prefix caching)이
+     앞부분의 거대한 정적 블록에 매 턴 안정적으로 걸리도록, 모든 모델에서 호환되는 단일 system 문자열은 유지한 채
+     [앞부분 — 정적/고정 프리픽스](창작 맥락·대원칙·세계관·페르소나·인트로·노트·고정 지침·장기 기억)와
+     [뒷부분 — 매 턴 바뀌는 동적 서픽스](현재 세계 상태·날짜·나이·학업·화원·능력치·편지함·선물·숨은 내면·관련 기억·소문)로
+     블록 순서만 재배치한다. 섹션 내용·제목·데이터·기억 개수 상한은 v1.12.5와 동일하다. */
+
+  /* ============================================================
+     [앞부분 — 정적(고정) 프리픽스] 매 턴 거의 바뀌지 않는 규칙·세계관·장기 기억
+     ============================================================ */
+
   /* v1.3.12: scenario.coreRules가 이전 버전·커스텀 값이어도 항상 허구 문학 창작 맥락을 맨 앞에 넣는다. */
   parts.push(FICTION_CREATIVE_FRAMING + '\n\n');
 
@@ -1057,6 +1067,87 @@ function buildSystemPrompt(scenario, settings, memory, related, introText) {
 
   var prompt = String(scenario.systemPrompt || '').trim();
   if (prompt) parts.push('\n\n══════════ [시나리오 세계관 — 《' + (scenario.title || '') + '》] ══════════\n' + prompt);
+
+  var persona = String((scenario.persona && scenario.persona.text) || '').trim();
+  parts.push('\n══════════ [플레이어 페르소나] ══════════\n' +
+    (persona ? clip(persona, 2500) : '(아직 설정되지 않음 — 플레이어가 직접 밝히기 전까지 나이·외형·현실의 삶을 임의로 정하지 않는다.)'));
+
+  if (introText && String(introText).trim()) {
+    parts.push('\n══════════ [첫 장면 — 인트로] ══════════\n' + clip(introText, 2400));
+  }
+
+  var note = String(scenario.userNote || '').trim();
+  if (note) parts.push('\n══════════ [플레이어가 고정해 둔 노트 — 항상 지킨다] ══════════\n' + clip(note, 2500));
+
+  /* v1.12.6: 고정 지침(진행 지침 + 화자·대사 구분 + 분량 지침)은 기억 블록 뒤가 아니라
+     정적 프리픽스 끝부분에 배치해 매 턴 캐시가 유지되게 한다. */
+  var hints = String(scenario.generationHints || '').trim() || DEFAULT_GENERATION_HINTS;
+  parts.push('\n' + hints);
+
+  /* v1.4.2: 채팅·나레이션 보기에서 화자 추론이 잘 되도록, 자연스러운 지문+대사 구분을 해치지 않는 선에서 화자 표기를 살짝 보강
+     v1.9.6: 다인물 장면에서 대명사·화자 생략을 막고, 후치 화자 표기("..."라고 A가 말했다)를 허용하도록 보강 */
+  parts.push('\n══════════ [화자·대사 구분 — 읽기 쉽게] ══════════\n' +
+    '- 대사를 쓸 때는 누가 말하는지 대사 바로 앞이나 뒤의 지문으로 분명히 밝혀라. (예: *말포이는 눈을 가늘게 뜨며 낮추어 물었다.* "…")\n' +
+    '- 여러 인물이 한 장면에 함께 있을 때는 대명사(그·그녀·상대)만 쓰거나 화자를 생략하지 말고, 대사 바로 앞이나 바로 뒤에 화자 이름을 분명히 적어라. (예: *말포이가 말했다.* "…", "…"라고 헤르미온느가 대답했다)\n' +
+    '- 후치 화자 표기도 좋다: `"…"라고 드레이코가 비웃었다` · `"…" 헤르미온느가 중얼거렸다`처럼 대사 바로 뒤 1문장에 화자 이름과 발화 동사를 붙이면 화자를 놓치지 않는다.\n' +
+    '- 여러 인물이 대화할 때는 화자가 바뀔 때마다 이름이나 호칭을 드러내어, 독자가 누구의 대사인지 놓치지 않게 하라.\n' +
+    '- `이름: "대사"` 같은 형식을 억지로 강요하지 말고, 소설형 문장 흐름과 *행동·심리* 지문을 자연스럽게 유지하라.');
+
+  if (settings.lengthGuideOn !== false) {
+    var lg = String(settings.lengthGuideText || '').trim();
+    if (lg) parts.push('\n[분량 지침]\n- ' + lg);
+  }
+
+  var chronicles = (memory.chronicles || []).slice();
+  if (chronicles.length) {
+    var cBlocks = chronicles.slice(-10).map(function (c) {
+      return '[연대기 · ' + (c.turnRange || '') + ']\n' + clip(c.content, 520);
+    });
+    parts.push('\n══════════ [지금까지의 연대기 — 큰 줄기] ══════════\n' + cBlocks.join('\n\n'));
+  }
+
+  var summaries = (memory.summaries || []).slice();
+  if (summaries.length) {
+    var sBlocks = summaries.slice(-8).map(function (s) {
+      return '[요약 · ' + (s.turnRange || '') + ']\n' + clip(s.content, 560);
+    });
+    parts.push('\n══════════ [최근 기억 요약] ══════════\n' + sBlocks.join('\n\n'));
+  }
+
+  var entities = (memory.entities || []).filter(function (e) { return e.active !== 0; }).slice(0, 30);
+  if (entities.length) {
+    parts.push('\n══════════ [주요 인물·개체 기억] ══════════\n' + entities.map(describeEntity).join('\n'));
+  }
+
+  var fs = sortUnresolved(memory.foreshadowing).slice(0, 15);
+  if (fs.length) {
+    var fLines = fs.map(function (f) {
+      var imp = f.importance || '보통';
+      return '- (T.' + (f.turnNum || 0) + ' · ' + imp + ') ' + (f.title || '') + ' — ' + clip(f.detail, 180);
+    });
+    parts.push('\n══════════ [미회수 떡밥 — 복선·의문·약속, 필요할 때 자연스럽게 다시 다룬다] ══════════\n' + fLines.join('\n'));
+  }
+
+  var events = (memory.events || []).filter(function (e) { return e.active !== 0; }).slice().sort(function (a, b) {
+    return (a.turnNum || 0) - (b.turnNum || 0) || (a.id || 0) - (b.id || 0);
+  }).slice(-12);
+  if (events.length) {
+    var eLines = events.map(function (ev) {
+      var imp = ev.importance || '보통';
+      var loc = ev.location ? (' · ' + ev.location) : '';
+      var title = ev.title || clip(ev.detail || '', 60);
+      var detail = ev.detail || '';
+      if (detail && detail.trim() !== String(title).trim()) {
+        return '- (T.' + (ev.turnNum || 0) + loc + ' · ' + imp + ') ' + title + ' — ' + clip(detail, 160);
+      }
+      return '- (T.' + (ev.turnNum || 0) + loc + ' · ' + imp + ') ' + title;
+    });
+    parts.push('\n══════════ [최근 사건 기록] ══════════\n' + eLines.join('\n'));
+  }
+
+  /* ============================================================
+     [뒷부분 — 동적 서픽스] 매 턴 또는 자주 바뀌는 블록 (여기부터는 프리픽스 캐시 밖)
+     ============================================================ */
 
   var w = scenario.world || {};
   var promptMsgs = (typeof state !== 'undefined' && state && state.messages) || [];
@@ -1079,17 +1170,6 @@ function buildSystemPrompt(scenario, settings, memory, related, introText) {
     parts.push('\n\n══════════ [날짜·요일 기준 — 다가오는 약속·일정] ══════════\n' +
       (upLines.length ? upLines.join('\n') : ('- 오늘은 ' + wdToday.fullLongText + '이다. 요일·날짜를 계산하거나 주말·약속을 언급할 때는 반드시 이 기준을 따라라.')));
   }
-
-  var persona = String((scenario.persona && scenario.persona.text) || '').trim();
-  parts.push('\n══════════ [플레이어 페르소나] ══════════\n' +
-    (persona ? clip(persona, 2500) : '(아직 설정되지 않음 — 플레이어가 직접 밝히기 전까지 나이·외형·현실의 삶을 임의로 정하지 않는다.)'));
-
-  if (introText && String(introText).trim()) {
-    parts.push('\n══════════ [첫 장면 — 인트로] ══════════\n' + clip(introText, 2400));
-  }
-
-  var note = String(scenario.userNote || '').trim();
-  if (note) parts.push('\n══════════ [플레이어가 고정해 둔 노트 — 항상 지킨다] ══════════\n' + clip(note, 2500));
 
   /* v1.10.14: 생일·작중 날짜 기반 현재 나이 — 페르소나 원문·과거 기억에 남은 옛 나이를 덮어쓴다.
      생일 당일·임박(1~3일)이면 생일 이벤트 블록도 함께 알린다. */
@@ -1121,27 +1201,6 @@ function buildSystemPrompt(scenario, settings, memory, related, introText) {
   var roomGiftsPromptBlock = buildRoomGiftsPromptBlock(scenario);
   if (roomGiftsPromptBlock) parts.push('\n\n' + roomGiftsPromptBlock);
 
-  var chronicles = (memory.chronicles || []).slice();
-  if (chronicles.length) {
-    var cBlocks = chronicles.slice(-10).map(function (c) {
-      return '[연대기 · ' + (c.turnRange || '') + ']\n' + clip(c.content, 520);
-    });
-    parts.push('\n══════════ [지금까지의 연대기 — 큰 줄기] ══════════\n' + cBlocks.join('\n\n'));
-  }
-
-  var summaries = (memory.summaries || []).slice();
-  if (summaries.length) {
-    var sBlocks = summaries.slice(-8).map(function (s) {
-      return '[요약 · ' + (s.turnRange || '') + ']\n' + clip(s.content, 560);
-    });
-    parts.push('\n══════════ [최근 기억 요약] ══════════\n' + sBlocks.join('\n\n'));
-  }
-
-  var entities = (memory.entities || []).filter(function (e) { return e.active !== 0; }).slice(0, 30);
-  if (entities.length) {
-    parts.push('\n══════════ [주요 인물·개체 기억] ══════════\n' + entities.map(describeEntity).join('\n'));
-  }
-
   /* v1.9.0: 인물별 숨은 내면 심리(/속마음일기로 쌓인 psycheSummary) — 정보 비대칭 엄수.
      관련 소환된 인물이나 최근 대화에서 언급된 인물에게만 주입하고, 돌발 이벤트 턴에는 전체를 적극 활용하게 한다. */
   var promptMsgsForPsyche = (typeof state !== 'undefined' && state && state.messages) || [];
@@ -1170,32 +1229,6 @@ function buildSystemPrompt(scenario, settings, memory, related, introText) {
       '\n- 이것은 그 인물 혼자만의 비밀이다. 다른 인물의 대사·생각·지문에 이 내면을 섞거나, 다른 인물이 알고 있는 척하게 하지 마라.');
   }
 
-  var fs = sortUnresolved(memory.foreshadowing).slice(0, 15);
-  if (fs.length) {
-    var fLines = fs.map(function (f) {
-      var imp = f.importance || '보통';
-      return '- (T.' + (f.turnNum || 0) + ' · ' + imp + ') ' + (f.title || '') + ' — ' + clip(f.detail, 180);
-    });
-    parts.push('\n══════════ [미회수 떡밥 — 복선·의문·약속, 필요할 때 자연스럽게 다시 다룬다] ══════════\n' + fLines.join('\n'));
-  }
-
-  var events = (memory.events || []).filter(function (e) { return e.active !== 0; }).slice().sort(function (a, b) {
-    return (a.turnNum || 0) - (b.turnNum || 0) || (a.id || 0) - (b.id || 0);
-  }).slice(-12);
-  if (events.length) {
-    var eLines = events.map(function (ev) {
-      var imp = ev.importance || '보통';
-      var loc = ev.location ? (' · ' + ev.location) : '';
-      var title = ev.title || clip(ev.detail || '', 60);
-      var detail = ev.detail || '';
-      if (detail && detail.trim() !== String(title).trim()) {
-        return '- (T.' + (ev.turnNum || 0) + loc + ' · ' + imp + ') ' + title + ' — ' + clip(detail, 160);
-      }
-      return '- (T.' + (ev.turnNum || 0) + loc + ' · ' + imp + ') ' + title;
-    });
-    parts.push('\n══════════ [최근 사건 기록] ══════════\n' + eLines.join('\n'));
-  }
-
   if (related) {
     var relLines = [];
     (related.entities || []).forEach(function (e) { relLines.push('[인물] ' + describeEntity(e).replace(/^- /, '')); });
@@ -1219,23 +1252,6 @@ function buildSystemPrompt(scenario, settings, memory, related, introText) {
   if (settings.communityMainSync !== false) {
     var communitySyncBlock = buildCommunityMainSyncBlock();
     if (communitySyncBlock) parts.push('\n\n' + communitySyncBlock);
-  }
-
-  var hints = String(scenario.generationHints || '').trim() || DEFAULT_GENERATION_HINTS;
-  parts.push('\n' + hints);
-
-  /* v1.4.2: 채팅·나레이션 보기에서 화자 추론이 잘 되도록, 자연스러운 지문+대사 구분을 해치지 않는 선에서 화자 표기를 살짝 보강
-     v1.9.6: 다인물 장면에서 대명사·화자 생략을 막고, 후치 화자 표기("..."라고 A가 말했다)를 허용하도록 보강 */
-  parts.push('\n══════════ [화자·대사 구분 — 읽기 쉽게] ══════════\n' +
-    '- 대사를 쓸 때는 누가 말하는지 대사 바로 앞이나 뒤의 지문으로 분명히 밝혀라. (예: *말포이는 눈을 가늘게 뜨며 낮추어 물었다.* "…")\n' +
-    '- 여러 인물이 한 장면에 함께 있을 때는 대명사(그·그녀·상대)만 쓰거나 화자를 생략하지 말고, 대사 바로 앞이나 바로 뒤에 화자 이름을 분명히 적어라. (예: *말포이가 말했다.* "…", "…"라고 헤르미온느가 대답했다)\n' +
-    '- 후치 화자 표기도 좋다: `"…"라고 드레이코가 비웃었다` · `"…" 헤르미온느가 중얼거렸다`처럼 대사 바로 뒤 1문장에 화자 이름과 발화 동사를 붙이면 화자를 놓치지 않는다.\n' +
-    '- 여러 인물이 대화할 때는 화자가 바뀔 때마다 이름이나 호칭을 드러내어, 독자가 누구의 대사인지 놓치지 않게 하라.\n' +
-    '- `이름: "대사"` 같은 형식을 억지로 강요하지 말고, 소설형 문장 흐름과 *행동·심리* 지문을 자연스럽게 유지하라.');
-
-  if (settings.lengthGuideOn !== false) {
-    var lg = String(settings.lengthGuideText || '').trim();
-    if (lg) parts.push('\n[분량 지침]\n- ' + lg);
   }
 
   return parts.join('');
