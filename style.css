@@ -7106,6 +7106,88 @@ html.garden-open, html.garden-open body { overflow: hidden; }
   font-size: 10px; font-weight: 800; line-height: 1;
 }
 
+/* v1.12.5: 🦉 내 방 상단 헤더 부엉이 편지함 아이콘 + 안 읽은 편지 배지(다크/라이트 공통) */
+.room-head-letters-btn {
+  position: relative;
+  font-size: 17px;
+  line-height: 1;
+  color: var(--text-strong);
+}
+.room-head-letters-btn:active { background: var(--surface-2); }
+.room-head-letters-btn.has-unread {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+.room-head-letters-btn.has-unread:active { background: var(--accent-soft); filter: brightness(0.96); }
+.room-head-letters-badge {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  box-sizing: border-box;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: #e2554f;
+  color: #fff;
+  font-size: 9.5px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0;
+  box-shadow: 0 0 0 2px var(--sheet-bg);
+  pointer-events: none;
+}
+.room-head-letters-badge[hidden] { display: none; }
+
+/* v1.12.5: 🦉 방 안 부엉이 편지함 핫스팟 + 안 읽은 편지 배지 */
+.room-letters-spot { z-index: 6; }
+.room-letters-owl {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, rgba(255, 250, 235, 0.97), rgba(246, 229, 196, 0.93));
+  border: 2px solid #a87a3e;
+  font-size: 17px;
+  line-height: 1;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.32), 0 0 0 3px rgba(255, 236, 190, 0.28);
+}
+.room-letters-spot.has-unread .room-letters-owl {
+  border-color: #e2554f;
+  box-shadow: 0 0 0 3px rgba(226, 85, 79, 0.28), 0 3px 8px rgba(0, 0, 0, 0.35);
+  animation: roomLettersOwlFloat 2.4s ease-in-out infinite;
+}
+@keyframes roomLettersOwlFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
+.room-letters-owl-badge {
+  position: absolute;
+  top: -5px;
+  right: -6px;
+  box-sizing: border-box;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: #e2554f;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+  box-shadow: 0 0 0 2px rgba(24, 20, 26, 0.35);
+  pointer-events: none;
+}
+@media (max-width: 560px) {
+  .room-letters-owl { width: 28px; height: 28px; font-size: 15px; }
+}
+
 /* 🦉 편지함 모달 */
 #roomLettersModal, #roomGiftModal {
   position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center;
@@ -7174,6 +7256,15 @@ html.garden-open, html.garden-open body { overflow: hidden; }
   background: var(--bg-soft); color: var(--text); font-family: inherit; font-size: 13px; line-height: 1.55; resize: vertical;
 }
 .letter-reply-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+
+/* v1.12.5: ✨ AI 새 편지 받기 도구 줄 · 🗑 편지 삭제 버튼 */
+.letters-ai-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; padding: 8px 10px; border: 1px solid var(--line-soft); border-radius: 12px; background: var(--surface); }
+.letters-ai-btn { flex: 0 0 auto; }
+.letters-ai-btn[disabled] { opacity: 0.65; cursor: default; }
+.letters-ai-hint { flex: 1 1 140px; min-width: 0; font-size: 11px; line-height: 1.45; color: var(--muted); word-break: keep-all; }
+.letter-card-foot { display: flex; justify-content: flex-end; margin-top: 10px; }
+.letter-del-btn { color: var(--danger); border-color: var(--line); }
+.letter-del-btn:active { background: var(--surface-2); }
 
 /* 🎁 생일 선물 모달 */
 .gift-lead { margin: 0 2px 10px; font-size: 12.5px; line-height: 1.6; color: var(--text); word-break: keep-all; }

@@ -10,7 +10,7 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 4;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.12.4';
+var APP_VERSION = '1.12.5';
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
@@ -3445,7 +3445,10 @@ var state = {
   roomLetterOpenId: null,
   roomLetterDraft: '',
   roomLetterDrafting: false,
-  roomGiftRecipient: ''
+  roomGiftRecipient: '',
+  /* v1.12.5: ✨ AI 편지 작성 상태 — 즉석 새 편지 버튼 진행 중 · 편지별 AI 작성 중복 방지 맵 */
+  roomLetterAiNewBusy: false,
+  roomLetterAiBusy: {}
 };
 
 var DOM_IDS = [
@@ -3478,6 +3481,8 @@ var DOM_IDS = [
   'gardenModal', 'gardenSheet', 'gardenBadge', 'gardenBody', 'btnGardenClose',
   /* v1.12.2: 🦉 부엉이 편지함 · 🎁 생일 선물 보내기 모달 */
   'roomLettersModal', 'roomLettersSheet', 'roomLettersBadge', 'roomLettersBody', 'btnRoomLettersClose',
+  /* v1.12.5: 🦉 내 방 상단 헤더 부엉이 편지함 아이콘 · 안 읽은 편지 배지 */
+  'btnRoomLettersQuick', 'roomLettersQuickBadge',
   'roomGiftModal', 'roomGiftSheet', 'roomGiftTitle', 'roomGiftBody', 'btnRoomGiftClose',
   'ebookModal', 'ebookSheet', 'btnEbookClose', 'ebookChapterSelect', 'ebookFontGroup', 'btnEbookTheme', 'btnEbookEpub', 'btnEbookHtml', 'btnEbookTxt', 'ebookBody',
   'lightbox', 'btnLightboxClose', 'lightboxStage', 'lightboxCaption', 'btnLightboxMotion', 'btnLightboxDownload', 'btnLightboxDelete', 'btnLightboxFeature',
@@ -16343,6 +16348,8 @@ var ROOM_THEMES = {
     window: { x: 22.5, y: 6.5, w: 20.5, h: 52 },
     frame: { x: 56.4, y: 42.8, w: 7.9, h: 20.4 },
     diary: { x: 88.5, y: 69 },
+    /* v1.12.5: 🦉 부엉이 편지함 핫스팟 — 창가 창턱(다른 핫스팟·소품 슬롯과 겹치지 않는 자리) */
+    letters: { x: 33.5, y: 60 },
     avatar: { x: 47.5, y: 85 },
     slots: [
       { x: 67.5, y: 32.5, where: 'left-shelf-1' }, { x: 74.5, y: 32.5, where: 'left-shelf-2' },
@@ -16356,6 +16363,8 @@ var ROOM_THEMES = {
     window: { x: 34.8, y: 34.5, w: 8.6, h: 18.5 },
     frame: { x: 64.6, y: 27.5, w: 8, h: 22 },
     diary: { x: 93, y: 67.3 },
+    /* v1.12.5: 🦉 부엉이 편지함 핫스팟 — 창턱 */
+    letters: { x: 39, y: 55.5 },
     avatar: { x: 52, y: 87 },
     slots: [
       { x: 90.5, y: 27, where: 'bookcase-1' }, { x: 97.2, y: 38.3, where: 'bookcase-2' },
@@ -16369,6 +16378,8 @@ var ROOM_THEMES = {
     window: { x: 24.6, y: 14.5, w: 13, h: 41.5 },
     frame: { x: 56.6, y: 42.2, w: 5.8, h: 18 },
     diary: { x: 83.5, y: 66.5 },
+    /* v1.12.5: 🦉 부엉이 편지함 핫스팟 — 창가 오른쪽 기둥 벽면(창턱 소품 슬롯과 겹치지 않게) */
+    letters: { x: 44, y: 64 },
     avatar: { x: 48, y: 86 },
     slots: [
       { x: 79, y: 38.5, where: 'left-shelf-1' }, { x: 90.5, y: 36.5, where: 'right-shelf-1' },
@@ -16382,6 +16393,8 @@ var ROOM_THEMES = {
     window: { x: 9.6, y: 21.5, w: 11.8, h: 34.5 },
     frame: { x: 54.7, y: 42.8, w: 7.4, h: 18.6 },
     diary: { x: 88.3, y: 66.8 },
+    /* v1.12.5: 🦉 부엉이 편지함 핫스팟 — 우측 벽 선반 위(창턱 소품 슬롯과 겹치지 않게) */
+    letters: { x: 92.5, y: 37 },
     avatar: { x: 49.5, y: 86.5 },
     slots: [
       { x: 77.5, y: 38, where: 'bookcase-1' }, { x: 71, y: 46.5, where: 'bookcase-2' },
@@ -16395,6 +16408,8 @@ var ROOM_THEMES = {
     window: { x: 24.8, y: 20.6, w: 15.8, h: 33.8 },
     frame: { x: 55, y: 37.8, w: 7.6, h: 21.4 },
     diary: { x: 86, y: 63.5 },
+    /* v1.12.5: 🦉 부엉이 편지함 핫스팟 — 창턱 */
+    letters: { x: 33, y: 57 },
     avatar: { x: 46, y: 85.5 },
     slots: [
       { x: 70, y: 31.5, where: 'bookcase-1' }, { x: 70, y: 40.5, where: 'bookcase-2' },
@@ -17247,6 +17262,14 @@ function storyDateOrdinal(parts) {
   return y * 10000 + mo * 100 + da;
 }
 
+/* v1.12.5: 장소·머리글 문자열에서 마크다운 기호(** * _ `) 찌꺼기 제거 — '호그와트 그레이트 홀 입구**' 처럼 깨지지 않게 */
+function stripStoryMarkdownChars(text) {
+  return String(text == null ? '' : text)
+    .replace(/[*_`]+/g, '')
+    .replace(/[ \t]{2,}/g, ' ')
+    .trim();
+}
+
 /* 장면 머리글 한 줄에서 날짜·시각·장소를 뽑는다 — '날짜 [ (요일) ] · 시각 · 장소'
    예: '1992년 10월 3일 (토요일) · 오전 11:15 · 호그와트 병동' */
 function parseSceneHeaderParts(text) {
@@ -17270,7 +17293,8 @@ function parseSceneHeaderParts(text) {
   var segs = rest ? rest.split(/\s*[·•|ㆍ]\s*/) : [];
   var timeText = '', locationText = '';
   for (var i = 0; i < segs.length; i++) {
-    var seg = String(segs[i] || '').trim();
+    /* v1.12.5: 머리글 조각에 남은 마크다운 기호(**·*·_·`) 제거 */
+    var seg = stripStoryMarkdownChars(segs[i] || '');
     if (!seg) continue;
     if (!timeText) {
       var tt = extractStoryTimeTextFromText(seg);
@@ -17325,6 +17349,11 @@ function syncWorldFromMessageHeader(scenario, messages, extraText) {
     if (head.timeText && head.timeText !== String(w.time_str || '').trim()) { w.time_str = head.timeText.slice(0, 40); changed = true; }
     if (head.locationText && head.locationText !== String(w.location || '').trim()) { w.location = head.locationText.slice(0, 120); changed = true; }
   }
+  /* v1.12.5: world.location에 마크다운 찌꺼기(** * _ `)가 남아 있으면 정리해 저장한다 */
+  if (w.location != null) {
+    var locClean = stripStoryMarkdownChars(w.location);
+    if (locClean !== String(w.location)) { w.location = locClean.slice(0, 120); changed = true; }
+  }
   if (changed) { try { sc.updatedAt = nowIso(); } catch (e) {} }
   return changed;
 }
@@ -17367,7 +17396,7 @@ function computeRoomScene(scenario, messages) {
     weather: weather.key, weatherLabel: weather.label, weatherIcon: weather.icon,
     weatherSource: weather.source || '', weatherManual: !!weather.manual,
     dateText: String(w.date_str || '').trim(), timeText: String(timeStr || '').trim(),
-    locationText: String(locStr || '').trim(), dormitory: String(w.dormitory || '').trim(),
+    locationText: stripStoryMarkdownChars(locStr), dormitory: String(w.dormitory || '').trim(),
     isNight: tp.tod === 'night' || tp.tod === 'dawn',
     skyLabel: season.label + ' · ' + timeLabel + ' · ' + weather.label
   };
@@ -17925,6 +17954,14 @@ function renderRoom() {
       '<span class="room-item-bubble">' + roomIconSvg(it.iconKey) + '</span>' +
       '<span class="room-spot-label">' + esc(it.name) + '</span></button>';
   });
+  /* v1.12.5: 🦉 방 안 부엉이 편지함 핫스팟 — 방 인테리어(창가·선반) 안에서도 바로 연다 */
+  var unreadLetters = unreadRoomLetterCount(sc);
+  var spotLetters = (theme && theme.letters) ? theme.letters : { x: 33.5, y: 60 };
+  html += '<button class="room-spot room-letters-spot' + (unreadLetters ? ' has-unread' : '') + '" type="button" data-room-act="letters" data-room-letters-spot="1" style="' + roomSpotStyle(spotLetters.x, spotLetters.y) + '" aria-label="🦉 부엉이 편지함' + (unreadLetters ? (' — 안 읽은 편지 ' + unreadLetters + '통') : '') + '">' +
+    '<span class="room-letters-owl" aria-hidden="true">🦉' +
+      (unreadLetters ? ('<span class="room-letters-owl-badge">' + (unreadLetters > 9 ? '9+' : String(unreadLetters)) + '</span>') : '') +
+    '</span>' +
+    '<span class="room-spot-label">🦉 부엉이 편지함' + (unreadLetters ? (' · ' + unreadLetters + '통') : '') + '</span></button>';
   html += '</div>'; /* /.room-art */
   var hiddenOnStage = Math.max(0, items.length - featuredItems.length);
   if (hiddenOnStage > 0) {
@@ -17973,7 +18010,6 @@ function renderRoom() {
   }
   html += '</div>';
 
-  var unreadLetters = unreadRoomLetterCount(sc);
   html += '<div class="room-tools">' +
     '<button type="button" class="btn tiny room-letters-btn' + (unreadLetters ? ' has-unread' : '') + '" data-room-act="letters">🦉 부엉이 편지함' + (unreadLetters ? (' <span class="room-letters-badge">' + (unreadLetters > 9 ? '9+' : unreadLetters) + '</span>') : '') + '</button>' +
     '<button type="button" class="btn tiny" data-room-act="gift-open">🎁 생일 선물 보내기</button>' +
@@ -17985,10 +18021,33 @@ function renderRoom() {
 
   dom.roomBody.innerHTML = html;
   if (dom.roomSceneBadge) dom.roomSceneBadge.textContent = scene.skyLabel;
+  /* v1.12.5: 🦉 상단 헤더 부엉이 편지함 아이콘의 안 읽은 편지 배지‑강조 동기화 */
+  updateRoomLettersQuickBadge(unreadLetters);
+}
+
+/* v1.12.5: 🦉 내 방 상단 헤더 부엉이 편지함 아이콘 — 안 읽은 편지 배지·강조(.has-unread) 동기화 */
+function updateRoomLettersQuickBadge(unread) {
+  var n = (typeof unread === 'number' && isFinite(unread)) ? unread : (state.scenario ? unreadRoomLetterCount(state.scenario) : 0);
+  if (n < 0) n = 0;
+  if (dom.btnRoomLettersQuick && dom.btnRoomLettersQuick.classList) {
+    if (n > 0) dom.btnRoomLettersQuick.classList.add('has-unread');
+    else dom.btnRoomLettersQuick.classList.remove('has-unread');
+  }
+  if (dom.roomLettersQuickBadge) {
+    if (n > 0) {
+      dom.roomLettersQuickBadge.hidden = false;
+      dom.roomLettersQuickBadge.textContent = n > 9 ? '9+' : String(n);
+    } else {
+      dom.roomLettersQuickBadge.hidden = true;
+      dom.roomLettersQuickBadge.textContent = '';
+    }
+  }
+  return n;
 }
 
 function refreshRoomIfOpen() {
   if (dom.roomModal && !dom.roomModal.hidden) renderRoom();
+  else updateRoomLettersQuickBadge();
 }
 
 function openRoomModal() {
@@ -20006,6 +20065,8 @@ function bindGlobalEvents() {
   if (dom.roomPovPickerBody) dom.roomPovPickerBody.addEventListener('click', onRoomPovPickerClick);
   /* v1.12.2: 🦉 부엉이 편지함 · 🎁 생일 선물 보내기 모달 */
   if (dom.btnRoomLettersClose) dom.btnRoomLettersClose.addEventListener('click', closeRoomLettersModal);
+  /* v1.12.5: 🦉 내 방 상단 헤더 부엉이 편지함 아이콘 → 편지함 모달 */
+  if (dom.btnRoomLettersQuick) dom.btnRoomLettersQuick.addEventListener('click', function () { openRoomLettersModal(); });
   if (dom.roomLettersModal) dom.roomLettersModal.addEventListener('click', function (ev) { if (ev.target === dom.roomLettersModal) closeRoomLettersModal(); });
   if (dom.roomLettersBody) dom.roomLettersBody.addEventListener('click', onRoomLettersClick);
   if (dom.btnRoomGiftClose) dom.btnRoomGiftClose.addEventListener('click', closeRoomGiftModal);
@@ -25468,6 +25529,44 @@ var ACADEMY_SUBJECT_PROFESSOR = {
   '마법약': '세베루스 스네이프', '주문학': '필리우스 플리트윅', '어둠의 마법 방어술': '퀴리누스 퀴렐',
   '약초학': '포모나 스프라우트', '퀴디티': '롤란다 후치', '퀴디치': '롤란다 후치'
 };
+/* v1.12.5: 학년별 담당 교수 — 책 원작처럼 해마다 바뀌는 교수(어둠의 마법 방어술·마법약)를 날짜 기준 학년에 맞게 고른다.
+   1991.09~1992.08 1학년 … 1997.09~1998.08 7학년 (학년도 시작 9월 · 기준 연도는 시나리오 시작일/startDate) */
+var ACADEMY_DADA_PROFESSORS = ['퀴리누스 퀴렐', '질데로이 록허트', '리무스 루핀', '앨러스터 무디', '돌로레스 엄브리지', '세베루스 스네이프', '호그와트 교수진'];
+var ACADEMY_POTIONS_PROFESSORS = { 6: '호레이스 슬러그혼', 7: '호레이스 슬러그혼' };
+
+/* v1.12.5: 날짜·시나리오 기준 작중 학년(1~7) — dateStr이 있으면 그 날짜를, 없으면 현재 작중 날짜를 본다 */
+function academyGradeForDateStr(scenario, dateStr, messages) {
+  var sc = scenario || (typeof state !== 'undefined' && state && state.scenario) || {};
+  var msgs = messages || (typeof state !== 'undefined' && state && state.messages) || [];
+  var date = null;
+  try {
+    if (dateStr) {
+      var p = parseStoryDateParts(String(dateStr));
+      if (p) date = storyDateWithYear(p, 0);
+    }
+    if (!date) date = storyCurrentDateInfo(sc, msgs);
+  } catch (e) { date = null; }
+  var base = 1991;
+  try { base = illustGradeBaseYear({ scenario: sc, messages: msgs }); } catch (e2) { base = 1991; }
+  var g = date ? illustGradeForStoryDate(date, base) : 1;
+  if (!(g >= 1 && g <= 7)) g = 1;
+  return g;
+}
+
+/* v1.12.5: 과목별 담당 교수 — 작중 학년(날짜)에 맞춰 반환.
+   어둠의 마법 방어술: 1 퀴리누스 퀴렐 · 2 질데로이 록허트 · 3 리무스 루핀 · 4 앨러스터 무디 · 5 돌로레스 엄브리지 · 6 세베루스 스네이프 · 7 호그와트 교수진
+   마법약: 6학년부터 호레이스 슬러그혼 (1~5학년은 세베루스 스네이프) */
+function academyProfessorForSubject(subject, scenario, dateStr) {
+  var subj = String(subject == null ? '' : subject).trim();
+  var grade = 1;
+  try { grade = academyGradeForDateStr(scenario, dateStr); } catch (e) { grade = 1; }
+  if (subj === '어둠의 마법 방어술') {
+    var idx = Math.min(ACADEMY_DADA_PROFESSORS.length - 1, Math.max(0, grade - 1));
+    return ACADEMY_DADA_PROFESSORS[idx];
+  }
+  if (subj === '마법약' && ACADEMY_POTIONS_PROFESSORS[grade]) return ACADEMY_POTIONS_PROFESSORS[grade];
+  return ACADEMY_SUBJECT_PROFESSOR[subj] || '담당 교수';
+}
 
 function blankRoomLetterState() { return { lastPeriodicTurn: 0 }; }
 
@@ -25510,7 +25609,11 @@ function normalizeRoomLetter(rec) {
     readAt: String(rec.readAt || ''),
     replied: !!rec.replied || !!reply,
     reply: reply,
-    gift: (rec.gift && typeof rec.gift === 'object') ? { id: String(rec.gift.id || ''), emoji: String(rec.gift.emoji || '🎁'), name: String(rec.gift.name || '') } : null
+    gift: (rec.gift && typeof rec.gift === 'object') ? { id: String(rec.gift.id || ''), emoji: String(rec.gift.emoji || '🎁'), name: String(rec.gift.name || '') } : null,
+    /* v1.12.5: ✨ AI가 쓴 편지 메타 — 백업·분기 보존 */
+    ai: !!rec.ai,
+    aiModel: String(rec.aiModel || '').slice(0, 80),
+    aiState: String(rec.aiState || '').slice(0, 20)
   };
 }
 
@@ -25555,6 +25658,37 @@ function roomMarkLetterRead(scenario, id) {
   if (!rec) return null;
   if (!rec.read) { rec.read = true; rec.readAt = nowIso(); }
   return rec;
+}
+
+/* v1.12.5: 🗑 편지 삭제 — roomLetters 배열에서 해당 편지를 제거한다 (저장 없음 · 제거된 편지 반환) */
+function deleteRoomLetter(scenario, id) {
+  var list = ensureRoomLettersShape(scenario);
+  if (id == null || id === '') return null;
+  for (var i = 0; i < list.length; i++) {
+    if (list[i] && String(list[i].id) === String(id)) {
+      var removed = list.splice(i, 1)[0];
+      return removed;
+    }
+  }
+  return null;
+}
+
+/* v1.12.5: 🗑 편지 삭제 플로우 — 제거 → 저장 → 모달·내 방 갱신 → 토스트 */
+async function deleteRoomLetterFlow(id) {
+  if (!state.scenario) return false;
+  ensureRoomLettersShape(state.scenario);
+  var removed = deleteRoomLetter(state.scenario, id);
+  if (!removed) return false;
+  if (state.roomLetterOpenId != null && String(state.roomLetterOpenId) === String(id)) {
+    state.roomLetterOpenId = null;
+    state.roomLetterDraft = '';
+  }
+  try { touchScenario(); } catch (eT) {}
+  try { await persistScenarioRoom(); } catch (eP) {}
+  renderRoomLettersModal();
+  refreshRoomIfOpen();
+  showToast('🗑 「' + (removed.subject || ((removed.from || '부엉이') + '의 편지')) + '」을(를) 삭제했어요.', 'ok', 2200);
+  return true;
 }
 
 function roomReplyLetter(scenario, id, text, opts) {
@@ -25835,13 +25969,176 @@ function buildPeriodicLetterSubject(name, turn) {
   return subjects[Math.abs(parseInt(turn, 10) || 0) % subjects.length];
 }
 
-function buildPeriodicLetterText(ent, turn, playerName, scenario) {
+/* ---------------- v1.12.5: 🦉 비주기 편지 대상 판정 · 선배/성인·교직원 톤 분리 ---------------- */
+
+/* 일반 명사/직함형 단역 NPC 이름 — 사서 마녀·점원·가게 주인·직원 같은 이름은 비주기 편지 대상이 아니다 */
+var ROOM_LETTER_GENERIC_NAME_RE = /사서|점원|상인|주인|직원|마부|손님|경비|행인|안내|접수|판매|여관|가게|상점|동물원|고블린|요정|유령|초상화|점술가|마녀|마법사|노인|아주머니|아저씨|부인|청년|소년|소녀|남자|여자|아이|학생|신입생|선생|교사|교수|강사|관리인|보모|간호사|올빼미|부엉이|고양이|두꺼비/;
+/* 과거·일기장·기억 속·유령 같은 다른 시대의 존재 (톰 리들 같은 일기장 속 인물) */
+var ROOM_LETTER_PAST_ENTITY_RE = /일기장|과거(?!\s*시제)|기억(?!력)|유령|환영|환상(?!적)|꿈속|영혼|넋|타임\s*슬립|시간\s*여행|다른\s*시대|미래의?\s*(?:인물|자신)|저승|사망|고인/;
+/* 성인·교직원·교수 — 반말 동급생 템플릿을 쓰지 않고 비주기 편지 대상에서도 제외 */
+var ROOM_LETTER_STAFF_RE = /교수|선생|사서|교장|학감|학장|마담|간호사|관리인|보모|교사|폼프리|해그리드|필치|퀴렐|스네이프|플리트윅|스프라우트|맥고나걸|덤블도어|후치|슬러그혼|트릴로니|핀스|포피|노인|노년|중년|장년|성인|어른|할머니|할아버지|아저씨|아주머니|재단사|가게\s*주인|여관\s*주인|상점\s*주인|동물원\s*주인|직원/;
+/* 원작 상급생 이름 — 세드릭 디고리·퍼시·프레드·조지 위즐리·올리버 우드·마커스 플린트 등 */
+var ROOM_LETTER_SENIOR_NAMES = [
+  '세드릭 디고리', '퍼시 위즐리', '프레드 위즐리', '조지 위즐리', '올리버 우드', '마커스 플린트',
+  '케이티 벨', '앤젤리나 존슨', '리 조던', '앨리시아 스피넷', '알리시아 스피넷', '몬테그', '워링턴'
+];
+var ROOM_LETTER_SENIOR_CARD_RE = /선배|상급생|고학년|반장/;
+/* v1.12.5: 비주기 편지 최소 호감 점수 — 확인차 한 번 본 단역이 아니라 실제 호감·친분이 쌓인 인물만 */
+var ROOM_LETTER_MIN_PERIODIC_SCORE = 3;
+
+/* v1.12.5: 편지에 쓰는 장소 — 마크다운 기호(** * _ `·)를 걷어 낸 깔끔한 한 줄 */
+function roomLetterCleanLocation(scenario) {
+  var raw = (scenario && scenario.world && scenario.world.location) || '호그와트';
+  var s = stripStoryMarkdownChars(raw);
+  s = s.replace(/\s*[·•|]\s*/g, ' ').replace(/\s{2,}/g, ' ').trim();
+  if (!s) s = '호그와트';
+  return s.slice(0, 60);
+}
+
+/* 일반 명사·직함형 단역 NPC 이름인가 (사서 마녀 · 가방 가게 주인 · 마법 동물원 주인 · 고블린 직원 · 'L.' 등) */
+function roomLetterLooksLikeGenericNpc(ent) {
+  if (!ent) return true;
+  var raw = String(ent.name || '').trim();
+  if (!raw) return true;
+  var base = raw;
+  try { base = stripEntityNameParens(raw) || raw; } catch (e) { base = raw; }
+  if (!base || /^[A-Za-z]{1,2}\.?$/.test(base)) return true;
+  if (ROOM_LETTER_GENERIC_NAME_RE.test(base) || ROOM_LETTER_GENERIC_NAME_RE.test(raw)) return true;
+  return false;
+}
+
+/* 성인·교직원·교수 판정 — 기본 외모 사전의 adult · 역할/특징/고정 메모의 교직·성인 단서 · 20세 이상 나이 숫자 */
+function roomLetterAdultStaffInfo(ent, scenario) {
+  if (!ent) return null;
+  var rawName = String(ent.name || '').trim();
+  var def = null;
+  try { def = defaultIllustAppearanceForName(rawName); } catch (e0) { def = null; }
+  if (def && def.adult) return { kind: 'staff', marker: '기본 외모 사전 성인: ' + (def.name || rawName) };
+  var roleText = [ent.name, ent.traits, ent.role, ent.summary, ent.relation, ent.fixedNote]
+    .filter(function (x) { return x != null && String(x).trim(); }).join('\n');
+  var m = roleText.match(ROOM_LETTER_STAFF_RE);
+  if (m) {
+    var isStaff = /교수|선생|사서|교장|학감|학장|마담|간호사|관리인|보모|교사/.test(m[0]);
+    return { kind: isStaff ? 'staff' : 'adult', marker: m[0] };
+  }
+  var reAge = /(?:^|[^\d])(\d{1,3})\s*(?:세|살)/g, a;
+  while ((a = reAge.exec(roleText))) {
+    var n = parseInt(a[1], 10);
+    if (n >= 20) return { kind: 'adult', marker: n + '세' };
+  }
+  return null;
+}
+
+/* 카드 글에 적힌 학년([1-7]학년) 중 가장 높은 값 — 없으면 0 */
+function roomLetterStudentGradeFromText(text) {
+  var s = String(text == null ? '' : text);
+  var re = /(?:^|[^\d])([1-7])\s*학년/g, m, mx = 0;
+  while ((m = re.exec(s))) {
+    var g = parseInt(m[1], 10);
+    if (g > mx) mx = g;
+  }
+  return mx;
+}
+
+/* 선배·상급생 판별 — 원작 상급생 이름 · 카드의 선배/상급생/고학년/반장·학년 · CANON_BIRTHDAYS 생년 · 기본 외모 사전 기준 나이 */
+function roomLetterSeniorInfo(ent, scenario, messages) {
+  if (!ent) return null;
+  var sc = scenario || (typeof state !== 'undefined' && state && state.scenario) || {};
+  var msgs = messages || (typeof state !== 'undefined' && state && state.messages) || [];
+  var rawName = String(ent.name || '').trim();
+  var baseName = rawName;
+  try { baseName = stripEntityNameParens(rawName) || rawName; } catch (e0) { baseName = rawName; }
+  var key = illustNameKey(baseName);
+  var i;
+  for (i = 0; i < ROOM_LETTER_SENIOR_NAMES.length; i++) {
+    if (key && illustNameKey(ROOM_LETTER_SENIOR_NAMES[i]) === key) return { source: 'canon-name', marker: ROOM_LETTER_SENIOR_NAMES[i] };
+  }
+  var cardText = [ent.name, ent.traits, ent.role, ent.summary, ent.relation, ent.attitude, ent.fixedNote, innerPsycheText(ent)]
+    .concat(Array.isArray(ent.facts) ? ent.facts : []).filter(function (x) { return x != null && String(x).trim(); }).join('\n');
+  var cm = cardText.match(ROOM_LETTER_SENIOR_CARD_RE);
+  if (cm) return { source: 'card', marker: cm[0] };
+  var cardGrade = roomLetterStudentGradeFromText(cardText);
+  var base = 1991, playerGrade = 1;
+  try { base = illustGradeBaseYear({ scenario: sc, messages: msgs }); } catch (e1) { base = 1991; }
+  try { playerGrade = illustGradeForStoryDate(storyCurrentDateInfo(sc, msgs), base) || 1; } catch (e2) { playerGrade = 1; }
+  if (cardGrade && cardGrade > playerGrade) return { source: 'card-grade', marker: cardGrade + '학년' };
+  /* CANON_BIRTHDAYS 생년 — 1991년 입학 코호트(1979.9~1980.8생)보다 1년 이상 먼저 태어났으면 선배 */
+  var canon = null;
+  try { canon = canonBirthdayForName(rawName); } catch (e3) { canon = null; }
+  if (canon && canon.year) {
+    var cohortStartYear = (parseInt(base, 10) || 1991) - 12;
+    var by = parseInt(canon.year, 10), bm = parseInt(canon.month, 10) || 1;
+    if (by < cohortStartYear || (by === cohortStartYear && bm < 9)) {
+      return { source: 'canon-birthday', marker: canon.year + '년생' };
+    }
+  }
+  /* 기본 외모 사전 학생 기준 나이 — 같은 학년 기준 나이((학년+10)세)보다 많으면 선배 */
+  var def = null;
+  try { def = defaultIllustAppearanceForName(rawName); } catch (e4) { def = null; }
+  if (def && !def.adult && def.baseAge) {
+    var pg = parseInt(playerGrade, 10) || 1;
+    if (parseInt(def.baseAge, 10) > (pg + 10)) return { source: 'default-age', marker: def.baseAge + '세' };
+  }
+  return null;
+}
+
+/* 다른 시대·과거·일기장·유령 인물이면 이유 문자열 반환 (아니면 빈 문자열) */
+function roomLetterPastExcludedReason(ent, scenario, messages) {
+  if (!ent) return '';
+  var sc = scenario || (typeof state !== 'undefined' && state && state.scenario) || {};
+  var msgs = messages || (typeof state !== 'undefined' && state && state.messages) || [];
+  if (String(ent.category || '') === 'mirror') return '거울 연결(과거) 인물';
+  var era = null;
+  try { era = entityStoryEraInfo(ent, storyBaseYear(sc, msgs), sc); } catch (e1) { era = null; }
+  if (era && Math.abs(era.offset || 0) >= STORY_ERA_MIN_OFFSET) return '다른 시대 연도(' + era.eraYear + '년)';
+  var text = [ent.name, ent.traits, ent.attitude, ent.fixedNote, innerPsycheText(ent)]
+    .concat(Array.isArray(ent.facts) ? ent.facts : []).filter(function (x) { return x != null && String(x).trim(); }).join('\n');
+  var m = text.match(ROOM_LETTER_PAST_ENTITY_RE);
+  if (m) return '과거·일기장·기억·유령(' + m[0] + ')';
+  return '';
+}
+
+/* v1.12.5: 🦉 비주기 편지 적격 판정 — 같은 시대에 살아 있는 호그와트 또래·선후배 학생(고유 이름)만.
+   일반 명사/직함형 단역 NPC(사서 마녀·점원·주인·직원…), 성인·교직원·교수, 다른 시대·과거·일기장·유령 인물은 완전히 제외한다. */
+function isEligiblePeriodicLetterEntity(ent, scenario, mem) {
+  if (!ent) return false;
+  if (ent.active === 0) return false;
+  var cat = String(ent.category || '');
+  if (cat === 'lore' || cat === 'mirror') return false;
+  var sc = scenario || (typeof state !== 'undefined' && state && state.scenario) || {};
+  var messages = (typeof state !== 'undefined' && state && Array.isArray(state.messages)) ? state.messages : [];
+  if (roomLetterLooksLikeGenericNpc(ent)) return false;
+  if (roomLetterPastExcludedReason(ent, sc, messages)) return false;
+  if (roomLetterAdultStaffInfo(ent, sc)) return false;
+  return true;
+}
+
+function buildPeriodicLetterText(ent, turn, playerName, scenario, messages) {
   var name = (ent && ent.name) || '친구';
-  var loc = (scenario && scenario.world && scenario.world.location) || '호그와트';
+  var loc = roomLetterCleanLocation(scenario);
   var t = Math.abs(parseInt(turn, 10) || 0);
+  /* v1.12.5: 성인·교직원은 반말 동급생 템플릿 대신 정중한 존댓말 안내문 (비주기 대상에서는 isEligiblePeriodicLetterEntity가 제외) */
+  if (roomLetterAdultStaffInfo(ent, scenario)) {
+    var formalBodies = [
+      '학업은 잘 되어 가는지 궁금해서 짧게 쪽지를 보낸다. ' + loc + '에서 네 모습을 보니 나름 열심히 지내는 것 같더군.\n필요한 것이 있으면 언제든 찾아오너라.',
+      '요즘 학교 생활에 어려움은 없는지 안부를 전한다. 휴식도 잊지 말고, 과제는 미리미리 해 두는 것이 좋다.\n답장은 시간 될 때 보내도 괜찮다.',
+      '학기가 바쁘게 흘러가고 있다. 체력 관리에 유의하고, ' + loc + '에서 마주치면 편하게 인사하렴.'
+    ];
+    return playerName + '에게\n\n' + formalBodies[t % formalBodies.length] + '\n\n— ' + name;
+  }
+  /* v1.12.5: 선배·상급생에게는 같은 반·같은 수업(수업 시간에 질문하던…·숙제…) 템플릿을 쓰지 않고 선배다운 안부로 분리 */
+  if (roomLetterSeniorInfo(ent, scenario, messages)) {
+    var seniorBodies = [
+      '요즘 호그와트 생활은 어때? 과제나 어려운 점 있으면 선배한테 언제든 물어봐.',
+      '오늘 복도에서 잠깐 스쳤는데 요즘 잘 지내나 싶어서 안부 전해.',
+      '연습이나 수업 때문에 바쁘지? 시간 날 때 안부 답장 보내 줘.'
+    ];
+    return playerName + '에게\n\n' + seniorBodies[t % seniorBodies.length] + '\n\n— ' + name;
+  }
+  /* 같은 학년 동급생 — 장소(loc)는 마크다운 기호를 걷어 낸 깔끔한 이름으로만 넣는다 */
   var bodies = [
     '오늘 ' + loc + '에서 네가 지나가는 걸 봤어. 별일 아닌데 자꾸 생각나서 깃펜을 들었어.\n요즘 어떻게 지내? 시간 되면 차라도 한 잔 하자.',
-    '수업 시간에 네가 질문하던 모습이 기억에 남아서… 주말에 시간 되면 ' + loc + ' 근처에서 마주치자.\n답장만 보내 주면 내가 기다릴게.',
+    '수업 시간에 네가 질문하던 모습이 기억에 남아서… 주말에 시간 되면 ' + loc + ' 쪽에서 마주치자.\n답장만 보내 주면 내가 기다릴게.',
     '숙제는 다 끝냈어? 도움이 필요하면 언제든 말해. 내가 아는 건 아낌없이 알려 줄게.\n너와 이야기하면 시간 가는 줄 모르겠어.',
     '밤에 창밖을 보다가 너를 떠올렸어. 이상하게 네 목소리가 듣고 싶은 밤이야.\n내일 보자. 한마디라도 좋으니 답장해 줘.'
   ];
@@ -25906,7 +26203,8 @@ function roomLettersProcessTurn(scenario, turn, messages, memory) {
     if (aBest && (t - (aBest.completedTurn || 0)) <= 3) {
       var ekey = 'exam:' + (aBest.id != null ? aBest.id : aBest.title);
       if (!roomLetterHasTrigger(scenario, ekey)) {
-        var prof = ACADEMY_SUBJECT_PROFESSOR[aBest.subject] || '담당 교수';
+        /* v1.12.5: 과목별 교수를 작중 학년(날짜)에 맞게 — 2학년 어둠의 마법 방어술은 질데로이 록허트 */
+        var prof = academyProfessorForSubject(aBest.subject, scenario, dateStr);
         var recE = addRoomLetter(scenario, {
           from: prof, subject: '🎓 ' + aBest.title + ' ' + aBest.grade + '등급을 축하한다', kind: 'exam', triggerKey: ekey,
           content: buildExamLetterText(prof, aBest, scenarioPersonaNameOf(scenario)), turn: t, dateStr: dateStr
@@ -25916,12 +26214,13 @@ function roomLettersProcessTurn(scenario, turn, messages, memory) {
     }
   }
 
-  /* 5) 비주기 — 3턴마다 호감·관계가 쌓인 인물 중 한 명이 안부 편지를 보낸다 */
+  /* 5) 비주기 — 3턴마다 호감·친분이 쌓인 또래·선후배 학생 중 한 명이 안부 편지를 보낸다 (호감 3 이상 · 적격 인물만) */
   if (t > 0 && t % 3 === 0) {
     var ls = scenario.roomLetterState;
     var lastP = parseInt(ls.lastPeriodicTurn, 10) || 0;
     if (lastP < t) {
-      var top = roomTopAffinityEntities(scenario, mem, msgs, 4, 1);
+      var pool = roomTopAffinityEntities(scenario, mem, msgs, 30, ROOM_LETTER_MIN_PERIODIC_SCORE);
+      var top = pool.filter(function (e) { return isEligiblePeriodicLetterEntity(e, scenario, mem); }).slice(0, 4);
       var picked = null;
       for (var ci = 0; ci < top.length; ci++) {
         var nm = top[ci].name || '';
@@ -25933,7 +26232,7 @@ function roomLettersProcessTurn(scenario, turn, messages, memory) {
         var recP = addRoomLetter(scenario, {
           from: picked.name, fromEntityId: picked.id != null ? picked.id : null, kind: 'letter', triggerKey: pk,
           subject: buildPeriodicLetterSubject(picked.name || '', t),
-          content: buildPeriodicLetterText(picked, t, scenarioPersonaNameOf(scenario), scenario),
+          content: buildPeriodicLetterText(picked, t, scenarioPersonaNameOf(scenario), scenario, msgs),
           turn: t, dateStr: dateStr
         });
         if (recP) addedLetters.push(recP);
@@ -25941,6 +26240,23 @@ function roomLettersProcessTurn(scenario, turn, messages, memory) {
       ls.lastPeriodicTurn = t;
     }
   }
+
+  /* v1.12.5: ✨ AI 편지 작성 — 템플릿으로 먼저 추가해 응답 속도를 막지 않고, AI가 완성하면 제목·본문을 교체한다 (중복 방지) */
+  try {
+    var hasAiKey = !!(typeof state !== 'undefined' && state && state.settings && String(state.settings.apiKey || '').trim());
+    if (hasAiKey && addedLetters.length) {
+      for (var aiIdx = 0; aiIdx < addedLetters.length; aiIdx++) {
+        (function (L) {
+          if (!L) return;
+          L.aiState = 'pending';
+          try {
+            var aiPr = enrichRoomLetterWithAi(scenario, L, { turn: t, messages: msgs, memory: mem });
+            if (aiPr && typeof aiPr.catch === 'function') aiPr.catch(function () {});
+          } catch (eAiOne) {}
+        })(addedLetters[aiIdx]);
+      }
+    }
+  } catch (eAiAll) {}
 
   return { added: addedLetters.length, letters: addedLetters, items: addedItems };
 }
@@ -26554,7 +26870,7 @@ function roomLetterCardHtml(l, open) {
       '<span class="letter-head-main">' +
         '<b class="letter-from">' + esc(l.from) + '</b>' +
         '<span class="letter-subject">' + esc(l.subject) + '</span>' +
-        '<span class="letter-meta">' + esc(kindLabel) + (when ? ' · ' + esc(when) : '') + (l.replied ? ' · ✉️ 답장 보냄' : ' · 답장 전') + '</span>' +
+        '<span class="letter-meta">' + esc(kindLabel) + (when ? ' · ' + esc(when) : '') + (l.replied ? ' · ✉️ 답장 보냄' : ' · 답장 전') + (l.ai ? ' · ✨ AI' : '') + '</span>' +
       '</span>' +
       (unread ? '<span class="letter-unread-dot">NEW</span>' : '<span class="letter-chev">' + (open ? '▾' : '▸') + '</span>') +
     '</button>';
@@ -26574,6 +26890,10 @@ function roomLetterCardHtml(l, open) {
         '</div>' +
       '</div>';
     }
+    /* v1.12.5: 🗑 편지 삭제 — 잘못 온 편지를 편지함에서 바로 지운다 */
+    html += '<div class="letter-card-foot">' +
+      '<button type="button" class="btn tiny letter-del-btn" data-letter-act="delete" data-letter-id="' + l.id + '" aria-label="이 편지 삭제">🗑 삭제</button>' +
+    '</div>';
     html += '</div>';
   }
   html += '</div>';
@@ -26585,6 +26905,11 @@ function roomLettersHtml() {
   ensureRoomLettersShape(sc);
   var letters = sc.roomLetters.slice().sort(function (a, b) { return ((b.turn || 0) - (a.turn || 0)) || ((b.id || 0) - (a.id || 0)); });
   var html = '';
+  /* v1.12.5: ✨ AI 새 편지 받기 — 모달 상단 도구 줄 */
+  html += '<div class="letters-ai-bar">' +
+    '<button type="button" class="btn tiny primary letters-ai-btn" data-letter-act="ai-new"' + (state.roomLetterAiNewBusy ? ' disabled' : '') + '>' + (state.roomLetterAiNewBusy ? '✨ 부엉이가 편지를 쓰는 중…' : '✨ AI 새 편지 받기') + '</button>' +
+    '<span class="letters-ai-hint">' + (state.roomLetterAiNewBusy ? '잠시만 기다려 주세요…' : '지금 이야기 맥락으로 가까운 인물이 부엉이 편지를 써 보내요') + '</span>' +
+  '</div>';
   try {
     var pb = roomPlayerBirthdayInfo(sc, state.memory, state.messages);
     if (pb && pb.birthdayToday) html += '<div class="letters-bday-note is-self">🎂 오늘은 ' + esc(personaDisplayName()) + '의 생일이에요! 친구들이 축하 편지와 선물을 보내왔어요.</div>';
@@ -26691,6 +27016,17 @@ async function onRoomLettersClick(e) {
     openRoomGiftModal(btn.getAttribute('data-recipient') || '');
     return;
   }
+  /* v1.12.5: 🗑 편지 삭제 · ✨ AI 새 편지 받기 */
+  if (act === 'delete') {
+    var delId = parseInt(btn.getAttribute('data-letter-id'), 10);
+    if (!isFinite(delId)) return;
+    await deleteRoomLetterFlow(delId);
+    return;
+  }
+  if (act === 'ai-new') {
+    await receiveAiNewRoomLetter();
+    return;
+  }
 }
 
 /* ---------------- ✨ AI 답장 초안 ---------------- */
@@ -26750,6 +27086,328 @@ async function generateRoomLetterReplyDraft(id) {
     state.roomLetterDrafting = false;
     renderRoomLettersModal();
   }
+}
+
+/* ---------------- v1.12.5: ✨ AI 편지 작성 (generateAiRoomLetter · enrichRoomLetterWithAi · ✨ AI 새 편지 받기) ---------------- */
+
+var ROOM_LETTER_AI_TEMPERATURE = 0.85;
+var ROOM_LETTER_AI_MAX_TOKENS = 700;
+var ROOM_LETTER_AI_SYSTEM = '너는 장편 인터랙티브 소설 속 인물이 주인공에게 보내는 부엉이 편지를 대신 써 주는 작가다. 아래 인물 카드·작중 맥락·관계를 지켜, 그 인물이 직접 쓴 것처럼 자연스러운 편지 한 통을 쓴다.\n- 인물 고유의 말투(존댓말/반말, 나이, 선배·동급생·교직원 관계, 성격)와 시대상을 반드시 지킨다.\n- 마크다운 기호(**, *, #, _, `)를 쓰지 않는다. 제목·불릿·강조 없이 편지 본문만 쓴다.\n- 인사말로 시작해 2~5문장, 400자 이내로 짧고 자연스럽게. 마지막에 "— 이름" 서명을 넣는다.\n- 작중에 없던 사건을 지어내지 말고, 주어진 최근 대화·기억·편지 맥락 안에서만 쓴다.\n- 출력은 반드시 JSON 객체 하나만: {"subject": "...", "content": "..."}';
+
+/* 🦉 AI 편지 작성용 보조 모델 — 대나무숲 전용 모델 → 요약(summaryModel) → 메인 대화 모델 */
+function effectiveRoomLetterAiModel() {
+  var s = (typeof state !== 'undefined' && state && state.settings) ? state.settings : {};
+  var picked = normalizeCommunityModel(s.communityModel);
+  if (picked) return picked;
+  var sm = String(s.summaryModel == null ? '' : s.summaryModel).trim();
+  if (/^[A-Za-z0-9._-]+\/[A-Za-z0-9._:-]+$/.test(sm)) return sm;
+  return s.model || (MODELS[0] ? MODELS[0].id : '');
+}
+
+/* AI 응답에서 마크다운 기호(** * # _ ` · 코드펜스 · 불릿) 제거 */
+function cleanRoomLetterAiMarkdown(text) {
+  var s = String(text == null ? '' : text);
+  s = s.replace(/```[a-zA-Z]*\s*/g, '').replace(/```/g, '');
+  s = s.replace(/^\s{0,3}#{1,6}\s*/gm, '');
+  s = s.replace(/\*\*|__|~~|`/g, '');
+  s = s.replace(/(^|[\s(])\*([^*\n]+)\*/g, '$1$2');
+  s = s.replace(/\*/g, '');
+  s = s.replace(/^\s*[-•]\s+/gm, '');
+  s = s.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n');
+  return s.trim();
+}
+
+/* 발신자 이름·id로 메모리 인물 카드 찾기 */
+function roomLetterFindSenderEntity(scenario, letter, memory) {
+  var mem = memory || (typeof state !== 'undefined' && state && state.memory) || {};
+  var ents = Array.isArray(mem.entities) ? mem.entities : [];
+  if (!letter) return null;
+  var i, key = '';
+  if (letter.fromEntityId != null && letter.fromEntityId !== '') {
+    for (i = 0; i < ents.length; i++) if (ents[i] && String(ents[i].id) === String(letter.fromEntityId)) return ents[i];
+  }
+  var from = String(letter.from || '').trim();
+  if (!from) return null;
+  var fromBase = from;
+  try { fromBase = stripEntityNameParens(from) || from; } catch (e0) { fromBase = from; }
+  key = illustNameKey(fromBase);
+  for (i = 0; i < ents.length; i++) {
+    if (!ents[i] || !ents[i].name) continue;
+    var nmBase = String(ents[i].name);
+    try { nmBase = stripEntityNameParens(ents[i].name) || String(ents[i].name); } catch (e1) { nmBase = String(ents[i].name); }
+    if (key && illustNameKey(nmBase) === key) return ents[i];
+  }
+  for (i = 0; i < ents.length; i++) {
+    if (!ents[i] || !ents[i].name) continue;
+    var nm = String(ents[i].name);
+    if (nm.length >= 2 && (from.indexOf(nm) >= 0 || nm.indexOf(from) >= 0 || fromBase.indexOf(nm) >= 0 || nm.indexOf(fromBase) >= 0)) return ents[i];
+  }
+  return null;
+}
+
+function roomLetterAiKindLabel(kind, manual) {
+  if (manual) return '즉석 안부 편지 (주인공이 부엉이 편지함에서 새 편지를 맨 위에서 받음)';
+  return {
+    'letter': '비주기 안부 편지 (3턴마다 친분이 쌓인 또래·선후배 학생이 보내는 안부)',
+    'birthday-self': '생일 편지 (오늘이 생일인 인물이 주인공에게 먼저 알림)',
+    'birthday-greeting': '생일 축하 편지 (주인공 생일을 축하)',
+    'duel': '결투 직후 편지 (1대1 마법 결투를 언급)',
+    'exam': '시험·과제 우수 등급 축하 편지 (담당 교수가 보냄)',
+    'gift-thanks': '선물 감사 편지'
+  }[kind] || '안부 편지';
+}
+
+/* AI 편지 프롬프트 메시지 — 발신자 인물 카드 · 주인공·학년·날짜·장소 · 최근 기억·대화 · 직전 편지 · 말투 규칙 */
+function buildRoomLetterAiMessages(ent, scenario, opts) {
+  opts = opts || {};
+  var sc = scenario || (typeof state !== 'undefined' && state ? state.scenario : null) || {};
+  var msgs = opts.messages || (typeof state !== 'undefined' && state && state.messages) || [];
+  var mem = opts.memory || (typeof state !== 'undefined' && state && state.memory) || {};
+  var playerName = scenarioPersonaNameOf(sc);
+  var dateStr = opts.dateStr || roomLetterTodayStr(sc, msgs);
+  var dateKorean = '';
+  if (dateStr) {
+    var dp = parseStoryDateParts(String(dateStr));
+    if (dp) dateKorean = dp.year ? storyDateKoreanText(storyDateWithYear(dp, 0)) : (dp.month + '월 ' + dp.day + '일');
+  }
+  if (!dateKorean) dateKorean = String((sc.world && sc.world.date_str) || '').trim() || '날짜 미상';
+  var grade = 1;
+  try { grade = academyGradeForDateStr(sc, dateStr, msgs); } catch (eG) { grade = 1; }
+  var loc = roomLetterCleanLocation(sc);
+  var entName = ent ? String(ent.name || '') : String(opts.fromName || '인물');
+  var kindLabel = roomLetterAiKindLabel(opts.kind || 'letter', !!opts.manual);
+  var senior = roomLetterSeniorInfo(ent, sc, msgs);
+  var staff = roomLetterAdultStaffInfo(ent, sc);
+  var lines = [];
+  lines.push('[작품] ' + (sc.title || '이야기'));
+  lines.push('[주인공] ' + playerName + ' · ' + grade + '학년 · 오늘은 ' + dateKorean + ' · 장소: ' + loc);
+  lines.push('[보내는 인물 — 인물 카드]');
+  lines.push('- 이름: ' + entName);
+  if (ent) {
+    var roleBits = [];
+    if (ent.role) roleBits.push(String(ent.role));
+    if (ent.relation) roleBits.push(String(ent.relation));
+    if (staff) roleBits.push(staff.kind === 'staff' ? '교직원·성인' : '성인');
+    else if (senior) roleBits.push('선배·상급생');
+    else if (ent.traits && /학생|신입생|학년|소년|소녀|\d+\s*(?:세|살)/.test(String(ent.traits))) roleBits.push('또래 동급생');
+    if (ent.category) roleBits.push(String(ent.category));
+    if (roleBits.length) lines.push('- 역할·관계: ' + roleBits.join(' · '));
+    if (ent.personality) lines.push('- 성격: ' + clip(String(ent.personality), 300));
+    if (ent.traits) lines.push('- 성격·특징: ' + clip(String(ent.traits), 400));
+    if (ent.attitude) lines.push('- 주인공에게 하는 태도: ' + clip(String(ent.attitude), 300));
+    if (ent.relation) lines.push('- 관계: ' + clip(String(ent.relation), 200));
+    var psy = innerPsycheText(ent);
+    if (psy) lines.push('- 속마음(innerPsyche): ' + clip(psy, 400));
+    var facts = Array.isArray(ent.facts) ? ent.facts.filter(function (x) { return x != null && String(x).trim(); }) : [];
+    if (facts.length) lines.push('- 알려진 사실: ' + facts.slice(-10).map(function (f) { return clip(String(f), 160); }).join(' / '));
+    var canon = null;
+    try { canon = canonBirthdayForName(entName); } catch (eC) { canon = null; }
+    var birthInfo = null;
+    try { birthInfo = parseBirthInfo([ent.traits, facts.join('\n')].join('\n')); } catch (eB) { birthInfo = null; }
+    if (birthInfo) lines.push('- 생일: ' + birthInfo.month + '월 ' + birthInfo.day + '일');
+    else if (canon) lines.push('- 생일: ' + canon.month + '월 ' + canon.day + '일');
+    var def = null;
+    try { def = defaultIllustAppearanceForName(entName); } catch (eD) { def = null; }
+    if (def && !def.adult && def.baseAge) lines.push('- 나이·학년: 1991년 기준 ' + def.baseAge + '세');
+    if (senior) lines.push('- 선배 여부: 상급생·선배 (' + senior.marker + ')');
+  } else {
+    lines.push('- 역할·관계: ' + (opts.fromRole || '인물'));
+  }
+  lines.push('[편지 종류] ' + kindLabel);
+  var summary = String((mem && mem.summary) || '').trim();
+  if (summary) lines.push('[최근 이야기 요약 — 기억]\n' + clip(summary, 600));
+  var turns = [];
+  for (var i = msgs.length - 1; i >= 0 && turns.length < 6; i--) {
+    var m = msgs[i];
+    if (!m || m.kind === 'status' || m.kind === 'diary') continue;
+    if (m.role !== 'user' && m.role !== 'assistant') continue;
+    var c = String(currentContent(m) || '').trim();
+    if (!c) continue;
+    turns.unshift('- ' + (m.role === 'user' ? (playerName + '(주인공)') : '본편 서술') + ': ' + clip(c.replace(/\s+/g, ' '), m.role === 'user' ? 180 : 320));
+  }
+  if (turns.length) lines.push('[최근 본편 대화 발췌]\n' + turns.join('\n'));
+  var letters = Array.isArray(sc.roomLetters) ? sc.roomLetters.slice() : [];
+  var prior = letters.filter(function (l) { return l && (!opts.letter || String(l.id) !== String(opts.letter.id)); })
+    .sort(function (a, b) { return ((b.turn || 0) - (a.turn || 0)) || ((b.id || 0) - (a.id || 0)); }).slice(0, 3);
+  if (prior.length) {
+    lines.push('[직전 주고받은 편지]');
+    prior.forEach(function (l) {
+      if (!l) return;
+      var ln = '- ' + (l.from || '인물') + ' → 「' + (l.subject || '') + '」: ' + clip(String(l.content || '').replace(/\s+/g, ' '), 140);
+      if (l.reply && l.reply.content) ln += ' / 주인공 답장: ' + clip(String(l.reply.content).replace(/\s+/g, ' '), 100);
+      lines.push(ln);
+    });
+  }
+  lines.push('[말투·관계 규칙]');
+  if (opts.kind === 'exam') {
+    lines.push('- 담당 교수·교직원이 학생에게 보내는 정중한 격려 편지다. 존댓말을 쓰고, 시험·과제 성적을 축하하고 다음 수업을 격려한다.');
+  } else if (staff) {
+    lines.push('- 성인·교직원(교수·사서·마담 등)으로서 정중한 존댓말·어른의 안부를 쓴다. 반말·연애 감정·동급생 같은 말투는 금지.');
+  } else if (senior) {
+    lines.push('- 선배·상급생이다. 선배다운 안부를 쓴다(예: "요즘 호그와트 생활은 어때? 과제나 어려운 점 있으면 선배한테 언제든 물어봐." / "오늘 복도에서 잠깐 스쳤는데 요즘 잘 지내나 싶어서 안부 전해." / "연습이나 수업 때문에 바쁘지? 시간 날 때 안부 답장 보내 줘.").');
+    lines.push('- 주인공과 같은 반·같은 수업을 듣는 것처럼 쓰지 마라. "수업 시간에 네가 질문하던…", "숙제는 다 끝냈어?"처럼 같은 학년 동급생에게나 어울리는 문장은 절대 쓰지 않는다.');
+  } else {
+    lines.push('- 같은 학년 동급생으로서 편한 반말 안부를 쓴다. 같은 수업·숙제·복도·기숙사 이야기를 자연스럽게 쓸 수 있다.');
+  }
+  if (opts.kind === 'duel') lines.push('- 최근 1대1 마법 결투를 함께 겪은 직후의 감상을 담는다.');
+  if (opts.kind === 'birthday-self') lines.push('- 오늘이 발신자 본인의 생일이라 주인공에게 축하나 안부를 먼저 전한다.');
+  if (opts.kind === 'birthday-greeting') lines.push('- 주인공의 생일을 진심으로 축하하는 편지다.');
+  lines.push('- 본편 현재 시각·장소·최근 사건과 어긋나지 않게, 이미 일어난 일만 언급한다.');
+  lines.push('- 마크다운 기호(**, *, #, _, `) 금지. 제목·불릿·강조 없이 편지 본문만 쓴다.');
+  lines.push('- 편지 본문은 인사말로 시작해 2~5문장, 400자 이내. 끝에 "— ' + entName + '" 서명을 넣는다.');
+  lines.push('');
+  lines.push('위 맥락으로 "' + entName + '"이(가) ' + playerName + '에게 보내는 부엉이 편지의 제목(subject, 짧게)과 본문(content)을 JSON으로만 출력하라: {"subject": "...", "content": "..."}');
+  return [
+    { role: 'system', content: FICTION_CREATIVE_FRAMING + '\n\n' + ROOM_LETTER_AI_SYSTEM },
+    { role: 'user', content: lines.join('\n') }
+  ];
+}
+
+/* ✨ AI 편지 생성 — OpenRouter 보조 모델로 제목·본문을 JSON으로 받아 돌려준다. API 키가 없거나 실패하면 null (호출부가 템플릿 폴백) */
+async function generateAiRoomLetter(scenario, senderEntity, opts) {
+  opts = opts || {};
+  var sc = scenario || (typeof state !== 'undefined' && state ? state.scenario : null);
+  if (!sc || typeof sc !== 'object') return null;
+  var settings = (typeof state !== 'undefined' && state && state.settings) ? state.settings : null;
+  if (!settings || !String(settings.apiKey || '').trim()) return null;
+  try {
+    var messages = buildRoomLetterAiMessages(senderEntity, sc, opts);
+    var model = effectiveRoomLetterAiModel();
+    var res = await callOnce(messages, {
+      temperature: ROOM_LETTER_AI_TEMPERATURE, maxTokens: ROOM_LETTER_AI_MAX_TOKENS,
+      reasoningMode: 'minimal', reasoningExclude: true, model: model
+    });
+    var raw = (res && res.content) ? String(res.content).trim() : '';
+    if (!raw) return null;
+    var parsed = null;
+    try { parsed = parseJsonLoose(raw); } catch (eP) { parsed = null; }
+    var subject = '', content = '';
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      subject = String(parsed.subject || parsed.title || '').trim();
+      content = String(parsed.content || parsed.body || parsed.text || parsed.letter || '').trim();
+      if (!content) return null;
+    } else {
+      content = raw;
+    }
+    subject = cleanRoomLetterAiMarkdown(subject).replace(/\s+/g, ' ').trim();
+    content = cleanRoomLetterAiMarkdown(content);
+    if (!content) return null;
+    var senderName = senderEntity ? String(senderEntity.name || '') : String(opts.fromName || '');
+    if (!subject) subject = '🦉 ' + (senderName || '부엉이') + '의 편지';
+    return { subject: subject.slice(0, 100), content: content.slice(0, 1000), model: model, usage: (res && res.usage) || null };
+  } catch (err) {
+    return null;
+  }
+}
+
+function roomLetterAiBusyKey(scenario, letter) {
+  var sid = (scenario && scenario.id != null) ? scenario.id : 'sc';
+  var lid = (letter && letter.id != null) ? letter.id : ((letter && letter.triggerKey) || '');
+  return String(sid) + ':' + String(lid);
+}
+
+/* 턴 종료 때 만든 템플릿 편지를 AI가 쓴 제목·본문으로 교체한다 (비동기 · 중복 생성 방지 · 실패 시 템플릿 유지) */
+async function enrichRoomLetterWithAi(scenario, letter, opts) {
+  opts = opts || {};
+  if (!scenario || !letter) return null;
+  if (!state.settings || !String(state.settings.apiKey || '').trim()) return null;
+  if (letter.aiState === 'done' && letter.ai) return null;
+  var busyKey = roomLetterAiBusyKey(scenario, letter);
+  if (!state.roomLetterAiBusy) state.roomLetterAiBusy = {};
+  if (state.roomLetterAiBusy[busyKey]) return null;
+  state.roomLetterAiBusy[busyKey] = true;
+  try {
+    var ent = roomLetterFindSenderEntity(scenario, letter, opts.memory || state.memory);
+    var out = await generateAiRoomLetter(scenario, ent, {
+      kind: letter.kind, fromName: letter.from, turn: letter.turn, dateStr: letter.dateStr,
+      messages: opts.messages || state.messages, memory: opts.memory || state.memory,
+      letter: letter, manual: false
+    });
+    if (!out || !out.content) { letter.aiState = 'failed'; return null; }
+    var list = Array.isArray(scenario.roomLetters) ? scenario.roomLetters : [];
+    var alive = false;
+    for (var i = 0; i < list.length; i++) if (list[i] && String(list[i].id) === String(letter.id)) { alive = true; break; }
+    if (!alive) return null;
+    letter.subject = out.subject || letter.subject;
+    letter.content = out.content;
+    letter.ai = true;
+    letter.aiModel = out.model || '';
+    letter.aiState = 'done';
+    if (state.scenario === scenario) {
+      try { touchScenario(); } catch (eT) {}
+      try { await persistScenarioRoom(); } catch (eP) {}
+      if (dom.roomLettersModal && !dom.roomLettersModal.hidden) renderRoomLettersModal();
+      try { refreshRoomIfOpen(); } catch (eR) {}
+    } else {
+      try { await dbPut('scenarios', scenario); } catch (eD) {}
+    }
+    return letter;
+  } catch (e) {
+    letter.aiState = 'failed';
+    return null;
+  } finally {
+    if (state.roomLetterAiBusy) delete state.roomLetterAiBusy[busyKey];
+  }
+}
+
+/* ✨ AI 새 편지 받기 — 호감·친분이 쌓인 적격 인물 중 한 명이 지금 맥락으로 즉석 편지를 쓴다 (API 키 없음·실패 시 템플릿 폴백) */
+function roomLetterAiNewSenderPool(scenario, memory, messages) {
+  var sc = scenario || {};
+  var mem = memory || state.memory || {};
+  var msgs = messages || state.messages || [];
+  var pool = [];
+  try { pool = roomTopAffinityEntities(sc, mem, msgs, 30, 1); } catch (e0) { pool = []; }
+  var eligible = pool.filter(function (e) { return isEligiblePeriodicLetterEntity(e, sc, mem); });
+  if (!eligible.length) {
+    try { eligible = roomTopAffinityEntities(sc, mem, msgs, 30, 0).filter(function (e) { return isEligiblePeriodicLetterEntity(e, sc, mem); }); } catch (e1) { eligible = []; }
+  }
+  return eligible;
+}
+
+async function receiveAiNewRoomLetter() {
+  if (!state.scenario) { showToast('먼저 이야기를 열어 주세요.', '', 2000); return null; }
+  if (state.roomLetterAiNewBusy) return null;
+  ensureRoomLettersShape(state.scenario);
+  var sc = state.scenario;
+  var pool = roomLetterAiNewSenderPool(sc, state.memory, state.messages);
+  if (!pool.length) { showToast('지금은 부엉이 편지를 보낼 만한 인물이 없어요. 이야기를 조금 더 진행해 주세요.', '', 2600); return null; }
+  var picked = pool[0];
+  var recentFrom = (sc.roomLetters || []).slice(-3).map(function (l) { return l && l.from; });
+  for (var i = 0; i < pool.length; i++) { if (recentFrom.indexOf(pool[i].name) < 0) { picked = pool[i]; break; } }
+  state.roomLetterAiNewBusy = true;
+  renderRoomLettersModal();
+  var t = maxTurn();
+  var dateStr = roomLetterTodayStr(sc, state.messages);
+  var result = null;
+  try {
+    result = await generateAiRoomLetter(sc, picked, {
+      kind: 'letter', manual: true, turn: t, dateStr: dateStr,
+      messages: state.messages, memory: state.memory
+    });
+  } catch (eGen) { result = null; }
+  var usedAi = !!(result && result.content);
+  var subject = usedAi ? result.subject : buildPeriodicLetterSubject(picked.name || '', t);
+  var content = usedAi ? result.content : buildPeriodicLetterText(picked, t, scenarioPersonaNameOf(sc), sc, state.messages);
+  var rec = addRoomLetter(sc, {
+    from: picked.name, fromEntityId: picked.id != null ? picked.id : null,
+    kind: 'letter', triggerKey: 'ai-new:' + Date.now() + ':' + (picked.name || ''),
+    subject: subject, content: content, turn: t, dateStr: dateStr
+  });
+  state.roomLetterAiNewBusy = false;
+  if (rec) {
+    rec.ai = usedAi;
+    rec.aiModel = usedAi ? (result.model || '') : '';
+    rec.aiState = usedAi ? 'done' : 'failed';
+    try { touchScenario(); } catch (eT) {}
+    state.roomLetterOpenId = rec.id;
+    state.roomLetterDraft = '';
+    roomMarkLetterRead(sc, rec.id);
+    try { await persistScenarioRoom(); } catch (eP) {}
+    renderRoomLettersModal();
+    refreshRoomIfOpen();
+    showToast(usedAi ? ('✨ ' + rec.from + '의 부엉이 편지가 도착했어요!') : ('🦉 ' + rec.from + '의 안부 편지가 도착했어요. (AI 호출을 못 해 기본 편지로 대신했어요)'), 'ok', 3000);
+  }
+  return rec;
 }
 
 /* ---------------- 🎁 선물 모달 UI ---------------- */
@@ -28219,6 +28877,36 @@ if (typeof globalThis !== 'undefined') {
     ROOM_LETTER_REPLY_PROMPT: ROOM_LETTER_REPLY_PROMPT,
     buildRoomLetterReplyDraftPrompt: buildRoomLetterReplyDraftPrompt,
     generateRoomLetterReplyDraft: generateRoomLetterReplyDraft,
+    /* v1.12.5: 🦉 상단 헤더 아이콘·방 안 핫스팟 · 동적 교수 · 선배/성인 판정 · 편지 삭제 · AI 편지 */
+    updateRoomLettersQuickBadge: updateRoomLettersQuickBadge,
+    deleteRoomLetter: deleteRoomLetter,
+    deleteRoomLetterFlow: deleteRoomLetterFlow,
+    stripStoryMarkdownChars: stripStoryMarkdownChars,
+    ACADEMY_DADA_PROFESSORS: ACADEMY_DADA_PROFESSORS,
+    ACADEMY_POTIONS_PROFESSORS: ACADEMY_POTIONS_PROFESSORS,
+    academyGradeForDateStr: academyGradeForDateStr,
+    academyProfessorForSubject: academyProfessorForSubject,
+    ROOM_LETTER_GENERIC_NAME_RE: ROOM_LETTER_GENERIC_NAME_RE,
+    ROOM_LETTER_PAST_ENTITY_RE: ROOM_LETTER_PAST_ENTITY_RE,
+    ROOM_LETTER_STAFF_RE: ROOM_LETTER_STAFF_RE,
+    ROOM_LETTER_SENIOR_NAMES: ROOM_LETTER_SENIOR_NAMES,
+    ROOM_LETTER_MIN_PERIODIC_SCORE: ROOM_LETTER_MIN_PERIODIC_SCORE,
+    roomLetterLooksLikeGenericNpc: roomLetterLooksLikeGenericNpc,
+    roomLetterAdultStaffInfo: roomLetterAdultStaffInfo,
+    roomLetterSeniorInfo: roomLetterSeniorInfo,
+    roomLetterPastExcludedReason: roomLetterPastExcludedReason,
+    isEligiblePeriodicLetterEntity: isEligiblePeriodicLetterEntity,
+    roomLetterCleanLocation: roomLetterCleanLocation,
+    ROOM_LETTER_AI_SYSTEM: ROOM_LETTER_AI_SYSTEM,
+    effectiveRoomLetterAiModel: effectiveRoomLetterAiModel,
+    cleanRoomLetterAiMarkdown: cleanRoomLetterAiMarkdown,
+    roomLetterFindSenderEntity: roomLetterFindSenderEntity,
+    roomLetterAiKindLabel: roomLetterAiKindLabel,
+    buildRoomLetterAiMessages: buildRoomLetterAiMessages,
+    generateAiRoomLetter: generateAiRoomLetter,
+    enrichRoomLetterWithAi: enrichRoomLetterWithAi,
+    roomLetterAiNewSenderPool: roomLetterAiNewSenderPool,
+    receiveAiNewRoomLetter: receiveAiNewRoomLetter,
     roomGiftRecipientList: roomGiftRecipientList,
     roomGiftHtml: roomGiftHtml,
     renderRoomGiftModal: renderRoomGiftModal,
