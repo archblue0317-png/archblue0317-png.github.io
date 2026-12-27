@@ -10,7 +10,7 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 4;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.12.3';
+var APP_VERSION = '1.12.4';
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
@@ -3439,6 +3439,8 @@ var state = {
   /* v1.12.0: 🪴 나만의 화원 — 방금 수확한 결과 카드 · 진열대에서 고른 화분 */
   gardenLastBloom: null,
   gardenSelectedCollectionId: null,
+  /* v1.12.4: ✖ 화분 취소(재배 중단) 두 번 누르기 확인 대상 ('pot:<id>' | 'queue:<id>') */
+  gardenCancelConfirm: null,
   /* v1.12.2: 🦉 부엉이 편지함 열린 편지 · 답장 초안 · 🎁 선물 받는 인물 */
   roomLetterOpenId: null,
   roomLetterDraft: '',
@@ -5433,9 +5435,19 @@ async function runStream(targetMsg, mode, turn, opts) {
         else if (cTurn && cTurn.overNow) showToast('💨 ' + cTurn.potionName + ' — 숙성 시간이 지나 변질되기 시작했어요! 어서 병에 담으세요!', '', 3600);
       } catch (eCauldronTurn) {}
       /* v1.12.0: 🪴 턴 종료 — 화원 화분 자연 성장(+5%/턴) · 만개 도달 시 토스트 */
+      /* v1.12.4: 본편 서술에서 화분·식물 심기 자동 감지 → 나만의 화원에 자동 등록(키우는 화분이 차 있으면 대기 목록에) */
       try {
-        var gTurn = gardenProcessTurn(state.scenario, turn);
+        var gTurn = gardenProcessTurn(state.scenario, turn, acc);
         if (gTurn && gTurn.bloomedNow) showToast('🌸 화원의 「' + gTurn.potName + '」이(가) 활짝 피었어요! 🪴 화원에서 수확해 보세요.', 'ok', 3200);
+        if (gTurn && gTurn.planted && gTurn.planted.length) {
+          touchScenario();
+          for (var gp = 0; gp < gTurn.planted.length; gp++) {
+            var gpPot = gTurn.planted[gp];
+            showToast('🪴 작중에서 심은 「' + (gpPot.emoji || '🌸') + ' ' + gpPot.name + '」 화분이 나만의 화원에 추가됐어요!', 'ok', 3600);
+          }
+          if (dom.gardenModal && !dom.gardenModal.hidden) renderGardenModal();
+          if (dom.roomModal && !dom.roomModal.hidden) renderRoom();
+        }
       } catch (eGardenTurn) {}
       /* v1.12.2: 🦉 턴 종료 — 호감·관계가 쌓인 인물의 부엉이 편지 도착(생일·결투·시험·비주기) · 주인공 생일 선물 */
       try {
@@ -24022,6 +24034,7 @@ var GARDEN_EVENT_TEMPLATES = {
 function blankGarden() {
   return {
     activePot: null,
+    queue: [],
     collection: [],
     events: [],
     nextPotId: 1,
@@ -24042,7 +24055,7 @@ function gardenSeedOfPot(pot) {
   if (!pot) return null;
   var s = gardenSeedById(pot.seedId);
   if (s) return s;
-  return { id: pot.seedId || '', emoji: pot.emoji || '🌸', name: pot.name || '꽃', rarity: pot.rarity || '일반', color: '#e8c8ff', accent: '#b28dd6', meaning: '', desc: '' };
+  return { id: pot.seedId || '', emoji: pot.emoji || '🌸', name: pot.name || '꽃', rarity: pot.rarity || '일반', color: pot.color || '#e8c8ff', accent: pot.accent || '#b28dd6', meaning: pot.meaning || '', desc: pot.desc || '' };
 }
 
 function gardenRarityOf(rarity) {
@@ -24068,26 +24081,41 @@ function gardenRarityBadgeHtml(rarity) {
   return '<span class="garden-rarity r-' + r + '">' + r + '</span>';
 }
 
+function gardenNormalizePotShape(pot) {
+  if (!pot || typeof pot !== 'object') return null;
+  pot.growth = Math.max(0, Math.min(GARDEN_BLOOM_AT, Math.round(Number(pot.growth) || 0)));
+  pot.stage = gardenStageForGrowth(pot.growth);
+  if (!Array.isArray(pot.careLog)) pot.careLog = [];
+  pot.waterCount = Math.max(0, parseInt(pot.waterCount, 10) || 0);
+  pot.sunCount = Math.max(0, parseInt(pot.sunCount, 10) || 0);
+  pot.fertilizerCount = Math.max(0, parseInt(pot.fertilizerCount, 10) || 0);
+  if (!pot.rarity) pot.rarity = '일반';
+  if (!pot.emoji) { var ps = gardenSeedById(pot.seedId); pot.emoji = ps ? ps.emoji : '🌸'; }
+  return pot;
+}
+
 function ensureGardenShape(scenario) {
   if (!scenario || typeof scenario !== 'object') return null;
   var gd = scenario.garden;
   if (!gd || typeof gd !== 'object') { gd = blankGarden(); scenario.garden = gd; }
+  if (!Array.isArray(gd.queue)) gd.queue = [];
   if (!Array.isArray(gd.collection)) gd.collection = [];
   if (!Array.isArray(gd.events)) gd.events = [];
   var maxPot = 0, maxCol = 0, maxEv = 0;
   if (gd.activePot && typeof gd.activePot === 'object') {
-    var pot = gd.activePot;
-    pot.growth = Math.max(0, Math.min(GARDEN_BLOOM_AT, Math.round(Number(pot.growth) || 0)));
-    pot.stage = gardenStageForGrowth(pot.growth);
-    if (!Array.isArray(pot.careLog)) pot.careLog = [];
-    pot.waterCount = Math.max(0, parseInt(pot.waterCount, 10) || 0);
-    pot.fertilizerCount = Math.max(0, parseInt(pot.fertilizerCount, 10) || 0);
-    if (!pot.rarity) pot.rarity = '일반';
-    if (!pot.emoji) { var ps = gardenSeedById(pot.seedId); pot.emoji = ps ? ps.emoji : '🌸'; }
+    var pot = gardenNormalizePotShape(gd.activePot);
     var pid = parseInt(String(pot.id || '').replace(/^pot-/, ''), 10) || 0;
     if (pid > maxPot) maxPot = pid;
   } else if (gd.activePot !== null && gd.activePot !== undefined) {
     gd.activePot = null;
+  }
+  /* v1.12.4: 🌿 심어 둔 화분(대기 목록) — 키우는 화분이 차 있을 때 작중에서 심은 화분이 쌓인다 */
+  for (var qi = 0; qi < gd.queue.length; qi++) {
+    var qp = gd.queue[qi];
+    if (!qp || typeof qp !== 'object') continue;
+    gardenNormalizePotShape(qp);
+    var qid = parseInt(String(qp.id || '').replace(/^pot-/, ''), 10) || 0;
+    if (qid > maxPot) maxPot = qid;
   }
   for (var i = 0; i < gd.collection.length; i++) {
     var c = gd.collection[i];
@@ -24189,6 +24217,30 @@ function gardenCreateEvent(scenario, pot, seed, entry, opts) {
 
 /* ---------------- 화원 액션 ---------------- */
 
+function gardenCreatePotObject(scenario, gd, seed, extra) {
+  extra = extra || {};
+  if (!gd) gd = ensureGardenShape(scenario);
+  if (!gd || !seed) return null;
+  var turn = (extra.turn != null) ? (parseInt(extra.turn, 10) || 0) : 0;
+  var pot = {
+    id: 'pot-' + (gd.nextPotId++),
+    seedId: seed.id, name: seed.name, emoji: seed.emoji, rarity: seed.rarity,
+    stage: 0, growth: 0, waterCount: 0, sunCount: 0, fertilizerCount: 0,
+    careLog: [], startedTurn: turn, lastGrowthTurn: turn, plantedAt: nowIso()
+  };
+  if (extra.custom) {
+    pot.custom = true;
+    pot.color = seed.color || '#e8d9ff';
+    pot.accent = seed.accent || '#8f7ad6';
+    pot.meaning = seed.meaning || '작중에서 새로 심은 화분';
+    pot.desc = seed.desc || '';
+  }
+  if (extra.source) pot.source = extra.source;
+  if (extra.sourceTurn != null) pot.sourceTurn = extra.sourceTurn;
+  if (extra.sourceText) pot.sourceText = extra.sourceText;
+  return pot;
+}
+
 function gardenPlantSeed(scenario, seedId, opts) {
   opts = opts || {};
   if (!scenario || typeof scenario !== 'object') return null;
@@ -24196,17 +24248,18 @@ function gardenPlantSeed(scenario, seedId, opts) {
   if (gd.activePot) return null; /* 키우는 화분이 있으면 먼저 수확해야 새 씨앗을 심는다 */
   var seed = gardenSeedById(seedId);
   if (!seed && opts.random) {
-    var rn = academyPseudoInt(((parseInt(scenario.id, 10) || 1) * 17 + (gd.nextPotId || 1) * 7 + 3), GARDEN_SEEDS.length);
-    seed = GARDEN_SEEDS[rn];
+    /* v1.12.4: 🎲 랜덤 씨앗은 해금된 품종 중에서만 고른다(unlockedOnly) */
+    var pool = GARDEN_SEEDS;
+    if (opts.unlockedOnly) pool = gardenUnlockedSeeds(scenario);
+    if (!pool.length) pool = GARDEN_SEEDS;
+    var rn = academyPseudoInt(((parseInt(scenario.id, 10) || 1) * 17 + (gd.nextPotId || 1) * 7 + 3), pool.length);
+    seed = pool[rn];
   }
   if (!seed) return null;
+  if (opts.enforceLock && !gardenSeedUnlocked(scenario, seed.id)) return null;
   var turn = (opts.turn != null) ? (parseInt(opts.turn, 10) || 0) : (typeof maxTurn === 'function' ? maxTurn() : 0);
-  var pot = {
-    id: 'pot-' + (gd.nextPotId++),
-    seedId: seed.id, name: seed.name, emoji: seed.emoji, rarity: seed.rarity,
-    stage: 0, growth: 0, waterCount: 0, sunCount: 0, fertilizerCount: 0,
-    careLog: [], startedTurn: turn, lastGrowthTurn: turn, plantedAt: nowIso()
-  };
+  var pot = gardenCreatePotObject(scenario, gd, seed, { turn: turn });
+  if (!pot) return null;
   gd.activePot = pot;
   gd.updatedAt = nowIso();
   return pot;
@@ -24255,16 +24308,475 @@ function gardenApplyTurnGrowth(scenario, turn) {
   return pot.growth - before;
 }
 
-function gardenProcessTurn(scenario, turn) {
+/* ============================================================
+   v1.12.4 — 🪴 작중 화분 심기 자동 감지 · ✖ 화분 취소(재배 중단) · 품종 난이도별 순차 해금
+   - detectStoryGardenPlanting(text, opts): 본편 서술의 "화분/씨앗/약초/꽃을 심었다" 긍정 서술만 감지(부정·가정·의문·타인만의 일 제외)
+     → GARDEN_SEEDS 품종 매칭 또는 목록에 없는 작중 고유 식물명 커스텀 화분
+   - gardenProcessTurn(scenario, turn, text): 키우는 화분이 비면 바로 activePot, 차 있으면 queue(대기)에 추가
+     같은 턴(sourceTurn)·같은 품종/이름 중복 방지 · 만개/취소 시 대기 첫 화분을 activePot으로 승격
+   - gardenUnlockedTier / gardenSeedUnlocked: collection 의 가장 높은 난이도 + 1 → 일반 → 희귀 → 전설 순차 해금
+     단, 작중 자동으로 심어진 화분(gardenAddStoryPot)은 잠금과 무관하게 추가·재배된다
+   - gardenCancelActivePot / gardenRemoveQueuedPot: ✖ 화분 취소(재배 중단)
+   ============================================================ */
+
+var GARDEN_RARITY_TIERS = { '일반': 1, '희귀': 2, '전설': 3 };
+var GARDEN_MAX_TIER = 3;
+var GARDEN_LOCKED_HINT = '이전 난이도 화분 1개를 만개하면 해금돼요';
+var GARDEN_STORY_MAX_PER_TURN = 1;
+
+function gardenRarityTier(rarity) {
+  var t = GARDEN_RARITY_TIERS[String(rarity || '')];
+  return t ? t : 1;
+}
+
+/* 지금까지 만개시킨 화분(gd.collection) 기록으로 해금된 최고 난이도(1~3)를 동적 계산
+   - collection 이 비어 있으면 1단계(일반)만 열림
+   - 가장 높은 난이도의 화분을 1개 이상 만개하면 다음 난이도가 해금(일반 → 희귀 → 전설) */
+function gardenUnlockedTier(scenario) {
+  var gd = ensureGardenShape(scenario);
+  if (!gd || !gd.collection.length) return 1;
+  var best = 0;
+  for (var i = 0; i < gd.collection.length; i++) {
+    var c = gd.collection[i];
+    if (!c) continue;
+    var seed = gardenSeedById(c.seedId);
+    var t = gardenRarityTier(c.rarity || (seed && seed.rarity) || '일반');
+    if (t > best) best = t;
+  }
+  if (best <= 0) return 1;
+  return Math.max(1, Math.min(GARDEN_MAX_TIER, best + 1));
+}
+
+function gardenUnlockedSeeds(scenario) {
+  var unlocked = gardenUnlockedTier(scenario);
+  return GARDEN_SEEDS.filter(function (s) { return gardenRarityTier(s.rarity) <= unlocked; });
+}
+
+function gardenSeedUnlocked(scenario, seedId) {
+  var seed = gardenSeedById(seedId);
+  if (!seed) return false;
+  return gardenRarityTier(seed.rarity) <= gardenUnlockedTier(scenario);
+}
+
+function gardenLockedHintText(rarity) {
+  var tier = gardenRarityTier(rarity);
+  var prev = tier <= 2 ? '일반' : '희귀';
+  return GARDEN_LOCKED_HINT + ' (' + prev + ' 화분 1개 만개)';
+}
+
+/* ---------------- ✖ 화분 취소(재배 중단) · 대기 화분 승격 ---------------- */
+
+function gardenPromoteQueuedPot(scenario, turn) {
+  var gd = ensureGardenShape(scenario);
+  if (!gd || gd.activePot || !gd.queue.length) return null;
+  var next = gd.queue.shift();
+  if (!next || typeof next !== 'object') return null;
+  var t = (turn != null) ? (parseInt(turn, 10) || 0) : (typeof maxTurn === 'function' ? maxTurn() : 0);
+  if (next.startedTurn == null) next.startedTurn = t;
+  next.lastGrowthTurn = t;
+  next.promotedTurn = t;
+  next.promotedAt = nowIso();
+  gardenNormalizePotShape(next);
+  gd.activePot = next;
+  gd.updatedAt = nowIso();
+  return next;
+}
+
+/* 키우고 있는 화분(activePot)을 수확 없이 취소 → 빈 화분 상태(대기 화분이 있으면 다음 화분 승격) */
+function gardenCancelActivePot(scenario, opts) {
+  opts = opts || {};
+  var gd = ensureGardenShape(scenario);
+  if (!gd || !gd.activePot) return null;
+  var removed = gd.activePot;
+  gd.activePot = null;
+  gd.updatedAt = nowIso();
+  var t = (opts.turn != null) ? (parseInt(opts.turn, 10) || 0) : (typeof maxTurn === 'function' ? maxTurn() : 0);
+  var promoted = gardenPromoteQueuedPot(scenario, t);
+  return { removed: removed, promoted: promoted };
+}
+
+/* 대기 목록(queue)의 화분 하나를 개별 취소 */
+function gardenRemoveQueuedPot(scenario, potId) {
+  var gd = ensureGardenShape(scenario);
+  if (!gd) return null;
+  var k = String(potId == null ? '' : potId);
+  for (var i = 0; i < gd.queue.length; i++) {
+    if (String(gd.queue[i].id) === k) {
+      var removed = gd.queue.splice(i, 1)[0];
+      gd.updatedAt = nowIso();
+      return removed;
+    }
+  }
+  return null;
+}
+
+/* ---------------- 🪴 작중 화분·식물 심기 자동 감지 ---------------- */
+
+var GARDEN_STORY_PLANT_VERB_RE = /(?:옮겨\s*심|옮겨심|심(?:었|어|은|는|는다|으며|고|기|게|자)|들여\s*놓|들여놓|들였|들이기\s*시작|가꾸기\s*시작|기르기\s*시작|키우기\s*시작|화분에\s*(?:옮|담|넣|놓))/g;
+var GARDEN_STORY_PLANT_VERB_TEST_RE = new RegExp(GARDEN_STORY_PLANT_VERB_RE.source);
+var GARDEN_STORY_NEG_RE = /(?:심지\s*(?:않|못|말|마|요)|안\s*심|못\s*심|심을\s*(?:까|수|만|지|거|예정|생각|계획|때|적|줄|뻔|텐데|것)|심었(?:더라면|으면|을\s*(?:것|텐데|뻔|걸|수|거|듯))|심으(?:려|면|러|려고|려던)|심어야|심고\s*싶|심는\s*(?:법|방법|척|시늉)|심은\s*(?:척|적)|심었던\s*적|심어\s*본\s*적|심기\s*(?:전|에는|위해|위한|직전)|심으면|심는다면)/;
+var GARDEN_STORY_PLANT_OBJ_RE = /(?:화분|씨앗|묘목|모종|식물|화초|약초|허브|새싹|꽃|풀|나무|잎|뿌리|줄기|화원|온실|정원|화단|흙|덩굴|버섯|선인장|덫|미모사|라벤더|데이지|백합|장미|난초|플러터비|클로버|별장미|불꽃초|만드라고라|멘드레이크|맨드레이크|피닉스|스니치)/;
+var GARDEN_STORY_SEED_ALIASES = [
+  { id: 'moon_dew_daisy', re: /문듀\s*데이지|달빛\s*데이지/ },
+  { id: 'smiling_flutterby', re: /웃는\s*플러터비|플러터비/ },
+  { id: 'honeyduke_clover', re: /허니듀\s*클로버|네잎\s*클로버|클로버/ },
+  { id: 'silver_snitch_grass', re: /은빛\s*스니치\s*풀|스니치\s*풀/ },
+  { id: 'salamander_flame', re: /샐러맨더\s*불꽃초|불꽃초/ },
+  { id: 'ghost_mushroom_orchid', re: /유령\s*버섯\s*난초|유령\s*난초/ },
+  { id: 'lumos_star_rose', re: /루미너스\s*별장미|별장미/ },
+  { id: 'silver_serpent_lily', re: /실버\s*서펀트\s*백합|서펀트\s*백합/ },
+  { id: 'crystal_mandrake', re: /크리스탈\s*만드라고라|만드라고라/ },
+  { id: 'phoenix_ember_bloom', re: /피닉스\s*깃꽃|피닉스\s*꽃/ }
+];
+/* GARDEN_SEEDS 에 없는 작중 고유 식물명 사전(해리포터 세계관 약초·꽃 + 일반 꽃) */
+var GARDEN_STORY_KNOWN_PLANTS = ['악마의 덫', '악마의덫', '미모사', '라벤더', '달빛 꽃', '달빛꽃', '털이슬', '장어풀', '뿔풀', '기절초', '수면 풀', '독단풀', '부들', '은방울꽃', '수선화', '해바라기', '튤립', '장미', '백합', '난초', '데이지', '로즈마리', '바질', '민트', '세이지', '카밀레', '캐모마일', '아사포에티다', '독니풀', '미믹 풀'];
+var GARDEN_STORY_PLANT_EMOJIS = [
+  [/장미/, '🌹'], [/백합/, '🌸'], [/난초/, '🌺'], [/데이지/, '🌼'], [/해바라기/, '🌻'], [/튤립/, '🌷'],
+  [/라벤더/, '🪻'], [/미모사|덫|가시|덩굴/, '🌿'], [/버섯/, '🍄'], [/나무|묘목/, '🌳'], [/선인장/, '🌵'],
+  [/약초|허브|민트|세이지|로즈마리|풀/, '🌿'], [/꽃/, '🌸'], [/씨앗|새싹/, '🌱']
+];
+var GARDEN_STORY_PALETTE = [
+  { color: '#ffd9e6', accent: '#d9779a' }, { color: '#d9e8ff', accent: '#6f8fd6' }, { color: '#dff3d8', accent: '#6fa86a' },
+  { color: '#fff0c8', accent: '#c9a13f' }, { color: '#e8d9ff', accent: '#8f7ad6' }, { color: '#ffd9c8', accent: '#d9834f' }
+];
+var GARDEN_STORY_GENERIC_WORDS = { 화분: 1, 씨앗: 1, 묘목: 1, 모종: 1, 식물: 1, 화초: 1, 약초: 1, 허브: 1, 새싹: 1, 잎: 1, 풀: 1, 꽃: 1, 나무: 1, 덩굴: 1, 뿌리: 1, 줄기: 1, 흙: 1, 화원: 1, 온실: 1, 정원: 1, 화단: 1, 버섯: 1, 선인장: 1, 풀잎: 1, 잎사귀: 1, 것: 1, 거: 1 };
+var GARDEN_STORY_STOP_TOKENS = { 그: 1, 그녀: 1, 그는: 1, 그녀는: 1, 그가: 1, 그녀가: 1, 나: 1, 나는: 1, 내가: 1, 나도: 1, 내: 1, 주인공: 1, 플레이어: 1, 우리: 1, 함께: 1, 같이: 1, 직접: 1, 다시: 1, 새로: 1, 새: 1, 조용히: 1, 가만히: 1, 조심스레: 1, 조심스럽게: 1, 정성껏: 1, 정성스레: 1, 결국: 1, 드디어: 1, 마침내: 1, 그제야: 1, 이제: 1, 몰래: 1, 살짝: 1, 작게: 1, 소중히: 1, 소중하게: 1, 예쁘게: 1, 옮겨: 1, 옮기어: 1, 담아: 1, 넣어: 1, 놓아: 1, 두어: 1, 주어: 1, 심어: 1, 심고: 1, 심은: 1, 심는: 1, 곳: 1, 자리: 1, 안: 1, 구석: 1, 한쪽: 1, 쪽: 1, 위: 1, 아래: 1, 옆: 1, 화원: 1, 온실: 1, 정원: 1, 화단: 1, 흙: 1, 땅: 1, 창가: 1, 창문: 1, 베란다: 1, 탁자: 1, 책상: 1, 선반: 1, 테이블: 1, 손: 1, 손끝: 1, 손길: 1, 마음: 1, 품: 1, 방: 1, 교실: 1, 기숙사: 1 };
+var GARDEN_STORY_NON_PERSON_SUBJ_RE = /^(?:그|그녀|그들|그것|이것|저것|모두|누군가|누구나|사람|사람들|선생|친구|동료|학생|소녀|소년|아이|아이들|녀석|무언가|우리|주인공|플레이어|화분|씨앗|묘목|모종|식물|화초|약초|허브|새싹|잎|꽃|풀|나무|화원|온실|정원|화단|흙|빛|바람|손|손길|창가|테이블|선반|방|교실)$/;
+var GARDEN_STORY_MODIFIER_RE = /^(?:작은|작디작은|자그마한|조그만|조그마한|커다란|동그란|하나뿐인|예쁜|귀여운|하얀|하얗고|새하얀|붉은|빨간|푸른|파란|노란|보랏빛|은빛|금빛|하늘색|분홍|보라|초록|검은|시든|말라붙은|싱그러운|탐스러운|어린|말린|신비한|희귀한|특별한|마법의|마법|작고|예쁘고|하얗고|붉고|푸르고|연한|짙은|진한|옅은|신기한|낯선|싱싱한|촉촉한|완전|아주|매우)$/;
+
+function gardenStorySentences(text) {
+  var s = String(text == null ? '' : text).replace(/```[\s\S]*?```/g, ' ').replace(/\r\n?/g, '\n');
+  var out = [];
+  var re = /([^.!?。！？\n]+)([.!?。！？\n]?)/g;
+  var m;
+  while ((m = re.exec(s))) {
+    var body = String(m[1] || '').trim();
+    if (!body) continue;
+    out.push({ text: body, q: (m[2] === '?' || m[2] === '？') });
+  }
+  return out;
+}
+
+function gardenStoryClauseAt(sentence, start, end) {
+  var s = String(sentence || '');
+  var left = s.slice(0, start);
+  var right = s.slice(end);
+  var lb = -1;
+  var seps = [',', ';', '·', ' — ', ' - ', '하지만 ', '그런데 ', '그러나 ', '그리고 ', '대신 ', '반면 '];
+  for (var i = 0; i < seps.length; i++) { var p = left.lastIndexOf(seps[i]); if (p > lb) lb = p; }
+  var rb = -1;
+  for (var j = 0; j < seps.length; j++) {
+    var q = right.indexOf(seps[j]);
+    if (q >= 0 && (rb < 0 || q < rb)) rb = q;
+  }
+  var cs = lb >= 0 ? lb + 1 : 0;
+  var ce = rb >= 0 ? end + rb : s.length;
+  return s.slice(cs, ce).trim();
+}
+
+function gardenStoryStripParticle(tok) {
+  return String(tok || '').replace(/(?:에게서|에게|한테|에서|으로|까지|부터|처럼|보다|하고|을|를|이|가|은|는|의|에|로|만|도|와|과|랑|야|아)$/, '');
+}
+
+function gardenStorySeedAliasMatch(clause) {
+  var s = String(clause || '');
+  for (var i = 0; i < GARDEN_SEEDS.length; i++) {
+    if (s.indexOf(GARDEN_SEEDS[i].name) >= 0) return GARDEN_SEEDS[i];
+  }
+  for (var j = 0; j < GARDEN_STORY_SEED_ALIASES.length; j++) {
+    if (GARDEN_STORY_SEED_ALIASES[j].re.test(s)) return gardenSeedById(GARDEN_STORY_SEED_ALIASES[j].id);
+  }
+  return null;
+}
+
+/* 절에서 식물 이름을 추출 — 따옴표 → 알려진 식물명 → '심/가꾸기' 앞 명사구 순 */
+function gardenStoryExtractName(clause, verbIndex) {
+  var s = String(clause || '');
+  /* 1) 「...」 같은 따옴표 안의 이름 (문장·동사가 든 대사는 제외) */
+  var qm = s.match(/[「『"“'‘]([^」』"”'’]{1,16})[」』"”'’]/);
+  if (qm) {
+    var qt = String(qm[1] || '').trim();
+    if (qt && !/[.!?。？！,;]/.test(qt) && !GARDEN_STORY_PLANT_VERB_TEST_RE.test(qt) && !GARDEN_STORY_GENERIC_WORDS[gardenStoryStripParticle(qt)]) return qt;
+  }
+  /* 2) 알려진 작중 식물명 사전 */
+  for (var k = 0; k < GARDEN_STORY_KNOWN_PLANTS.length; k++) {
+    if (s.indexOf(GARDEN_STORY_KNOWN_PLANTS[k]) >= 0) return GARDEN_STORY_KNOWN_PLANTS[k];
+  }
+  /* 3) 동사 앞 명사구를 뒤에서부터 훑어 이름 추출 */
+  var pre = (verbIndex != null && verbIndex >= 0) ? s.slice(0, verbIndex) : s;
+  pre = pre.replace(/[「」『』"“”'‘’()\[\]]/g, ' ');
+  var tokens = pre.split(/\s+/).filter(function (x) { return !!x; });
+  var collected = [];
+  var genericTail = '';
+  var hasSpecific = false;
+  for (var i = tokens.length - 1; i >= 0 && i >= tokens.length - 6; i--) {
+    var rawTok = tokens[i].replace(/[,.!?~…·]+$/g, '');
+    if (!rawTok) continue;
+    if (/^(?:화분|화단|온실|화원|정원|흙|자리|곳|구석|한쪽|쪽|안|위|아래|옆|창가|탁자|책상|선반|테이블)(?:에|으로|로|에서|의)?$/.test(rawTok)) continue;
+    var stem = gardenStoryStripParticle(rawTok);
+    if (!stem) continue;
+    if (GARDEN_STORY_STOP_TOKENS[stem] || GARDEN_STORY_STOP_TOKENS[rawTok]) { if (hasSpecific) break; continue; }
+    var hasObj = /(?:을|를)$/.test(rawTok);
+    var hasPoss = /의$/.test(rawTok);
+    var hasOtherParticle = !hasObj && !hasPoss && /(?:에게서|에게|한테|에서|으로|까지|부터|처럼|보다|하고|이|가|은|는|에|로|만|도|와|과|랑|야|아)$/.test(rawTok);
+    if (GARDEN_STORY_GENERIC_WORDS[stem]) {
+      if (hasSpecific) break;
+      if (!genericTail) genericTail = stem;
+      continue;
+    }
+    if (!hasSpecific) {
+      if (hasOtherParticle) continue; /* 주어·부사격 — 이름이 아니다 */
+      if (GARDEN_STORY_MODIFIER_RE.test(rawTok) && stem.length <= 3) continue; /* 작은·예쁜·하얀 같은 수식어 */
+      collected.unshift(stem);
+      if (genericTail) collected.push(genericTail);
+      hasSpecific = true;
+      if (hasObj) {
+        var prevTok = (i > 0) ? tokens[i - 1].replace(/[,.!?~…·]+$/g, '') : '';
+        if (!/의$/.test(prevTok)) break;
+      }
+    } else {
+      if (hasPoss) { collected.unshift(rawTok); break; }
+      break;
+    }
+  }
+  if (!collected.length) return '';
+  var name = collected.join(' ').replace(/\s+/g, ' ').trim();
+  /* 끝에 붙은 '씨앗·묘목·새싹' 같은 잔여 명사 정리 ("악마의 덫 씨앗" → "악마의 덫") */
+  var words = name.split(' ');
+  if (words.length > 1 && /^(?:씨앗|묘목|모종|새싹|뿌리)$/.test(words[words.length - 1])) words.pop();
+  name = words.join(' ').trim();
+  if (!name || GARDEN_STORY_GENERIC_WORDS[name]) return '';
+  if (name.length > 16) name = name.slice(0, 16).trim();
+  return name;
+}
+
+function gardenStoryDefaultSeed(clause) {
+  var s = String(clause || '');
+  if (/약초|허브|클로버|풀|잎|새싹/.test(s)) return gardenSeedById('honeyduke_clover');
+  if (/꽃|장미|백합|난초|데이지|봉오리/.test(s)) return gardenSeedById('moon_dew_daisy');
+  if (/씨앗|묘목|모종|식물|화초|화분/.test(s)) return gardenSeedById('smiling_flutterby');
+  return gardenSeedById('moon_dew_daisy');
+}
+
+function gardenStoryCustomSeed(name, clause) {
+  var s = String(name || '');
+  var emoji = '🌸';
+  for (var i = 0; i < GARDEN_STORY_PLANT_EMOJIS.length; i++) {
+    if (GARDEN_STORY_PLANT_EMOJIS[i][0].test(s)) { emoji = GARDEN_STORY_PLANT_EMOJIS[i][1]; break; }
+  }
+  var code = 0;
+  for (var c = 0; c < s.length; c++) code = (code + s.charCodeAt(c)) % 997;
+  var pal = GARDEN_STORY_PALETTE[code % GARDEN_STORY_PALETTE.length];
+  var rarity = '일반';
+  if (/전설/.test(String(clause || ''))) rarity = '전설';
+  else if (/희귀/.test(String(clause || ''))) rarity = '희귀';
+  return {
+    id: 'story:' + s, name: s, emoji: emoji, rarity: rarity,
+    color: pal.color, accent: pal.accent,
+    meaning: '작중 서술에서 새로 심은 화분', desc: '작중에서 직접 심은 ' + s
+  };
+}
+
+function gardenStoryProtagonistNameList(scenario) {
+  var list = [];
+  var sc = scenario || (typeof state !== 'undefined' && state && state.scenario) || null;
+  var pn = '';
+  try { pn = (sc && sc.persona && sc.persona.name) ? String(sc.persona.name).trim() : ''; } catch (e) {}
+  if (pn) {
+    list.push(pn);
+    var parts = pn.split(/\s+/).filter(function (x) { return x && x.length >= 2; });
+    for (var i = 0; i < parts.length; i++) if (list.indexOf(parts[i]) < 0) list.push(parts[i]);
+  }
+  return list;
+}
+
+function gardenStoryHasProtagonist(clause, scenario) {
+  var s = String(clause || '');
+  var names = gardenStoryProtagonistNameList(scenario);
+  for (var i = 0; i < names.length; i++) if (s.indexOf(names[i]) >= 0) return true;
+  return /(?:^|[\s"'“”‘’(\[「])(?:나|나는|내가|나도|나와|나랑|내|나의|주인공|플레이어|우리)(?=[는은가도와랑를의에게한테부터까지\s,.!?~]|$)/.test(s);
+}
+
+/* 타인만의 일(주인공·'함께/같이' 없이 다른 인물만 심은 절)은 자동 등록에서 제외 */
+function gardenStoryOtherActorOnly(clause, scenario) {
+  var s = String(clause || '');
+  if (gardenStoryHasProtagonist(s, scenario)) return false;
+  if (/함께|같이|도와|도움|둘이|공동으로|같은\s*손/.test(s)) return false;
+  var protNames = gardenStoryProtagonistNameList(scenario);
+  var ents = (typeof state !== 'undefined' && state && state.memory && Array.isArray(state.memory.entities)) ? state.memory.entities : [];
+  for (var i = 0; i < ents.length; i++) {
+    var e = ents[i];
+    if (!e || e.active === 0) continue;
+    var nm = String(e.name || '').trim();
+    if (!nm || protNames.indexOf(nm) >= 0) continue;
+    if (nm.length >= 2 && s.indexOf(nm) >= 0) return true;
+    var al = Array.isArray(e.aliases) ? e.aliases : [];
+    for (var a = 0; a < al.length; a++) {
+      var av = String(al[a] || '').trim();
+      if (av.length >= 2 && protNames.indexOf(av) < 0 && s.indexOf(av) >= 0) return true;
+    }
+  }
+  var m = s.match(/^[\s"'“”‘’(\[「]*([가-힣]{1,8}(?:\s[가-힣]{1,6})?)(?:이|가|은|는|께서|도)\s/);
+  if (m) {
+    var subj = String(m[1] || '').trim();
+    var first = subj.split(/\s+/)[0];
+    if (first && !GARDEN_STORY_NON_PERSON_SUBJ_RE.test(first)) return true;
+  }
+  return false;
+}
+
+/* 본편 서술(text)에서 새 화분·식물 심기 감지 → [{ name, seedId, known, custom, emoji, rarity, excerpt, sourceTurn }] */
+function detectStoryGardenPlanting(text, opts) {
+  opts = opts || {};
+  var out = [];
+  var sc = opts.scenario || (typeof state !== 'undefined' && state && state.scenario) || null;
+  var turn = (opts.turn != null) ? (parseInt(opts.turn, 10) || 0) : null;
+  var raw = String(text == null ? '' : text);
+  if (!raw.trim()) return out;
+  var sentences = gardenStorySentences(raw);
+  var seen = {};
+  for (var si = 0; si < sentences.length; si++) {
+    var sent = sentences[si];
+    if (sent.q) continue; /* 의문문("심었어?") 제외 */
+    var body = sent.text;
+    GARDEN_STORY_PLANT_VERB_RE.lastIndex = 0;
+    var vm;
+    while ((vm = GARDEN_STORY_PLANT_VERB_RE.exec(body))) {
+      var vStart = vm.index, vEnd = vm.index + vm[0].length;
+      var clause = gardenStoryClauseAt(body, vStart, vEnd);
+      if (!clause) continue;
+      if (GARDEN_STORY_NEG_RE.test(clause)) continue;
+      var seed = gardenStorySeedAliasMatch(clause);
+      if (!seed && !GARDEN_STORY_PLANT_OBJ_RE.test(clause)) continue;
+      if (gardenStoryOtherActorOnly(clause, sc)) continue;
+      var localInClause = clause.indexOf(vm[0]);
+      var info;
+      if (seed) {
+        info = { name: seed.name, seedId: seed.id, known: true, custom: false, emoji: seed.emoji, rarity: seed.rarity };
+      } else {
+        var nm = gardenStoryExtractName(clause, localInClause >= 0 ? localInClause : undefined);
+        if (nm) {
+          var cs = gardenStoryCustomSeed(nm, clause);
+          info = { name: cs.name, seedId: cs.id, known: false, custom: true, emoji: cs.emoji, rarity: cs.rarity, color: cs.color, accent: cs.accent, meaning: cs.meaning, desc: cs.desc };
+        } else {
+          var ds = gardenStoryDefaultSeed(clause);
+          info = { name: ds.name, seedId: ds.id, known: true, custom: false, emoji: ds.emoji, rarity: ds.rarity };
+        }
+      }
+      var key = info.seedId + '|' + info.name;
+      if (seen[key]) continue;
+      seen[key] = true;
+      out.push({
+        name: info.name, seedId: info.seedId, known: info.known, custom: info.custom,
+        emoji: info.emoji, rarity: info.rarity, meaning: info.meaning || '', desc: info.desc || '',
+        color: info.color || '', accent: info.accent || '',
+        excerpt: clause.slice(0, 120), sourceTurn: turn
+      });
+      if (out.length >= GARDEN_STORY_MAX_PER_TURN) return out;
+    }
+  }
+  return out;
+}
+
+function gardenStoryAlreadyPlantedThisTurn(gd, turn) {
+  var t = parseInt(turn, 10);
+  if (!gd || !isFinite(t) || t <= 0) return false;
+  var all = [];
+  if (gd.activePot) all.push(gd.activePot);
+  if (Array.isArray(gd.queue)) all = all.concat(gd.queue);
+  for (var i = 0; i < all.length; i++) {
+    var p = all[i];
+    if (p && p.source === 'story' && p.sourceTurn != null && (parseInt(p.sourceTurn, 10) || 0) === t) return true;
+  }
+  return false;
+}
+
+function gardenStoryHasSamePot(gd, det) {
+  if (!gd || !det) return false;
+  var ids = [String(det.seedId || '')];
+  var names = [String(det.name || '').trim()];
+  var all = [];
+  if (gd.activePot) all.push(gd.activePot);
+  if (Array.isArray(gd.queue)) all = all.concat(gd.queue);
+  for (var i = 0; i < all.length; i++) {
+    var p = all[i];
+    if (!p) continue;
+    if (ids.indexOf(String(p.seedId || '')) >= 0) return true;
+    var pn = String(p.name || '').trim();
+    if (pn && names.indexOf(pn) >= 0) return true;
+  }
+  return false;
+}
+
+/* 작중 감지 결과를 화원에 추가 — 키우는 화분이 비면 activePot, 차 있으면 queue(대기)에 쌓인다.
+   난이도 잠금과 무관하게 추가·재배 가능(작중 자동 화분). 같은 턴·같은 품종/이름은 중복 생성하지 않는다. */
+function gardenAddStoryPot(scenario, det, opts) {
+  opts = opts || {};
+  if (!scenario || typeof scenario !== 'object' || !det) return null;
+  var gd = ensureGardenShape(scenario);
+  if (!gd) return null;
+  var turn = (opts.turn != null) ? (parseInt(opts.turn, 10) || 0) : (det.sourceTurn != null ? (parseInt(det.sourceTurn, 10) || 0) : (typeof maxTurn === 'function' ? maxTurn() : 0));
+  if (gardenStoryAlreadyPlantedThisTurn(gd, turn)) return null;
+  if (gardenStoryHasSamePot(gd, det)) return null;
+  var seed = det.known ? gardenSeedById(det.seedId) : null;
+  var seedMeta = seed || {
+    id: det.seedId || ('story:' + det.name), name: det.name, emoji: det.emoji || '🌸',
+    rarity: det.rarity || '일반', color: det.color || '#e8d9ff', accent: det.accent || '#8f7ad6',
+    meaning: det.meaning || '작중 서술에서 새로 심은 화분', desc: det.desc || ''
+  };
+  var pot = gardenCreatePotObject(scenario, gd, seedMeta, {
+    turn: turn, custom: !seed, source: 'story', sourceTurn: turn,
+    sourceText: String(det.excerpt || '').slice(0, 120)
+  });
+  if (!pot) return null;
+  if (!gd.activePot) gd.activePot = pot; else gd.queue.push(pot);
+  gd.updatedAt = nowIso();
+  return pot;
+}
+
+function gardenProcessTurn(scenario, turn, text, opts) {
   if (!scenario || typeof scenario !== 'object') return null;
   var gd = ensureGardenShape(scenario);
+  var t = (turn != null) ? (parseInt(turn, 10) || 0) : (typeof maxTurn === 'function' ? maxTurn() : 0);
+  var planted = [];
+  var persisted = false;
+  var out = { gain: 0, bloomedNow: false, potName: '', stage: 0, planted: planted, promoted: null };
+  /* v1.12.4: 🌿 대기 화분이 있고 키우는 화분이 비어 있으면 다음 화분을 승격 */
+  if (!gd.activePot && gd.queue.length) {
+    var promoted = gardenPromoteQueuedPot(scenario, t);
+    if (promoted) { out.promoted = promoted; persisted = true; }
+  }
+  /* v1.12.4: 🪴 본편 서술에서 새 화분·식물 심기 자동 감지 → 나만의 화원에 자동 등록 */
+  var storyText = (text != null) ? String(text) : '';
+  if (!storyText && opts && opts.text != null) storyText = String(opts.text);
+  if (!storyText && typeof state !== 'undefined' && state && Array.isArray(state.messages)) {
+    for (var mi = state.messages.length - 1; mi >= 0; mi--) {
+      var mm = state.messages[mi];
+      if (!mm || mm.role !== 'assistant') continue;
+      if ((parseInt(mm.turnNum, 10) || 0) === t) storyText = String(mm.content || '');
+      break;
+    }
+  }
+  if (storyText) {
+    try {
+      var dets = detectStoryGardenPlanting(storyText, { scenario: scenario, turn: t });
+      for (var di = 0; di < dets.length; di++) {
+        var potNew = gardenAddStoryPot(scenario, dets[di], { turn: t });
+        if (potNew) { planted.push(potNew); persisted = true; }
+      }
+    } catch (eDetect) {}
+  }
   var pot = gd.activePot;
-  if (!pot) return null;
+  if (!pot) {
+    if (persisted) { gd.updatedAt = nowIso(); try { academyPersistScenario(scenario); } catch (eP0) {} }
+    return out;
+  }
   var wasBloom = gardenStageForGrowth(pot.growth) >= 4;
-  var gain = gardenApplyTurnGrowth(scenario, turn);
+  var gain = gardenApplyTurnGrowth(scenario, t);
   var bloomedNow = !wasBloom && gardenStageForGrowth(pot.growth) >= 4;
-  if (gain || bloomedNow) { try { academyPersistScenario(scenario); } catch (e) {} }
-  return { gain: gain, bloomedNow: bloomedNow, potName: pot.name, stage: pot.stage };
+  out.gain = gain; out.bloomedNow = bloomedNow; out.potName = pot.name; out.stage = pot.stage;
+  if (gain || bloomedNow || persisted) { gd.updatedAt = nowIso(); try { academyPersistScenario(scenario); } catch (e) {} }
+  return out;
 }
 
 /* 🌸 꽃 피우기(수확) — collection 진열대 등록 + 운에 따라 특별 캐릭터 이벤트 발동 */
@@ -24300,7 +24812,9 @@ function gardenBloomPot(scenario, opts) {
   }
   gd.activePot = null;
   gd.updatedAt = nowIso();
-  return { entry: entry, event: eventRec, seed: seed };
+  /* v1.12.4: 🌿 대기 화분이 있으면 다음 화분이 바로 자라기 시작한다 */
+  var promotedNext = gardenPromoteQueuedPot(scenario, turn);
+  return { entry: entry, event: eventRec, seed: seed, promoted: promotedNext };
 }
 
 function gardenEventTag(ev) {
@@ -24383,6 +24897,15 @@ function gardenForBranch(srcGarden, branchTurn) {
       out.activePot = cp2;
     }
   }
+  /* v1.12.4: 🌿 대기 화분(queue)도 분기 시점 이전에 심어진 것만 보존 */
+  out.queue = (Array.isArray(cloned.queue) ? cloned.queue : []).filter(function (q) {
+    return q && typeof q === 'object' && (parseInt(q.startedTurn, 10) || 0) <= bt;
+  }).map(function (q) {
+    var cp3 = JSON.parse(JSON.stringify(q));
+    if (Array.isArray(cp3.careLog)) cp3.careLog = cp3.careLog.filter(function (l) { return l && (parseInt(l.turn, 10) || 0) <= bt; });
+    if ((parseInt(cp3.lastGrowthTurn, 10) || 0) > bt) cp3.lastGrowthTurn = bt;
+    return cp3;
+  });
   return out;
 }
 
@@ -24393,10 +24916,14 @@ function buildGardenPromptBlock(scenario, memory, messages) {
   if (!gd || typeof gd !== 'object') return '';
   var col = Array.isArray(gd.collection) ? gd.collection : [];
   var evs = Array.isArray(gd.events) ? gd.events : [];
+  var queue = Array.isArray(gd.queue) ? gd.queue : [];
   var pot = gd.activePot;
-  if (!col.length && !evs.length && !pot) return '';
+  if (!col.length && !evs.length && !pot && !queue.length) return '';
   var lines = ['══════════ [나만의 화원 — 키운 마법 화분과 만개 소식] ══════════'];
   if (pot) lines.push('- 지금 키우는 화분: ' + pot.name + ' (' + pot.rarity + ' · ' + gardenStageLabel(pot.stage) + ' · 성장 ' + Math.round(pot.growth || 0) + '%)');
+  if (queue.length) {
+    lines.push('- 화원에 심어 둔 화분(다음 차례): ' + queue.map(function (q) { return (q.emoji || '🌱') + ' ' + q.name + ' (' + q.rarity + ')'; }).join(' / '));
+  }
   if (col.length) {
     var recent = col.slice().sort(function (a, b) { return (b.bloomedTurn || 0) - (a.bloomedTurn || 0); }).slice(0, 3);
     lines.push('- 최근 만개한 화분: ' + recent.map(function (c) { return (c.emoji || '🌸') + ' ' + c.name + ' (' + c.rarity + (c.bloomedDateStr ? ' · ' + academyFormatDateKey(c.bloomedDateStr) : '') + ')'; }).join(' / '));
@@ -24406,6 +24933,7 @@ function buildGardenPromptBlock(scenario, memory, messages) {
     lines.push('- 최근 만개 이벤트: ' + recentEv.map(function (e) { return '「' + e.title + '」 (' + e.entityName + ' · ' + (e.genreEmoji || '') + ' ' + e.genre + ')'; }).join(' / '));
   }
   lines.push('- 본문 연출 규칙: 플레이어가 온실 화원에서 키운 마법 꽃이 만개하면 특별한 일이 벌어진다. 최근 만개한 화분·수확 소식·화원 이벤트가 있으면 대화·장면에서 자연스럽게 언급할 수 있다(예: 선물한 꽃, 온실에서 마주친 장면).');
+  lines.push('- 화원 자동 기록: 본편에서 주인공이 새 화분·씨앗·약초·꽃을 심거나 화원에 들이면 나만의 화원 목록에 자동으로 추가된다. 어떤 품종(예: 문듀 데이지·루미너스 별장미·라벤더·악마의 덫)을 심었는지 자연스럽게 이름을 밝혀 주면 그대로 화분 이름이 된다.');
   return lines.join('\n');
 }
 
@@ -24479,22 +25007,58 @@ function gardenPotCardHtml(pot) {
   } else {
     html += '<p class="garden-pot-tip">🌱 성장 100%가 되면 <b>🌸 꽃 피우기 (수확)</b> 버튼이 빛나요 — 운에 따라 특별 캐릭터 이벤트가 터져요!</p>';
   }
+  /* v1.12.4: ✖ 화분 취소(재배 중단) — 두 번 누르면 확인 없이 바로 비워진다 */
+  var cancelArm = String(state.gardenCancelConfirm || '') === ('pot:' + String(pot.id || ''));
+  html += '<button type="button" class="garden-cancel-btn' + (cancelArm ? ' is-confirm' : '') + '" data-garden-act="cancel-pot" data-pot-id="' + esc(pot.id || '') + '">' +
+    (cancelArm ? '✖ 정말 취소할까요? (한 번 더 누르면 재배 중단)' : '✖ 화분 취소') + '</button>';
   html += '</div>';
   return html;
 }
 
-function gardenSeedPickerHtml() {
+function gardenSeedPickerHtml(sc) {
+  var scenario = sc || (typeof state !== 'undefined' && state && state.scenario) || null;
+  var unlockedTier = gardenUnlockedTier(scenario);
+  var unlockLabels = ['', '일반', '희귀', '전설'];
+  var nextLocked = null;
+  if (unlockedTier < GARDEN_MAX_TIER) {
+    for (var ui = 0; ui < GARDEN_SEEDS.length; ui++) {
+      if (gardenRarityTier(GARDEN_SEEDS[ui].rarity) > unlockedTier) { nextLocked = GARDEN_SEEDS[ui]; break; }
+    }
+  }
   var html = '<div class="garden-seed-head"><span class="hint">마음에 드는 씨앗을 골라 온실 화분에 심어 보세요. 등급이 높을수록 특별 이벤트 확률이 높아요!</span>' +
-    '<button type="button" class="btn tiny garden-random-seed-btn" data-garden-act="plant-random">🎲 랜덤 씨앗 심기</button></div><div class="garden-seed-grid">';
+    '<button type="button" class="btn tiny garden-random-seed-btn" data-garden-act="plant-random">🎲 랜덤 씨앗 심기</button></div>';
+  html += '<div class="garden-seed-unlock">🔓 현재 해금 난이도 <b>' + unlockedTier + '단계 · ' + unlockLabels[unlockedTier] + '</b>' +
+    (nextLocked ? ('<span class="garden-seed-lock-note"> 🔒 ' + esc(nextLocked.rarity) + ' — ' + esc(gardenLockedHintText(nextLocked.rarity)) + '</span>') : '<span class="garden-seed-lock-note"> ✨ 모든 품종 해금!</span>') + '</div>';
+  html += '<div class="garden-seed-grid">';
   GARDEN_SEEDS.forEach(function (s) {
-    html += '<button type="button" class="garden-seed-card rarity-' + gardenRarityOf(s.rarity) + '" data-garden-act="plant" data-seed="' + esc(s.id) + '">' +
-      '<span class="garden-seed-emoji">' + esc(s.emoji) + '</span>' +
+    var locked = gardenRarityTier(s.rarity) > unlockedTier;
+    html += '<button type="button" class="garden-seed-card rarity-' + gardenRarityOf(s.rarity) + (locked ? ' is-locked' : '') + '" data-garden-act="plant" data-seed="' + esc(s.id) + '"' + (locked ? ' data-locked="1" aria-disabled="true"' : '') + '>' +
+      '<span class="garden-seed-emoji">' + (locked ? '🔒' : esc(s.emoji)) + '</span>' +
       '<span class="garden-seed-name">' + esc(s.name) + '</span>' +
       gardenRarityBadgeHtml(s.rarity) +
-      '<small>' + esc(s.meaning) + '</small>' +
+      (locked ? '<small class="garden-seed-locked">🔒 ' + esc(gardenLockedHintText(s.rarity)) + '</small>' : '<small>' + esc(s.meaning) + '</small>') +
     '</button>';
   });
   html += '</div>';
+  return html;
+}
+
+/* v1.12.4: 🌿 화원에 심어 둔 화분(대기 목록) — 키우는 화분을 수확/취소하면 차례로 자란다 */
+function gardenQueueCardHtml(pot) {
+  var conf = String(state.gardenCancelConfirm || '') === ('queue:' + String(pot.id || ''));
+  var srcLine = pot.source === 'story' ? ('📖 T.' + (pot.sourceTurn || 0) + ' 작중에서 심음 · ') : '';
+  return '<div class="garden-queue-card rarity-' + gardenRarityOf(pot.rarity) + '">' +
+    '<span class="garden-queue-emoji">' + esc(pot.emoji || '🌱') + '</span>' +
+    '<span class="garden-queue-body"><b>' + esc(pot.name) + '</b> ' + gardenRarityBadgeHtml(pot.rarity) +
+    '<small>' + srcLine + '키우는 화분을 수확하면 차례로 자라요</small></span>' +
+    '<button type="button" class="garden-queue-cancel' + (conf ? ' is-confirm' : '') + '" data-garden-act="queue-cancel" data-pot-id="' + esc(pot.id || '') + '" aria-label="대기 화분 취소">' + (conf ? '✖ 정말 취소?' : '✖') + '</button>' +
+  '</div>';
+}
+
+function gardenQueueListHtml(gd) {
+  var html = '<div class="garden-queue-list">';
+  (gd.queue || []).forEach(function (p) { html += gardenQueueCardHtml(p); });
+  html += '</div><p class="garden-queue-note">🌱 키우는 화분을 수확하거나 취소하면 대기 중인 화분이 차례로 자라기 시작해요.</p>';
   return html;
 }
 
@@ -24521,7 +25085,7 @@ function gardenCollectionGridHtml(gd) {
 function gardenCollectionDetailHtml(sc, cid) {
   var c = gardenFindCollection(sc, cid);
   if (!c) return '';
-  var seed = gardenSeedById(c.seedId);
+  var seed = gardenSeedOfPot(c);
   var ev = c.eventId ? gardenFindEvent(sc, c.eventId) : null;
   var html = '<div class="garden-col-detail">' +
     '<div class="gcd-head"><span class="garden-col-emoji">' + esc(c.emoji || '🌸') + '</span><div><b>' + esc(c.name) + '</b> ' + gardenRarityBadgeHtml(c.rarity) + '<small>' + (c.bloomedDateStr ? esc(academyFormatDateKey(c.bloomedDateStr)) + ' · ' : '') + 'T.' + (c.bloomedTurn || 0) + ' 만개</small></div>' +
@@ -24591,12 +25155,18 @@ function renderGardenHtml() {
   var gd = ensureGardenShape(sc);
   if (!gd) return '';
   var pot = gd.activePot;
+  var queueN = gd.queue.length;
   var html = '';
-  html += '<div class="garden-topline"><span>🌱 ' + (pot ? esc(gardenStageLabel(gardenStageForGrowth(pot.growth))) : '심을 씨앗 고르기') + '</span><span>🌸 수집 <b>' + gd.collection.length + '</b>개</span><span>🎟️ 이벤트 <b>' + gd.events.length + '</b>개</span></div>';
+  html += '<div class="garden-topline"><span>🌱 ' + (pot ? esc(gardenStageLabel(gardenStageForGrowth(pot.growth))) : '심을 씨앗 고르기') + '</span><span>🌸 수집 <b>' + gd.collection.length + '</b>개</span>' + (queueN ? ('<span>🌿 심어 둔 화분 <b>' + queueN + '</b>개</span>') : '') + '<span>🎟️ 이벤트 <b>' + gd.events.length + '</b>개</span></div>';
   html += renderGardenBloomResultHtml(sc);
   html += '<section class="garden-section garden-pot-section"><div class="garden-section-head">' + (pot ? '🌱 지금 키우는 화분' : '🌱 씨앗 심기') + '</div>';
-  html += pot ? gardenPotCardHtml(pot) : gardenSeedPickerHtml();
+  html += pot ? gardenPotCardHtml(pot) : gardenSeedPickerHtml(sc);
   html += '</section>';
+  if (queueN) {
+    html += '<section class="garden-section garden-queue-section"><div class="garden-section-head">🌿 심어 둔 화분들 <span class="garden-count">' + queueN + '개</span></div>';
+    html += gardenQueueListHtml(gd);
+    html += '</section>';
+  }
   html += '<section class="garden-section garden-collection-section"><div class="garden-section-head">🌸 내가 키운 화분들 <span class="garden-count">' + gd.collection.length + '개</span></div>';
   html += gardenCollectionGridHtml(gd);
   if (state.gardenSelectedCollectionId) html += gardenCollectionDetailHtml(sc, state.gardenSelectedCollectionId);
@@ -24624,9 +25194,12 @@ function openGardenModal() {
   if (!state.scenario) { showToast('먼저 이야기를 열어 주세요.', '', 2000); return false; }
   var gd = ensureGardenShape(state.scenario);
   var turn = (typeof maxTurn === 'function' ? maxTurn() : 0);
+  /* v1.12.4: 🌿 대기 화분이 있고 키우는 화분이 비어 있으면 먼저 승격 */
+  var promotedOnOpen = gardenPromoteQueuedPot(state.scenario, turn);
   var grown = gardenApplyTurnGrowth(state.scenario, turn);
-  if (grown) { try { academyPersistScenario(state.scenario); } catch (e) {} }
+  if (grown || promotedOnOpen) { try { academyPersistScenario(state.scenario); } catch (e) {} }
   state.gardenSelectedCollectionId = null;
+  state.gardenCancelConfirm = null;
   renderGardenModal();
   rememberMainScroll('modal');
   if (dom.gardenModal) dom.gardenModal.hidden = false;
@@ -24639,6 +25212,7 @@ function closeGardenModal() {
   if (document.documentElement && document.documentElement.classList) document.documentElement.classList.remove('garden-open');
   state.gardenLastBloom = null;
   state.gardenSelectedCollectionId = null;
+  state.gardenCancelConfirm = null;
   restoreMainScroll();
   return true;
 }
@@ -24651,6 +25225,7 @@ function gardenRoomBannerHtml(sc) {
   if (pot) {
     var st = gardenStageForGrowth(pot.growth);
     line = (pot.emoji || '🌱') + ' ' + esc(pot.name) + ' · ' + esc(gardenStageLabel(st)) + ' ' + Math.round(pot.growth || 0) + '%' + (st >= 4 ? ' — 🌸 꽃 피우기 준비 완료!' : '');
+    if (gd.queue.length) line += ' · 🌿 심어 둔 화분 ' + gd.queue.length + '개';
   } else if (gd.collection.length) {
     line = '🌸 키운 화분 ' + gd.collection.length + '개 · 만개 이벤트 ' + gd.events.length + '개';
   } else {
@@ -24687,6 +25262,8 @@ function onGardenClick(e) {
   var act = btn.getAttribute('data-garden-act');
   var sc = state.scenario;
   if (!sc) return false;
+  /* v1.12.4: ✖ 화분 취소 확인 대기 상태는 다른 버튼을 누르면 해제된다 */
+  if (act !== 'cancel-pot' && act !== 'queue-cancel') state.gardenCancelConfirm = null;
   if (act === 'open-garden') {
     if (dom.archiveModal && !dom.archiveModal.hidden) closeArchive();
     openGardenModal();
@@ -24694,23 +25271,69 @@ function onGardenClick(e) {
   }
   if (act === 'plant') {
     var seedId = btn.getAttribute('data-seed');
-    var pot = gardenPlantSeed(sc, seedId, { turn: (typeof maxTurn === 'function' ? maxTurn() : 0) });
+    /* v1.12.4: 🔒 난이도 잠금 — 이전 난이도 화분을 만개시켜 해금해야 심을 수 있다 */
+    if (!gardenSeedUnlocked(sc, seedId)) {
+      var lseed = gardenSeedById(seedId);
+      showToast('🔒 ' + (lseed ? lseed.name : '아직 잠긴 품종') + ' — ' + gardenLockedHintText(lseed ? lseed.rarity : '희귀'), '', 2600);
+      return true;
+    }
+    var pot = gardenPlantSeed(sc, seedId, { turn: (typeof maxTurn === 'function' ? maxTurn() : 0), enforceLock: true });
     if (!pot) { showToast('이미 키우는 화분이 있어요. 먼저 🌸 꽃을 피워 수확해 주세요.', '', 2200); return true; }
     try { academyPersistScenario(sc); } catch (e1) {}
     state.gardenLastBloom = null;
+    state.gardenCancelConfirm = null;
     renderGardenModal();
     if (dom.roomModal && !dom.roomModal.hidden) renderRoom();
     showToast('🌱 씨앗을 심었어요: ' + pot.emoji + ' ' + pot.name, 'ok', 1800);
     return true;
   }
   if (act === 'plant-random') {
-    var rp = gardenPlantSeed(sc, null, { random: true, turn: (typeof maxTurn === 'function' ? maxTurn() : 0) });
+    var rp = gardenPlantSeed(sc, null, { random: true, unlockedOnly: true, enforceLock: true, turn: (typeof maxTurn === 'function' ? maxTurn() : 0) });
     if (!rp) { showToast('이미 키우는 화분이 있어요. 먼저 🌸 꽃을 피워 수확해 주세요.', '', 2200); return true; }
     try { academyPersistScenario(sc); } catch (e2) {}
     state.gardenLastBloom = null;
+    state.gardenCancelConfirm = null;
     renderGardenModal();
     if (dom.roomModal && !dom.roomModal.hidden) renderRoom();
     showToast('🎲 랜덤 씨앗을 심었어요: ' + rp.emoji + ' ' + rp.name + ' (' + rp.rarity + ')', 'ok', 2000);
+    return true;
+  }
+  /* v1.12.4: ✖ 화분 취소(재배 중단) — 첫 탭은 확인 대기, 두 번째 탭에 바로 비운다(대기 화분이 있으면 승격) */
+  if (act === 'cancel-pot') {
+    var curPot = (ensureGardenShape(sc) || {}).activePot;
+    if (!curPot) { showToast('취소할 화분이 없어요.', '', 1800); return true; }
+    var ck = 'pot:' + String(curPot.id || '');
+    if (String(state.gardenCancelConfirm || '') !== ck) {
+      state.gardenCancelConfirm = ck;
+      renderGardenModal();
+      showToast('✖ 한 번 더 누르면 「' + curPot.name + '」 화분을 취소해요. 키운 성장 기록은 사라져요.', '', 2400);
+      return true;
+    }
+    state.gardenCancelConfirm = null;
+    var cres = gardenCancelActivePot(sc, { turn: (typeof maxTurn === 'function' ? maxTurn() : 0) });
+    if (!cres) { renderGardenModal(); return true; }
+    try { academyPersistScenario(sc); } catch (e6) {}
+    renderGardenModal();
+    if (dom.roomModal && !dom.roomModal.hidden) renderRoom();
+    showToast('✖ 「' + cres.removed.name + '」 화분을 취소했어요.' + (cres.promoted ? (' 다음 차례 「' + cres.promoted.name + '」이(가) 자라기 시작해요.') : ''), '', 2800);
+    return true;
+  }
+  if (act === 'queue-cancel') {
+    var qpid = btn.getAttribute('data-pot-id');
+    var qk = 'queue:' + String(qpid == null ? '' : qpid);
+    if (String(state.gardenCancelConfirm || '') !== qk) {
+      state.gardenCancelConfirm = qk;
+      renderGardenModal();
+      showToast('✖ 한 번 더 누르면 대기 중인 화분을 취소해요.', '', 2200);
+      return true;
+    }
+    state.gardenCancelConfirm = null;
+    var qrem = gardenRemoveQueuedPot(sc, qpid);
+    if (!qrem) { renderGardenModal(); return true; }
+    try { academyPersistScenario(sc); } catch (e7) {}
+    renderGardenModal();
+    if (dom.roomModal && !dom.roomModal.hidden) renderRoom();
+    showToast('✖ 「' + qrem.name + '」 대기 화분을 취소했어요.', '', 2400);
     return true;
   }
   if (act === 'water' || act === 'sun' || act === 'fertilizer') {
@@ -27379,6 +28002,8 @@ if (typeof globalThis !== 'undefined') {
     ensureGardenShape: ensureGardenShape,
     gardenStateOf: gardenStateOf,
     gardenSeedById: gardenSeedById,
+    gardenSeedOfPot: gardenSeedOfPot,
+    gardenNormalizePotShape: gardenNormalizePotShape,
     gardenStageForGrowth: gardenStageForGrowth,
     gardenStageLabel: gardenStageLabel,
     gardenRarityBadgeHtml: gardenRarityBadgeHtml,
@@ -27406,6 +28031,36 @@ if (typeof globalThis !== 'undefined') {
     gardenRoomBannerHtml: gardenRoomBannerHtml,
     archiveGardenHtml: archiveGardenHtml,
     onGardenClick: onGardenClick,
+    /* v1.12.4: 🪴 작중 화분 심기 자동 감지 · ✖ 화분 취소 · 품종 난이도별 순차 해금 */
+    GARDEN_RARITY_TIERS: GARDEN_RARITY_TIERS,
+    GARDEN_MAX_TIER: GARDEN_MAX_TIER,
+    GARDEN_LOCKED_HINT: GARDEN_LOCKED_HINT,
+    GARDEN_STORY_MAX_PER_TURN: GARDEN_STORY_MAX_PER_TURN,
+    GARDEN_STORY_PLANT_VERB_RE: GARDEN_STORY_PLANT_VERB_RE,
+    GARDEN_STORY_NEG_RE: GARDEN_STORY_NEG_RE,
+    GARDEN_STORY_KNOWN_PLANTS: GARDEN_STORY_KNOWN_PLANTS,
+    GARDEN_STORY_SEED_ALIASES: GARDEN_STORY_SEED_ALIASES,
+    gardenRarityTier: gardenRarityTier,
+    gardenUnlockedTier: gardenUnlockedTier,
+    gardenUnlockedSeeds: gardenUnlockedSeeds,
+    gardenSeedUnlocked: gardenSeedUnlocked,
+    gardenLockedHintText: gardenLockedHintText,
+    gardenCreatePotObject: gardenCreatePotObject,
+    gardenPromoteQueuedPot: gardenPromoteQueuedPot,
+    gardenCancelActivePot: gardenCancelActivePot,
+    gardenRemoveQueuedPot: gardenRemoveQueuedPot,
+    gardenStorySentences: gardenStorySentences,
+    gardenStoryClauseAt: gardenStoryClauseAt,
+    gardenStoryExtractName: gardenStoryExtractName,
+    gardenStoryCustomSeed: gardenStoryCustomSeed,
+    gardenStoryHasProtagonist: gardenStoryHasProtagonist,
+    gardenStoryOtherActorOnly: gardenStoryOtherActorOnly,
+    detectStoryGardenPlanting: detectStoryGardenPlanting,
+    gardenStoryAlreadyPlantedThisTurn: gardenStoryAlreadyPlantedThisTurn,
+    gardenStoryHasSamePot: gardenStoryHasSamePot,
+    gardenAddStoryPot: gardenAddStoryPot,
+    gardenQueueCardHtml: gardenQueueCardHtml,
+    gardenQueueListHtml: gardenQueueListHtml,
     /* v1.12.1: ✨ 상급 마법 3종 실전 연결 (본편 시전 · 패시브 · 1대1 마법 결투 · 부상 연계) */
     ACADEMY_SPELL_EXAM_BONUS: ACADEMY_SPELL_EXAM_BONUS,
     ACADEMY_DUEL_ROUNDS: ACADEMY_DUEL_ROUNDS,

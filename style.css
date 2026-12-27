@@ -6728,6 +6728,37 @@ html.garden-open, html.garden-open body { overflow: hidden; }
 .ag-summary b { color: var(--text-strong); }
 .ag-summary .btn { margin-left: auto; }
 
+/* v1.12.4 — 🪴 작중 화분 심기 자동 등록 · ✖ 화분 취소(재배 중단) · 🌿 심어 둔 화분(대기) · 🔒 품종 난이도 잠금 */
+.garden-seed-unlock {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 8px;
+  padding: 6px 10px; border: 1px solid var(--line-soft); border-radius: 10px;
+  background: var(--bg-soft); font-size: 11px; color: var(--muted); line-height: 1.45;
+}
+.garden-seed-unlock b { color: var(--text-strong); }
+.garden-seed-lock-note { color: var(--muted); }
+.garden-seed-card.is-locked { opacity: .62; cursor: default; background: var(--bg-soft); }
+.garden-seed-card.is-locked .garden-seed-name { color: var(--muted); }
+.garden-seed-card.is-locked .garden-rarity { opacity: .7; }
+.garden-seed-locked { color: #ffd76a !important; font-weight: 700; }
+.garden-cancel-btn {
+  grid-column: 1 / -1; margin-top: 2px; padding: 9px 10px;
+  border: 1px solid rgba(255, 120, 120, .35); border-radius: 11px;
+  background: transparent; color: #ff9c9c; font: inherit; font-size: 11.5px; font-weight: 700; cursor: pointer;
+}
+.garden-cancel-btn:active { background: rgba(255, 120, 120, .12); }
+.garden-cancel-btn.is-confirm { background: rgba(255, 120, 120, .18); border-color: rgba(255, 120, 120, .7); color: #ffd0d0; }
+.garden-queue-list { display: flex; flex-direction: column; gap: 6px; }
+.garden-queue-card { display: flex; align-items: center; gap: 8px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 13px; background: var(--surface); }
+.garden-queue-card.rarity-희귀 { border-color: rgba(143, 180, 255, .4); }
+.garden-queue-card.rarity-전설 { border-color: rgba(255, 215, 106, .45); }
+.garden-queue-emoji { font-size: 20px; flex: 0 0 auto; }
+.garden-queue-body { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.garden-queue-body b { font-size: 13px; color: var(--text-strong); }
+.garden-queue-body small { flex: 1 1 100%; font-size: 10.5px; color: var(--muted); line-height: 1.4; }
+.garden-queue-cancel { flex: 0 0 auto; min-width: 34px; padding: 7px 9px; border: 1px solid rgba(255, 120, 120, .35); border-radius: 10px; background: transparent; color: #ff9c9c; font: inherit; font-size: 11.5px; font-weight: 800; cursor: pointer; }
+.garden-queue-cancel.is-confirm { background: rgba(255, 120, 120, .18); border-color: rgba(255, 120, 120, .7); color: #ffd0d0; }
+.garden-queue-note { margin: 6px 2px 0; font-size: 11px; color: var(--muted); line-height: 1.5; }
+
 /* 🧹 퀴디치 — 경기 방식 선택 · 함정 승부차기 · 스니치 추격전 */
 .acad-quid-choose-lead {
   border: 1px solid var(--line); border-radius: 13px; padding: 10px 12px; margin-bottom: 10px;
