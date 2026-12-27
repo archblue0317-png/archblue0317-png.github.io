@@ -3126,11 +3126,13 @@ html.ebook-open, html.ebook-open body { overflow: hidden; }
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
-  padding: 12px 14px 4px;
+  /* v1.12.3: iOS Safari에서 속마음 서랍(.pov-drawer)이 flex 높이에 찌그러져 하단 글자가 잘리던 문제 — 자식들의 flex-shrink 금지 + 하단 여백 */
+  padding: 12px 14px 14px;
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
+.pov-body > * { flex-shrink: 0; }
 .pov-target {
   display: flex;
   align-items: center;
@@ -5297,6 +5299,7 @@ html.custom-shortcut-open, html.custom-shortcut-open body { overflow: hidden; }
   border-radius: 14px;
   background: var(--surface-2);
   overflow: hidden;
+  flex-shrink: 0; /* v1.12.3: 스크롤 플렉스 컨테이너(.pov-body · 아카이브) 안에서 속마음 서랍이 줄어들어 글자가 잘리지 않게 */
 }
 .pov-drawer.tone-warm { border-left-color: var(--rel-warm); }
 .pov-drawer.tone-tense { border-left-color: var(--rel-tense); }

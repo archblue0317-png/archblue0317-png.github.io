@@ -10,7 +10,7 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 4;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.12.2';
+var APP_VERSION = '1.12.3';
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
@@ -25475,6 +25475,179 @@ function personaConditionCharmMod(cond) {
   return { delta: 0, reason: '컨디션: ' + label };
 }
 
+/* ---------------- v1.12.3: 📖 작중 기억·페르소나 설정 성취 스캔 (결정적 규칙 기반 · API 호출 없음) ----------------
+   memory.summary · memory.facts · memory.summaries·chronicles 와 scenario.persona(personality·background·description·note,
+   text 의 성격·배경 부분)에서 주인공이 작중 이미 이룬 능력·성취·평판 키워드를 읽고,
+   memory.entities 의 활성 인물 중 호감·신뢰 관계인 인물 수와 관계 깊이를 💚 친화에 반영한다.
+   '마법 실력이 아직 부족하다'·'친구가 없다'처럼 부정 문맥인 절은 건너뛰고, 능력치당 작중 기억 보정은 최대 +25 로 제한한다. */
+var PERSONA_STORY_MOD_CAP = 25;
+var PERSONA_STORY_NEG_RE = /(아니|않|못하|못한|못했|못한다|못해|없|별로|전혀|그다지|부족|미숙|서툴|어설|실패|떨어지|모자라|약하|형편없|최악|안\s*되|안\s*좋|틀리|평범|초라|빈약|저조)/;
+/* '기죽지 않는다'·'결투에서 지지 않았다'처럼 부정형이지만 뜻은 긍정인 표현 — 부정 판정 전에 가려 둔다 */
+var PERSONA_STORY_POS_NEG_RE = /(기죽지\s*않|주눅\s*들지\s*않|굴하지\s*않|물러서지\s*않|흔들리지\s*않|망설이지\s*않|포기하지\s*않|지지\s*않)/g;
+var PERSONA_STORY_RULES = [
+  /* 🪄 마력·실력 */
+  { stat: 'magic', label: '뛰어난 마법 실력', delta: 5, re: /(뛰어난|탁월한|출중한|비범한|압도적인|월등한|수준급의?)\s*(마법|주문|마력|실력|재능)|(마법|주문|마력|실력)\s*(이|은|가|도|까지)?\s*(뛰어나|탁월|출중|비범|압도|월등|수준급)/ },
+  { stat: 'magic', label: '마법 천재·재능', delta: 4, re: /마법\s*(천재|신동|달인|고수)|천재\s*(마법사|학생|소녀|소년)|타고난\s*(마법|재능)|(마법|주문)\s*재능|재능이\s*(뛰어|넘치|있)|천재/ },
+  { stat: 'magic', label: '수석', delta: 4, re: /수석/ },
+  { stat: 'magic', label: '주문 성공', delta: 3, re: /(주문|마법|시전|영창)[을를이가은는에\s]{0,4}(성공|해냈|이뤄냈|터뜨렸)|첫\s*시전|시전에\s*성공/ },
+  { stat: 'magic', label: '퀴디치 에이스·비행', delta: 4, re: /퀴디치\s*에이스|(그리핀도르|슬리데린|래번클로|후플푸프)\s*에이스|에이스로?\s*(활약|등극|선정|뽑)|비행\s*(실력|천재|에\s*능|을\s*잘)|빗자루[를\s]{0,3}(잘|능숙|자유로이|능란)|비행을\s*(잘|능숙|자유로이)/ },
+  { stat: 'magic', label: '스니치 포획', delta: 4, re: /스니치(를|를\s*)?(잡|포획|획득|챔)|스니치\s*포획|스니치를\s*(손에\s*넣|거머쥐)/ },
+  { stat: 'magic', label: '결투 승리', delta: 4, re: /(결투|시합|대결|경기)[^.!?\n]{0,10}(승리|이겼|이기|완승|압승|압도|지지\s*않)|결투\s*승|결투를?\s*승리/ },
+  { stat: 'magic', label: '상급 마법 숙달', delta: 4, re: /상급 마법(을|를|이|은|에)?\s*(익히|터득|숙달|마스터|해금|시전|사용|완성|성공)|상급 마법\s*숙달|어둠의 마법 방어술[^.!?\n]{0,14}(숙달|능통|능숙|뛰어|우수|만점|마스터|달인)/ },
+  { stat: 'magic', label: '위기 돌파', delta: 3, re: /(위기|난관|고비)[를을에서\s]{0,3}(돌파|극복|넘|이겨|탈출)|위기를 넘|구사일생|목숨을 구했|기적처럼\s*(살아|해결)/ },
+  /* 🧠 지혜 */
+  { stat: 'wisdom', label: '래번클로', delta: 3, re: /래번클로/ },
+  { stat: 'wisdom', label: '우등생', delta: 4, re: /우등생|모범생|장학생|수재/ },
+  { stat: 'wisdom', label: '수석', delta: 4, re: /수석/ },
+  { stat: 'wisdom', label: '총명·지식', delta: 3, re: /총명|영리|영민|똑똑|지혜|박식|박학|해박|지식이\s*(풍부|많)|지식인|지성파|명석/ },
+  { stat: 'wisdom', label: '책·도서관·연구', delta: 2, re: /책을\s*(즐겨|많이|꾸준히)\s*(읽|독)|독서|도서관[에서에\s]{0,4}(공부|연구|탐구|몰두|빠져|티를)|연구(에|를|중|활동)|논문|학술|탐구/ },
+  { stat: 'wisdom', label: '추리·통찰·전략', delta: 3, re: /추리|통찰|전략|지략|책략|임기응변|기지가\s*(빠르|넘치)/ },
+  { stat: 'wisdom', label: '시험·성적 우수', delta: 4, re: /시험[에서에을\s]{0,3}(우수|만점|최고|1등|최우수|뛰어|좋은|높은|O등급|우등)|성적[이은을\s]{0,3}(우수|뛰어|좋|높|만점|최고|O등급)|전\s*과목\s*(만점|우수|1등)|만점|최우수|우수한 성적|상위권|석차[^.!?\n]{0,4}\d+\s*위|학년\s*\d+\s*등/ },
+  /* 👑 카리스마 */
+  { stat: 'charisma', label: '당당함·기죽지 않음', delta: 4, re: /당당|당찬|기죽지\s*않|주눅\s*들지\s*않|굴하지\s*않|물러서지\s*않|흔들리지\s*않/ },
+  { stat: 'charisma', label: '리더십·반장·대표', delta: 4, re: /리더십|리더(로|의|가|다운)|반장|대표(로|를|다운|자|에\s*선임|가\s*되)|회장|단장|팀장|주장(으로|을|다운)|두목/ },
+  { stat: 'charisma', label: '대담한 활약', delta: 3, re: /대담|과감|활약|두각|주목\s*받|이목을\s*끌|존재감을\s*(드러|보|떨)|눈도\s*깜짝/ },
+  { stat: 'charisma', label: '명성·소문', delta: 3, re: /명성|소문난|소문이\s*(났|나|자자|퍼)|입소문|유명세|유명해|유명한|이름을\s*(떨|날)|평판이\s*(좋|높)/ },
+  { stat: 'charisma', label: '카리스마·위엄·존경', delta: 4, re: /카리스마|위엄|존경(을|도|을\s*한)?\s*(받|하)|존경받|신망|영향력|따르는\s*(학생|사람|이)가?\s*많/ },
+  { stat: 'charisma', label: '스니치·결투 활약', delta: 3, re: /스니치(를)?\s*(잡|포획|획득|챔)|(결투|시합|대결|경기)[^.!?\n]{0,10}(승리|이겼|이기|완승|압승|지지\s*않)/ },
+  /* 💚 친화 (기억 속 우정·동맹·인기·배려 키워드 — 인물 카드 관계와 합산) */
+  { stat: 'affinity', label: '우정·동맹', delta: 3, re: /우정|동맹|동료애|의형제|의자매|둘도\s*없는\s*친구|친구가\s*(많|생겼|늘)|사이가\s*(돈독|각별|깊)|절친|단짝/ },
+  { stat: 'affinity', label: '신뢰·호감·배려', delta: 3, re: /신뢰(를|가|도)?\s*(얻|쌓|받|형성|보내)|호감을\s*(얻|사|쌓|받)|우호적|마음을\s*(열|연)|마음이\s*통|사람들에게\s*(사랑|호감|신뢰)받|인망|따르는\s*(사람|학생|이)|배려(를|심|심이)?\s*(넘|많|베풀|보여)|사람들을\s*(챙기|아끼|배려)/ },
+  { stat: 'affinity', label: '인기', delta: 3, re: /인기(가|를|도|인이)?\s*(많|얻|끌|높|최고|1위)|인기인|인기가\s*많|많은\s*이에게\s*사랑받|모두에게\s*사랑받/ },
+  /* ✨ 매력 (외모 자체가 아닌 작중 평판·매력 반응 위주 — 외모 묘사 보정 personaAppearanceCharmMods 와 겹치지 않게) */
+  { stat: 'charm', label: '시선을 끄는 인상', delta: 3, re: /시선을\s*(끌|모으|사로잡)|눈길을\s*(끌|모으)|돌아보게\s*(하|만)|눈에\s*띄는\s*(미인|존재|인상|아름)|눈부시게\s*(아름|빛)/ },
+  { stat: 'charm', label: '인기·선망·동경', delta: 4, re: /선망|동경(의\s*대상|을\s*받|해)|팬(이|층|들)|인기(가|를|도|인이)?\s*(많|얻|끌|높|최고|1위)|인기인|사람들에게\s*(사랑|호감|주목)받|모두의\s*(부러움|관심)/ },
+  { stat: 'charm', label: '매력 반응·평판', delta: 3, re: /매력(적|이\s*넘|을\s*발휘|에\s*(빠|취)|을\s*느끼|이\s*있다는)|매혹|아름답다는\s*(평|소문)|미모로\s*(유명|소문)|미인으로\s*(소문|유명)|귀엽다는\s*(말|소문)|탄성|감탄(을|이)|매료/ },
+  { stat: 'charm', label: '호감·첫인상', delta: 2, re: /호감(을|이)\s*(사|얻|받|많)|첫인상이\s*(좋|훌륭|인상적)|분위기를\s*(끌|주도)/ }
+];
+
+function personaStoryClauses(text) {
+  var s = String(text == null ? '' : text).replace(/\r\n?/g, '\n');
+  if (!s.trim()) return [];
+  return s.split(/[.!?,;\n。！？·]+|지만|이며|하며|이고|하고|해서|으니|니까|는데|면서|거나|그러나|하지만|그런데|반면에?/).map(function (x) { return String(x || '').trim(); }).filter(function (x) { return !!x; });
+}
+
+/* memory.summary · memory.facts · memory.summaries·chronicles → 기억 텍스트 */
+function personaStoryMemoryText(memory) {
+  var mem = memory || {};
+  var bits = [];
+  function push(v) {
+    if (v == null) return;
+    if (Array.isArray(v)) { v.forEach(push); return; }
+    if (typeof v === 'object') {
+      if (v.content != null) push(v.content);
+      if (v.text != null) push(v.text);
+      if (v.fact != null) push(v.fact);
+      if (v.detail != null) push(v.detail);
+      if (v.summary != null) push(v.summary);
+      return;
+    }
+    var s = String(v).trim();
+    if (s) bits.push(s);
+  }
+  push(mem.summary);
+  push(mem.facts);
+  push(mem.summaries);
+  push(mem.chronicles);
+  return bits.join('\n');
+}
+
+/* scenario.persona 의 personality·background·description·note + persona.text 의 성격·배경 문장(외모 문장 제외) */
+function personaStoryPersonaText(scenario) {
+  var sc = scenario || {};
+  var p = sc.persona || {};
+  var bits = [];
+  if (p.personality) bits.push(String(p.personality));
+  if (p.background) bits.push(String(p.background));
+  if (p.description) bits.push(String(p.description));
+  if (p.note) bits.push(String(p.note));
+  var text = String(p.text || '');
+  if (text) {
+    try {
+      var parts = personaProfileTextParts(text);
+      if (parts && parts.personality) bits.push(parts.personality);
+    } catch (e) {}
+  }
+  return bits.join('\n');
+}
+
+/* memory.entities 중 활성 인물의 호감·신뢰 관계 → { warm, deep, names } */
+function personaStoryAffinityEntities(scenario, memory) {
+  var mem = memory || {};
+  var sc = scenario || {};
+  var ents = Array.isArray(mem.entities) ? mem.entities : [];
+  var pname = '';
+  try { pname = String((typeof scenarioPersonaNameOf === 'function' ? scenarioPersonaNameOf(sc) : ((sc.persona && sc.persona.name) || '')) || '').trim(); } catch (e) { pname = ''; }
+  var deepRe = /(연인|애인|사랑|반함|각별|절친|단짝|가장\s*친한|가장\s*가까운|깊은\s*(신뢰|애정|유대|관계)|서로(를)?\s*(아끼|믿|의지)|첫사랑|연애|고백|약속|운명)/;
+  var warm = 0, deep = 0, names = [];
+  ents.forEach(function (e) {
+    if (!e || typeof e !== 'object') return;
+    if (e.active === 0) return;
+    var nm = String(e.name || '').trim();
+    if (!nm) return;
+    if (pname && nm === pname) return;
+    var tone = null;
+    try { tone = relationshipTone(e); } catch (eT) { tone = null; }
+    if (!tone || tone.key !== 'warm') return;
+    warm++;
+    if (names.length < 3) names.push(nm);
+    var allText = [String(e.relationship || ''), String(e.attitude || ''), String(e.traits || ''), Array.isArray(e.facts) ? e.facts.join(' ') : String(e.facts || '')].join(' ');
+    if (deepRe.test(allText)) deep++;
+  });
+  return { warm: warm, deep: deep, names: names };
+}
+
+/* personaStoryMemoryMods(scenario, memory) → [{ stat, delta, reason: '작중 기억: ...' }]
+   memory 가 비어 있으면 [] 를 돌려 기존 기본값이 그대로 유지된다. */
+function personaStoryMemoryMods(scenario, memory) {
+  var sc = scenario || {};
+  var mem = memory || {};
+  var memText = personaStoryMemoryText(mem);
+  var personaText = personaStoryPersonaText(sc);
+  var clauses = personaStoryClauses([memText, personaText].filter(Boolean).join('\n'));
+  var totals = {}, labels = {};
+  PERSONA_STAT_DEFS.forEach(function (d) { totals[d.key] = 0; labels[d.key] = []; });
+
+  /* 💚 친화 — 활성 인물의 호감·신뢰 관계(인물 수 + 관계 깊이) */
+  var ent = personaStoryAffinityEntities(sc, mem);
+  if (ent.warm > 0) {
+    totals.affinity += Math.min(12, ent.warm * 2);
+    labels.affinity.push('호감 인물 ' + ent.warm + '명' + (ent.names.length ? '(' + ent.names.join(', ') + ')' : ''));
+    if (ent.deep > 0) {
+      totals.affinity += Math.min(6, ent.deep * 2);
+      labels.affinity.push('각별한 관계 ' + ent.deep + '명');
+    }
+  }
+
+  /* 키워드 규칙 — 절 단위로 부정 문맥을 걸러 같은 규칙은 한 번만 합산 */
+  PERSONA_STORY_RULES.forEach(function (rule) {
+    if (!totals.hasOwnProperty(rule.stat)) return;
+    for (var c = 0; c < clauses.length; c++) {
+      var cl = clauses[c];
+      if (!cl) continue;
+      var probe = cl.replace(PERSONA_STORY_POS_NEG_RE, ' ');
+      if (PERSONA_STORY_NEG_RE.test(probe)) continue;
+      if (rule.re.test(cl)) {
+        totals[rule.stat] += rule.delta;
+        labels[rule.stat].push(rule.label);
+        break;
+      }
+    }
+  });
+
+  var mods = [];
+  PERSONA_STAT_DEFS.forEach(function (d) {
+    var total = totals[d.key];
+    if (total <= 0) return;
+    var capped = Math.min(PERSONA_STORY_MOD_CAP, total);
+    var ls = labels[d.key] || [];
+    var shown = ls.slice(0, 4).join('·');
+    if (ls.length > 4) shown += ' 외 ' + (ls.length - 4) + '개';
+    mods.push({ stat: d.key, delta: capped, reason: '작중 기억: ' + shown });
+  });
+  return mods;
+}
+
 /* 내 방 소품 이름·메모 → 주인공 능력치 효과 배지 (향수/거울/장신구/의상 +매력 5 · 책/깃펜 +지혜 3 등) */
 function roomItemStatEffect(item) {
   if (!item) return null;
@@ -25627,6 +25800,11 @@ function computePersonaStats(scenario, memory, messages) {
     add('charm', Math.min(4, giftsSent), '생일 선물 ' + giftsSent + '번');
   }
 
+  /* 7) v1.12.3 📖 작중 기억·페르소나 설정 성취 → 5종 능력치
+     (memory.summary·facts·summaries·entities + scenario.persona 성격·배경 · memory 가 비어 있으면 변동 없음 · 능력치당 +25 상한) */
+  var storyMods = personaStoryMemoryMods(sc, mem);
+  storyMods.forEach(function (m) { add(m.stat, m.delta, m.reason); });
+
   var stats = {}, order = [], sum = 0;
   PERSONA_STAT_DEFS.forEach(function (d) {
     var a = acc[d.key];
@@ -25695,7 +25873,7 @@ function personaStatsHtml() {
   var cs = computePersonaStats(state.scenario, state.memory, state.messages);
   var html = '<div class="pp-stats" id="personaStatsBox">';
   cs.order.forEach(function (k) { html += personaStatRowHtml(cs.stats[k]); });
-  html += '</div><p class="pp-stats-note">외모 묘사·차림새·컨디션·소품·성취에 따라 실시간으로 오르내려요. 이 수치는 본편에서 주변 인물이 주인공을 대하는 시선에 객관적으로 반영돼요.</p>';
+  html += '</div><p class="pp-stats-note">외모 묘사·차림새·컨디션·소품·성취와 작중 기억에 따라 실시간으로 오르내려요. 이 수치는 본편에서 주변 인물이 주인공을 대하는 시선에 객관적으로 반영돼요.</p>';
   return html;
 }
 
@@ -27359,6 +27537,13 @@ if (typeof globalThis !== 'undefined') {
     personaStatLevelLabel: personaStatLevelLabel,
     personaAppearanceText: personaAppearanceText,
     personaAppearanceCharmMods: personaAppearanceCharmMods,
+    PERSONA_STORY_MOD_CAP: PERSONA_STORY_MOD_CAP,
+    PERSONA_STORY_RULES: PERSONA_STORY_RULES,
+    personaStoryClauses: personaStoryClauses,
+    personaStoryMemoryText: personaStoryMemoryText,
+    personaStoryPersonaText: personaStoryPersonaText,
+    personaStoryAffinityEntities: personaStoryAffinityEntities,
+    personaStoryMemoryMods: personaStoryMemoryMods,
     personaOutfitCharmMod: personaOutfitCharmMod,
     personaConditionCharmMod: personaConditionCharmMod,
     roomItemStatEffect: roomItemStatEffect,
