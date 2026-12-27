@@ -5792,7 +5792,7 @@ html.academy-open, html.academy-open body { overflow: hidden; }
 .academy-head h2 { margin: 0; font-size: 16px; font-weight: 700; color: var(--text-strong); letter-spacing: -0.01em; white-space: nowrap; }
 .academy-head-badge { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .academy-tabs {
-  flex: 0 0 auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px;
+  flex: 0 0 auto; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px;
   padding: 8px 10px; border-bottom: 1px solid var(--line-soft); background: var(--bg-soft);
 }
 .academy-tab {
@@ -5962,7 +5962,7 @@ html.academy-open, html.academy-open body { overflow: hidden; }
 @media (max-width: 420px) {
   #academyModal { padding: 8px; }
   #academySheet { max-height: calc(100dvh - 16px); border-radius: 14px; }
-  .academy-tab { font-size: 10.5px; padding: 8px 2px; }
+  .academy-tab { font-size: 9.5px; padding: 8px 1px; }
   .academy-body { padding: 10px 10px calc(env(safe-area-inset-bottom, 0px) + 16px); }
   .acad-ing-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
   .acad-ing-btn { padding: 8px 2px; }
@@ -6804,4 +6804,189 @@ html.garden-open, html.garden-open body { overflow: hidden; }
   .acad-quid-goal-cell { height: 64px; font-size: 24px; }
   .acad-quid-scoreboard { font-size: 11px; gap: 6px; }
   .acad-quid-scoreboard .qs-score { font-size: 16px; }
+}
+
+/* ============================================================
+   v1.12.1 — ✨ 상급 마법 3종 실전 연결 (본편 시전 · 패시브 · 1대1 마법 결투 · 부상 연계)
+   + 🧪 작중 시간 숙성 마법약 가마솥
+   ============================================================ */
+/* 🛡️ 퀴디치 프로테고 자동 방어 표시 */
+.acad-quid-shield {
+  margin: 0 0 8px; padding: 6px 9px; border-radius: 10px; font-size: 11px; font-weight: 700;
+  border: 1px dashed rgba(143, 180, 255, .55); background: rgba(143, 180, 255, .12); color: var(--text-strong);
+}
+.acad-quid-shield.used { opacity: .72; border-style: solid; border-color: var(--line); background: var(--bg-soft); font-weight: 500; color: var(--muted); }
+.aqr-shield { margin-top: 6px; font-size: 11px; font-weight: 800; color: #9fc0ff; }
+.acad-spell-bonus-note { margin: 4px 0 8px; font-size: 11.5px; font-weight: 800; color: #ffd76a; }
+
+/* ✨ 상급 마법 숙련도 탭 — 패시브 배지 · 본편 시전 버튼 */
+.acad-spell-passives { display: flex; flex-wrap: wrap; gap: 5px; margin: 7px 0 0; }
+.acad-passive {
+  display: inline-flex; align-items: center; padding: 3px 7px; border-radius: 999px;
+  font-size: 10px; font-weight: 700; background: var(--accent-soft); color: var(--text-strong); white-space: nowrap;
+}
+.acad-passive.muted { background: var(--pill); color: var(--muted); }
+.acad-spell-actions { margin-top: 8px; display: flex; gap: 6px; }
+.acad-cast-spell-btn { flex: 1 1 auto; padding: 9px 12px; font-size: 12.5px; font-weight: 800; }
+
+/* ⚡ 1대1 마법 결투 */
+.acad-duel-box {
+  border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; margin-bottom: 12px;
+  background: linear-gradient(135deg, rgba(143, 180, 255, .12), var(--surface));
+}
+.adx-head { display: flex; align-items: center; gap: 8px; }
+.adx-emoji { font-size: 22px; flex: 0 0 auto; }
+.adx-title { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.adx-title b { font-size: 13.5px; color: var(--text-strong); }
+.adx-title small { font-size: 10.5px; color: var(--muted); line-height: 1.4; }
+.adx-meta { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; font-size: 11px; color: var(--muted); }
+.adx-meta b { color: var(--text-strong); }
+.adx-locked { margin: 4px 0 0; font-size: 11px; color: var(--muted); }
+.acad-duel-start-btn { width: 100%; padding: 10px 12px; font-size: 13px; font-weight: 800; }
+
+.acad-duel-meta { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 10px; font-size: 11.5px; color: var(--muted); }
+.acad-duel-meta b { color: var(--text-strong); }
+.acad-duel-auto-btn { width: 100%; padding: 11px 12px; font-size: 13px; font-weight: 800; margin-bottom: 9px; }
+.acad-duel-opp-grid { display: flex; flex-direction: column; gap: 6px; }
+.acad-duel-opp-card {
+  display: flex; align-items: center; gap: 9px; width: 100%; text-align: left; padding: 9px 10px;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--text); font-family: inherit; cursor: pointer;
+}
+.acad-duel-opp-card:active { transform: scale(0.99); background: var(--accent-soft); }
+.ado-emoji { font-size: 24px; flex: 0 0 auto; }
+.ado-body { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.ado-body b { font-size: 13px; color: var(--text-strong); }
+.ado-body small { font-size: 10.5px; color: var(--muted); line-height: 1.35; }
+.ado-go { flex: 0 0 auto; font-size: 10.5px; font-weight: 800; padding: 4px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+
+.acad-duel-arena { border: 1px solid var(--line); border-radius: 13px; padding: 9px 10px; background: var(--surface); }
+.adu-side { display: flex; align-items: center; gap: 7px; margin-top: 4px; }
+.adu-side:first-child { margin-top: 0; }
+.adu-emoji { font-size: 20px; }
+.adu-info { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.adu-info b { font-size: 12.5px; color: var(--text-strong); }
+.adu-info small { font-size: 10px; color: var(--muted); }
+.adu-hp { font-size: 12px; font-weight: 800; color: var(--text-strong); }
+.adu-hpbar { height: 8px; border-radius: 999px; background: var(--bg-soft); border: 1px solid var(--line-soft); overflow: hidden; margin: 3px 0 4px; }
+.adu-hpbar i { display: block; height: 100%; border-radius: 999px; transition: width .25s ease; }
+.adu-hpbar.opp i { background: linear-gradient(90deg, #e0654f, #ff9f7a); }
+.adu-hpbar.me i { background: linear-gradient(90deg, var(--accent), #7fd3a0); }
+.acad-duel-oppmove { margin: 8px 0 6px; font-size: 12px; color: var(--text); }
+.acad-duel-oppmove b { color: var(--text-strong); }
+.acad-duel-oppmove small { color: var(--muted); font-size: 10.5px; }
+.acad-duel-hand { display: flex; flex-direction: column; gap: 6px; }
+.acad-duel-card {
+  display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; padding: 9px 10px;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--text); font-family: inherit; cursor: pointer;
+}
+.acad-duel-card.adv { border-color: rgba(255, 215, 106, .45); background: linear-gradient(135deg, rgba(255, 215, 106, .08), var(--surface)); }
+.acad-duel-card:active { transform: scale(0.99); }
+.adc-emoji { font-size: 20px; flex: 0 0 auto; }
+.adc-body { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.adc-body b { font-size: 12.5px; color: var(--text-strong); }
+.adc-body small { font-size: 10.5px; color: var(--muted); }
+.adc-type { flex: 0 0 auto; font-size: 10px; font-weight: 800; padding: 3px 7px; border-radius: 999px; white-space: nowrap; }
+.adc-type.type-attack { background: rgba(224, 101, 79, .16); color: #ff9f7a; }
+.adc-type.type-defend { background: rgba(143, 180, 255, .16); color: #9fc0ff; }
+.adc-type.type-distract { background: rgba(127, 211, 160, .16); color: #7fd3a0; }
+.acad-duel-last { margin: 8px 0 4px; font-size: 11.5px; color: var(--text); line-height: 1.45; }
+.acad-duel-logs { display: flex; flex-direction: column; gap: 3px; margin-top: 6px; }
+.adu-log-row { font-size: 10.5px; color: var(--muted); line-height: 1.4; padding: 4px 6px; border-radius: 7px; background: var(--bg-soft); }
+
+.acad-duel-result-top { font-size: 19px; font-weight: 900; }
+.acad-duel-result-top.win { color: #ffd76a; }
+.acad-duel-result-top.lose { color: #ff8a8a; }
+.acad-duel-result-opp { margin-top: 3px; font-size: 13px; color: var(--text); }
+.acad-duel-result-opp small { color: var(--muted); font-size: 11px; }
+.acad-duel-result-hp { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 8px 0; font-size: 11.5px; color: var(--muted); }
+.acad-duel-result-hp b { color: var(--text-strong); }
+.acad-duel-injury { margin: 8px 0 5px; padding: 8px 10px; border-radius: 11px; display: flex; flex-direction: column; gap: 2px; text-align: left; border: 1px solid var(--line); background: var(--bg-soft); }
+.acad-duel-injury b { font-size: 12.5px; color: var(--text-strong); }
+.acad-duel-injury small { font-size: 11px; color: var(--muted); line-height: 1.4; }
+.acad-duel-injury.injury-injured { border-color: rgba(255, 138, 138, .55); background: rgba(255, 138, 138, .10); }
+.acad-duel-injury.injury-tired { border-color: rgba(255, 215, 106, .45); background: rgba(255, 215, 106, .08); }
+.acad-duel-oppstate { font-size: 11.5px; color: var(--muted); margin: 3px 0; }
+.acad-duel-housepts { font-size: 12px; font-weight: 800; color: #7fd3a0; margin: 4px 0; }
+.acad-duel-record-line { margin: 6px 0; font-size: 12px; color: var(--text); }
+.acad-duel-record-line b { color: var(--text-strong); }
+.acad-duel-story-note { margin: 6px 0 2px; font-size: 11px; color: var(--muted); line-height: 1.45; }
+.acad-duel-record {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; padding: 8px 10px;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--surface); font-size: 12px; color: var(--text);
+}
+.acad-duel-record .adrec-label { font-weight: 700; color: var(--muted); }
+.acad-duel-record .adrec-score { font-size: 14px; font-weight: 900; color: var(--text-strong); }
+.acad-duel-record small { font-size: 10.5px; color: var(--muted); }
+.room-academy-banner.is-cauldron-ready {
+  border-color: rgba(127, 211, 160, .65); background: linear-gradient(135deg, rgba(127, 211, 160, .16), var(--surface));
+  box-shadow: 0 0 0 1px rgba(127, 211, 160, .35) inset;
+}
+.room-academy-banner.is-cauldron-over {
+  border-color: rgba(255, 138, 138, .55); background: linear-gradient(135deg, rgba(255, 138, 138, .12), var(--surface));
+}
+
+/* 🧪 마법약 가마솥 */
+.cauldron-brew-card { border: 1px solid var(--line); border-radius: 14px; padding: 11px 12px; background: var(--surface); margin-bottom: 4px; }
+.cauldron-brew-card.status-ready { border-color: rgba(127, 211, 160, .65); background: linear-gradient(135deg, rgba(127, 211, 160, .14), var(--surface)); }
+.cauldron-brew-card.status-over { border-color: rgba(255, 138, 138, .55); background: linear-gradient(135deg, rgba(255, 138, 138, .10), var(--surface)); }
+.cbc-head { display: flex; align-items: center; gap: 9px; }
+.cbc-emoji { font-size: 26px; flex: 0 0 auto; }
+.cbc-title { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.cbc-title b { font-size: 14px; color: var(--text-strong); }
+.cbc-title small { font-size: 10.5px; color: var(--muted); }
+.cbc-status-chip { flex: 0 0 auto; font-size: 10.5px; font-weight: 800; padding: 3px 8px; border-radius: 999px; background: var(--pill); color: var(--text-strong); white-space: nowrap; }
+.cauldron-brew-card.status-ready .cbc-status-chip { background: rgba(127, 211, 160, .2); color: #7fd3a0; }
+.cauldron-brew-card.status-over .cbc-status-chip { background: rgba(255, 138, 138, .2); color: #ff8a8a; }
+.cbc-recipe { margin-top: 7px; display: flex; flex-direction: column; gap: 4px; }
+.cbc-recipe > div { display: flex; flex-wrap: wrap; gap: 5px; }
+.cbc-recipe small { font-size: 11px; color: var(--muted); }
+.cauldron-ing-chip { font-size: 11px; padding: 3px 7px; border-radius: 999px; background: var(--accent-soft); color: var(--text-strong); white-space: nowrap; }
+.cauldron-mature-bar { height: 8px; border-radius: 999px; background: var(--bg-soft); border: 1px solid var(--line-soft); overflow: hidden; margin: 9px 0 6px; }
+.cauldron-mature-bar i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #7fd3a0, #ffd76a); transition: width .3s ease; }
+.cauldron-status-text { margin: 7px 0 4px; font-size: 12px; color: var(--text); line-height: 1.5; }
+.cauldron-status-text.ready { color: #7fd3a0; font-weight: 800; }
+.cauldron-status-text.over { color: #ff8a8a; font-weight: 800; }
+.cauldron-harvest-btn { width: 100%; margin-top: 7px; padding: 11px 12px; font-size: 13.5px; font-weight: 800; }
+.cauldron-form { border: 1px solid var(--line); border-radius: 14px; padding: 11px 12px; background: var(--surface); }
+.cauldron-slots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-bottom: 9px; }
+.cauldron-slot { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-height: 54px; padding: 5px 3px; border: 1.5px dashed var(--line); border-radius: 12px; background: var(--bg-soft); color: var(--muted); }
+.cauldron-slot b { font-size: 19px; }
+.cauldron-slot small { font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.cauldron-slot.filled { border-style: solid; border-color: var(--accent); background: var(--accent-soft); color: var(--text-strong); }
+.cauldron-ing-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-bottom: 9px; }
+.cauldron-ing-btn { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 9px 3px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--text); font-family: inherit; cursor: pointer; }
+.cauldron-ing-btn span { font-size: 21px; }
+.cauldron-ing-btn small { font-size: 9.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.cauldron-ing-btn.active { border-color: var(--accent); background: var(--accent-soft); }
+.cauldron-ing-btn:active { transform: scale(0.97); }
+.cauldron-choice-row { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; margin-bottom: 7px; }
+.ccr-label { font-size: 11px; font-weight: 800; color: var(--muted); margin-right: 2px; white-space: nowrap; }
+.cauldron-choice-btn { padding: 6px 9px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--text); font-family: inherit; font-size: 11px; font-weight: 700; cursor: pointer; }
+.cauldron-choice-btn.active { border-color: var(--accent); background: var(--accent-soft); color: var(--text-strong); }
+.cauldron-start-btn { width: 100%; margin-top: 4px; padding: 12px; font-size: 14px; font-weight: 800; }
+.cauldron-recipe-book { margin-top: 12px; border: 1px solid var(--line-soft); border-radius: 12px; background: var(--surface); padding: 8px 10px; }
+.cauldron-recipe-book summary { font-size: 12px; font-weight: 800; color: var(--text); cursor: pointer; }
+.crb-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.cauldron-recipe-row { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; padding: 6px 7px; border-radius: 9px; background: var(--bg-soft); }
+.cauldron-recipe-row b { font-size: 12px; color: var(--text-strong); }
+.cauldron-recipe-row small { font-size: 10.5px; color: var(--muted); line-height: 1.4; width: 100%; }
+.crb-rarity { font-size: 9.5px; font-weight: 800; padding: 2px 6px; border-radius: 999px; background: var(--pill); color: var(--muted); }
+.crb-rarity.r-전설 { background: rgba(255, 215, 106, .18); color: #ffd76a; }
+.crb-rarity.r-희귀 { background: rgba(143, 180, 255, .18); color: #9fc0ff; }
+.cauldron-history-list { display: flex; flex-direction: column; gap: 5px; }
+.cauldron-history-row { display: flex; align-items: center; gap: 7px; padding: 7px 9px; border: 1px solid var(--line-soft); border-radius: 11px; background: var(--surface); }
+.cauldron-history-row.status-ready { border-color: rgba(127, 211, 160, .4); }
+.cauldron-history-row.status-over { border-color: rgba(255, 138, 138, .35); }
+.chr-emoji { font-size: 19px; flex: 0 0 auto; }
+.chr-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.chr-main b { font-size: 12.5px; color: var(--text-strong); }
+.chr-main small { font-size: 10px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cauldron-empty { margin: 2px 0 10px; font-size: 11.5px; color: var(--muted); }
+
+@media (max-width: 420px) {
+  .acad-duel-card, .acad-duel-opp-card { padding: 8px 8px; }
+  .cauldron-ing-grid { gap: 5px; }
+  .cauldron-ing-btn { padding: 8px 2px; }
+  .cauldron-ing-btn span { font-size: 19px; }
+  .cauldron-choice-btn { padding: 6px 7px; font-size: 10.5px; }
 }

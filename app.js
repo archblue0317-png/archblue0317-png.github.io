@@ -10,7 +10,7 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 4;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.12.0';
+var APP_VERSION = '1.12.1';
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
@@ -5400,6 +5400,12 @@ async function runStream(targetMsg, mode, turn, opts) {
       maybeAutoSummarize();
       /* v1.11.0: 🎓 턴 종료 — 마감 경과 자동 T 처리 · 본문 시험/퀴디치 일정 감지 · 비주기적 과제 출제 */
       try { academyProcessTurn(acc, turn); } catch (eAcad) {}
+      /* v1.12.1: 🧪 턴 종료 — 가마솥 숙성 완료/과숙성 알림 */
+      try {
+        var cTurn = cauldronProcessTurn(state.scenario, turn);
+        if (cTurn && cTurn.readyNow) showToast('🧪 ' + cTurn.potionName + ' 숙성 완료! 지금 병에 담으세요!', 'ok', 3600);
+        else if (cTurn && cTurn.overNow) showToast('💨 ' + cTurn.potionName + ' — 숙성 시간이 지나 변질되기 시작했어요! 어서 병에 담으세요!', '', 3600);
+      } catch (eCauldronTurn) {}
       /* v1.12.0: 🪴 턴 종료 — 화원 화분 자연 성장(+5%/턴) · 만개 도달 시 토스트 */
       try {
         var gTurn = gardenProcessTurn(state.scenario, turn);
@@ -13611,6 +13617,9 @@ function eventBadgeText(tag) {
   if (!tag) return '';
   /* v1.12.0: 🪴 화원 만개 이벤트 배지 */
   if (tag.garden) return '🌸 화원 이벤트 · ' + (tag.emoji || '🌸') + ' ' + (tag.genre || tag.label || '만개');
+  /* v1.12.1: ✨ 상급 마법 본편 시전 · ⚡ 마법 결투 직후 배지 */
+  if (tag.spellCast) return '✨ 상급 마법 시전 · ' + (tag.emoji || '✨') + ' ' + (tag.spellName || tag.label || '상급 마법') + ' (' + (tag.levelLabel || ('Lv.' + (tag.level || 1))) + ')';
+  if (tag.duelStory) return '⚡ 결투 직후 · ' + (tag.opponent || '상대') + ' ' + (tag.won ? '승리' : '패배') + (tag.injury ? (' · ' + tag.injury) : '');
   /* v1.9.3: 내 상황 단축키는 '⚡ 단독면담'처럼 깔끔한 배지로 · v1.9.4: 📖 본편에 반영은 '📖 꿈' */
   if (tag.shortcut) return (tag.persist ? '📖 ' : '⚡ ') + (tag.label || '상황');
   return '⚡ 돌발 이벤트 · ' + (tag.emoji || '⚡') + ' ' + (tag.label || '돌발');
@@ -13619,6 +13628,9 @@ function eventBadgeText(tag) {
 /* buildContext가 이번 요청의 마지막에 주입하는 돌발 이벤트 디렉션 */
 function buildEventDirective(tag) {
   if (!tag) return '';
+  /* v1.12.1: ✨ 상급 마법 본편 시전 · ⚡ 마법 결투 직후 장면 — 일회성 system 지시 */
+  if (tag.spellCast) return academyBuildSpellCastDirective(tag);
+  if (tag.duelStory) return academyBuildDuelStoryDirective(tag);
   /* v1.12.0: 🪴 화원 만개 이벤트 — 기록에서 이벤트를 찾아 전용 장면 디렉션을 만든다 */
   if (tag.garden) {
     var gEv = null;
@@ -17320,12 +17332,29 @@ function inferRoomOutfit(scenario, scene) {
   return '외출복';
 }
 
+/* v1.12.1: ⚡ 최근 결투 부상 → 내 방 컨디션(피곤함/부상) 자동 반영 (수동 지정이 없을 때만) */
+function academyRecentDuelCondition(scenario, turnOverride) {
+  var sc = scenario || (typeof state !== 'undefined' && state ? state.scenario : null) || {};
+  var acad = sc && sc.academy;
+  var rec = acad && acad.duelRecord;
+  var ld = rec && rec.lastDuel;
+  if (!ld || !ld.injuryKey || ld.injuryKey === 'none') return null;
+  var t = (turnOverride != null) ? (parseInt(turnOverride, 10) || 0) : (typeof maxTurn === 'function' ? maxTurn() : 0);
+  var ft = parseInt(ld.finishedTurn, 10) || 0;
+  if (ld.storyLinked && (t - ft) > 2) return null; /* 본편에 반영되고 2턴이 지나면 자연 회복 */
+  if (ld.injuryKey === 'injured') return { key: 'injured', label: '부상', icon: '🩹', auto: true, fromDuel: true };
+  return { key: 'tired', label: '피곤함', icon: '😪', auto: true, fromDuel: true };
+}
+
 function resolveRoomCondition(scenario) {
   var rs = roomStateOf(scenario);
   if (rs.conditionManual && rs.condition) {
     var c = roomConditionByLabel(rs.condition);
     return { key: c ? c.key : 'custom', label: rs.condition, icon: c ? c.icon : '💫', auto: false };
   }
+  /* v1.12.1: ⚡ 결투로 다쳤거나 마력이 소진됐으면 내 방 컨디션에 부상/피곤함을 반영 */
+  var duelCond = academyRecentDuelCondition(scenario);
+  if (duelCond) return duelCond;
   var auto = inferRoomCondition();
   return { key: auto.key, label: auto.label, icon: auto.icon, auto: true };
 }
@@ -18112,6 +18141,8 @@ async function onRoomClick(e) {
   var act = btn.getAttribute('data-room-act');
   if (act === 'frame') { closeRoomModal(); openArchive('album'); return; }
   if (act === 'academy') { closeRoomModal(); openAcademyModal(); return; }
+  /* v1.12.1: 🧪 가마솥 숙성 완료 배너 → 가마솥 탭으로 바로 열기 */
+  if (act === 'academy-cauldron') { closeRoomModal(); state.academyTab = 'cauldron'; state.academyGame = null; openAcademyModal(); return; }
   /* v1.12.0: 🪴 나만의 화원 */
   if (act === 'garden') { closeRoomModal(); openGardenModal(); return; }
   if (act === 'diary') { closeRoomModal(); openArchive('retro'); return; }
@@ -20314,6 +20345,86 @@ var ACADEMY_SPELLS = [
 ];
 var ACADEMY_SPELL_LEVELS = ['', 'Lv.1 초급', 'Lv.2 숙련', 'Lv.3 상급', 'Lv.4 마스터'];
 
+/* ============================================================
+   v1.12.1 — ✨ 상급 마법 3종 실전 연결 (본편 시전 · 패시브 보너스 · 1대1 마법 결투)
+   ============================================================ */
+/* 시험 숙련도 가산점: Lv.1 +1 · Lv.2 +2 · Lv.3 +3 · Lv.4 +4 */
+var ACADEMY_SPELL_EXAM_BONUS = [0, 1, 2, 3, 4];
+/* ⚡ 1대1 마법 결투 — 3라운드 · 체력 100 · 승리 시 기숙사 승점 +10 */
+var ACADEMY_DUEL_ROUNDS = 3;
+var ACADEMY_DUEL_BASE_HP = 100;
+var ACADEMY_DUEL_HOUSE_POINTS = 10;
+var ACADEMY_DUEL_TYPES = ['attack', 'defend', 'distract'];
+var ACADEMY_DUEL_TYPE_LABELS = { attack: '공격', defend: '방어', distract: '교란' };
+var ACADEMY_DUEL_TYPE_EMOJI = { attack: '⚔️', defend: '🛡️', distract: '🌀' };
+/* 상성: 공격 > 교란 > 방어 > 공격 */
+var ACADEMY_DUEL_ADVANTAGE = { attack: 'distract', distract: 'defend', defend: 'attack' };
+var ACADEMY_DUEL_SPELL_TYPES = {
+  lumos_maxima: { type: 'distract', power: 18 },
+  accio: { type: 'distract', power: 20 },
+  protego: { type: 'defend', power: 20 },
+  stupefy: { type: 'attack', power: 22 },
+  expecto_patronum: { type: 'attack', power: 24 }
+};
+var ACADEMY_DUEL_BASIC_CARDS = [
+  { id: 'basic_attack', spellId: '', name: '익스펠리아르무스', incant: 'Expelliarmus', emoji: '⚡', type: 'attack', power: 14, level: 0, advanced: false },
+  { id: 'basic_defend', spellId: '', name: '방패 주문', incant: 'Protego', emoji: '🛡️', type: 'defend', power: 14, level: 0, advanced: false },
+  { id: 'basic_distract', spellId: '', name: '리디큘러스', incant: 'Riddikulus', emoji: '🌀', type: 'distract', power: 14, level: 0, advanced: false }
+];
+var ACADEMY_DUEL_OPPONENTS = [
+  { id: 'draco', name: '드레이코 말포이', emoji: '🐍', house: '슬리데린', power: 2, note: '오만하지만 만만치 않은 라이벌' },
+  { id: 'harry', name: '해리 포터', emoji: '⚡', house: '그리핀도르', power: 2, note: '담대한 결투 실력' },
+  { id: 'cedric', name: '세드릭 디고리', emoji: '🦡', house: '후플푸프', power: 3, note: '신사적이고 노련한 결투' },
+  { id: 'hermione', name: '헤르미온느 그레인저', emoji: '📚', house: '그리핀도르', power: 3, note: '빈틈없는 주문 이론' },
+  { id: 'snape', name: '세베루스 스네이프 교수', emoji: '🧪', house: '슬리데린', power: 4, note: '어둠의 마법 방어술 교수' },
+  { id: 'flitwick', name: '필리우스 플리트윅 교수', emoji: '🪄', house: '래번클로', power: 4, note: '주문학의 대가' },
+  { id: 'mcgonagall', name: '미네르바 맥고나걸 교수', emoji: '🐈', house: '그리핀도르', power: 5, note: '타의 추종을 불허하는 변신술 교수' }
+];
+/* 결투 부상 등급 — 무상 / 가벼운 찰과상·마력 소진 / 꽤 큰 부상(병동 치료 필요) */
+var ACADEMY_DUEL_INJURIES = {
+  none: { key: 'none', label: '무상', icon: '✨', desc: '상처 없이 멀쩡하다' },
+  tired: { key: 'tired', label: '가벼운 찰과상·마력 소진', icon: '😪', desc: '찰과상과 타박상이 조금 있고 마력이 많이 소모되어 숨이 차다' },
+  injured: { key: 'injured', label: '꽤 큰 부상(병동 치료 필요)', icon: '🩹', desc: '화상·찰과상·마력 고갈로 비틀거리며 병동(마담 폼프리) 치료가 필요하다' }
+};
+
+/* ============================================================
+   v1.12.1 — 🧪 작중 시간 숙성 마법약 가마솥 (cauldron)
+   재료 3가지 + 불 세기 + 젓기 방향 → 레시피 판정 → 작중 날짜(1~3일)·턴(3~6턴) 숙성
+   ============================================================ */
+var CAULDRON_INGREDIENTS = [
+  { id: 'moon_dew', emoji: '🌙', name: '달빛 이슬' },
+  { id: 'basilisk_fang', emoji: '🐍', name: '바실리스크 송곳니' },
+  { id: 'dragon_liver', emoji: '🔥', name: '용의 간' },
+  { id: 'bezoar', emoji: '🪨', name: '비조르' },
+  { id: 'lavender', emoji: '💜', name: '라벤더 꽃잎' },
+  { id: 'unicorn_hair', emoji: '✨', name: '은빛 유니콘 털' },
+  { id: 'mandrake_root', emoji: '🌿', name: '멘드레이크 뿌리' },
+  { id: 'chamomile', emoji: '🌼', name: '카밀레 즙' }
+];
+var CAULDRON_RECIPES = [
+  { id: 'felix_felicis', emoji: '🍀', name: '펠릭스 펠리시스', rarity: '전설', ingredients: ['moon_dew', 'unicorn_hair', 'chamomile'], heat: 'low', stir: 'cw', matureDays: 3, matureTurns: 6, desc: '무슨 일을 해도 잘 풀리는 행운의 물약' },
+  { id: 'amortentia', emoji: '💖', name: '아모텐시아', rarity: '희귀', ingredients: ['lavender', 'chamomile', 'moon_dew'], heat: 'mid', stir: 'cw', matureDays: 2, matureTurns: 4, desc: '누구나 마음을 빼앗기는 강력한 사랑의 묘약' },
+  { id: 'vitality', emoji: '⚡', name: '활력 물약', rarity: '일반', ingredients: ['dragon_liver', 'mandrake_root', 'chamomile'], heat: 'mid', stir: 'ccw', matureDays: 1, matureTurns: 3, desc: '기력과 체력을 되살리는 회복 물약' },
+  { id: 'ward', emoji: '🛡️', name: '수호 물약', rarity: '희귀', ingredients: ['basilisk_fang', 'bezoar', 'mandrake_root'], heat: 'high', stir: 'ccw', matureDays: 2, matureTurns: 4, desc: '저주와 독을 막아 주는 수호의 물약' },
+  { id: 'wisdom', emoji: '🧪', name: '지혜의 영약', rarity: '일반', ingredients: ['bezoar', 'lavender', 'unicorn_hair'], heat: 'low', stir: 'ccw', matureDays: 1, matureTurns: 3, desc: '머리가 맑아지고 집중력이 오르는 영약' }
+];
+var CAULDRON_JUNK = { id: 'junk_foam', emoji: '💨', name: '엉터리 거품 물약', rarity: '일반', matureDays: 1, matureTurns: 3 };
+var CAULDRON_HEATS = [
+  { key: 'low', label: '약불', emoji: '🌡️' },
+  { key: 'mid', label: '중불', emoji: '🔥' },
+  { key: 'high', label: '센불', emoji: '🔥🔥' }
+];
+var CAULDRON_STIRS = [
+  { key: 'cw', label: '시계 방향', emoji: '🌀' },
+  { key: 'ccw', label: '반시계 방향', emoji: '🌪️' }
+];
+var CAULDRON_GOLDEN_BONUS = 20;
+var CAULDRON_OVER_TURNS = 5;
+var CAULDRON_OVER_DAYS = 5;
+var CAULDRON_EARLY_MULT = 0.4;
+var CAULDRON_OVER_MULT = 0.5;
+var CAULDRON_HISTORY_CAP = 20;
+
 /* 동기 NPC 기준 점수 — 학년/과목별 현실적인 실력 (학년에 따라 ±2점 변동) */
 var ACADEMY_RIVALS = [
   { id: 'hermione', name: '헤르미온느 그레인저', house: '그리핀도르', emoji: '📚', base: 96 },
@@ -20496,6 +20607,51 @@ function blankQuidditchRecord() {
   return { wins: 0, losses: 0, played: 0, lastResult: '', lastOpponent: '', lastHouse: '', lastScore: '', lastMode: '', lastAt: '' };
 }
 
+/* v1.12.1: ⚡ 1대1 마법 결투 전적 · 최근 결투(부상 연계 포함) */
+function blankDuelRecord() {
+  return { wins: 0, losses: 0, played: 0, lastResult: '', lastOpponent: '', lastOpponentEmoji: '', lastHp: '', lastDuel: null, lastAt: '' };
+}
+function blankDuelLast() {
+  return {
+    won: false, opponent: '', opponentEmoji: '', opponentHouse: '',
+    playerHp: 100, oppHp: 100, hpLost: 0,
+    roundWins: 0, roundLosses: 0, rounds: 0,
+    injury: '무상', injuryKey: 'none', opponentState: '',
+    housePointsGained: 0, finishedTurn: 0, dateStr: '',
+    storyLinked: false, storyLinkedTurn: null, storyContinueTurn: null, at: ''
+  };
+}
+
+/* v1.12.1: 🧪 작중 시간 숙성 마법약 가마솥 상태 */
+function blankCauldron() {
+  return { activeBrew: null, history: [], nextBrewId: 1, nextHistoryId: 1, createdAt: nowIso(), updatedAt: nowIso() };
+}
+function ensureCauldronShape(cd) {
+  var c = (cd && typeof cd === 'object') ? cd : blankCauldron();
+  if (!Array.isArray(c.history)) c.history = [];
+  if (!c.activeBrew || typeof c.activeBrew !== 'object') c.activeBrew = null;
+  var maxB = 0, maxH = 0;
+  if (c.activeBrew) {
+    var bid = parseInt(String(c.activeBrew.id || '').replace(/^brew-/, ''), 10) || 0;
+    if (bid > maxB) maxB = bid;
+    c.activeBrew.quality = Math.max(0, Math.min(100, Math.round(Number(c.activeBrew.quality) || 0)));
+    c.activeBrew.startedTurn = parseInt(c.activeBrew.startedTurn, 10) || 0;
+    c.activeBrew.readyTurn = parseInt(c.activeBrew.readyTurn, 10) || 0;
+    if (!Array.isArray(c.activeBrew.ingredients)) c.activeBrew.ingredients = [];
+  }
+  for (var i = 0; i < c.history.length; i++) {
+    var h = c.history[i];
+    if (!h || typeof h !== 'object') continue;
+    var hid = parseInt(String(h.id || '').replace(/^chist-/, ''), 10) || 0;
+    if (hid > maxH) maxH = hid;
+  }
+  c.nextBrewId = Math.max(parseInt(c.nextBrewId, 10) || 1, maxB + 1);
+  c.nextHistoryId = Math.max(parseInt(c.nextHistoryId, 10) || 1, maxH + 1);
+  if (!c.createdAt) c.createdAt = nowIso();
+  if (!c.updatedAt) c.updatedAt = nowIso();
+  return c;
+}
+
 function blankAcademy() {
   return {
     assignments: [],
@@ -20504,6 +20660,9 @@ function blankAcademy() {
     lastAutoAssignTurn: 0,
     nextAssignId: 1,
     quidditchRecord: blankQuidditchRecord(),
+    duelRecord: blankDuelRecord(),
+    housePoints: 0,
+    cauldron: blankCauldron(),
     createdAt: nowIso(),
     updatedAt: nowIso()
   };
@@ -20526,6 +20685,20 @@ function ensureAcademyShape(scenario) {
     ac.quidditchRecord.played = Math.max(ac.quidditchRecord.wins + ac.quidditchRecord.losses, parseInt(ac.quidditchRecord.played, 10) || 0);
     if (ac.quidditchRecord.lastResult !== 'win' && ac.quidditchRecord.lastResult !== 'loss') ac.quidditchRecord.lastResult = '';
   }
+  /* v1.12.1: ⚡ 결투 전적 · 기숙사 승점 · 🧪 가마솥 상태 보정 */
+  if (!ac.duelRecord || typeof ac.duelRecord !== 'object') ac.duelRecord = blankDuelRecord();
+  else {
+    ac.duelRecord.wins = Math.max(0, parseInt(ac.duelRecord.wins, 10) || 0);
+    ac.duelRecord.losses = Math.max(0, parseInt(ac.duelRecord.losses, 10) || 0);
+    ac.duelRecord.played = ac.duelRecord.wins + ac.duelRecord.losses;
+    if (ac.duelRecord.lastResult !== 'win' && ac.duelRecord.lastResult !== 'loss') ac.duelRecord.lastResult = '';
+    if (ac.duelRecord.lastDuel && typeof ac.duelRecord.lastDuel === 'object') {
+      var ld = Object.assign(blankDuelLast(), ac.duelRecord.lastDuel);
+      ac.duelRecord.lastDuel = ld;
+    } else ac.duelRecord.lastDuel = null;
+  }
+  ac.housePoints = Math.max(0, parseInt(ac.housePoints, 10) || 0);
+  ac.cauldron = ensureCauldronShape(ac.cauldron);
   var maxId = parseInt(ac.nextAssignId, 10) || 1;
   for (var i = 0; i < ac.assignments.length; i++) {
     var a = ac.assignments[i];
@@ -20830,7 +21003,8 @@ function academySpellStates(acad) {
       if (count >= 5 && avg >= 85) level = 3;
       if (count >= 8 && avg >= 92) level = 4;
     }
-    return { id: sp.id, name: sp.name, incant: sp.incant, emoji: sp.emoji, subject: sp.subject, minAvg: sp.minAvg, minCount: sp.minCount, hint: sp.hint, unlocked: unlocked, level: level, levelLabel: ACADEMY_SPELL_LEVELS[level] || '', avg: avg, count: count };
+    var castCount = (acad.spells && acad.spells[sp.id] && parseInt(acad.spells[sp.id].castCount, 10)) || 0;
+    return { id: sp.id, name: sp.name, incant: sp.incant, emoji: sp.emoji, subject: sp.subject, minAvg: sp.minAvg, minCount: sp.minCount, hint: sp.hint, unlocked: unlocked, level: level, levelLabel: ACADEMY_SPELL_LEVELS[level] || '', avg: avg, count: count, castCount: castCount };
   });
 }
 
@@ -20845,6 +21019,12 @@ function academyRecalcSpells(scenario) {
     var had = !!(prev[s.id] && prev[s.id].unlocked);
     if (s.unlocked && !had) newly.push(s);
     next[s.id] = { unlocked: s.unlocked, level: s.level, levelLabel: s.levelLabel, avg: s.avg, count: s.count, updatedAt: nowIso() };
+    /* v1.12.1: ✨ 본편 시전 횟수·마지막 시전 기록은 성적이 바뀌어도 보존한다 */
+    if (prev[s.id]) {
+      if (prev[s.id].castCount) next[s.id].castCount = parseInt(prev[s.id].castCount, 10) || 0;
+      if (prev[s.id].lastCastTurn != null) next[s.id].lastCastTurn = prev[s.id].lastCastTurn;
+      if (prev[s.id].lastCastAt) next[s.id].lastCastAt = prev[s.id].lastCastAt;
+    }
     if (s.unlocked && !had) {
       next[s.id].unlockedTurn = (typeof maxTurn === 'function' ? maxTurn() : 0);
       next[s.id].unlockedAt = nowIso();
@@ -20855,6 +21035,400 @@ function academyRecalcSpells(scenario) {
   });
   acad.spells = next;
   return { states: states, newlyUnlocked: newly, unlocked: states.filter(function (s) { return s.unlocked; }) };
+}
+
+/* ============================================================
+   v1.12.1 — ✨ 상급 마법 3종 실전 연결
+   ① 본편에서 바로 시전 (cast-spell → 일회성 system 지시)
+   ② 시험 숙련도 가산점(+1~+4) · 퀴디치 프로테고 자동 방어
+   ③ 1대1 마법 결투 챌린지 (3라운드 · duelRecord · 부상 연계)
+   ============================================================ */
+
+function academySpellStateById(acad, spellId) {
+  var states = academySpellStates(acad);
+  var id = String(spellId == null ? '' : spellId);
+  for (var i = 0; i < states.length; i++) if (states[i].id === id) return states[i];
+  return null;
+}
+function academyUnlockedSpellStates(acad) {
+  return academySpellStates(acad).filter(function (s) { return s.unlocked; });
+}
+
+/* 시험 가산점: 그 과목(또는 전체)과 연결된 해금 상급 마법 중 가장 높은 숙련도 Lv → +1~+4점 */
+function academySpellExamBonusInfo(acad, subject) {
+  var subj = String(subject || '');
+  var states = academySpellStates(acad);
+  var best = null;
+  states.forEach(function (s) {
+    if (!s.unlocked) return;
+    if (s.subject !== subj && s.subject !== '전체') return;
+    if (!best || s.level > best.level) best = s;
+  });
+  if (!best) return { bonus: 0, spellId: '', spellName: '', level: 0, levelLabel: '', emoji: '' };
+  var bonus = ACADEMY_SPELL_EXAM_BONUS[Math.max(0, Math.min(4, best.level))] || 0;
+  return { bonus: bonus, spellId: best.id, spellName: best.name, level: best.level, levelLabel: best.levelLabel, emoji: best.emoji };
+}
+function academySpellExamBonus(acad, subject) {
+  return academySpellExamBonusInfo(acad, subject).bonus;
+}
+
+/* 숙련도별 발현 강도 설명 — Lv.1 서툴고 약함 ~ Lv.4 압도적이고 완벽 */
+function academySpellLevelEffectText(level) {
+  var lv = Math.max(1, Math.min(4, parseInt(level, 10) || 1));
+  if (lv === 1) return 'Lv.1 초급 — 서툴고 약하게 발현된다. 주문이 흔들리고 효과도 짧게 스쳐 지나가 주변 인물이 어설픔을 알아본다.';
+  if (lv === 2) return 'Lv.2 숙련 — 안정적으로 발현된다. 아직 여유는 없지만 또렷한 위력과 빛이 주변을 놀라게 한다.';
+  if (lv === 3) return 'Lv.3 상급 — 강력하고 정교하게 발현된다. 주변 인물들이 감탄하거나 경계하며 반응한다.';
+  return 'Lv.4 마스터 — 압도적이고 완벽하게 발현된다. 교실·복도가 숨을 죽일 만큼 위엄 있는 장면을 연출한다.';
+}
+
+/* 본편 시전 일회성 system 지시 — spell 또는 spellCast tag 모두 받는다 */
+function academyBuildSpellCastDirective(spell) {
+  if (!spell) return '';
+  var level = Math.max(1, Math.min(4, parseInt(spell.level, 10) || 1));
+  var label = spell.levelLabel || (ACADEMY_SPELL_LEVELS[level] || ('Lv.' + level));
+  var name = spell.name || spell.spellName || '상급 마법';
+  var incant = spell.incant || name;
+  var emoji = spell.emoji || '✨';
+  var lines = [];
+  lines.push('[✨ 상급 마법 시전: ' + name + '(' + incant + ') — 숙련도 ' + label + ']');
+  lines.push('플레이어가 호그와트에서 갈고닦은 상급 마법 ' + emoji + ' ' + name + '(' + incant + ')을(를) 지금 이 장면에서 본편으로 직접 시전한다.');
+  lines.push('- 주문: ' + incant + ' · 마법: ' + emoji + ' ' + name + ' · 숙련도: ' + label + ' (Lv.' + level + ' / 4)');
+  lines.push('- 발현 강도: ' + academySpellLevelEffectText(level));
+  lines.push('- 시전한 주문의 효과를 본편 장면에 실제로 일어나는 사건으로 묘사하고, 그 자리에 있거나 들을 수 있는 주변 인물들의 생생한 반응(놀람·감탄·경계·질투·칭찬·걱정)을 대사와 서술로 보여 주라.');
+  lines.push('- 교수와 친구들은 플레이어의 상급 마법 숙련도(' + label + ')를 알고 있으며, 서툴면 걱정하거나 놀리고 완벽하면 감탄하거나 경계한다.');
+  lines.push('- 이 지시는 이번 답변 한 번에만 적용되는 메타 명령이다. 대사·서술에 "지시"·"숙련도 UI" 같은 메타 표현을 쓰지 말고 소설 본문으로만 보여 주라. 이후 대화 기록에는 이 명령을 남기지 마라.');
+  return lines.join('\n');
+}
+
+function academySpellCastTag(spell) {
+  if (!spell) return null;
+  var level = Math.max(1, Math.min(4, parseInt(spell.level, 10) || 1));
+  return {
+    key: 'spell_cast', spellCast: true, spellId: spell.id || '', spellName: spell.name || spell.spellName || '', incant: spell.incant || '',
+    emoji: spell.emoji || '✨', level: level, levelLabel: spell.levelLabel || (ACADEMY_SPELL_LEVELS[level] || ''),
+    subject: spell.subject || '', label: spell.name || spell.spellName || '상급 마법', desc: spell.incant || '', detail: spell.levelLabel || ''
+  };
+}
+
+function academyCastSpell(spellId) {
+  var sc = state.scenario;
+  if (!sc) { showToast('먼저 이야기를 열어 주세요.', '', 2000); return false; }
+  var acad = ensureAcademyShape(sc);
+  var spell = academySpellStateById(acad, spellId);
+  if (!spell || !spell.unlocked) { showToast('아직 해금되지 않은 상급 마법이에요.', '', 2200); return false; }
+  if (state.busy || state.streaming) { showToast('지금 생성 중이에요. 끝나거나 정지한 뒤에 시전해 주세요.', '', 2200); return false; }
+  if (typeof ensureApiKey === 'function' && !ensureApiKey()) return false;
+  /* 시전 기록 누적 */
+  var rec = acad.spells[spell.id] || (acad.spells[spell.id] = { unlocked: true, level: spell.level, levelLabel: spell.levelLabel });
+  rec.castCount = (parseInt(rec.castCount, 10) || 0) + 1;
+  rec.lastCastTurn = (typeof maxTurn === 'function' ? maxTurn() : 0);
+  rec.lastCastAt = nowIso();
+  acad.updatedAt = nowIso();
+  try { academyPersistScenario(sc); } catch (e0) {}
+  closeAcademyModal();
+  startStreamingSend('', { eventTag: academySpellCastTag(spell) });
+  return true;
+}
+
+/* 🛡️ 퀴디치 방어 찬스: 프로테고 계열(어둠의 마법 방어술 상급 마법) 해금 또는 Lv.2 이상 해금 마법 보유 → 블러저 함정 첫 1회 자동 방어 */
+function academyQuidditchShieldInfo(acad) {
+  var states = academySpellStates(acad);
+  var defense = null, best = null;
+  states.forEach(function (s) {
+    if (!s.unlocked) return;
+    if (s.subject === '어둠의 마법 방어술' && !defense) defense = s;
+    if (s.level >= 2 && (!best || s.level > best.level)) best = s;
+  });
+  var src = defense || best;
+  if (!src) return { available: false, spellId: '', spellName: '', emoji: '', level: 0, levelLabel: '', source: '' };
+  return { available: true, spellId: src.id, spellName: src.name, emoji: src.emoji, level: src.level, levelLabel: src.levelLabel, source: defense ? 'protego' : 'mastery' };
+}
+
+/* ---------------- ⚡ 1대1 마법 결투 챌린지 ---------------- */
+
+/* 시나리오 인물 풀(기억 속 활성 인물 연결) + 고정 결투 상대 풀 */
+function academyDuelOpponentPool() {
+  var ents = ((typeof state !== 'undefined' && state && state.memory && state.memory.entities) || []).filter(function (e) { return e && e.active !== 0; });
+  var pool = ACADEMY_DUEL_OPPONENTS.map(function (o) {
+    var entityId = null;
+    for (var i = 0; i < ents.length; i++) {
+      var nm = String((typeof entityDisplayName === 'function' ? entityDisplayName(ents[i]) : '') || (ents[i] && ents[i].name) || '');
+      if (!nm) continue;
+      if (nm.indexOf(o.name) >= 0 || o.name.indexOf(nm) >= 0 ||
+        (o.id === 'snape' && /스네이프/.test(nm)) || (o.id === 'flitwick' && /플리트윅/.test(nm)) || (o.id === 'mcgonagall' && /맥고나걸/.test(nm)) ||
+        (o.id === 'draco' && /말포이|드레이코/.test(nm)) || (o.id === 'cedric' && /세드릭|디고리/.test(nm)) || (o.id === 'harry' && /해리\s*포터/.test(nm))) { entityId = ents[i].id; break; }
+    }
+    return Object.assign({}, o, { entityId: entityId, inScenario: entityId != null });
+  });
+  /* 이 이야기에 실제로 등장한 인물(inScenario)을 앞에 둔다 — 없으면 고정 순서 그대로 */
+  return pool.filter(function (o) { return o.inScenario; }).concat(pool.filter(function (o) { return !o.inScenario; }));
+}
+function academyDuelFindOpponent(id) {
+  var pool = academyDuelOpponentPool();
+  var k = String(id == null ? '' : id);
+  for (var i = 0; i < pool.length; i++) if (pool[i].id === k) return pool[i];
+  return null;
+}
+function academyDuelPickOpponent(seed) {
+  var pool = academyDuelOpponentPool();
+  return pool[academyPseudoInt(seed, pool.length)] || pool[0];
+}
+
+/* 해금한 상급 마법일수록 높은 위력 — Lv.1 기본 위력, 레벨마다 +4 */
+function academyDuelCardFromSpell(spell) {
+  var def = ACADEMY_DUEL_SPELL_TYPES[spell.id] || { type: 'attack', power: 18 };
+  var level = Math.max(1, Math.min(4, parseInt(spell.level, 10) || 1));
+  var power = def.power + (level - 1) * 4;
+  return {
+    id: spell.id, spellId: spell.id, name: spell.name, incant: spell.incant, emoji: spell.emoji || '✨',
+    type: def.type, typeLabel: ACADEMY_DUEL_TYPE_LABELS[def.type], typeEmoji: ACADEMY_DUEL_TYPE_EMOJI[def.type],
+    power: power, level: level, levelLabel: spell.levelLabel, advanced: true
+  };
+}
+function academyDuelHand(acad) {
+  var hand = [];
+  academyUnlockedSpellStates(acad).forEach(function (s) { hand.push(academyDuelCardFromSpell(s)); });
+  ACADEMY_DUEL_BASIC_CARDS.forEach(function (c) {
+    hand.push(Object.assign({}, c, { typeLabel: ACADEMY_DUEL_TYPE_LABELS[c.type], typeEmoji: ACADEMY_DUEL_TYPE_EMOJI[c.type] }));
+  });
+  return hand;
+}
+function academyDuelOpponentMove(opp, round, seed) {
+  var type = ACADEMY_DUEL_TYPES[academyPseudoInt(seed, 3)] || 'attack';
+  var base = 12 + (parseInt(opp && opp.power, 10) || 2) * 3;
+  var power = base + Math.max(0, (parseInt(round, 10) || 1) - 1) * 2;
+  return { type: type, typeLabel: ACADEMY_DUEL_TYPE_LABELS[type], typeEmoji: ACADEMY_DUEL_TYPE_EMOJI[type], power: power };
+}
+
+/* 상성(공격>교란>방어>공격) → 같은 타입은 위력 비교 → 데미지 계산 */
+function academyDuelResolveRound(card, oppMove, round) {
+  if (!card || !oppMove) return null;
+  var pType = card.type, oType = oppMove.type;
+  var pPow = Math.max(0, Number(card.power) || 0), oPow = Math.max(0, Number(oppMove.power) || 0);
+  var outcome, adv = '';
+  if (ACADEMY_DUEL_ADVANTAGE[pType] === oType) { outcome = 'win'; adv = '상성 우위! '; }
+  else if (ACADEMY_DUEL_ADVANTAGE[oType] === pType) { outcome = 'lose'; adv = '상성 열세… '; }
+  else if (pPow > oPow) { outcome = 'win'; adv = '위력 우위! '; }
+  else if (pPow < oPow) { outcome = 'lose'; adv = '위력 열세… '; }
+  else { outcome = 'draw'; adv = '팽팽한 승부! '; }
+  var pDmg = 0, oDmg = 0;
+  if (outcome === 'win') { pDmg = Math.round(pPow * 1.5); oDmg = Math.round(oPow * 0.4); }
+  else if (outcome === 'lose') { oDmg = Math.round(oPow * 1.5); pDmg = Math.round(pPow * 0.4); }
+  else { pDmg = Math.round(pPow * 0.5); oDmg = Math.round(oPow * 0.5); }
+  var resLabel = outcome === 'win' ? '🎯 우위' : (outcome === 'lose' ? '💢 열세' : '🤝 팽팽');
+  var text = (round ? ('R' + round + ': ') : '') + (card.emoji || '✨') + ' ' + (card.name || '주문') + (card.advanced ? (' ' + (card.levelLabel || ('Lv.' + card.level))) : '') +
+    ' (' + (card.typeLabel || '') + ' ' + pPow + ') vs ' + (oppMove.typeEmoji || '') + ' ' + (oppMove.typeLabel || '') + ' ' + oPow +
+    ' → ' + adv + resLabel + ' · 상대에게 ' + pDmg + ' 피해 · 내가 ' + oDmg + ' 피해';
+  return { outcome: outcome, playerDmg: pDmg, oppDmg: oDmg, advantage: adv, label: resLabel, text: text };
+}
+
+function academyStartDuel(opts) {
+  opts = opts || {};
+  var sc = state.scenario;
+  if (!sc) { showToast('먼저 이야기를 열어 주세요.', '', 2000); return false; }
+  var acad = ensureAcademyShape(sc);
+  var unlocked = academyUnlockedSpellStates(acad);
+  if (!unlocked.length) { showToast('해금된 상급 마법이 있어야 1대1 마법 결투를 할 수 있어요.', '', 2400); return false; }
+  academyStopTimers();
+  var g = { gameType: 'duel', duel: true, phase: 'choose', title: '⚡ 1대1 마법 결투', gradeYear: String(academyGradeNumber(sc, state.messages)), startedAt: Date.now(), result: null, rounds: ACADEMY_DUEL_ROUNDS };
+  state.academyGame = g;
+  if (opts.opponentId) academyDuelBegin(opts.opponentId);
+  else renderAcademyModal();
+  return true;
+}
+
+function academyDuelBegin(opponentId) {
+  var g = state.academyGame;
+  if (!g || g.gameType !== 'duel') return false;
+  var sc = state.scenario;
+  var acad = ensureAcademyShape(sc);
+  var opp = (opponentId && opponentId !== 'auto') ? academyDuelFindOpponent(opponentId) : null;
+  if (!opp) {
+    var seed = (parseInt(sc && sc.id, 10) || 1) * 17 + ((parseInt(acad.duelRecord.played, 10) || 0) + 1) * 13 + (typeof maxTurn === 'function' ? maxTurn() : 0) * 5 + 3;
+    opp = academyDuelPickOpponent(seed);
+  }
+  g.opponent = opp;
+  g.title = '⚡ 1대1 마법 결투 vs ' + opp.name;
+  g.hand = academyDuelHand(acad);
+  g.round = 0;
+  g.rounds = ACADEMY_DUEL_ROUNDS;
+  g.playerHp = ACADEMY_DUEL_BASE_HP;
+  g.oppHp = ACADEMY_DUEL_BASE_HP;
+  g.playerTotalDmg = 0;
+  g.oppTotalDmg = 0;
+  g.roundWins = 0;
+  g.oppRoundWins = 0;
+  g.roundLogs = [];
+  g.duelLogs = [];
+  g.lastRoundText = '';
+  g.duelSeed = (parseInt(sc && sc.id, 10) || 1) * 31 + (parseInt(acad.duelRecord.played, 10) || 0) * 11 + 7;
+  g.phase = 'play';
+  g.roundResolved = false;
+  academyDuelStartRound(g);
+  renderAcademyModal();
+  return true;
+}
+function academyDuelStartRound(g) {
+  g.round = (parseInt(g.round, 10) || 0) + 1;
+  g.oppMove = academyDuelOpponentMove(g.opponent, g.round, (g.duelSeed || 1) + g.round * 23);
+  g.roundResolved = false;
+}
+function academyDuelPlay(cardIndex) {
+  var g = state.academyGame;
+  if (!g || g.gameType !== 'duel' || g.phase !== 'play' || g.roundResolved) return;
+  var card = (g.hand || [])[cardIndex];
+  if (!card) return;
+  var res = academyDuelResolveRound(card, g.oppMove, g.round);
+  if (!res) return;
+  g.roundResolved = true;
+  g.playerHp = Math.max(0, (g.playerHp || 0) - res.oppDmg);
+  g.oppHp = Math.max(0, (g.oppHp || 0) - res.playerDmg);
+  g.playerTotalDmg = (g.playerTotalDmg || 0) + res.playerDmg;
+  g.oppTotalDmg = (g.oppTotalDmg || 0) + res.oppDmg;
+  if (res.outcome === 'win') g.roundWins = (g.roundWins || 0) + 1;
+  else if (res.outcome === 'lose') g.oppRoundWins = (g.oppRoundWins || 0) + 1;
+  var logLine = res.text;
+  g.roundLogs.push({ round: g.round, cardId: card.id, cardName: card.name, type: card.type, power: card.power, oppType: g.oppMove.type, oppPower: g.oppMove.power, outcome: res.outcome, playerDmg: res.playerDmg, oppDmg: res.oppDmg, text: logLine });
+  g.duelLogs.push(logLine);
+  g.lastRoundText = logLine;
+  g.lastCard = card;
+  if (g.round >= g.rounds || g.playerHp <= 0 || g.oppHp <= 0) { academyDuelFinish(g); return; }
+  academyDuelStartRound(g);
+  renderAcademyModal();
+}
+
+/* 결투 부상 등급: 체력 40 미만 → 큰 부상(병동) · 75 미만 또는 패배 → 가벼운 찰과상·마력 소진 · 그 외 무상 */
+function academyDuelInjuryFor(playerHp, won) {
+  var hp = Math.max(0, Math.min(100, Number(playerHp) || 0));
+  if (hp < 40) return ACADEMY_DUEL_INJURIES.injured;
+  if (hp < 75 || !won) return ACADEMY_DUEL_INJURIES.tired;
+  return ACADEMY_DUEL_INJURIES.none;
+}
+function academyDuelOpponentStateText(oppHp, won) {
+  var hp = Math.max(0, Math.min(100, Number(oppHp) || 0));
+  if (!won) return hp < 60 ? '승리했지만 상처를 입고 비틀거림' : '큰 상처 없이 여유롭게 승리';
+  if (hp <= 0) return '기절해 쓰러짐 (전투 불능)';
+  if (hp < 40) return '상처투성이로 지팡이를 내려놓음';
+  if (hp < 70) return '상처를 입고 물러남';
+  return '제압되어 결투를 포기함';
+}
+
+function academyRecordDuelResult(scenario, info) {
+  var acad = ensureAcademyShape(scenario);
+  if (!acad || !info) return null;
+  var rec = acad.duelRecord || (acad.duelRecord = blankDuelRecord());
+  var won = !!info.won;
+  if (won) rec.wins = (parseInt(rec.wins, 10) || 0) + 1;
+  else rec.losses = (parseInt(rec.losses, 10) || 0) + 1;
+  rec.played = rec.wins + rec.losses;
+  rec.lastResult = won ? 'win' : 'loss';
+  rec.lastOpponent = info.opponent || '';
+  rec.lastOpponentEmoji = info.opponentEmoji || '';
+  rec.lastHp = (info.playerHp != null ? info.playerHp : '') + ':' + (info.oppHp != null ? info.oppHp : '');
+  rec.lastAt = nowIso();
+  var housePts = 0;
+  if (won) { housePts = ACADEMY_DUEL_HOUSE_POINTS; acad.housePoints = (parseInt(acad.housePoints, 10) || 0) + housePts; }
+  var inj = info.injury && info.injury.label ? info.injury : ACADEMY_DUEL_INJURIES.none;
+  var ld = blankDuelLast();
+  ld.won = won;
+  ld.opponent = info.opponent || '';
+  ld.opponentEmoji = info.opponentEmoji || '';
+  ld.opponentHouse = info.opponentHouse || '';
+  ld.playerHp = info.playerHp;
+  ld.oppHp = info.oppHp;
+  ld.hpLost = Math.max(0, ACADEMY_DUEL_BASE_HP - (Number(info.playerHp) || 0));
+  ld.roundWins = info.roundWins || 0;
+  ld.roundLosses = info.roundLosses || 0;
+  ld.rounds = info.rounds || 0;
+  ld.injury = inj.label;
+  ld.injuryKey = inj.key || 'none';
+  ld.opponentState = info.opponentState || '';
+  ld.housePointsGained = housePts;
+  ld.finishedTurn = (info.turn != null ? info.turn : (typeof maxTurn === 'function' ? maxTurn() : 0));
+  ld.dateStr = info.dateStr || '';
+  ld.storyLinked = false;
+  ld.storyLinkedTurn = null;
+  ld.at = nowIso();
+  rec.lastDuel = ld;
+  acad.updatedAt = nowIso();
+  return rec;
+}
+
+function academyDuelFinish(g) {
+  var sc = state.scenario;
+  var acad = ensureAcademyShape(sc);
+  var playerHp = Math.max(0, g.playerHp || 0);
+  var oppHp = Math.max(0, g.oppHp || 0);
+  var won = (playerHp > oppHp) || (playerHp === oppHp && (g.playerTotalDmg || 0) >= (g.oppTotalDmg || 0));
+  var injury = academyDuelInjuryFor(playerHp, won);
+  var oppState = academyDuelOpponentStateText(oppHp, won);
+  var dateStr = '';
+  try { dateStr = academyTodayKey(sc, state.messages) || ''; } catch (eD) {}
+  var turn = (typeof maxTurn === 'function' ? maxTurn() : 0);
+  var rec = academyRecordDuelResult(sc, {
+    won: won, opponent: g.opponent.name, opponentEmoji: g.opponent.emoji, opponentHouse: g.opponent.house,
+    playerHp: playerHp, oppHp: oppHp, roundWins: g.roundWins, roundLosses: g.oppRoundWins, rounds: g.round,
+    injury: injury, opponentState: oppState, turn: turn, dateStr: dateStr
+  });
+  g.phase = 'result';
+  g.result = {
+    won: won, opponent: g.opponent, playerHp: playerHp, oppHp: oppHp, hpLost: ACADEMY_DUEL_BASE_HP - playerHp,
+    roundWins: g.roundWins || 0, roundLosses: g.oppRoundWins || 0, rounds: g.round || 0,
+    injury: injury, opponentState: oppState,
+    housePointsGained: won ? ACADEMY_DUEL_HOUSE_POINTS : 0,
+    logs: (g.duelLogs || []).slice(), roundLogs: (g.roundLogs || []).slice(),
+    duelRecord: rec ? { wins: rec.wins, losses: rec.losses, played: rec.played, lastResult: rec.lastResult, lastOpponent: rec.lastOpponent, lastHp: rec.lastHp } : null,
+    storyLinked: false
+  };
+  try { academyPersistScenario(sc); } catch (eP) {}
+  updateAcademyBadge();
+  renderAcademyModal();
+  var msg = (won ? '🏆 결투 승리! ' : '😢 결투 패배… ') + g.opponent.emoji + ' ' + g.opponent.name + ' · 내 체력 ' + playerHp + '/100 · ' + injury.icon + ' ' + injury.label;
+  if (won) msg += ' · 기숙사 승점 +' + ACADEMY_DUEL_HOUSE_POINTS;
+  showToast(msg, won ? 'ok' : '', 3800);
+  return g.result;
+}
+
+/* ⚡ 결투 직후 본편 이어가기 — 일회성 system 지시 */
+function academyDuelStoryTag(duel) {
+  if (!duel) return null;
+  return {
+    key: 'duel_story', duelStory: true, won: !!duel.won, opponent: duel.opponent || '', opponentEmoji: duel.opponentEmoji || '',
+    playerHp: duel.playerHp, oppHp: duel.oppHp, hpLost: duel.hpLost,
+    injuryKey: duel.injuryKey || 'none', injury: duel.injury || '무상', opponentState: duel.opponentState || '',
+    roundWins: duel.roundWins || 0, roundLosses: duel.roundLosses || 0,
+    label: '결투 직후', desc: (duel.won ? '승리' : '패배') + ' · ' + (duel.injury || ''), detail: duel.opponent || ''
+  };
+}
+function academyBuildDuelStoryDirective(duel) {
+  if (!duel) return '';
+  var won = !!duel.won;
+  var injuryKey = duel.injuryKey || 'none';
+  var lines = [];
+  lines.push('[⚡ 마법 결투 직후 — ' + (duel.opponentEmoji || '') + ' ' + (duel.opponent || '상대') + '와의 1대1 마법 결투 ' + (won ? '승리' : '패배') + ']');
+  lines.push('플레이어가 방금 ' + (duel.opponent || '상대') + '와(과) 1대1 마법 결투를 치렀다. 지금 이 결투 직후의 장면을 본편으로 바로 이어서 전개하라.');
+  lines.push('- 결과: ' + (won ? '🏆 승리' : '😢 패배') + ' · 라운드 ' + (duel.roundWins || 0) + '승 ' + (duel.roundLosses || 0) + '패 · 내 체력 ' + (duel.playerHp != null ? duel.playerHp : '?') + '/100 · 상대 체력 ' + (duel.oppHp != null ? duel.oppHp : '?') + '/100');
+  lines.push('- 주인공 부상: ' + (duel.injury || '무상') + (injuryKey === 'injured' ? ' — 화상·찰과상·마력 고갈로 비틀거리며 병동(마담 폼프리) 치료가 필요하다' : (injuryKey === 'tired' ? ' — 찰과상과 타박상, 마력 소진으로 숨이 차다' : ' — 겉으로는 멀쩡하다')));
+  lines.push('- 상대 상태: ' + (duel.opponentState || ''));
+  lines.push('- 결투로 다친 상처와 마력 소진을 반드시 본문에 반영하라. 그 자리에 있거나 소식을 들은 상대방·친구·교수·마담 폼프리가 즉시 상처와 승패를 알아보고 치료·칭찬·놀림·걱정·경계로 반응하며, 병동에 가야 한다면 그 장면으로 자연스럽게 이어 가라.');
+  lines.push('- 이 지시는 이번 답변 한 번에만 적용되는 메타 명령이다. 대사·서술에 "지시"·"결투 미니게임" 같은 메타 표현을 쓰지 말고 소설 본문으로만 보여 주라. 이후 대화 기록에는 이 명령을 남기지 마라.');
+  return lines.join('\n');
+}
+function academyDuelStoryContinue() {
+  var sc = state.scenario;
+  if (!sc) { showToast('먼저 이야기를 열어 주세요.', '', 2000); return false; }
+  var acad = ensureAcademyShape(sc);
+  var ld = acad.duelRecord && acad.duelRecord.lastDuel;
+  if (!ld) { showToast('이어 갈 결투 기록이 없어요.', '', 2200); return false; }
+  if (state.busy || state.streaming) { showToast('지금 생성 중이에요. 끝나거나 정지한 뒤에 시작해 주세요.', '', 2200); return false; }
+  if (typeof ensureApiKey === 'function' && !ensureApiKey()) return false;
+  ld.storyLinked = false; /* 이번 답변에서 결투 직후 장면을 본편에 반영한다 */
+  ld.storyContinueTurn = (typeof maxTurn === 'function' ? maxTurn() : 0);
+  acad.updatedAt = nowIso();
+  try { academyPersistScenario(sc); } catch (e1) {}
+  closeAcademyModal();
+  startStreamingSend('', { eventTag: academyDuelStoryTag(ld) });
+  return true;
 }
 
 function academyRivalScore(rival, year, idx) {
@@ -21226,6 +21800,15 @@ function academyProcessTurn(text, turn) {
   for (var i = 0; i < detected.length; i++) { var rec = academyAddAssignment(sc, detected[i]); if (rec) { added.push(rec); changed++; } }
   var autoRec = maybeAutoAssignAcademy(sc, state.messages, turn, text);
   if (autoRec) { added.push(autoRec); changed++; }
+  /* v1.12.1: ⚡ 결투 직후 연계 — 결투 다음 본편 턴이 완료되면 최근 결투를 '본편 반영됨'으로 표시 */
+  try {
+    var ldL = acad.duelRecord && acad.duelRecord.lastDuel;
+    if (ldL && !ldL.storyLinked && (parseInt(ldL.finishedTurn, 10) || 0) <= (parseInt(turn, 10) || 0)) {
+      ldL.storyLinked = true;
+      ldL.storyLinkedTurn = (parseInt(turn, 10) || 0);
+      changed++;
+    }
+  } catch (eDuelLink) {}
   if (changed) {
     acad.updatedAt = nowIso();
     academyPersistScenario(sc);
@@ -21245,17 +21828,27 @@ function academyFinishAssignment(scenario, assignmentId, rawScore, opts) {
   var a = academyFindAssignment(acad, assignmentId);
   if (!a) return null;
   var isLate = (a.status === 'missed') || opts.late === true;
-  if (a.status !== 'pending' && a.status !== 'missed') return { assignment: a, already: true, grade: a.grade, score: a.score, raw: a.rawScore, adjustment: a.adjustment || 0, late: !!a.late, latePenalty: a.latePenalty || 0, newSpells: [], unlockedSpells: [] };
+  if (a.status !== 'pending' && a.status !== 'missed') return { assignment: a, already: true, grade: a.grade, score: a.score, raw: a.rawScore, adjustment: a.adjustment || 0, spellBonus: a.spellBonus || 0, spellBonusSpellName: a.spellBonusSpellName || '', spellBonusLevel: a.spellBonusLevel || 0, late: !!a.late, latePenalty: a.latePenalty || 0, newSpells: [], unlockedSpells: [] };
   var raw = academyClampScore(rawScore);
   var latePenalty = isLate ? ACADEMY_LATE_PENALTY : 0;
   var adj = 0;
-  if (a.kind === 'exam') adj = academyExamAdjustment(acad, a.subject, a.id);
-  var finalScore = academyClampScore(raw - latePenalty + adj);
+  var spBonusInfo = { bonus: 0, spellId: '', spellName: '', level: 0, levelLabel: '' };
+  if (a.kind === 'exam') {
+    adj = academyExamAdjustment(acad, a.subject, a.id);
+    /* v1.12.1: ✨ 해당 과목(또는 전체) 상급 마법 숙련도 보너스 +1~+4점 자동 합산 */
+    spBonusInfo = academySpellExamBonusInfo(acad, a.subject);
+  }
+  var spellBonus = spBonusInfo.bonus || 0;
+  var finalScore = academyClampScore(raw - latePenalty + adj + spellBonus);
   var grade = academyGradeForScore(finalScore);
   a.status = 'done';
   a.score = finalScore;
   a.rawScore = raw;
   a.adjustment = adj;
+  a.spellBonus = spellBonus;
+  a.spellBonusSpellId = spBonusInfo.spellId || '';
+  a.spellBonusSpellName = spBonusInfo.spellName || '';
+  a.spellBonusLevel = spBonusInfo.level || 0;
   a.late = isLate;
   a.latePenalty = latePenalty;
   a.grade = grade;
@@ -21265,7 +21858,7 @@ function academyFinishAssignment(scenario, assignmentId, rawScore, opts) {
   academyRefreshGrades(scenario);
   var spellInfo = academyRecalcSpells(scenario);
   acad.updatedAt = nowIso();
-  return { assignment: a, raw: raw, adjustment: adj, late: isLate, latePenalty: latePenalty, score: finalScore, grade: grade, gradeLabel: academyGradeLabel(grade), newSpells: spellInfo.newlyUnlocked, unlockedSpells: spellInfo.unlocked };
+  return { assignment: a, raw: raw, adjustment: adj, spellBonus: spellBonus, spellBonusSpellId: spBonusInfo.spellId || '', spellBonusSpellName: spBonusInfo.spellName || '', spellBonusLevel: spBonusInfo.level || 0, late: isLate, latePenalty: latePenalty, score: finalScore, grade: grade, gradeLabel: academyGradeLabel(grade), newSpells: spellInfo.newlyUnlocked, unlockedSpells: spellInfo.unlocked };
 }
 
 function academyForBranch(srcAcademy, branchTurn) {
@@ -21283,6 +21876,14 @@ function academyForBranch(srcAcademy, branchTurn) {
   if (cloned.quidditchRecord && typeof cloned.quidditchRecord === 'object') {
     try { out.quidditchRecord = JSON.parse(JSON.stringify(cloned.quidditchRecord)); } catch (eQrBr) { out.quidditchRecord = blankQuidditchRecord(); }
   }
+  /* v1.12.1: ⚡ 결투 전적·기숙사 승점 · 🧪 가마솥(활성 양조는 분기 시점 이전 것이면 유지 · 양조 기록은 분기 턴 이하만) 보존 */
+  if (cloned.duelRecord && typeof cloned.duelRecord === 'object') {
+    try { out.duelRecord = Object.assign(blankDuelRecord(), JSON.parse(JSON.stringify(cloned.duelRecord))); } catch (eDrBr) { out.duelRecord = blankDuelRecord(); }
+    if (out.duelRecord.lastDuel && typeof out.duelRecord.lastDuel === 'object') out.duelRecord.lastDuel = Object.assign(blankDuelLast(), out.duelRecord.lastDuel);
+    else out.duelRecord.lastDuel = null;
+  }
+  out.housePoints = Math.max(0, parseInt(cloned.housePoints, 10) || 0);
+  if (cloned.cauldron && typeof cloned.cauldron === 'object') out.cauldron = cauldronForBranch(cloned.cauldron, bt);
   var list = Array.isArray(cloned.assignments) ? cloned.assignments : [];
   for (var i = 0; i < list.length; i++) {
     var a = list[i];
@@ -21355,7 +21956,29 @@ function buildAcademyPromptBlock(scenario, memory, messages) {
     }
   }
   lines.push('- 퀴디치 전적: ' + qrecLine);
-  lines.push('- 본문 연출 규칙: 교수와 친구들(헤르미온느·드레이코·해리·론·앤서니·맨디 등)은 플레이어의 이 성적·학년 석차·해금된 상급 마법·다가오는 마감을 알고 있다. 수업·시험·퀴디치·식당 장면에서 성적(O·E는 칭찬·경계·질투, P·D·T와 미제출은 야단·놀림·걱정)과 석차, 상급 마법 숙련도, 퀴디치 승/패 전적을 자연스럽게 언급·반응하라. 퀴디치 전적이 있으면 지난 상대전 승부차기·스니치 추격전의 승리/패배를 교수·친구들이 기억하고 그 장면을 떠올리며 언급한다. 다가오는 마감은 “○월 ○일까지”처럼 본문에서 자연스럽게 알려 주고, 미제출 낙제(T)가 있으면 교수·친구가 그 일을 꺼내 반응한다. 아직 해금되지 않은 상급 마법은 플레이어가 시도해도 실패하거나 쓸 수 없다.');
+  /* v1.12.1: ⚡ 1대1 마법 결투 전적 · 결투 직후 부상 상태를 본편에 즉시 연계 */
+  var drec = acad.duelRecord || blankDuelRecord();
+  var dLine = '아직 결투 기록 없음';
+  if (drec.wins || drec.losses) {
+    dLine = (drec.wins || 0) + '승 ' + (drec.losses || 0) + '패';
+    if (drec.lastDuel) dLine += ' · 최근 ' + (drec.lastDuel.won ? '🏆 승리' : '😢 패배') + ' ' + (drec.lastDuel.opponentEmoji || '') + ' ' + (drec.lastDuel.opponent || '') + ' (내 체력 ' + drec.lastDuel.playerHp + '/100 · ' + (drec.lastDuel.injury || '무상') + ') · 기숙사 승점 ' + (acad.housePoints || 0) + '점';
+  }
+  lines.push('- 마법 결투 전적: ' + dLine);
+  var ldNow = drec.lastDuel;
+  if (ldNow) {
+    var curTurn = (typeof maxTurn === 'function' ? maxTurn() : 0);
+    var linkedTurn = (ldNow.storyLinkedTurn != null) ? parseInt(ldNow.storyLinkedTurn, 10) : null;
+    var showInjuryBlock = !ldNow.storyLinked || (linkedTurn != null && (curTurn - linkedTurn) <= 1);
+    if (showInjuryBlock) {
+      lines.push('');
+      lines.push('[⚡ 마법 결투 결과 및 부상 상태]');
+      lines.push('- 최근 결투: 1대1 마법 결투 vs ' + (ldNow.opponent || '상대') + ' — ' + (ldNow.won ? '🏆 승리' : '😢 패배') + ' (라운드 ' + (ldNow.roundWins || 0) + '승 ' + (ldNow.roundLosses || 0) + '패 · 내 체력 ' + (ldNow.playerHp != null ? ldNow.playerHp : '?') + '/100 · 상대 체력 ' + (ldNow.oppHp != null ? ldNow.oppHp : '?') + '/100' + (ldNow.dateStr ? ' · ' + academyFormatDateKey(ldNow.dateStr) : '') + ')' + (ldNow.storyLinked ? '' : ' · 아직 본편에 반영되지 않음'));
+      lines.push('- 주인공 부상: ' + (ldNow.injury || '무상') + (ldNow.injuryKey === 'injured' ? ' — 화상·찰과상·마력 고갈로 비틀거리며 병동(마담 폼프리) 치료가 필요하다' : (ldNow.injuryKey === 'tired' ? ' — 찰과상과 타박상, 마력 소진으로 숨이 차다' : ' — 겉으로는 멀쩡하다')));
+      lines.push('- 상대 상태: ' + (ldNow.opponentState || ''));
+      lines.push('- 결투 부상 연계 지시: 결투로 다친 상처(화상·찰과상·마력 고갈·병동 치료 필요 등)와 승패를 본편에 즉시 반영하라. 상대방·친구·교수·마담 폼프리가 플레이어의 상처를 알아보고 치료·걱정·칭찬·놀림·경계로 반응하며, 필요하면 병동 장면으로 자연스럽게 이어 가라.' + (ldNow.storyLinked ? ' (직전 턴에 이어 간 결투의 여운으로 가볍게 언급)' : ' (아직 본편에서 다뤄지지 않은 결투 직후 상황)'));
+    }
+  }
+  lines.push('- 본문 연출 규칙: 교수와 친구들(헤르미온느·드레이코·해리·론·앤서니·맨디 등)은 플레이어의 이 성적·학년 석차·해금된 상급 마법·다가오는 마감을 알고 있다. 수업·시험·퀴디치·식당 장면에서 성적(O·E는 칭찬·경계·질투, P·D·T와 미제출은 야단·놀림·걱정)과 석차, 상급 마법 숙련도, 퀴디치 승/패 전적을 자연스럽게 언급·반응하라. 퀴디치 전적이 있으면 지난 상대전 승부차기·스니치 추격전의 승리/패배를 교수·친구들이 기억하고 그 장면을 떠올리며 언급한다. 다가오는 마감은 “○월 ○일까지”처럼 본문에서 자연스럽게 알려 주고, 미제출 낙제(T)가 있으면 교수·친구가 그 일을 꺼내 반응한다. 아직 해금되지 않은 상급 마법은 플레이어가 시도해도 실패하거나 쓸 수 없다. 마법 결투 전적과 결투 부상이 있으면 상대·친구·교수·마담 폼프리가 결투의 승패와 상처(화상·찰과상·마력 소진·병동 치료)를 본문에서 알아보고 이어서 반응한다.');
   return lines.join('\n');
 }
 
@@ -21374,7 +21997,8 @@ function academyStopTimers() {
 }
 
 function academyTabKey() {
-  return state.academyTab === 'report' ? 'report' : (state.academyTab === 'spells' ? 'spells' : 'tasks');
+  var t = state.academyTab;
+  return (t === 'report' || t === 'spells' || t === 'cauldron') ? t : 'tasks';
 }
 
 function updateAcademyBadge() {
@@ -21417,6 +22041,23 @@ function academyRoomBannerHtml(sc) {
       '<span class="ra-icon">📋</span>' +
       '<span class="ra-body"><b>📋 미해결 과제 ' + missedBanner.length + '건 · 마감 지남</b><small>탭해서 🔄 지연 도전하기 (-' + ACADEMY_LATE_PENALTY + '점 보정)</small></span>' +
       '<span class="ra-count">' + missedBanner.length + '</span></button>';
+  }
+  /* v1.12.1: 🧪 가마솥 숙성 완료 알림 배너 — 누르면 가마솥 탭으로 바로 열기 */
+  var brewNow = acad.cauldron && acad.cauldron.activeBrew;
+  if (brewNow) {
+    var bst = cauldronBrewStatus(brewNow, (typeof maxTurn === 'function' ? maxTurn() : 0), academyTodayKey(sc, state.messages) || '');
+    if (bst && bst.status === 'ready') {
+      return '<button class="room-academy-banner is-cauldron-ready" type="button" data-room-act="academy-cauldron" aria-label="마법약 가마솥 — 숙성 완료">' +
+        '<span class="ra-icon">🧪</span>' +
+        '<span class="ra-body"><b>🧪 ' + esc(brewNow.name) + ' 숙성 완료! 지금 병에 담으세요!</b><small>🍾 제때 병에 담으면 +' + CAULDRON_GOLDEN_BONUS + '점 황금 보너스 · 내 방 특제 물약 소품</small></span>' +
+        '<span class="ra-count">담기</span></button>';
+    }
+    if (bst && bst.status === 'over') {
+      return '<button class="room-academy-banner is-cauldron-over" type="button" data-room-act="academy-cauldron" aria-label="마법약 가마솥 — 과숙성 위험">' +
+        '<span class="ra-icon">💨</span>' +
+        '<span class="ra-body"><b>💨 ' + esc(brewNow.name) + ' — 숙성 시간이 지나 변질되기 시작했어요!</b><small>어서 🍾 병에 담으세요 — 과숙성은 점수가 깎여요</small></span>' +
+        '<span class="ra-count">담기</span></button>';
+    }
   }
   var stats = academyOverallStats(acad);
   var ranking = academyRanking(sc, state.messages);
@@ -21500,8 +22141,10 @@ function renderAcademyResultHtml(g) {
   html += '<div class="acad-result-top"><span class="acad-grade grade-' + esc(r.grade || 'T') + '">' + esc(r.grade || 'T') + '</span><div><b>' + esc(a.title || g.title) + '</b><small>' + esc(academyGradeLabel(r.grade) || '') + '</small></div></div>';
   html += '<div class="acad-result-scores"><span>최종 <b>' + (r.score != null ? r.score : 0) + '점</b></span>' +
     (a.kind === 'exam' ? '<span>시험 보정 <b>' + ((r.adjustment || 0) > 0 ? '+' : '') + (r.adjustment || 0) + '점</b> (평소 과제 성적)</span>' : '') +
+    (a.kind === 'exam' && r.spellBonus ? '<span>✨ 상급 마법 숙련도 보너스 <b>+' + r.spellBonus + '점</b> (' + esc(r.spellBonusSpellName || '') + ' Lv.' + (r.spellBonusLevel || 1) + ')</span>' : '') +
     (r.late ? '<span>마감 지남 보정 <b>-' + (r.latePenalty || ACADEMY_LATE_PENALTY) + '점</b> (지연 도전)</span>' : '') +
     ((a.kind === 'exam' || r.late) && r.raw != null ? '<span>미니게임 원점수 ' + r.raw + '점</span>' : '') + '</div>';
+  if (a.kind === 'exam' && r.spellBonus) html += '<p class="acad-spell-bonus-note">✨ 상급 마법 패시브 발동 — ' + esc(r.spellBonusSpellName || '') + ' Lv.' + (r.spellBonusLevel || 1) + ' 시험 가산점 +' + r.spellBonus + '점</p>';
   if (r.late) html += '<p class="acad-late-note">🔄 지연 도전 완료 · 마감 지남 보정 -' + (r.latePenalty || ACADEMY_LATE_PENALTY) + '점</p>';
   if (r.newSpells && r.newSpells.length) html += '<p class="acad-spell-unlock">✨ 새 상급 마법 해금: ' + r.newSpells.map(function (s) { return esc(s.name) + ' ' + esc(s.levelLabel); }).join(' · ') + '</p>';
   if (g.quidResult) {
@@ -21625,7 +22268,8 @@ function renderAcademyQuidditchPenaltyHtml(g, now) {
   var names = { keeper: '키퍼 수비 (선방 · 0점)', bludger: '블러저 함정 (-5점)', chance: '빈틈 골찬스 (+20점)', snitch: '스니치 보너스 (+30점)', goal: '빈 골대 (+10점)' };
   var html = academyGameHeadHtml('🧹', g, '퀴디치 · 함정 승부차기') +
     '<div class="acad-quid-scoreboard"><span class="qs-house">🏠 ' + esc(g.ourHouse || '우리 기숙사') + '</span><b class="qs-score">' + (g.ourScore || 0) + ' : ' + (g.oppScore || 0) + '</b><span class="qs-house">' + esc(g.oppHouse || '상대 기숙사') + ' 🚩</span></div>' +
-    '<div class="acad-dada-top"><span>' + esc(head) + '</span><span class="acad-dada-timer">⏱ <b id="academyQuidditchTimer">' + (remain / 1000).toFixed(1) + '</b>초</span><span>🌟 ' + (g.hits || 0) + ' · 💥 ' + (g.bludgerHits || 0) + '</span></div>';
+    '<div class="acad-dada-top"><span>' + esc(head) + '</span><span class="acad-dada-timer">⏱ <b id="academyQuidditchTimer">' + (remain / 1000).toFixed(1) + '</b>초</span><span>🌟 ' + (g.hits || 0) + ' · 💥 ' + (g.bludgerHits || 0) + '</span></div>' +
+    ((g.shieldCharges || 0) > 0 ? '<div class="acad-quid-shield">🛡️ ' + esc((g.quidShield && g.quidShield.spellName) || '프로테고') + ' 자동 방어 준비 — 블러저 함정 첫 1회 무효!</div>' : (g.shieldUsed ? '<div class="acad-quid-shield used">🛡️ 프로테고 자동 방어 발동됨</div>' : ''));
   if (g.gust) html += '<div class="acad-quid-gust">💨 돌풍 ' + (g.gust.dir > 0 ? '→ 오른쪽' : '← 왼쪽') + '으로 조준이 한 칸 밀려요! ' + (g.gust.dir > 0 ? '→' : '←') + '</div>';
   html += '<div class="acad-quid-goal-grid">';
   for (var i = 0; i < (g.slots || ACADEMY_QUIDDITCH_BOARD_SLOTS); i++) {
@@ -21645,6 +22289,7 @@ function renderAcademyQuidditchSnitchHtml(g, now) {
   var html = academyGameHeadHtml('🧹', g, '퀴디치 · 스니치 ' + target + '회 추격전') +
     '<div class="acad-quid-scoreboard"><span class="qs-house">🏠 ' + esc(g.ourHouse || '우리 기숙사') + '</span><b class="qs-score">' + (g.ourScore || 0) + ' : ' + (g.oppScore || 0) + '</b><span class="qs-house">' + esc(g.oppHouse || '상대 기숙사') + ' 🚩</span></div>' +
     '<div class="acad-dada-top"><span>🟡 스니치 <b>' + (g.snitchCaught || 0) + '</b> / ' + target + '회</span><span class="acad-dada-timer">⏱ <b id="academyQuidditchTimer">' + (remain / 1000).toFixed(1) + '</b>초</span><span>💥 ' + (g.snitchMisses || 0) + '</span></div>' +
+    ((g.shieldCharges || 0) > 0 ? '<div class="acad-quid-shield">🛡️ ' + esc((g.quidShield && g.quidShield.spellName) || '프로테고') + ' 자동 방어 준비 — 블러저 첫 충돌 무효!</div>' : (g.shieldUsed ? '<div class="acad-quid-shield used">🛡️ 프로테고 자동 방어 발동됨</div>' : '')) +
     '<div class="acad-dada-bar"><span id="academyQuidditchTimerFill" style="width:' + Math.round(Math.max(0, Math.min(1, remain / (g.snitchTimeMs || 1))) * 100) + '%"></span></div>' +
     '<div class="acad-quid-grid' + (frozen ? ' is-shake' : '') + '">';
   for (var i = 0; i < (g.slots || ACADEMY_QUIDDITCH_SLOTS); i++) {
@@ -21677,6 +22322,7 @@ function renderQuidditchResultBlock(g) {
     ? ('🟡 스니치 ' + (qr.target || 15) + '회 추격전 · 포획 ' + (qr.caught || 0) + '/' + (qr.target || 15) + ' · 💥 ' + (qr.misses || 0))
     : ('🥅 함정 승부차기 · ' + (qr.shots || 0) + '번의 슛' + (qr.suddenDeath ? ' · ✨ 골든 스니치 연장 승부' : ''))) + '</div>';
   var logs = qr.logs || [];
+  if (qr.shieldBlocked) html += '<div class="aqr-shield">🛡️ 프로테고 자동 방어 ' + qr.shieldBlocked + '회 발동 — 블러저 함정 무효!</div>';
   if (logs.length) html += '<div class="aqr-logs">' + logs.map(function (l) { return '<div class="aqr-log-row">' + esc(l) + '</div>'; }).join('') + '</div>';
   html += '</div>';
   return html;
@@ -21686,13 +22332,92 @@ function renderAcademyGameHtml() {
   var g = state.academyGame;
   if (!g) return '';
   var body;
-  if (g.gameType === 'charms') body = renderAcademyCharmsHtml(g);
+  if (g.gameType === 'duel') body = renderAcademyDuelHtml(g);
+  else if (g.gameType === 'charms') body = renderAcademyCharmsHtml(g);
   else if (g.gameType === 'dada') body = renderAcademyDadaHtml(g);
   else if (g.gameType === 'herbology') body = renderAcademyHerbologyHtml(g);
   else if (g.gameType === 'quidditch') body = renderAcademyQuidditchHtml(g);
   else body = renderAcademyPotionHtml(g);
   var back = (g.phase === 'result') ? '' : '<div class="acad-game-back-row"><button type="button" class="btn tiny" data-academy-act="game-close">← 그만두기</button></div>';
   return back + body;
+}
+
+/* ---------------- ⚡ 1대1 마법 결투 UI ---------------- */
+
+function renderAcademyDuelChooseHtml(g) {
+  var pool = academyDuelOpponentPool();
+  var acad = ensureAcademyShape(state.scenario || {});
+  var drec = (acad && acad.duelRecord) || blankDuelRecord();
+  var html = academyGameHeadHtml('⚡', g, '1대1 마법 결투 · 상대를 고르세요');
+  html += '<p class="acad-game-tip">해금한 상급 마법과 기본 주문(⚔️ 공격 · 🛡️ 방어 · 🌀 교란 — <b>공격 &gt; 교란 &gt; 방어 &gt; 공격</b> 상성)으로 <b>3라운드</b> 1대1 결투! 상대를 고르거나 자동 매칭으로 바로 시작하세요. 결투로 다친 부상은 본편 줄거리와 내 방 컨디션에 이어집니다.</p>';
+  html += '<div class="acad-duel-meta"><span>전적 <b>' + (drec.wins || 0) + '승 ' + (drec.losses || 0) + '패</b></span><span>기숙사 승점 <b>' + (acad ? (acad.housePoints || 0) : 0) + '점</b></span><span>승리 시 <b>+' + ACADEMY_DUEL_HOUSE_POINTS + '점</b></span></div>';
+  html += '<button type="button" class="btn primary acad-duel-auto-btn" data-academy-act="duel-pick" data-opponent="auto">🎲 자동 매칭으로 바로 시작</button>';
+  html += '<div class="acad-duel-opp-grid">';
+  pool.forEach(function (o) {
+    html += '<button type="button" class="acad-duel-opp-card" data-academy-act="duel-pick" data-opponent="' + esc(o.id) + '">' +
+      '<span class="ado-emoji">' + esc(o.emoji) + '</span>' +
+      '<span class="ado-body"><b>' + esc(o.name) + '</b><small>' + esc(o.house) + ' · 실력 ' + '⭐'.repeat(Math.max(1, Math.min(5, o.power || 1))) + '</small><small>' + esc(o.note || '') + (o.inScenario ? ' · 이 이야기에 등장' : '') + '</small></span>' +
+      '<span class="ado-go">결투</span></button>';
+  });
+  html += '</div>';
+  return html;
+}
+
+function renderAcademyDuelPlayHtml(g) {
+  var opp = g.opponent || {};
+  var php = Math.max(0, g.playerHp || 0);
+  var ohp = Math.max(0, g.oppHp || 0);
+  var html = academyGameHeadHtml('⚡', g, '1대1 마법 결투 · 라운드 ' + (g.round || 1) + ' / ' + (g.rounds || ACADEMY_DUEL_ROUNDS));
+  html += '<div class="acad-duel-arena">' +
+    '<div class="adu-side opp"><span class="adu-emoji">' + esc(opp.emoji || '🐍') + '</span><div class="adu-info"><b>' + esc(opp.name || '상대') + '</b><small>' + esc(opp.house || '') + '</small></div><span class="adu-hp">' + ohp + '/100</span></div>' +
+    '<div class="adu-hpbar opp"><i style="width:' + ohp + '%"></i></div>' +
+    '<div class="adu-side me"><span class="adu-emoji">🪄</span><div class="adu-info"><b>나</b><small>내 체력</small></div><span class="adu-hp">' + php + '/100</span></div>' +
+    '<div class="adu-hpbar me"><i style="width:' + php + '%"></i></div>' +
+  '</div>';
+  if (g.oppMove) {
+    html += '<div class="acad-duel-oppmove">' + esc(opp.emoji || '') + ' ' + esc(opp.name || '상대') + '의 이번 수: <b>' + (g.oppMove.typeEmoji || '') + ' ' + esc(g.oppMove.typeLabel || '') + '</b> <small>(위력 숨김 — 상성을 노려라!)</small></div>';
+  }
+  html += '<div class="acad-duel-hand">';
+  (g.hand || []).forEach(function (c, i) {
+    html += '<button type="button" class="acad-duel-card' + (c.advanced ? ' adv' : ' basic') + '" data-academy-act="duel-card" data-card-index="' + i + '">' +
+      '<span class="adc-emoji">' + esc(c.emoji || '✨') + '</span>' +
+      '<span class="adc-body"><b>' + esc(c.name || '주문') + '</b><small>' + (c.advanced ? esc(c.levelLabel || ('Lv.' + c.level)) + ' · ' : '기본 주문 · ') + esc(c.typeLabel || '') + ' 위력 ' + (c.power || 0) + '</small></span>' +
+      '<span class="adc-type type-' + esc(c.type || 'attack') + '">' + (c.typeEmoji || '') + ' ' + esc(c.typeLabel || '') + '</span></button>';
+  });
+  html += '</div>';
+  if (g.lastRoundText) html += '<p class="acad-duel-last">지난 라운드 — ' + esc(g.lastRoundText) + '</p>';
+  if (g.duelLogs && g.duelLogs.length) html += '<div class="acad-duel-logs">' + g.duelLogs.map(function (l) { return '<div class="adu-log-row">' + esc(l) + '</div>'; }).join('') + '</div>';
+  return html;
+}
+
+function renderAcademyDuelResultHtml(g) {
+  var r = g.result || {};
+  var opp = r.opponent || g.opponent || {};
+  var won = !!r.won;
+  var inj = r.injury || ACADEMY_DUEL_INJURIES.none;
+  var html = '<div class="acad-result-card acad-duel-result">';
+  html += '<div class="acad-duel-result-top ' + (won ? 'win' : 'lose') + '">' + (won ? '🏆 결투 승리!' : '😢 결투 패배…') + '</div>';
+  html += '<div class="acad-duel-result-opp">' + esc(opp.emoji || '') + ' ' + esc(opp.name || '') + ' <small>' + esc(opp.house || '') + '</small></div>';
+  html += '<div class="acad-duel-result-hp"><span>내 체력 <b>' + (r.playerHp != null ? r.playerHp : 0) + '/100</b></span><span>' + esc(opp.name || '상대') + ' 체력 <b>' + (r.oppHp != null ? r.oppHp : 0) + '/100</b></span><span>라운드 <b>' + (r.roundWins || 0) + '승 ' + (r.roundLosses || 0) + '패</b></span></div>';
+  html += '<div class="acad-duel-injury injury-' + esc(inj.key || 'none') + '"><b>' + esc(inj.icon || '🩹') + ' 내 부상: ' + esc(inj.label || '무상') + '</b><small>' + esc(inj.desc || '') + '</small></div>';
+  if (r.opponentState) html += '<div class="acad-duel-oppstate">상대 상태: ' + esc(r.opponentState) + '</div>';
+  if (r.housePointsGained) html += '<div class="acad-duel-housepts">🏠 기숙사 승점 <b>+' + r.housePointsGained + '점</b></div>';
+  var qr = r.duelRecord || {};
+  html += '<p class="acad-duel-record-line">⚡ 결투 전적: <b>' + (qr.wins || 0) + '승 ' + (qr.losses || 0) + '패</b></p>';
+  if (r.logs && r.logs.length) html += '<div class="acad-duel-logs">' + r.logs.map(function (l) { return '<div class="adu-log-row">' + esc(l) + '</div>'; }).join('') + '</div>';
+  html += '<p class="acad-duel-story-note">💬 결투로 다친 상처와 승패는 본편 프롬프트·내 방 컨디션에 바로 연계돼요.</p>';
+  html += '<div class="acad-result-actions">' +
+    '<button type="button" class="btn primary acad-duel-story-btn" data-academy-act="duel-story">💬 본편에서 결투 직후 장면 이어가기</button>' +
+    '<button type="button" class="btn tiny" data-academy-act="duel-start">⚡ 다시 결투</button>' +
+    '<button type="button" class="btn tiny" data-academy-act="game-close">🎮 숙련도 탭으로</button></div>';
+  html += '</div>';
+  return html;
+}
+
+function renderAcademyDuelHtml(g) {
+  if (g.phase === 'choose') return renderAcademyDuelChooseHtml(g);
+  if (g.phase === 'result') return renderAcademyDuelResultHtml(g);
+  return renderAcademyDuelPlayHtml(g);
 }
 
 function renderAcademyReportHtml() {
@@ -21708,6 +22433,14 @@ function renderAcademyReportHtml() {
     (qrec.played
       ? ('<small>최근: ' + (qrec.lastResult === 'win' ? '🏆 승리' : '😢 패배') + ' · ' + esc(qrec.lastHouse || '') + ' ' + esc(qrec.lastScore || '') + ' ' + esc(qrec.lastOpponent || '') + (qrec.lastMode === 'snitch' ? ' (스니치 추격전)' : (qrec.lastMode === 'penalty' ? ' (함정 승부차기)' : '')) + '</small>')
       : '<small>아직 경기 기록 없음</small>') +
+  '</div>';
+  /* v1.12.1: ⚡ 1대1 마법 결투 전적 · 기숙사 승점 */
+  var drec = acad.duelRecord || blankDuelRecord();
+  html += '<div class="acad-duel-record"><span class="adrec-label">⚡ 마법 결투 전적</span><b class="adrec-score">' + (drec.wins || 0) + '승 ' + (drec.losses || 0) + '패</b>' +
+    (drec.played && drec.lastDuel
+      ? ('<small>최근: ' + (drec.lastDuel.won ? '🏆 승리' : '😢 패배') + ' ' + esc(drec.lastDuel.opponent || '') + ' · 내 체력 ' + drec.lastDuel.playerHp + '/100 · ' + esc(drec.lastDuel.injury || '무상') + '</small>')
+      : '<small>아직 결투 기록 없음</small>') +
+    ((acad.housePoints || 0) ? ('<small>기숙사 승점 ' + acad.housePoints + '점</small>') : '') +
   '</div>';
   html += '<div class="acad-subject-table">';
   ACADEMY_SUBJECTS.forEach(function (s) {
@@ -21748,16 +22481,147 @@ function renderAcademySpellsHtml() {
   var sc = state.scenario || {};
   var acad = ensureAcademyShape(sc);
   var states = academySpellStates(acad);
-  var html = '<div class="acad-report-head"><div class="acad-report-title">✨ 상급 마법 숙련도</div><p class="hint">성적이 좋을수록 상급 마법이 해금되고 숙련도(Lv.1 초급 ~ Lv.4 마스터)가 올라요. 해금된 마법은 본편 교수·친구들이 알아보고 언급해요.</p></div>';
+  var unlocked = states.filter(function (s) { return s.unlocked; });
+  var drec = acad.duelRecord || blankDuelRecord();
+  var html = '<div class="acad-report-head"><div class="acad-report-title">✨ 상급 마법 숙련도</div><p class="hint">성적이 좋을수록 상급 마법이 해금되고 숙련도(Lv.1 초급 ~ Lv.4 마스터)가 올라요. 해금된 마법은 <b>본편에서 바로 시전</b>하고, <b>시험 가산점·퀴디치 자동 방어 패시브</b>로 쓰이며, <b>1대1 마법 결투</b>에 나설 수 있어요.</p></div>';
+  /* v1.12.1: ⚡ 1대1 마법 결투 챌린지 */
+  html += '<div class="acad-duel-box">' +
+    '<div class="adx-head"><span class="adx-emoji">⚡</span><div class="adx-title"><b>1대1 마법 결투 챌린지</b><small>3라운드 · 해금한 상급 마법(높은 위력) + 기본 주문 — ⚔️공격 &gt; 🌀교란 &gt; 🛡️방어 &gt; ⚔️공격 상성 대결</small></div></div>' +
+    '<div class="adx-meta"><span>전적 <b>' + (drec.wins || 0) + '승 ' + (drec.losses || 0) + '패</b></span><span>기숙사 승점 <b>' + (acad.housePoints || 0) + '점</b></span><span>승리 시 <b>+' + ACADEMY_DUEL_HOUSE_POINTS + '점</b></span></div>' +
+    (unlocked.length
+      ? '<button type="button" class="btn primary acad-duel-start-btn" data-academy-act="duel-start">⚡ 1대1 마법 결투 시작</button>'
+      : '<p class="hint adx-locked">🔒 상급 마법을 1개 이상 해금하면 1대1 마법 결투에 도전할 수 있어요.</p>') +
+  '</div>';
   html += '<div class="acad-spell-grid">';
   states.forEach(function (sp) {
+    var examBonus = ACADEMY_SPELL_EXAM_BONUS[Math.max(1, Math.min(4, sp.level || 1))] || 0;
+    var shieldReady = (sp.subject === '어둠의 마법 방어술' || sp.level >= 2);
+    var passives = '';
+    if (sp.unlocked) {
+      passives += '<div class="acad-spell-passives">' +
+        '<span class="acad-passive">📜 ' + esc(sp.subject === '전체' ? '모든 과목' : sp.subject) + ' 시험 +' + examBonus + '점</span>' +
+        (shieldReady ? '<span class="acad-passive">🛡️ 퀴디치 프로테고 자동 방어 1회</span>' : '') +
+        (sp.castCount ? '<span class="acad-passive muted">✨ 본편 시전 ' + sp.castCount + '회</span>' : '') +
+      '</div>' +
+      '<div class="acad-spell-actions"><button type="button" class="btn primary acad-cast-spell-btn" data-academy-act="cast-spell" data-spell-id="' + esc(sp.id) + '">✨ 본편에서 시전</button></div>';
+    }
     html += '<div class="acad-spell-card' + (sp.unlocked ? ' unlocked' : ' locked') + '">' +
       '<div class="acad-spell-top"><span class="acad-spell-emoji">' + sp.emoji + '</span><div class="acad-spell-name"><b>' + esc(sp.name) + '</b><small>' + esc(sp.incant) + ' · ' + esc(sp.subject) + '</small></div><span class="acad-spell-lv">' + (sp.unlocked ? esc(sp.levelLabel) : '🔒 미해금') + '</span></div>' +
       '<div class="acad-spell-bar"><i style="width:' + (sp.unlocked ? Math.min(100, sp.avg || 0) : 0) + '%"></i></div>' +
       '<div class="acad-spell-meta">' + (sp.unlocked ? ('숙련도 ' + sp.level + ' / 4 · ' + esc(sp.subject) + ' 평균 ' + sp.avg.toFixed(1) + '점 (' + sp.count + '회)') : ('해금 조건: ' + esc(sp.hint) + ' — 현재 ' + sp.avg.toFixed(1) + '점 (' + sp.count + '회)')) + '</div>' +
+      passives +
     '</div>';
   });
   html += '</div>';
+  return html;
+}
+
+/* ---------------- 🧪 작중 시간 숙성 마법약 가마솥 UI · 액션 ---------------- */
+
+function cauldronIngredientById(id) {
+  var k = String(id == null ? '' : id);
+  for (var i = 0; i < CAULDRON_INGREDIENTS.length; i++) if (CAULDRON_INGREDIENTS[i].id === k) return CAULDRON_INGREDIENTS[i];
+  return null;
+}
+function cauldronHeatInfo(key) {
+  for (var i = 0; i < CAULDRON_HEATS.length; i++) if (CAULDRON_HEATS[i].key === key) return CAULDRON_HEATS[i];
+  return CAULDRON_HEATS[1];
+}
+function cauldronStirInfo(key) {
+  for (var i = 0; i < CAULDRON_STIRS.length; i++) if (CAULDRON_STIRS[i].key === key) return CAULDRON_STIRS[i];
+  return CAULDRON_STIRS[0];
+}
+function cauldronDraft() {
+  if (!state.cauldronDraft || typeof state.cauldronDraft !== 'object') state.cauldronDraft = { ingredients: [], heat: 'mid', stir: 'cw' };
+  var d = state.cauldronDraft;
+  if (!Array.isArray(d.ingredients)) d.ingredients = [];
+  d.ingredients = d.ingredients.filter(function (id) { return !!cauldronIngredientById(id); }).slice(0, 3);
+  if (d.heat !== 'low' && d.heat !== 'mid' && d.heat !== 'high') d.heat = 'mid';
+  if (d.stir !== 'ccw') d.stir = 'cw';
+  return d;
+}
+
+function cauldronActiveBrewHtml(brew, turn, todayKey) {
+  var st = cauldronBrewStatus(brew, turn, todayKey);
+  var ingHtml = (brew.ingredients || []).map(function (id) { var it = cauldronIngredientById(id); return it ? ('<span class="cauldron-ing-chip">' + it.emoji + ' ' + esc(it.name) + '</span>') : ''; }).join('');
+  var heat = cauldronHeatInfo(brew.heat), stir = cauldronStirInfo(brew.stir);
+  var html = '<div class="cauldron-brew-card status-' + esc(st.status) + '">';
+  html += '<div class="cbc-head"><span class="cbc-emoji">' + esc(brew.emoji || '🧪') + '</span><div class="cbc-title"><b>' + esc(brew.name) + '</b><small>' + esc(brew.rarity || '일반') + ' · 기본 완성도 ' + brew.quality + '% · ' + (brew.matched ? '레시피 일치' : '레시피 불일치') + '</small></div><span class="cbc-status-chip">' + (st.status === 'ready' ? '✅ 숙성 완료' : (st.status === 'over' ? '💨 과숙성' : '⏳ 숙성 중')) + '</span></div>';
+  html += '<div class="cbc-recipe"><div>' + ingHtml + '</div><small>' + heat.emoji + ' ' + esc(heat.label) + (brew.heatMatch ? ' ✓' : ' ✗') + ' · ' + stir.emoji + ' ' + esc(stir.label) + (brew.stirMatch ? ' ✓' : ' ✗') + '</small></div>';
+  if (st.status === 'brewing') {
+    var totalTurns = Math.max(1, (brew.readyTurn || 0) - (brew.startedTurn || 0));
+    var pct = Math.max(0, Math.min(100, Math.round((1 - (st.remainTurns / totalTurns)) * 100)));
+    html += '<div class="cauldron-mature-bar"><i style="width:' + pct + '%"></i></div>' +
+      '<p class="cauldron-status-text">⏳ <b>숙성 중</b> — 완료까지 약 <b>' + st.remainTurns + '턴</b>' + (st.remainDays != null ? (' · <b>' + st.remainDays + '일</b>') : '') + ' 남았어요. (숙성 완료: T.' + brew.readyTurn + (brew.readyDateStr ? ' · ' + esc(academyFormatDateKey(brew.readyDateStr)) : '') + ')</p>' +
+      '<p class="hint">아직 이르게 병에 담으면 미숙성으로 점수가 낮아요. 본편을 진행해 숙성 완료 때 🍾 병에 담으세요!</p>';
+  } else if (st.status === 'ready') {
+    html += '<p class="cauldron-status-text ready">🧪 <b>' + esc(brew.name) + ' 숙성 완료! 지금 병에 담으세요!</b> — 제때 담으면 <b>+' + CAULDRON_GOLDEN_BONUS + '점 황금 보너스</b>(O등급) + 내 방 특제 물약!</p>' +
+      '<p class="hint">너무 오래 두면(+' + CAULDRON_OVER_TURNS + '턴/+' + CAULDRON_OVER_DAYS + '일) 과숙성으로 변질돼 점수가 깎여요.</p>';
+  } else {
+    html += '<p class="cauldron-status-text over">💨 <b>과숙성·변질 위험!</b> 숙성 시간이 지나 버렸어요 — 어서 병에 담으세요. 점수가 깎여요.</p>';
+  }
+  html += '<button type="button" class="btn primary cauldron-harvest-btn" data-academy-act="cauldron-harvest">🍾 병에 담기 / 제출</button>';
+  html += '</div>';
+  return html;
+}
+
+function cauldronBrewFormHtml(draft) {
+  var html = '<section class="cauldron-form"><div class="cauldron-slots">';
+  for (var i = 0; i < 3; i++) {
+    var id = draft.ingredients[i];
+    var it = id ? cauldronIngredientById(id) : null;
+    html += '<span class="cauldron-slot' + (it ? ' filled' : '') + '">' + (it ? ('<b>' + it.emoji + '</b><small>' + esc(it.name) + '</small>') : ('<b>' + (i + 1) + '</b><small>재료 ' + (i + 1) + '</small>')) + '</span>';
+  }
+  html += '</div><div class="cauldron-ing-grid">';
+  CAULDRON_INGREDIENTS.forEach(function (it) {
+    var on = draft.ingredients.indexOf(it.id) >= 0;
+    html += '<button type="button" class="cauldron-ing-btn' + (on ? ' active' : '') + '" data-academy-act="cauldron-ing" data-ing="' + esc(it.id) + '" aria-pressed="' + (on ? 'true' : 'false') + '"><span>' + it.emoji + '</span><small>' + esc(it.name) + '</small></button>';
+  });
+  html += '</div><div class="cauldron-choice-row"><span class="ccr-label">🔥 불 세기</span>' + CAULDRON_HEATS.map(function (h) {
+    return '<button type="button" class="cauldron-choice-btn' + (draft.heat === h.key ? ' active' : '') + '" data-academy-act="cauldron-heat" data-heat="' + h.key + '">' + h.emoji + ' ' + esc(h.label) + '</button>';
+  }).join('') + '</div>';
+  html += '<div class="cauldron-choice-row"><span class="ccr-label">🥄 젓기</span>' + CAULDRON_STIRS.map(function (s) {
+    return '<button type="button" class="cauldron-choice-btn' + (draft.stir === s.key ? ' active' : '') + '" data-academy-act="cauldron-stir" data-stir="' + s.key + '">' + s.emoji + ' ' + esc(s.label) + '</button>';
+  }).join('') + '</div>';
+  html += '<button type="button" class="btn primary cauldron-start-btn" data-academy-act="cauldron-start">🔥 양조 시작 (재료 ' + draft.ingredients.length + '/3)</button>';
+  html += '</section>';
+  return html;
+}
+
+function cauldronRecipeBookHtml() {
+  var html = '<details class="cauldron-recipe-book"><summary>📖 레시피 북 — 명약 ' + CAULDRON_RECIPES.length + '종 &amp; 엉뚱한 조합</summary><div class="crb-list">';
+  CAULDRON_RECIPES.forEach(function (rc) {
+    var ings = rc.ingredients.map(function (id) { var it = cauldronIngredientById(id); return it ? (it.emoji + ' ' + it.name) : id; }).join(' + ');
+    var heat = cauldronHeatInfo(rc.heat), stir = cauldronStirInfo(rc.stir);
+    html += '<div class="cauldron-recipe-row"><b>' + rc.emoji + ' ' + esc(rc.name) + '</b><span class="crb-rarity r-' + esc(rc.rarity) + '">' + esc(rc.rarity) + '</span><small>' + esc(ings) + ' · ' + heat.emoji + ' ' + esc(heat.label) + ' · ' + stir.emoji + ' ' + esc(stir.label) + ' · ' + rc.matureDays + '일/' + rc.matureTurns + '턴 숙성</small><small class="crb-desc">' + esc(rc.desc) + '</small></div>';
+  });
+  html += '<div class="cauldron-recipe-row junk"><b>' + CAULDRON_JUNK.emoji + ' ' + esc(CAULDRON_JUNK.name) + '</b><small>레시피와 맞지 않게 섞으면 기본 완성도가 크게 떨어져요.</small></div>';
+  html += '</div></details>';
+  return html;
+}
+
+function cauldronHistoryHtml(cd) {
+  var list = (cd.history || []).slice().sort(function (a, b) { return (b.harvestTurn || 0) - (a.harvestTurn || 0) || (parseInt(String(b.id).replace(/^chist-/, ''), 10) || 0) - (parseInt(String(a.id).replace(/^chist-/, ''), 10) || 0); }).slice(0, 10);
+  if (!list.length) return '<p class="hint cauldron-empty">아직 양조 기록이 없어요. 첫 가마솥을 올려 보세요!</p>';
+  var html = '<div class="cauldron-history-list">';
+  list.forEach(function (h) {
+    html += '<div class="cauldron-history-row status-' + esc(h.status) + '"><span class="chr-emoji">' + esc(h.emoji || '🧪') + '</span><span class="chr-main"><b>' + esc(h.name) + '</b><small>' + esc(h.statusLabel || '') + (h.roomItemName ? (' · 🎁 ' + esc(h.roomItemName)) : '') + ' · T.' + (h.harvestTurn || 0) + (h.harvestDateStr ? (' · ' + esc(academyFormatDateKey(h.harvestDateStr))) : '') + '</small></span><span class="acad-score">' + (h.score != null ? h.score + '점' : '') + '</span><span class="acad-grade grade-' + esc(h.grade || 'T') + '">' + esc(h.grade || 'T') + '</span></div>';
+  });
+  html += '</div>';
+  return html;
+}
+
+function renderAcademyCauldronHtml() {
+  var sc = state.scenario || {};
+  var acad = ensureAcademyShape(sc);
+  var cd = acad.cauldron;
+  var turn = (typeof maxTurn === 'function' ? maxTurn() : 0);
+  var todayKey = academyTodayKey(sc, state.messages) || '';
+  var html = '<div class="acad-report-head"><div class="acad-report-title">🧪 마법약 가마솥</div><p class="hint">재료 3가지와 불 세기·젓기 방향을 맞춰 양조를 시작하면 <b>작중 날짜(1~3일)·턴(3~6턴)</b> 동안 천천히 숙성돼요. 제때 🍾 병에 담아 <b>+' + CAULDRON_GOLDEN_BONUS + '점 황금 보너스</b>와 내 방 특제 물약을 얻으세요! (기존 🧪 마법약 순서 기억 과제 미니게임은 🎮 오늘의 과제 탭에 그대로 있어요)</p></div>';
+  if (cd.activeBrew) html += cauldronActiveBrewHtml(cd.activeBrew, turn, todayKey);
+  else html += cauldronBrewFormHtml(cauldronDraft());
+  html += '<div class="acad-section-head">🗂️ 양조 기록 (' + cd.history.length + ')</div>' + cauldronHistoryHtml(cd);
+  html += cauldronRecipeBookHtml();
   return html;
 }
 
@@ -21772,6 +22636,7 @@ function renderAcademyModal() {
   if (state.academyGame) html = renderAcademyGameHtml();
   else if (tab === 'report') html = renderAcademyReportHtml();
   else if (tab === 'spells') html = renderAcademySpellsHtml();
+  else if (tab === 'cauldron') html = renderAcademyCauldronHtml();
   else html = renderAcademyTasksHtml();
   dom.academyBody.innerHTML = html;
   if (dom.academyHeadBadge) {
@@ -22202,6 +23067,7 @@ function academyQuidditchFinish(g) {
     house: g.ourHouse || '우리 기숙사', opponent: g.oppHouse || '상대 기숙사',
     mode: g.mode || 'penalty', suddenDeath: !!g.suddenDeath,
     shots: (g.roundLogs || []).length, logs: (g.quidLogs || []).slice(),
+    shieldBlocked: g.shieldBlocked || 0,
     roundLogs: (g.roundLogs || []).slice()
   };
   g.phase = 'resolving';
@@ -22249,7 +23115,8 @@ function academyQuidditchSnitchFinish(g, caughtAll) {
     won: won, ourScore: g.ourScore, oppScore: g.oppScore,
     house: g.ourHouse || '우리 기숙사', opponent: g.oppHouse || '상대 기숙사',
     mode: 'snitch', caught: caught, target: target, misses: g.snitchMisses || 0,
-    remainMs: remain, logs: g.quidLogs.slice(), roundLogs: []
+    remainMs: remain, logs: g.quidLogs.slice(), roundLogs: [],
+    shieldBlocked: g.shieldBlocked || 0
   };
   g.phase = 'resolving';
   academyCompleteGame(academyQuidditchSnitchScore(caught, target, g.snitchMisses, won, remain, g.snitchTimeMs));
@@ -22340,6 +23207,13 @@ function academyInitQuidditchGame(g, opts) {
   g.lastRoundText = '';
   g.moveSeed = (parseInt(g.assignmentId, 10) || 1) * 10 + 1;
   g.startedAt = Date.now();
+  /* v1.12.1: 🛡️ 프로테고(방어술 상급 마법) 해금 또는 Lv.2 이상 해금 마법 보유 → 블러저 함정 첫 1회 자동 방어 */
+  var shieldSc = (typeof state !== 'undefined' && state ? state.scenario : null);
+  var shieldAcad = shieldSc ? ensureAcademyShape(shieldSc) : null;
+  g.quidShield = shieldAcad ? academyQuidditchShieldInfo(shieldAcad) : { available: false, spellId: '', spellName: '', emoji: '', level: 0, levelLabel: '', source: '' };
+  g.shieldCharges = g.quidShield.available ? 1 : 0;
+  g.shieldUsed = false;
+  g.shieldBlocked = 0;
   if (mode === 'snitch') {
     g.slots = ACADEMY_QUIDDITCH_SLOTS;
     g.snitchCaught = 0;
@@ -22392,6 +23266,18 @@ function academyQuidditchTap(slot) {
       return;
     }
     if ((g.bludgerSlots || []).indexOf(slot) >= 0) {
+      /* v1.12.1: 🛡️ 자동 마법 방어 첫 1회 → 블러저 감점·프리즈 무효 */
+      if ((g.shieldCharges || 0) > 0) {
+        g.shieldCharges = 0;
+        g.shieldUsed = true;
+        g.shieldBlocked = (g.shieldBlocked || 0) + 1;
+        g.lastRoundText = '🛡️ 프로테고 자동 방어! 💥 블러저 충돌 무효 (-1 감점·프리즈 없음)';
+        g.moveSeed = (g.moveSeed || 1) + 7;
+        g.lastMoveAt = now;
+        academyQuidditchSnitchPlace(g, g.moveSeed);
+        renderAcademyModal();
+        return;
+      }
       g.snitchMisses = (g.snitchMisses || 0) + 1;
       g.bludgerHits = g.snitchMisses;
       g.snitchCaught = Math.max(0, (g.snitchCaught || 0) - 1);
@@ -22422,7 +23308,18 @@ function academyQuidditchTap(slot) {
   var cell = (g.board && g.board[actual]) || { type: 'goal' };
   var outcome = '', pts = 0, label = '';
   if (cell.type === 'keeper') { outcome = 'save'; label = '🧤 키퍼 선방! 0점'; }
-  else if (cell.type === 'bludger') { outcome = 'bludger'; pts = -ACADEMY_QUIDDITCH_BLUDGER_PENALTY; g.bludgerHits = (g.bludgerHits || 0) + 1; label = '💥 블러저에 맞았다! -' + ACADEMY_QUIDDITCH_BLUDGER_PENALTY + '점'; }
+  else if (cell.type === 'bludger') {
+    /* v1.12.1: 🛡️ 자동 마법 방어 첫 1회 → -5점 감점 무효 */
+    if ((g.shieldCharges || 0) > 0) {
+      g.shieldCharges = 0;
+      g.shieldUsed = true;
+      g.shieldBlocked = (g.shieldBlocked || 0) + 1;
+      outcome = 'shield'; pts = 0;
+      label = '🛡️ 프로테고 자동 방어! 💥 블러저 -' + ACADEMY_QUIDDITCH_BLUDGER_PENALTY + '점 무효 · 0점';
+    } else {
+      outcome = 'bludger'; pts = -ACADEMY_QUIDDITCH_BLUDGER_PENALTY; g.bludgerHits = (g.bludgerHits || 0) + 1; label = '💥 블러저에 맞았다! -' + ACADEMY_QUIDDITCH_BLUDGER_PENALTY + '점';
+    }
+  }
   else if (cell.type === 'chance') { outcome = 'chance'; pts = ACADEMY_QUIDDITCH_CHANCE_POINTS; g.hits = (g.hits || 0) + 1; label = '🌟 빈틈 골찬스 성공! +' + pts + '점'; }
   else if (cell.type === 'snitch') { outcome = 'snitch'; pts = ACADEMY_QUIDDITCH_SNITCH_BONUS_POINTS; g.hits = (g.hits || 0) + 1; label = '🟡 스니치 보너스! +' + pts + '점'; }
   else { outcome = 'goal'; pts = ACADEMY_QUIDDITCH_GOAL_POINTS; g.hits = (g.hits || 0) + 1; label = '🥅 골! +' + pts + '점'; }
@@ -22640,6 +23537,264 @@ function onAcademyClick(e) {
     if (!isNaN(rsId)) academyRandomScore(rsId);
     return;
   }
+  /* v1.12.1: ✨ 상급 마법 본편 시전 · ⚡ 1대1 마법 결투 */
+  if (act === 'cast-spell') { academyCastSpell(btn.getAttribute('data-spell-id')); return; }
+  if (act === 'duel-start') { academyStartDuel(); return; }
+  if (act === 'duel-pick') { academyDuelBegin(btn.getAttribute('data-opponent')); return; }
+  if (act === 'duel-card') {
+    var dci = parseInt(btn.getAttribute('data-card-index'), 10);
+    if (!isNaN(dci)) academyDuelPlay(dci);
+    return;
+  }
+  if (act === 'duel-story') { academyDuelStoryContinue(); return; }
+  /* v1.12.1: 🧪 마법약 가마솥 */
+  if (act === 'cauldron-ing') {
+    var cdDraft = cauldronDraft();
+    var cdIng = String(btn.getAttribute('data-ing') || '');
+    if (!cauldronIngredientById(cdIng)) return;
+    var cdAt = cdDraft.ingredients.indexOf(cdIng);
+    if (cdAt >= 0) cdDraft.ingredients.splice(cdAt, 1);
+    else if (cdDraft.ingredients.length >= 3) showToast('재료는 3가지만 고를 수 있어요. 하나를 빼고 골라 주세요.', '', 2000);
+    else cdDraft.ingredients.push(cdIng);
+    renderAcademyModal();
+    return;
+  }
+  if (act === 'cauldron-heat') { cauldronDraft().heat = btn.getAttribute('data-heat') || 'mid'; renderAcademyModal(); return; }
+  if (act === 'cauldron-stir') { cauldronDraft().stir = (btn.getAttribute('data-stir') === 'ccw') ? 'ccw' : 'cw'; renderAcademyModal(); return; }
+  if (act === 'cauldron-start') {
+    var cdD = cauldronDraft();
+    var cdStart = cauldronStartBrew(state.scenario, { ingredients: cdD.ingredients, heat: cdD.heat, stir: cdD.stir }, { turn: (typeof maxTurn === 'function' ? maxTurn() : 0) });
+    if (!cdStart || !cdStart.ok) { showToast((cdStart && cdStart.message) || '양조를 시작하지 못했어요.', '', 2400); return; }
+    state.cauldronDraft = null;
+    academyPersistScenario(state.scenario);
+    renderAcademyModal();
+    var nb = cdStart.brew;
+    showToast('🔥 양조 시작! ' + nb.emoji + ' ' + nb.name + ' — T.' + nb.readyTurn + (nb.readyDateStr ? (' / ' + academyFormatDateKey(nb.readyDateStr)) : '') + ' 숙성 완료 예정 (기본 완성도 ' + nb.quality + '%)', 'ok', 3600);
+    return;
+  }
+  if (act === 'cauldron-harvest') {
+    var cdH = cauldronHarvest(state.scenario, { turn: (typeof maxTurn === 'function' ? maxTurn() : 0) });
+    if (!cdH) { showToast('숙성 중인 가마솥이 없어요.', '', 2000); return; }
+    academyPersistScenario(state.scenario);
+    renderAcademyModal();
+    if (dom.roomModal && !dom.roomModal.hidden) { try { renderRoom(); } catch (eRm) {} }
+    var cdMsg;
+    if (cdH.status === 'ready') cdMsg = '🍾 제때 수확! ' + cdH.brew.emoji + ' ' + cdH.brew.name + ' → ' + cdH.gradeLabel + ' · ' + cdH.score + '점 (+' + cdH.goldenBonus + ' 황금 보너스)' + (cdH.roomItem ? (' · 🎁 내 방 소품 「' + cdH.roomItem.name + '」!') : '');
+    else if (cdH.status === 'over') cdMsg = '💨 과숙성·변질… ' + cdH.brew.name + ' → ' + cdH.gradeLabel + ' · ' + cdH.score + '점';
+    else cdMsg = '🌱 아직 미숙성… ' + cdH.brew.name + ' → ' + cdH.gradeLabel + ' · ' + cdH.score + '점 (제때 담아야 고득점)';
+    showToast(cdMsg, cdH.status === 'ready' ? 'ok' : '', 3800);
+    return;
+  }
+}
+
+/* ============================================================
+   v1.12.1 — 🧪 작중 시간 숙성 마법약 가마솥 (cauldron 로직)
+   - 재료 3가지 + 불 + 젓기 → 레시피 판정(기본 완성도 0~100)
+   - brew.readyTurn / brew.readyDateStr 에 도달해야 숙성 완료 — 제때 수확 +20점(황금 보너스) + 내 방 특제 물약 소품
+   - 너무 이르면 미숙성(×0.4) · +5턴/+5일 이상 방치하면 과숙성(×0.5)
+   ============================================================ */
+
+function cauldronEvaluateRecipe(ingredients, heat, stir) {
+  var ids = [];
+  (ingredients || []).forEach(function (x) {
+    var id = String(x == null ? '' : (x.id || x));
+    if (id && cauldronIngredientById(id) && ids.indexOf(id) < 0 && ids.length < 3) ids.push(id);
+  });
+  var heatKey = (heat === 'low' || heat === 'mid' || heat === 'high') ? heat : 'mid';
+  var stirKey = (stir === 'ccw') ? 'ccw' : 'cw';
+  var best = null;
+  CAULDRON_RECIPES.forEach(function (rc) {
+    var overlap = 0;
+    rc.ingredients.forEach(function (x) { if (ids.indexOf(x) >= 0) overlap++; });
+    if (!best || overlap > best.overlap) best = { recipe: rc, overlap: overlap };
+  });
+  var overlap = best ? best.overlap : 0;
+  if (overlap >= 3 && best) {
+    var rc2 = best.recipe;
+    var heatMatch = (rc2.heat === heatKey);
+    var stirMatch = (rc2.stir === stirKey);
+    var quality = 60 + (heatMatch ? 20 : 0) + (stirMatch ? 20 : 0);
+    return {
+      potionId: rc2.id, emoji: rc2.emoji, name: rc2.name, rarity: rc2.rarity, quality: quality,
+      overlap: 3, heatMatch: heatMatch, stirMatch: stirMatch, matched: true,
+      matureDays: rc2.matureDays, matureTurns: rc2.matureTurns,
+      heatKey: heatKey, stirKey: stirKey, ingredients: ids.slice()
+    };
+  }
+  var jq = Math.max(10, Math.min(40, 20 + overlap * 10));
+  return {
+    potionId: CAULDRON_JUNK.id, emoji: CAULDRON_JUNK.emoji, name: CAULDRON_JUNK.name, rarity: CAULDRON_JUNK.rarity, quality: jq,
+    overlap: overlap, heatMatch: false, stirMatch: false, matched: false,
+    matureDays: CAULDRON_JUNK.matureDays, matureTurns: CAULDRON_JUNK.matureTurns,
+    heatKey: heatKey, stirKey: stirKey, ingredients: ids.slice()
+  };
+}
+
+function cauldronStartBrew(scenario, spec, opts) {
+  opts = opts || {};
+  if (!scenario || typeof scenario !== 'object') return { ok: false, error: 'no-scenario', message: '이야기를 먼저 열어 주세요.' };
+  var acad = ensureAcademyShape(scenario);
+  if (!acad) return { ok: false, error: 'no-academy' };
+  var cd = acad.cauldron;
+  if (cd.activeBrew) return { ok: false, error: 'busy', message: '이미 가마솥에서 「' + cd.activeBrew.name + '」이(가) 숙성 중이에요. 먼저 🍾 병에 담아 주세요!' };
+  var ids = [];
+  ((spec && spec.ingredients) || []).forEach(function (x) {
+    var id = String(x == null ? '' : (x.id || x));
+    if (id && cauldronIngredientById(id) && ids.indexOf(id) < 0 && ids.length < 3) ids.push(id);
+  });
+  if (ids.length !== 3) return { ok: false, error: 'ingredients', message: '재료를 서로 다른 3가지 골라 주세요.' };
+  var ev = cauldronEvaluateRecipe(ids, spec && spec.heat, spec && spec.stir);
+  var turn = (opts.turn != null) ? (parseInt(opts.turn, 10) || 0) : (typeof maxTurn === 'function' ? maxTurn() : 0);
+  var dateStr = '';
+  if (opts.dateStr != null) dateStr = String(opts.dateStr || '');
+  else { try { dateStr = academyTodayKey(scenario, (typeof state !== 'undefined' && state && state.messages) || []) || ''; } catch (eD) { dateStr = ''; } }
+  var readyTurn = turn + ev.matureTurns;
+  var readyDateStr = dateStr ? academyAddDays(dateStr, ev.matureDays) : '';
+  var brew = {
+    id: 'brew-' + (cd.nextBrewId++),
+    potionId: ev.potionId, emoji: ev.emoji, name: ev.name, rarity: ev.rarity, quality: ev.quality,
+    matched: ev.matched, overlap: ev.overlap, heatMatch: ev.heatMatch, stirMatch: ev.stirMatch,
+    ingredients: ev.ingredients.slice(), heat: ev.heatKey, stir: ev.stirKey,
+    startedTurn: turn, startedDateStr: dateStr, readyTurn: readyTurn, readyDateStr: readyDateStr,
+    matureDays: ev.matureDays, matureTurns: ev.matureTurns,
+    status: 'brewing', readyNotified: false, overNotified: false, createdAt: nowIso()
+  };
+  cd.activeBrew = brew;
+  cd.updatedAt = nowIso();
+  acad.updatedAt = nowIso();
+  try { academyPersistScenario(scenario); } catch (eP) {}
+  return { ok: true, brew: brew, evaluation: ev };
+}
+
+/* 숙성 상태 판정 — 작중 턴(readyTurn) 또는 날짜(readyDateStr)에 도달하면 ready, +5턴/+5일 이상 지나면 over */
+function cauldronBrewStatus(brew, turn, dateStr) {
+  if (!brew) return null;
+  var t = (turn != null) ? (parseInt(turn, 10) || 0) : (typeof maxTurn === 'function' ? maxTurn() : 0);
+  var d = String(dateStr || '');
+  var readyTurn = parseInt(brew.readyTurn, 10) || 0;
+  var readyDateStr = String(brew.readyDateStr || '');
+  var remainTurns = readyTurn - t;
+  var daysToReady = (readyDateStr && d) ? academyDaysBetween(d, readyDateStr) : null;
+  var overTurns = t - readyTurn;
+  var overDays = (readyDateStr && d) ? academyDaysBetween(readyDateStr, d) : null;
+  var turnReached = t >= readyTurn;
+  var dateReached = !!(readyDateStr && d && d >= readyDateStr);
+  var ready = turnReached || dateReached;
+  var over = (overTurns >= CAULDRON_OVER_TURNS) || (overDays != null && overDays >= CAULDRON_OVER_DAYS);
+  var status = !ready ? 'brewing' : (over ? 'over' : 'ready');
+  return {
+    status: status, ready: ready, over: over, turnReached: turnReached, dateReached: dateReached,
+    remainTurns: Math.max(0, remainTurns), remainDays: daysToReady == null ? null : Math.max(0, daysToReady),
+    overTurns: Math.max(0, overTurns), overDays: overDays == null ? null : Math.max(0, overDays)
+  };
+}
+
+function cauldronHarvestScore(quality, status) {
+  var q = Math.max(0, Math.min(100, Math.round(Number(quality) || 0)));
+  if (status === 'ready') return { score: Math.min(100, q + CAULDRON_GOLDEN_BONUS), goldenBonus: CAULDRON_GOLDEN_BONUS };
+  if (status === 'over') return { score: Math.max(10, Math.round(q * CAULDRON_OVER_MULT)), goldenBonus: 0 };
+  return { score: Math.max(0, Math.round(q * CAULDRON_EARLY_MULT)), goldenBonus: 0 };
+}
+
+function cauldronAddPotionRoomItem(scenario, brew, info) {
+  if (!Array.isArray(scenario.roomItems)) scenario.roomItems = [];
+  var base = '특제 ' + (brew.name || '마법 물약') + ' 물약';
+  var exists = function (nm) {
+    var key = roomItemNameKey(nm);
+    for (var i = 0; i < scenario.roomItems.length; i++) if (scenario.roomItems[i] && roomItemNameKey(scenario.roomItems[i].name) === key) return true;
+    return false;
+  };
+  var name = base, n = 1;
+  while (exists(name)) { n++; name = base + ' ' + n + '호'; }
+  var maxId = 0;
+  for (var j = 0; j < scenario.roomItems.length; j++) { var idn = parseInt(scenario.roomItems[j] && scenario.roomItems[j].id, 10); if (isFinite(idn) && idn > maxId) maxId = idn; }
+  var note = '🧪 가마솥에서 ' + (brew.matureDays || 1) + '일 숙성한 ' + (brew.rarity || '일반') + ' 물약 · 완성도 ' + brew.quality + '% · ' + (info.grade || '') + '등급';
+  var rec = {
+    id: maxId + 1, name: name, from: '마법약 가마솥', turn: (info.turn != null ? (parseInt(info.turn, 10) || 0) : 0),
+    note: note, iconKey: 'potion', createdAt: nowIso()
+  };
+  scenario.roomItems.push(rec);
+  return rec;
+}
+
+function cauldronHarvest(scenario, opts) {
+  opts = opts || {};
+  if (!scenario || typeof scenario !== 'object') return null;
+  var acad = ensureAcademyShape(scenario);
+  var cd = acad && acad.cauldron;
+  if (!cd || !cd.activeBrew) return null;
+  var brew = cd.activeBrew;
+  var turn = (opts.turn != null) ? (parseInt(opts.turn, 10) || 0) : (typeof maxTurn === 'function' ? maxTurn() : 0);
+  var dateStr = '';
+  if (opts.dateStr != null) dateStr = String(opts.dateStr || '');
+  else { try { dateStr = academyTodayKey(scenario, (typeof state !== 'undefined' && state && state.messages) || []) || ''; } catch (eD) { dateStr = ''; } }
+  var st = cauldronBrewStatus(brew, turn, dateStr);
+  var sc = cauldronHarvestScore(brew.quality, st.status);
+  var score = academyClampScore(sc.score);
+  var grade = academyGradeForScore(score);
+  var harvestStatusLabel = st.status === 'ready' ? '⏱ 제때 수확 ✨' : (st.status === 'over' ? '💨 과숙성·변질' : '🌱 너무 이른 수확');
+  var roomItem = null;
+  /* 제때 수확 + 알려진 명약(레시피 일치)일 때만 특제 물약 소품으로 내 방에 추가 */
+  if (st.status === 'ready' && brew.matched) roomItem = cauldronAddPotionRoomItem(scenario, brew, { turn: turn, dateStr: dateStr, score: score, grade: grade, st: st });
+  var hid = cd.nextHistoryId++;
+  var entry = {
+    id: 'chist-' + hid, brewId: brew.id, potionId: brew.potionId, emoji: brew.emoji, name: brew.name, rarity: brew.rarity,
+    quality: brew.quality, score: score, grade: grade, status: st.status, statusLabel: harvestStatusLabel,
+    goldenBonus: sc.goldenBonus, roomItemName: roomItem ? roomItem.name : '',
+    ingredients: (brew.ingredients || []).slice(), heat: brew.heat, stir: brew.stir,
+    startedTurn: brew.startedTurn, startedDateStr: brew.startedDateStr,
+    readyTurn: brew.readyTurn, readyDateStr: brew.readyDateStr,
+    harvestTurn: turn, harvestDateStr: dateStr, harvestedAt: nowIso()
+  };
+  cd.history.push(entry);
+  if (cd.history.length > CAULDRON_HISTORY_CAP) cd.history = cd.history.slice(-CAULDRON_HISTORY_CAP);
+  cd.activeBrew = null;
+  cd.updatedAt = nowIso();
+  acad.updatedAt = nowIso();
+  try { academyPersistScenario(scenario); } catch (eP2) {}
+  return { ok: true, brew: brew, status: st.status, statusLabel: harvestStatusLabel, quality: brew.quality, goldenBonus: sc.goldenBonus, score: score, grade: grade, gradeLabel: academyGradeLabel(grade), roomItem: roomItem, entry: entry };
+}
+
+/* 본편 턴 종료 때 호출 — 숙성 완료/과숙성 첫 순간을 한 번만 알림 */
+function cauldronProcessTurn(scenario, turn) {
+  if (!scenario || typeof scenario !== 'object') return null;
+  var acad = ensureAcademyShape(scenario);
+  var cd = acad && acad.cauldron;
+  if (!cd || !cd.activeBrew) return null;
+  var brew = cd.activeBrew;
+  var dateStr = '';
+  try { dateStr = academyTodayKey(scenario, (typeof state !== 'undefined' && state && state.messages) || []) || ''; } catch (eD) {}
+  var st = cauldronBrewStatus(brew, turn, dateStr);
+  var readyNow = false, overNow = false, changed = false;
+  if (st.status === 'ready' && !brew.readyNotified) { brew.readyNotified = true; brew.readyNotifiedTurn = turn; readyNow = true; changed = true; }
+  if (st.status === 'over' && !brew.overNotified) { brew.overNotified = true; brew.overNotifiedTurn = turn; overNow = true; changed = true; }
+  if (changed) {
+    cd.updatedAt = nowIso();
+    acad.updatedAt = nowIso();
+    try { academyPersistScenario(scenario); } catch (eP3) {}
+  }
+  return { status: st.status, readyNow: readyNow, overNow: overNow, potionName: brew.name, emoji: brew.emoji, brewId: brew.id, st: st };
+}
+
+/* 🌿 분기 보존 — 분기 시점 이전에 시작한 활성 양조·분기 턴 이하 양조 기록만 복사 */
+function cauldronForBranch(srcCauldron, branchTurn) {
+  var out = blankCauldron();
+  if (!srcCauldron || typeof srcCauldron !== 'object') return out;
+  var bt = parseInt(branchTurn, 10) || 0;
+  var cloned;
+  try { cloned = JSON.parse(JSON.stringify(srcCauldron)); } catch (e) { cloned = null; }
+  if (!cloned) return out;
+  out.createdAt = cloned.createdAt || nowIso();
+  out.updatedAt = nowIso();
+  out.nextBrewId = parseInt(cloned.nextBrewId, 10) || 1;
+  out.nextHistoryId = parseInt(cloned.nextHistoryId, 10) || 1;
+  out.history = (Array.isArray(cloned.history) ? cloned.history : []).filter(function (h) { return h && (parseInt(h.harvestTurn, 10) || 0) <= bt; }).map(function (h) { return Object.assign({}, h); });
+  var ab = cloned.activeBrew;
+  if (ab && typeof ab === 'object' && (parseInt(ab.startedTurn, 10) || 0) <= bt) {
+    out.activeBrew = Object.assign({}, ab);
+    if (Array.isArray(ab.ingredients)) out.activeBrew.ingredients = ab.ingredients.slice();
+  }
+  return out;
 }
 
 
@@ -24633,7 +25788,85 @@ if (typeof globalThis !== 'undefined') {
     closeGardenModal: closeGardenModal,
     gardenRoomBannerHtml: gardenRoomBannerHtml,
     archiveGardenHtml: archiveGardenHtml,
-    onGardenClick: onGardenClick
+    onGardenClick: onGardenClick,
+    /* v1.12.1: ✨ 상급 마법 3종 실전 연결 (본편 시전 · 패시브 · 1대1 마법 결투 · 부상 연계) */
+    ACADEMY_SPELL_EXAM_BONUS: ACADEMY_SPELL_EXAM_BONUS,
+    ACADEMY_DUEL_ROUNDS: ACADEMY_DUEL_ROUNDS,
+    ACADEMY_DUEL_BASE_HP: ACADEMY_DUEL_BASE_HP,
+    ACADEMY_DUEL_HOUSE_POINTS: ACADEMY_DUEL_HOUSE_POINTS,
+    ACADEMY_DUEL_TYPES: ACADEMY_DUEL_TYPES,
+    ACADEMY_DUEL_TYPE_LABELS: ACADEMY_DUEL_TYPE_LABELS,
+    ACADEMY_DUEL_TYPE_EMOJI: ACADEMY_DUEL_TYPE_EMOJI,
+    ACADEMY_DUEL_ADVANTAGE: ACADEMY_DUEL_ADVANTAGE,
+    ACADEMY_DUEL_SPELL_TYPES: ACADEMY_DUEL_SPELL_TYPES,
+    ACADEMY_DUEL_BASIC_CARDS: ACADEMY_DUEL_BASIC_CARDS,
+    ACADEMY_DUEL_OPPONENTS: ACADEMY_DUEL_OPPONENTS,
+    ACADEMY_DUEL_INJURIES: ACADEMY_DUEL_INJURIES,
+    blankDuelRecord: blankDuelRecord,
+    blankDuelLast: blankDuelLast,
+    academySpellStateById: academySpellStateById,
+    academyUnlockedSpellStates: academyUnlockedSpellStates,
+    academySpellExamBonusInfo: academySpellExamBonusInfo,
+    academySpellExamBonus: academySpellExamBonus,
+    academySpellLevelEffectText: academySpellLevelEffectText,
+    academyBuildSpellCastDirective: academyBuildSpellCastDirective,
+    academySpellCastTag: academySpellCastTag,
+    academyCastSpell: academyCastSpell,
+    academyQuidditchShieldInfo: academyQuidditchShieldInfo,
+    academyDuelOpponentPool: academyDuelOpponentPool,
+    academyDuelFindOpponent: academyDuelFindOpponent,
+    academyDuelPickOpponent: academyDuelPickOpponent,
+    academyDuelCardFromSpell: academyDuelCardFromSpell,
+    academyDuelHand: academyDuelHand,
+    academyDuelOpponentMove: academyDuelOpponentMove,
+    academyDuelResolveRound: academyDuelResolveRound,
+    academyStartDuel: academyStartDuel,
+    academyDuelBegin: academyDuelBegin,
+    academyDuelStartRound: academyDuelStartRound,
+    academyDuelPlay: academyDuelPlay,
+    academyDuelInjuryFor: academyDuelInjuryFor,
+    academyDuelOpponentStateText: academyDuelOpponentStateText,
+    academyRecordDuelResult: academyRecordDuelResult,
+    academyDuelFinish: academyDuelFinish,
+    academyDuelStoryTag: academyDuelStoryTag,
+    academyBuildDuelStoryDirective: academyBuildDuelStoryDirective,
+    academyDuelStoryContinue: academyDuelStoryContinue,
+    academyRecentDuelCondition: academyRecentDuelCondition,
+    renderAcademyDuelHtml: renderAcademyDuelHtml,
+    renderAcademyDuelChooseHtml: renderAcademyDuelChooseHtml,
+    renderAcademyDuelPlayHtml: renderAcademyDuelPlayHtml,
+    renderAcademyDuelResultHtml: renderAcademyDuelResultHtml,
+    /* v1.12.1: 🧪 작중 시간 숙성 마법약 가마솥 */
+    CAULDRON_INGREDIENTS: CAULDRON_INGREDIENTS,
+    CAULDRON_RECIPES: CAULDRON_RECIPES,
+    CAULDRON_JUNK: CAULDRON_JUNK,
+    CAULDRON_HEATS: CAULDRON_HEATS,
+    CAULDRON_STIRS: CAULDRON_STIRS,
+    CAULDRON_GOLDEN_BONUS: CAULDRON_GOLDEN_BONUS,
+    CAULDRON_OVER_TURNS: CAULDRON_OVER_TURNS,
+    CAULDRON_OVER_DAYS: CAULDRON_OVER_DAYS,
+    CAULDRON_EARLY_MULT: CAULDRON_EARLY_MULT,
+    CAULDRON_OVER_MULT: CAULDRON_OVER_MULT,
+    CAULDRON_HISTORY_CAP: CAULDRON_HISTORY_CAP,
+    blankCauldron: blankCauldron,
+    ensureCauldronShape: ensureCauldronShape,
+    cauldronIngredientById: cauldronIngredientById,
+    cauldronHeatInfo: cauldronHeatInfo,
+    cauldronStirInfo: cauldronStirInfo,
+    cauldronDraft: cauldronDraft,
+    cauldronEvaluateRecipe: cauldronEvaluateRecipe,
+    cauldronStartBrew: cauldronStartBrew,
+    cauldronBrewStatus: cauldronBrewStatus,
+    cauldronHarvestScore: cauldronHarvestScore,
+    cauldronAddPotionRoomItem: cauldronAddPotionRoomItem,
+    cauldronHarvest: cauldronHarvest,
+    cauldronProcessTurn: cauldronProcessTurn,
+    cauldronForBranch: cauldronForBranch,
+    cauldronActiveBrewHtml: cauldronActiveBrewHtml,
+    cauldronBrewFormHtml: cauldronBrewFormHtml,
+    cauldronRecipeBookHtml: cauldronRecipeBookHtml,
+    cauldronHistoryHtml: cauldronHistoryHtml,
+    renderAcademyCauldronHtml: renderAcademyCauldronHtml
   };
 }
 
