@@ -10,7 +10,7 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 4;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.12.8';
+var APP_VERSION = '1.12.9';
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
@@ -24284,13 +24284,37 @@ function gardenStateOf(scenario) {
   return ensureGardenShape(scenario);
 }
 
-/* 활성 인물 후보 — 등장 빈도·밀착도 순(sortEntitiesForGraph) 상위 5명 중에서 뽑는다 */
-function gardenEventEntityPool() {
-  var ents = ((typeof state !== 'undefined' && state && state.memory && state.memory.entities) || []).filter(function (e) { return e && e.active !== 0; });
-  var others = [];
-  try { others = graphOtherEntities(ents); } catch (e1) { others = ents; }
-  if (!others.length) others = ents;
-  try { return sortEntitiesForGraph(others); } catch (e2) { return others; }
+/* 활성 인물 후보 — 등장 빈도·밀착도 순(sortEntitiesForGraph) 상위 5명 중에서 뽑는다.
+   v1.12.9: 🪴 만개 이벤트는 온실에서 실제로 마주칠 수 있는 인물만 뽑는다.
+   부엉이 편지와 같은 적격 판정(isEligiblePeriodicLetterEntity)으로 다른 시대·일기장·거울·유령(category 'mirror'·과거 연도 연출),
+   세계관 메모(lore), 교수·교직원·성인, 직함형 단역 NPC(사서 마녀·점원·주인·직원…)를 제외한다.
+   적격 학생이 하나도 없으면 폴백으로 과거·거울·세계관 메모만 빼고(교직원·단역은 허용) 다시 고르고,
+   그마저 없으면 빈 배열을 돌려준다(호출부에서 '수수께끼의 인물'로 처리). */
+function gardenEventEntityPool(scenario, memory) {
+  var sc = scenario || (typeof state !== 'undefined' && state && state.scenario) || {};
+  var mem = memory || (typeof state !== 'undefined' && state && state.memory) || {};
+  var messages = (typeof state !== 'undefined' && state && Array.isArray(state.messages)) ? state.messages : [];
+  var ents = ((mem && mem.entities) || []).filter(function (e) { return e && e.active !== 0; });
+  function gardenEventRank(list) {
+    if (!list.length) return [];
+    var others = [];
+    try { others = graphOtherEntities(list); } catch (e1) { others = list; }
+    if (!others.length) others = list;
+    try { return sortEntitiesForGraph(others); } catch (e2) { return others; }
+  }
+  var eligible = ents.filter(function (e) {
+    try { if (isPlayerSpeakerCandidate(e)) return false; } catch (ep1) {}
+    try { return isEligiblePeriodicLetterEntity(e, sc, mem); } catch (e0) { return false; }
+  });
+  if (eligible.length) return gardenEventRank(eligible);
+  var safe = ents.filter(function (e) {
+    try { if (isPlayerSpeakerCandidate(e)) return false; } catch (ep2) {}
+    var cat = String(e.category || '');
+    if (cat === 'lore' || cat === 'mirror') return false;
+    try { if (roomLetterPastExcludedReason(e, sc, messages)) return false; } catch (e3) { return false; }
+    return true;
+  });
+  return gardenEventRank(safe);
 }
 
 function gardenFindEvent(scenario, eventId) {
@@ -24314,7 +24338,7 @@ function gardenCreateEvent(scenario, pot, seed, entry, opts) {
   var gd = ensureGardenShape(scenario);
   if (!gd || !pot) return null;
   var seedNo = (opts.seedNo != null) ? (parseInt(opts.seedNo, 10) || 1) : ((parseInt(gd.nextEventId, 10) || 1) * 41 + (parseInt(scenario && scenario.id, 10) || 1) * 7 + 3);
-  var pool = gardenEventEntityPool();
+  var pool = gardenEventEntityPool(scenario, (typeof state !== 'undefined' && state && state.memory) || null);
   var ent = null;
   if (pool.length) {
     var topN = Math.min(pool.length, 5);

@@ -7339,3 +7339,5 @@ html.garden-open, html.garden-open body { overflow: hidden; }
 /* v1.12.7: 🦉 부엉이 편지 빈도 완화(12~18턴 비주기) · 인물 분산(28턴 쿨다운·상위 12명 풀) · 안 읽은 편지 3통 억제 · AI 소재 중복 방지 — CSS 규칙 변경 없음 · 캐시 버스터 style.css?v=67 */
 
 /* v1.12.8: ⚡ OpenRouter Gemini·Claude 프롬프트 캐싱 메시지 레벨 분리(buildSystemPromptParts · buildPayload cache_control) — CSS 규칙 변경 없음 · 캐시 버스터 style.css?v=68 */
+
+/* v1.12.9: 🪴 화원 만개 이벤트 인물 필터링(다른 시대·일기장·거울·유령·교직원·단역 NPC 제외 · isEligiblePeriodicLetterEntity 재사용) — CSS 규칙 변경 없음 · 캐시 버스터 style.css?v=69 */
