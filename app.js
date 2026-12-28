@@ -10,7 +10,7 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 4;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.12.9';
+var APP_VERSION = '1.13.0';
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
@@ -20615,7 +20615,10 @@ var ACADEMY_GAME_TYPES = {
   charms:    { key: 'charms',    name: '주문학',             emoji: '✨', label: '주문학 · 타이밍 시전' },
   dada:      { key: 'dada',      name: '어둠의 마법 방어술', emoji: '🪄', label: '어둠의 마법 방어술 · 5초 퀴즈' },
   herbology: { key: 'herbology', name: '약초학',             emoji: '🌿', label: '약초학 · 짝 맞추기' },
-  quidditch: { key: 'quidditch', name: '퀴디치',             emoji: '🧹', label: '퀴디치 · 함정 승부차기 / 스니치 추격전' }
+  quidditch: { key: 'quidditch', name: '퀴디치',             emoji: '🧹', label: '퀴디치 · 함정 승부차기 / 스니치 추격전' },
+  /* v1.13.0: 🧠 스네이프의 개인 과외 — 일반 수업 과제(assignments)와 별도 트랙 */
+  mind_occlumency: { key: 'mind_occlumency', name: '오클루먼시', emoji: '🧠', label: '스네이프의 개인 과외 · 오클루먼시 정신 방어' },
+  mind_legilimency: { key: 'mind_legilimency', name: '레질리먼시', emoji: '👁️', label: '스네이프의 개인 과외 · 레질리먼시 정신 침투' }
 };
 
 var ACADEMY_SUBJECTS = [
@@ -20962,6 +20965,8 @@ function blankAcademy() {
     duelRecord: blankDuelRecord(),
     housePoints: 0,
     cauldron: blankCauldron(),
+    /* v1.13.0: 🧠 스네이프의 개인 과외(오클루먼시·레질리먼시) — 일반 과제와 별도 트랙 */
+    mindTraining: blankMindTraining(),
     createdAt: nowIso(),
     updatedAt: nowIso()
   };
@@ -20998,6 +21003,8 @@ function ensureAcademyShape(scenario) {
   }
   ac.housePoints = Math.max(0, parseInt(ac.housePoints, 10) || 0);
   ac.cauldron = ensureCauldronShape(ac.cauldron);
+  /* v1.13.0: 🧠 스네이프의 개인 과외 상태 보정 */
+  ensureMindTraining(ac);
   var maxId = parseInt(ac.nextAssignId, 10) || 1;
   for (var i = 0; i < ac.assignments.length; i++) {
     var a = ac.assignments[i];
@@ -22099,6 +22106,11 @@ function academyProcessTurn(text, turn) {
   for (var i = 0; i < detected.length; i++) { var rec = academyAddAssignment(sc, detected[i]); if (rec) { added.push(rec); changed++; } }
   var autoRec = maybeAutoAssignAcademy(sc, state.messages, turn, text);
   if (autoRec) { added.push(autoRec); changed++; }
+  /* v1.13.0: 🧠 스네이프의 개인 과외 — 본편에서 오클루먼시·레질리먼시·스네이프 개인 레슨 언급을 감지해
+     개인 과외 세션을 넛지(큐잉)한다. 일반 과제(assignments)에는 절대 넣지 않고 수업 한도·평균 성적에도 영향 없음. */
+  var mindNudge = null;
+  try { mindNudge = maybeMindNudgeFromText(text, turn, acad); } catch (eMindNudge) { mindNudge = null; }
+  if (mindNudge) changed++;
   /* v1.12.1: ⚡ 결투 직후 연계 — 결투 다음 본편 턴이 완료되면 최근 결투를 '본편 반영됨'으로 표시 */
   try {
     var ldL = acad.duelRecord && acad.duelRecord.lastDuel;
@@ -22115,8 +22127,14 @@ function academyProcessTurn(text, turn) {
     if (dom.academyModal && !dom.academyModal.hidden && !state.academyGame) renderAcademyModal();
     /* 마감 알람은 사용자가 ✕로 닫을 때까지 화면에 남는 지속형 토스트로 띄운다 */
     if (added.length) showAcademyAlarmToast(academyAlarmBanner(added[added.length - 1]));
+    /* v1.13.0: 🧠 스네이프 개인 과외 넛지 알림 — 마감 알람 토스트가 없을 때만 가볍게 알린다 */
+    if (mindNudge && !added.length) {
+      try {
+        showToast('🧠 스네이프의 개인 과외 — 본편의 ' + (mindNudge.track === 'legilimency' ? '👁️ 레질리먼시' : '🧠 오클루먼시') + ' 장면을 감지했어요. 🎓 수업·성적표에서 개인 레슨을 시작할 수 있어요.', 'ok', 3600);
+      } catch (eMindToast) {}
+    }
   }
-  return { changed: changed, released: released, added: added };
+  return { changed: changed, released: released, added: added, mindNudge: mindNudge };
 }
 
 /* 최종 성적 반영 — 시험은 이전 평소 과제 성적으로 ±15점 보정 · 마감 지난 과제를 지연 도전하면 -10점 보정 */
@@ -22183,6 +22201,8 @@ function academyForBranch(srcAcademy, branchTurn) {
   }
   out.housePoints = Math.max(0, parseInt(cloned.housePoints, 10) || 0);
   if (cloned.cauldron && typeof cloned.cauldron === 'object') out.cauldron = cauldronForBranch(cloned.cauldron, bt);
+  /* v1.13.0: 🧠 스네이프의 개인 과외(오클루먼시·레질리먼시) — 분기 턴 이하의 레슨 기록만으로 재구성 */
+  out.mindTraining = mindTrainingForBranch(cloned.mindTraining, bt);
   var list = Array.isArray(cloned.assignments) ? cloned.assignments : [];
   for (var i = 0; i < list.length; i++) {
     var a = list[i];
@@ -22200,6 +22220,565 @@ function academyForBranch(srcAcademy, branchTurn) {
     out.assignments.push(rec);
   }
   return out;
+}
+
+/* ============================================================
+   v1.13.0 — 🧠 스네이프의 개인 과외 — 오클루먼시(Lv.1~Lv.5) · 👁️ 레질리먼시(Lv.1~Lv.5)
+   - 일반 수업 과제(assignments)·평균 성적과 완전히 별도 트랙(mindTraining) — 수업 한도·방학 제한에 막히지 않는다
+   - 0~100 정직 채점(최저 55점 바닥 없음) · 1학년이 가장 어렵고 학년이 오를수록 쉬워진다
+   - 레벨당 100% · 한 판 최고 +18% — Lv.5 마스터까지 오래 걸리는 느린 숙련
+   - 오클루먼시 Lv.5 마스터(수료) → 오클루먼시 과외 종료 · 👁️ 레질리먼시 개인 과외 자동 해금
+   ============================================================ */
+var MIND_TRAINING_MAX_LEVEL = 5;
+var MIND_TRAINING_LEVEL_XP = 100;
+var MIND_XP_GAIN_TABLE = [
+  { min: 90, xp: 18 },
+  { min: 80, xp: 15 },
+  { min: 70, xp: 12 },
+  { min: 55, xp: 8 },
+  { min: 40, xp: 4 },
+  { min: 0, xp: 2 }
+];
+var MIND_GRADE_BASE_MS = 1150;
+var MIND_GRADE_STEP_MS = 140;
+var MIND_LOW_GRADE_MAX = 2;
+var MIND_WAVES_LOW = 7;
+var MIND_WAVES_HIGH = 6;
+var MIND_STABILITY_START = 100;
+var MIND_STABILITY_MIN = 0;
+var MIND_STABILITY_MAX = 100;
+var MIND_FEINT_CUE_OCCLUMENCY = '🌀 무언가 미묘하게 어긋난다… 겉모습에 속지 마라';
+var MIND_FEINT_CUE_LEGILIMENCY = '🪞 겉은 평범한 표면이지만, 안쪽에 진짜 기억이 숨어 있다…';
+var MIND_PROBE_TYPES = {
+  memory: { key: 'memory', emoji: '💭', label: '기억 침투', counter: 'block' },
+  emotion: { key: 'emotion', emoji: '🔥', label: '격한 감정', counter: 'empty' },
+  feint: { key: 'feint', emoji: '🪞', label: '거짓 미끼/환영', counter: 'anchor' }
+};
+var MIND_PROBE_KEYS = ['memory', 'emotion', 'feint'];
+var MIND_COUNTERS = {
+  block: { key: 'block', emoji: '🛡️', label: '정신 장벽' },
+  empty: { key: 'empty', emoji: '🫧', label: '감정 비우기' },
+  anchor: { key: 'anchor', emoji: '⚓', label: '의식 고정' }
+};
+var MIND_COUNTER_KEYS = ['block', 'empty', 'anchor'];
+var MIND_LEGILIMENCY_FRAGMENTS = {
+  surface: { key: 'surface', emoji: '💭', label: '흩어지는 표면 단편', technique: 'focus' },
+  emotion: { key: 'emotion', emoji: '🌊', label: '출렁이는 감정의 물결', technique: 'part' },
+  core: { key: 'core', emoji: '🗝️', label: '반짝이는 핵심 기억', technique: 'key' }
+};
+var MIND_LEGILIMENCY_FRAGMENT_KEYS = ['surface', 'emotion', 'core'];
+var MIND_LEGILIMENCY_TECHNIQUES = {
+  focus: { key: 'focus', emoji: '👁️', label: '시선 고정' },
+  part: { key: 'part', emoji: '🌊', label: '표면 감정 가르기' },
+  key: { key: 'key', emoji: '🗝️', label: '핵심 기억 포착' }
+};
+var MIND_LEGILIMENCY_TECHNIQUE_KEYS = ['focus', 'part', 'key'];
+var MIND_HISTORY_CAP = 30;
+var MIND_MENTION_OCCLUMENCY_RE = /(오클루먼시|오클루멘시|뇌폐쇄술|뇌폐쇄|정신\s*방벽|정신\s*장벽|마음을?\s*닫)/;
+var MIND_MENTION_LEGILIMENCY_RE = /(레질리먼시|레질리멘시|정신\s*침투|마음\s*읽기|마음을\s*읽|생각을\s*읽)/;
+var MIND_MENTION_TUTOR_RE = /(스네이프|세베루스)/;
+var MIND_MENTION_LESSON_RE = /(개인\s*과외|개인\s*레슨|과외|레슨|특별\s*수업|방과\s*후|정신\s*훈련|뇌\s*훈련|마법\s*연습)/;
+
+function blankMindTraining() {
+  return {
+    occlumencyLevel: 1,
+    occlumencyXp: 0,
+    occlumencyMastered: false,
+    legilimencyUnlocked: false,
+    legilimencyLevel: 1,
+    legilimencyXp: 0,
+    legilimencyMastered: false,
+    history: [],
+    nudge: null,
+    sessions: 0,
+    lastSessionTurn: 0,
+    updatedAt: ''
+  };
+}
+
+function ensureMindTraining(acad) {
+  if (!acad || typeof acad !== 'object') return blankMindTraining();
+  if (!acad.mindTraining || typeof acad.mindTraining !== 'object') acad.mindTraining = blankMindTraining();
+  var mt = acad.mindTraining;
+  mt.occlumencyLevel = Math.max(1, Math.min(MIND_TRAINING_MAX_LEVEL, parseInt(mt.occlumencyLevel, 10) || 1));
+  mt.occlumencyXp = Math.max(0, Math.min(MIND_TRAINING_LEVEL_XP, Number(mt.occlumencyXp) || 0));
+  mt.occlumencyMastered = !!mt.occlumencyMastered;
+  if (mt.occlumencyMastered) { mt.occlumencyLevel = MIND_TRAINING_MAX_LEVEL; mt.occlumencyXp = MIND_TRAINING_LEVEL_XP; }
+  mt.legilimencyUnlocked = !!mt.legilimencyUnlocked || mt.occlumencyMastered;
+  mt.legilimencyLevel = Math.max(1, Math.min(MIND_TRAINING_MAX_LEVEL, parseInt(mt.legilimencyLevel, 10) || 1));
+  mt.legilimencyXp = Math.max(0, Math.min(MIND_TRAINING_LEVEL_XP, Number(mt.legilimencyXp) || 0));
+  mt.legilimencyMastered = !!mt.legilimencyMastered;
+  if (mt.legilimencyMastered) { mt.legilimencyLevel = MIND_TRAINING_MAX_LEVEL; mt.legilimencyXp = MIND_TRAINING_LEVEL_XP; }
+  if (!Array.isArray(mt.history)) mt.history = [];
+  if (mt.history.length > MIND_HISTORY_CAP) mt.history = mt.history.slice(-MIND_HISTORY_CAP);
+  if (!mt.nudge || typeof mt.nudge !== 'object') mt.nudge = null;
+  mt.sessions = Math.max(0, parseInt(mt.sessions, 10) || mt.history.length);
+  mt.lastSessionTurn = Math.max(0, parseInt(mt.lastSessionTurn, 10) || 0);
+  if (!mt.updatedAt) mt.updatedAt = '';
+  return mt;
+}
+
+/* 학년이 낮을수록 더 어렵다 — 1학년 1150ms · 학년마다 +140ms · 1~2학년 7파동 / 3~7학년 6파동 */
+function academyMindDifficultyForGrade(gradeYear) {
+  var g = academyClampGradeYear(gradeYear);
+  var windowMs = MIND_GRADE_BASE_MS + (g - 1) * MIND_GRADE_STEP_MS;
+  var waves = g <= MIND_LOW_GRADE_MAX ? MIND_WAVES_LOW : MIND_WAVES_HIGH;
+  var feintChancePct = Math.max(10, 40 - (g - 1) * 5);
+  var penalty = g <= 2 ? 18 : (g <= 4 ? 15 : 12);
+  var recovery = 3 + (g - 1) * 2;
+  return { grade: g, windowMs: windowMs, waves: waves, feintChancePct: feintChancePct, penalty: penalty, recovery: recovery };
+}
+
+function academyMindXpGainForScore(score) {
+  var s = academyClampScore(score);
+  for (var i = 0; i < MIND_XP_GAIN_TABLE.length; i++) if (s >= MIND_XP_GAIN_TABLE[i].min) return MIND_XP_GAIN_TABLE[i].xp;
+  return MIND_XP_GAIN_TABLE[MIND_XP_GAIN_TABLE.length - 1].xp;
+}
+
+/* 0~100 정직 채점 — 정확도 70% + 안정도(집중력) 30% · 최저 55점 바닥 없음 */
+function academyMindScore(correct, total, stability) {
+  var t = Math.max(1, parseInt(total, 10) || 1);
+  var c = Math.max(0, Math.min(t, parseInt(correct, 10) || 0));
+  var stab = Math.max(MIND_STABILITY_MIN, Math.min(MIND_STABILITY_MAX, Number(stability) || 0));
+  return academyClampScore(Math.round((c / t) * 70 + stab * 0.3));
+}
+function academyMindOcclumencyScore(correct, total, stability) { return academyMindScore(correct, total, stability); }
+function academyMindLegilimencyScore(correct, total, stability) { return academyMindScore(correct, total, stability); }
+
+function academyMindLevelInfo(mt, track) {
+  var m = mt || {};
+  if (track === 'legilimency') {
+    var lUnlocked = !!m.legilimencyUnlocked || !!m.occlumencyMastered;
+    var lMastered = !!m.legilimencyMastered;
+    var lLv = Math.max(1, Math.min(MIND_TRAINING_MAX_LEVEL, parseInt(m.legilimencyLevel, 10) || 1));
+    var lXp = Math.max(0, Math.min(MIND_TRAINING_LEVEL_XP, Number(m.legilimencyXp) || 0));
+    if (lMastered) { lLv = MIND_TRAINING_MAX_LEVEL; lXp = MIND_TRAINING_LEVEL_XP; }
+    return { track: 'legilimency', label: '레질리먼시', emoji: '👁️', unlocked: lUnlocked, level: lLv, xp: lXp, mastered: lMastered };
+  }
+  var oMastered = !!m.occlumencyMastered;
+  var oLv = Math.max(1, Math.min(MIND_TRAINING_MAX_LEVEL, parseInt(m.occlumencyLevel, 10) || 1));
+  var oXp = Math.max(0, Math.min(MIND_TRAINING_LEVEL_XP, Number(m.occlumencyXp) || 0));
+  if (oMastered) { oLv = MIND_TRAINING_MAX_LEVEL; oXp = MIND_TRAINING_LEVEL_XP; }
+  return { track: 'occlumency', label: '오클루먼시', emoji: '🧠', unlocked: true, level: oLv, xp: oXp, mastered: oMastered };
+}
+
+/* 경험치 지급 — Lv.1~Lv.5 · 레벨당 100% · Lv.5에서 100%에 도달하면 마스터(수료) */
+function academyMindGrantXp(mt, track, gain, meta) {
+  meta = meta || {};
+  var out = { track: track, xpGain: Math.max(0, Math.round(Number(gain) || 0)), leveledUp: false, mastered: false, justUnlockedLegilimency: false, levelBefore: 1, xpBefore: 0, levelAfter: 1, xpAfter: 0, alreadyMastered: false, locked: false };
+  var g = out.xpGain;
+  if (track === 'legilimency') {
+    if (!mt.legilimencyUnlocked) { out.locked = true; out.xpGain = 0; out.levelBefore = out.levelAfter = Math.max(1, parseInt(mt.legilimencyLevel, 10) || 1); out.xpBefore = out.xpAfter = Math.max(0, Number(mt.legilimencyXp) || 0); return out; }
+    out.levelBefore = Math.max(1, Math.min(MIND_TRAINING_MAX_LEVEL, parseInt(mt.legilimencyLevel, 10) || 1));
+    out.xpBefore = Math.max(0, Math.min(MIND_TRAINING_LEVEL_XP, Number(mt.legilimencyXp) || 0));
+    if (mt.legilimencyMastered) { out.alreadyMastered = true; out.xpGain = 0; out.levelBefore = out.levelAfter = MIND_TRAINING_MAX_LEVEL; out.xpBefore = out.xpAfter = MIND_TRAINING_LEVEL_XP; return out; }
+    var lv = out.levelBefore, xp = out.xpBefore + g;
+    while (xp >= MIND_TRAINING_LEVEL_XP) {
+      if (lv >= MIND_TRAINING_MAX_LEVEL) { xp = MIND_TRAINING_LEVEL_XP; mt.legilimencyMastered = true; out.mastered = true; break; }
+      xp -= MIND_TRAINING_LEVEL_XP; lv++; out.leveledUp = true;
+    }
+    mt.legilimencyLevel = Math.min(MIND_TRAINING_MAX_LEVEL, lv);
+    mt.legilimencyXp = Math.min(MIND_TRAINING_LEVEL_XP, xp);
+    out.levelAfter = mt.legilimencyLevel; out.xpAfter = mt.legilimencyXp;
+    return out;
+  }
+  out.levelBefore = Math.max(1, Math.min(MIND_TRAINING_MAX_LEVEL, parseInt(mt.occlumencyLevel, 10) || 1));
+  out.xpBefore = Math.max(0, Math.min(MIND_TRAINING_LEVEL_XP, Number(mt.occlumencyXp) || 0));
+  if (mt.occlumencyMastered) { out.alreadyMastered = true; out.xpGain = 0; out.levelBefore = out.levelAfter = MIND_TRAINING_MAX_LEVEL; out.xpBefore = out.xpAfter = MIND_TRAINING_LEVEL_XP; return out; }
+  var olv = out.levelBefore, oxp = out.xpBefore + g;
+  while (oxp >= MIND_TRAINING_LEVEL_XP) {
+    if (olv >= MIND_TRAINING_MAX_LEVEL) { oxp = MIND_TRAINING_LEVEL_XP; mt.occlumencyMastered = true; out.mastered = true; break; }
+    oxp -= MIND_TRAINING_LEVEL_XP; olv++; out.leveledUp = true;
+  }
+  mt.occlumencyLevel = Math.min(MIND_TRAINING_MAX_LEVEL, olv);
+  mt.occlumencyXp = Math.min(MIND_TRAINING_LEVEL_XP, oxp);
+  out.levelAfter = mt.occlumencyLevel; out.xpAfter = mt.occlumencyXp;
+  if (mt.occlumencyMastered && !mt.legilimencyUnlocked) {
+    mt.legilimencyUnlocked = true;
+    if (!mt.legilimencyLevel) mt.legilimencyLevel = 1;
+    if (mt.legilimencyXp == null) mt.legilimencyXp = 0;
+    out.justUnlockedLegilimency = true;
+  }
+  return out;
+}
+
+/* 개인 레슨 결과 반영 — 점수 → 등급 → 경험치(2~18%) → 레벨/마스터/레질리먼시 해금 · history 누적 */
+function academyMindApplyResult(acad, track, score, opts) {
+  opts = opts || {};
+  /* 시나리오 객체를 잘못 넘겨도 안전하게 academy로 해석 */
+  if (acad && typeof acad === 'object' && acad.academy && typeof acad.academy === 'object' && !acad.mindTraining) acad = acad.academy;
+  track = track === 'legilimency' ? 'legilimency' : 'occlumency';
+  var mt = ensureMindTraining(acad);
+  var s = academyClampScore(score);
+  var grade = academyGradeForScore(s);
+  var gain = academyMindXpGainForScore(s);
+  var info = academyMindGrantXp(mt, track, gain, opts);
+  var res = {
+    track: track,
+    trackLabel: track === 'legilimency' ? '레질리먼시' : '오클루먼시',
+    score: s, grade: grade, gradeLabel: academyGradeLabel(grade),
+    xpGain: info.xpGain, leveledUp: !!info.leveledUp, mastered: !!info.mastered,
+    justUnlockedLegilimency: !!info.justUnlockedLegilimency, alreadyMastered: !!info.alreadyMastered, locked: !!info.locked,
+    levelBefore: info.levelBefore, xpBefore: info.xpBefore, levelAfter: info.levelAfter, xpAfter: info.xpAfter,
+    correctCount: opts.correctCount != null ? opts.correctCount : null,
+    total: opts.total != null ? opts.total : null,
+    stability: opts.stability != null ? opts.stability : null,
+    turn: parseInt(opts.turn, 10) || 0,
+    dateStr: opts.dateStr || '',
+    gradeYear: opts.gradeYear ? String(academyClampGradeYear(opts.gradeYear)) : '',
+    floorApplied: false
+  };
+  var entry = {
+    track: track, score: s, grade: grade, xpGain: res.xpGain,
+    levelBefore: res.levelBefore, xpBefore: res.xpBefore,
+    levelAfter: res.levelAfter, xpAfter: res.xpAfter,
+    leveledUp: res.leveledUp, mastered: res.mastered,
+    unlockedLegilimency: res.justUnlockedLegilimency,
+    correctCount: res.correctCount, total: res.total, stability: res.stability,
+    gradeYear: res.gradeYear, turn: res.turn, at: nowIso()
+  };
+  mt.history.push(entry);
+  if (mt.history.length > MIND_HISTORY_CAP) mt.history = mt.history.slice(-MIND_HISTORY_CAP);
+  mt.sessions = (parseInt(mt.sessions, 10) || 0) + 1;
+  mt.lastSessionTurn = Math.max(parseInt(mt.lastSessionTurn, 10) || 0, res.turn);
+  if (mt.nudge && mt.nudge.track === track) mt.nudge = null;
+  mt.updatedAt = nowIso();
+  res.historyEntry = entry;
+  return res;
+}
+
+/* 분기 시점 이하의 레슨 기록만으로 mindTraining을 재구성(분기 슬라이스) */
+function mindTrainingForBranch(srcMind, branchTurn) {
+  var bt = parseInt(branchTurn, 10) || 0;
+  if (!srcMind || typeof srcMind !== 'object') return blankMindTraining();
+  var hist = Array.isArray(srcMind.history) ? srcMind.history : [];
+  var kept = [];
+  for (var i = 0; i < hist.length; i++) {
+    var h = hist[i];
+    if (!h || typeof h !== 'object') continue;
+    if (h.turn == null || (parseInt(h.turn, 10) || 0) <= bt) kept.push(h);
+  }
+  if (kept.length === hist.length) {
+    var cp;
+    try { cp = JSON.parse(JSON.stringify(srcMind)); } catch (eCp) { cp = blankMindTraining(); }
+    var out = ensureMindTraining({ mindTraining: cp });
+    if (out.nudge && (parseInt(out.nudge.turn, 10) || 0) > bt) out.nudge = null;
+    if (out.history.length > MIND_HISTORY_CAP) out.history = out.history.slice(-MIND_HISTORY_CAP);
+    return out;
+  }
+  var m = blankMindTraining();
+  for (var k = 0; k < kept.length; k++) {
+    var hk = kept[k];
+    var tr = hk.track === 'legilimency' ? 'legilimency' : 'occlumency';
+    var gain = Number(hk.xpGain);
+    if (!(gain >= 0)) gain = academyMindXpGainForScore(hk.score);
+    academyMindGrantXp(m, tr, gain, { turn: hk.turn });
+  }
+  m.history = kept.slice(-MIND_HISTORY_CAP).map(function (e) { return JSON.parse(JSON.stringify(e)); });
+  if (kept.length) {
+    m.sessions = kept.length;
+    var lastT = 0;
+    for (var t2 = 0; t2 < kept.length; t2++) lastT = Math.max(lastT, parseInt(kept[t2].turn, 10) || 0);
+    m.lastSessionTurn = lastT;
+  }
+  if (srcMind.nudge && (parseInt(srcMind.nudge.turn, 10) || 0) <= bt) {
+    try { m.nudge = JSON.parse(JSON.stringify(srcMind.nudge)); } catch (eNd) { m.nudge = null; }
+  }
+  m.updatedAt = nowIso();
+  return m;
+}
+
+/* ---------- 본편 문장에서 스네이프/오클루먼시/레질리먼시 개인 과외 언급 감지 → 개인 세션 넛지 ---------- */
+function academyMindDetectMention(text) {
+  var s = String(text || '');
+  if (!s) return null;
+  var mLeg = s.match(MIND_MENTION_LEGILIMENCY_RE);
+  var mOcc = s.match(MIND_MENTION_OCCLUMENCY_RE);
+  var hasTutor = MIND_MENTION_TUTOR_RE.test(s);
+  if (mLeg) return { track: 'legilimency', keyword: mLeg[0] };
+  if (mOcc) return { track: 'occlumency', keyword: mOcc[0] };
+  if (hasTutor && MIND_MENTION_LESSON_RE.test(s)) {
+    var mLes = s.match(MIND_MENTION_LESSON_RE);
+    return { track: 'occlumency', keyword: '스네이프 ' + (mLes ? mLes[0] : '개인 과외') };
+  }
+  return null;
+}
+
+function maybeMindNudgeFromText(text, turn, acad) {
+  if (!acad) return null;
+  var mt = ensureMindTraining(acad);
+  var hit = academyMindDetectMention(text);
+  if (!hit) return null;
+  var track = hit.track;
+  if (track === 'legilimency') {
+    if (mt.occlumencyMastered && mt.legilimencyUnlocked) {
+      if (mt.legilimencyMastered) return null;
+      track = 'legilimency';
+    } else track = 'occlumency';
+  } else {
+    if (mt.occlumencyMastered) {
+      /* 오클루먼시는 이미 수료 — 오클루먼시 언급만으로 레질리먼시를 재촉하지 않는다 */
+      return null;
+    }
+  }
+  var t = parseInt(turn, 10) || 0;
+  var prev = mt.nudge;
+  if (prev && prev.track === track && (parseInt(prev.turn, 10) || 0) === t && prev.keyword === hit.keyword) return null;
+  mt.nudge = { track: track, keyword: hit.keyword, turn: t, at: nowIso() };
+  return mt.nudge;
+}
+
+/* ---------- 미니게임 파동 생성 · 판정 ---------- */
+function academyMindBuildWaves(track, gradeYear, seed, diff) {
+  var d = diff || academyMindDifficultyForGrade(gradeYear);
+  track = track === 'legilimency' ? 'legilimency' : 'occlumency';
+  var keys = track === 'legilimency' ? MIND_LEGILIMENCY_FRAGMENT_KEYS : MIND_PROBE_KEYS;
+  var feintKey = track === 'legilimency' ? 'core' : 'feint';
+  var out = [];
+  var prevKey = '';
+  for (var i = 0; i < d.waves; i++) {
+    var s = (Number(seed) || 1) + i * 29 + 7;
+    var ki = academyPseudoInt(s, keys.length);
+    var key = keys[ki];
+    if (key === prevKey) { ki = (ki + 1) % keys.length; key = keys[ki]; }
+    prevKey = key;
+    /* 미묘한 미끼 파동 — 낮은 학년일수록 확률이 높다. 겉은 기억/감정이지만 정답은 의식 고정(anchor) */
+    var decoy = false;
+    if (key !== feintKey && academyPseudoInt(s + 11, 100) < d.feintChancePct) decoy = true;
+    var correct;
+    if (track === 'legilimency') correct = decoy ? 'key' : MIND_LEGILIMENCY_FRAGMENTS[key].technique;
+    else correct = decoy ? 'anchor' : MIND_PROBE_TYPES[key].counter;
+    out.push({ index: i, key: key, decoy: decoy, correct: correct, waveMs: d.windowMs });
+  }
+  return out;
+}
+
+function academyMindWaveInfo(track, wave) {
+  if (!wave) return null;
+  if (track === 'legilimency') {
+    var fr = MIND_LEGILIMENCY_FRAGMENTS[wave.key] || MIND_LEGILIMENCY_FRAGMENTS.surface;
+    return {
+      emoji: fr.emoji, label: fr.label, decoy: !!wave.decoy,
+      hint: wave.decoy ? MIND_FEINT_CUE_LEGILIMENCY : '',
+      options: MIND_LEGILIMENCY_TECHNIQUE_KEYS.map(function (k) { return MIND_LEGILIMENCY_TECHNIQUES[k]; })
+    };
+  }
+  var pr = MIND_PROBE_TYPES[wave.key] || MIND_PROBE_TYPES.memory;
+  return {
+    emoji: pr.emoji, label: pr.label, decoy: !!wave.decoy,
+    hint: wave.decoy ? MIND_FEINT_CUE_OCCLUMENCY : '',
+    options: MIND_COUNTER_KEYS.map(function (k) { return MIND_COUNTERS[k]; })
+  };
+}
+
+function academyMindStartLesson(track) {
+  if (typeof state === 'undefined' || !state || !state.scenario) return false;
+  var sc = state.scenario;
+  var acad = ensureAcademyShape(sc);
+  var mt = ensureMindTraining(acad);
+  track = track === 'legilimency' ? 'legilimency' : 'occlumency';
+  if (track === 'occlumency' && mt.occlumencyMastered) {
+    showToast('🧠 오클루먼시는 Lv.5 마스터로 수료했어요. 이제 👁️ 레질리먼시 개인 과외를 시작해 보세요!', '', 3000);
+    return false;
+  }
+  if (track === 'legilimency' && !mt.legilimencyUnlocked) {
+    showToast('🔒 레질리먼시는 🧠 오클루먼시 Lv.5 마스터(수료) 후 해금돼요.', '', 2800);
+    return false;
+  }
+  if (track === 'legilimency' && mt.legilimencyMastered) {
+    showToast('👁️ 레질리먼시도 Lv.5 마스터로 수료했어요. 스네이프의 정신 마법 개인 과외를 모두 마쳤어요!', '', 3000);
+    return false;
+  }
+  academyStopTimers();
+  var gradeYear = String(academyGradeNumber(sc, state.messages));
+  var diff = academyMindDifficultyForGrade(gradeYear);
+  var seed = (parseInt(acad.nextAssignId, 10) || 1) * 43 + ((mt.history ? mt.history.length : 0) + 1) * 19 + ((parseInt(sc.id, 10) || 1) % 97) + ((parseInt(mt.occlumencyLevel, 10) || 1) * 5) + (track === 'legilimency' ? 11 : 0);
+  var info = academyMindLevelInfo(mt, track);
+  var g = {
+    privateLesson: true,
+    assignmentId: null,
+    gameType: track === 'legilimency' ? 'mind_legilimency' : 'mind_occlumency',
+    mindTrack: track,
+    subject: track === 'legilimency' ? '레질리먼시' : '오클루먼시',
+    kind: 'private',
+    title: track === 'legilimency' ? '👁️ 레질리먼시 개인 과외' : '🧠 오클루먼시 개인 과외',
+    gradeYear: gradeYear,
+    levelAtStart: info.level,
+    phase: 'play',
+    startedAt: Date.now(),
+    result: null,
+    difficulty: diff,
+    windowMs: diff.windowMs,
+    waves: [],
+    waveIndex: 0, correctCount: 0, wrongCount: 0, timeoutCount: 0, streak: 0,
+    stability: MIND_STABILITY_START,
+    current: null, lastAnswer: null, log: [],
+    timeoutTimer: null, advanceTimer: null, tickTimer: null
+  };
+  g.waves = academyMindBuildWaves(track, gradeYear, seed, diff);
+  state.academyGame = g;
+  academyMindBeginWave(g);
+  renderAcademyModal();
+  return true;
+}
+
+function academyMindArmTimer(g) {
+  if (!g) return;
+  academyClearTimer(g.timeoutTimer);
+  if (typeof setTimeout !== 'function') { g.timeoutTimer = null; return; }
+  var wait = Math.max(100, Number(g.current && g.current.waveMs) || Number(g.windowMs) || MIND_GRADE_BASE_MS);
+  g.timeoutTimer = setTimeout(function () {
+    g.timeoutTimer = null;
+    if (typeof state === 'undefined' || !state || state.academyGame !== g) return;
+    if (g.phase !== 'play' || g.lastAnswer) return;
+    academyMindTimeout(g);
+  }, wait);
+}
+
+function academyMindBeginWave(g) {
+  if (!g) return;
+  if (g.waveIndex >= g.waves.length) { academyMindFinish(g); return; }
+  g.current = g.waves[g.waveIndex];
+  g.waveStartedAt = Date.now();
+  g.waveDeadline = g.waveStartedAt + (Number(g.current.waveMs) || Number(g.windowMs) || MIND_GRADE_BASE_MS);
+  g.lastAnswer = null;
+  g.phase = 'play';
+  academyMindArmTimer(g);
+}
+
+function academyMindAnswer(counterKey) {
+  var g = (typeof state !== 'undefined' && state) ? state.academyGame : null;
+  if (!g || !g.privateLesson || g.phase !== 'play' || !g.current || g.lastAnswer) return null;
+  if (g.waveDeadline && Date.now() > g.waveDeadline + 60) return academyMindTimeout(g);
+  return academyMindResolveWave(g, counterKey === g.current.correct, false, counterKey);
+}
+
+function academyMindTimeout(g) {
+  if (g === undefined) g = (typeof state !== 'undefined' && state) ? state.academyGame : null;
+  if (!g || !g.privateLesson || g.phase !== 'play' || !g.current || g.lastAnswer) return null;
+  return academyMindResolveWave(g, false, true, '');
+}
+
+function academyMindResolveWave(g, correct, timedOut, picked) {
+  if (!g || !g.current || g.lastAnswer) return null;
+  var d = g.difficulty || academyMindDifficultyForGrade(g.gradeYear);
+  var w = g.current;
+  var prevStab = g.stability;
+  if (correct) {
+    g.correctCount++;
+    g.streak = (g.streak || 0) + 1;
+    g.stability = Math.min(MIND_STABILITY_MAX, g.stability + (d.recovery || 0));
+  } else {
+    g.wrongCount++;
+    if (timedOut) g.timeoutCount = (g.timeoutCount || 0) + 1;
+    g.streak = 0;
+    g.stability = Math.max(MIND_STABILITY_MIN, g.stability - (d.penalty || 0));
+  }
+  g.lastAnswer = { correct: !!correct, timedOut: !!timedOut, picked: picked || '', expected: w.correct, stabilityBefore: prevStab, stabilityAfter: g.stability };
+  g.log.push({ index: w.index, key: w.key, decoy: !!w.decoy, correct: !!correct, timedOut: !!timedOut, picked: picked || '', expected: w.correct, stability: g.stability });
+  academyClearTimer(g.timeoutTimer); g.timeoutTimer = null;
+  g.phase = 'feedback';
+  if (typeof dom !== 'undefined' && dom.academyModal && !dom.academyModal.hidden) renderAcademyModal();
+  if (typeof setTimeout === 'function') {
+    academyClearTimer(g.advanceTimer);
+    g.advanceTimer = setTimeout(function () {
+      g.advanceTimer = null;
+      if (typeof state === 'undefined' || !state || state.academyGame !== g) return;
+      if (g.phase !== 'feedback') return;
+      academyMindNextWave(g);
+    }, 620);
+  }
+  return g.lastAnswer;
+}
+
+function academyMindNextWave(g) {
+  if (g === undefined) g = (typeof state !== 'undefined' && state) ? state.academyGame : null;
+  if (!g || !g.privateLesson || g.phase !== 'feedback') return null;
+  academyClearTimer(g.advanceTimer); g.advanceTimer = null;
+  if (g.waveIndex + 1 >= g.waves.length) return academyMindFinish(g);
+  g.waveIndex++;
+  academyMindBeginWave(g);
+  if (typeof dom !== 'undefined' && dom.academyModal && !dom.academyModal.hidden) renderAcademyModal();
+  return g.current;
+}
+
+function academyMindFinish(g) {
+  if (g === undefined) g = (typeof state !== 'undefined' && state) ? state.academyGame : null;
+  if (!g || !g.privateLesson || g.phase === 'result') return null;
+  academyClearTimer(g.timeoutTimer); academyClearTimer(g.tickTimer); academyClearTimer(g.advanceTimer);
+  g.timeoutTimer = null; g.tickTimer = null; g.advanceTimer = null;
+  var total = g.waves.length;
+  /* 0~100 정직 채점 — 최저 55점 바닥을 적용하지 않는다 */
+  var score = g.mindTrack === 'legilimency'
+    ? academyMindLegilimencyScore(g.correctCount, total, g.stability)
+    : academyMindOcclumencyScore(g.correctCount, total, g.stability);
+  g.phase = 'result';
+  g.rawScore = score;
+  g.result = academyMindApplyResult(ensureAcademyShape(state.scenario), g.mindTrack, score, {
+    turn: (typeof maxTurn === 'function' ? maxTurn() : 0),
+    gradeYear: g.gradeYear, correctCount: g.correctCount, total: total, stability: g.stability,
+    dateStr: (typeof academyTodayKey === 'function' ? (academyTodayKey(state.scenario, state.messages) || '') : '')
+  });
+  state.academyGame = g;
+  academyPersistScenario(state.scenario);
+  updateAcademyBadge();
+  if (typeof dom !== 'undefined' && dom.academyModal && !dom.academyModal.hidden) renderAcademyModal();
+  if (typeof showToast === 'function') {
+    var r = g.result;
+    var msg = (g.mindTrack === 'legilimency' ? '👁️ 레질리먼시' : '🧠 오클루먼시') + ' ' + r.gradeLabel + ' · ' + r.score + '점 · +' + r.xpGain + '% → Lv.' + r.levelAfter + ' (' + r.xpAfter + '%)';
+    if (r.mastered) msg += ' · 🎓 Lv.5 마스터 수료!';
+    else if (r.leveledUp) msg += ' · ⬆️ 레벨 업!';
+    if (r.justUnlockedLegilimency) msg += ' · 👁️ 레질리먼시 해금!';
+    try { showToast(msg, (r.grade === 'T' || r.grade === 'D') ? '' : 'ok', 3800); } catch (eMt) {}
+  }
+  return g.result;
+}
+
+/* ---------- 본편 프롬프트용 레벨 묘사 ---------- */
+function academyMindOcclumencyStateText(occ) {
+  if (!occ) return '';
+  if (occ.mastered) return '스네이프도 인정하는 Lv.5 마스터 경지 — 어떤 침투에도 마음을 닫아 지켜 낸다. 오클루먼시 개인 과외는 수료(종료)됐다.';
+  if (occ.level <= 1) return '아직 정신 장벽이 거의 서지 못한다 — 스네이프가 마음을 파고들면 기억이 쉽게 새어 나오고, 헤일리는 제대로 막지 못해 땀을 흘린다.';
+  if (occ.level === 2) return '짧게 마음을 닫을 수는 있지만 오래 버티지 못한다 — 조금만 밀어붙이면 방어가 무너진다.';
+  if (occ.level === 3) return '스네이프의 침투를 제법 막아 내기 시작한다 — 정신 장벽이 흔들리지만 버텨 낸다.';
+  if (occ.level === 4) return '정신 장벽을 안정적으로 유지한다 — 웬만한 침투는 흘려보낸다.';
+  return '거의 완벽에 가깝게 마음을 지켜 낸다 — 스네이프도 흥미롭게 본다. 그러나 마스터 인정까지는 조금 더 수련이 필요하다.';
+}
+function academyMindLegilimencyStateText(leg) {
+  if (!leg || !leg.unlocked) return '';
+  if (leg.mastered) return '스네이프도 인정하는 Lv.5 마스터 — 상대의 표면 생각과 숨은 핵심 기억을 꿰뚫는다. 레질리먼시 개인 과외도 수료(종료)됐다.';
+  if (leg.level <= 1) return '상대의 표면 생각이 희미하게 스칠 뿐이다 — 자주 놓친다.';
+  if (leg.level === 2) return '짧게 표면 단편을 읽어 내기 시작했지만 금세 흐릿해진다.';
+  if (leg.level === 3) return '상대의 표면 감정과 단편을 제법 읽어 낸다.';
+  if (leg.level === 4) return '표면 생각을 능숙하게 읽고, 숨겨진 핵심 기억의 빛도 포착한다.';
+  return '상대의 마음을 거의 다 읽어 낸다 — 마스터 인정까지 조금 더 수련이 필요하다.';
+}
+
+function academyMindPromptLines(acad, gradeYear) {
+  var mt = ensureMindTraining(acad);
+  var occ = academyMindLevelInfo(mt, 'occlumency');
+  var leg = academyMindLevelInfo(mt, 'legilimency');
+  var d = academyMindDifficultyForGrade(gradeYear);
+  var gy = academyClampGradeYear(gradeYear);
+  var lines = [];
+  lines.push('');
+  lines.push('[🧠 스네이프의 개인 과외 — 오클루먼시 · 👁️ 레질리먼시]');
+  lines.push('- 스네이프의 개인 과외는 일반 수업·과제·성적과 별개인 방과 후 개인 레슨이다. 일반 수업 시간표·과제 목록·평균 성적에 섞지 말고, 스네이프와의 개인 레슨/방과 후 장면으로만 다뤄라.');
+  lines.push('- 🧠 오클루먼시: ' + (occ.mastered ? 'Lv.5 마스터 — 수료(개인 과외 종료)' : ('Lv.' + occ.level + ' / Lv.5 · 진행 ' + occ.xp + '%')) + '. ' + academyMindOcclumencyStateText(occ));
+  lines.push('- 👁️ 레질리먼시: ' + (leg.unlocked ? ((leg.mastered ? 'Lv.5 마스터 — 수료' : 'Lv.' + leg.level + ' / Lv.5 · 진행 ' + leg.xp + '%') + '. ' + academyMindLegilimencyStateText(leg)) : '🔒 잠김 — 🧠 오클루먼시 Lv.5 마스터(수료) 시 자동 해금된다. 아직 헤일리는 레질리먼시를 배우지 못한다.'));
+  var hist = (mt.history || []).slice(-3).reverse();
+  if (hist.length) {
+    lines.push('- 최근 개인 레슨: ' + hist.map(function (h) {
+      return '[' + (h.track === 'legilimency' ? '레질리먼시' : '오클루먼시') + '] ' + h.score + '점 ' + (h.grade || '') + ' → +' + (h.xpGain || 0) + '% Lv.' + (h.levelAfter || 1) + ' (' + (h.xpAfter || 0) + '%)' + (h.mastered ? ' 🎓 수료' : '') + (h.turn ? (' (T.' + h.turn + ')') : '');
+    }).join(' / '));
+  } else {
+    lines.push('- 최근 개인 레슨: 아직 없음 — 스네이프가 아직 헤일리에게 본격적인 개인 과외를 시작하지 않았다.');
+  }
+  lines.push('- 개인 과외 난이도(' + gy + '학년 기준): 파동 ' + d.waves + '개 · 반응 제한 ' + d.windowMs + 'ms · 실패 시 안정도 -' + d.penalty + ' · 성공 시 회복 +' + d.recovery + (gy <= 2 ? ' — 저학년일수록 스네이프의 침투가 더 빠르고 매섭다.' : ' — 학년이 올라갈수록 반응 여유가 넓고 정신이 안정된다.'));
+  if (mt.nudge) {
+    lines.push('- 최근 본편에서 ' + (mt.nudge.track === 'legilimency' ? '👁️ 레질리먼시' : '🧠 오클루먼시') + ' 훈련(' + (mt.nudge.keyword || '스네이프') + ') 장면이 있었다 — 이어지는 장면에서 스네이프가 방과 후 개인 레슨을 제안하거나 이어 갈 수 있다.');
+  }
+  return lines;
 }
 
 /* ---------------- 본편 시스템 프롬프트 블록 ---------------- */
@@ -22278,6 +22857,8 @@ function buildAcademyPromptBlock(scenario, memory, messages) {
     }
   }
   lines.push('- 본문 연출 규칙: 교수와 친구들(헤르미온느·드레이코·해리·론·앤서니·맨디 등)은 플레이어의 이 성적·학년 석차·해금된 상급 마법·다가오는 마감을 알고 있다. 수업·시험·퀴디치·식당 장면에서 성적(O·E는 칭찬·경계·질투, P·D·T와 미제출은 야단·놀림·걱정)과 석차, 상급 마법 숙련도, 퀴디치 승/패 전적을 자연스럽게 언급·반응하라. 퀴디치 전적이 있으면 지난 상대전 승부차기·스니치 추격전의 승리/패배를 교수·친구들이 기억하고 그 장면을 떠올리며 언급한다. 다가오는 마감은 “○월 ○일까지”처럼 본문에서 자연스럽게 알려 주고, 미제출 낙제(T)가 있으면 교수·친구가 그 일을 꺼내 반응한다. 아직 해금되지 않은 상급 마법은 플레이어가 시도해도 실패하거나 쓸 수 없다. 마법 결투 전적과 결투 부상이 있으면 상대·친구·교수·마담 폼프리가 결투의 승패와 상처(화상·찰과상·마력 소진·병동 치료)를 본문에서 알아보고 이어서 반응한다.');
+  /* v1.13.0: 🧠 스네이프의 개인 과외(오클루먼시·레질리먼시) — 현재 레벨을 본편 연출에 정확히 반영 */
+  lines.push.apply(lines, academyMindPromptLines(acad, grade));
   return lines.join('\n');
 }
 
@@ -22291,7 +22872,7 @@ function academyClearTimer(id) {
 function academyStopTimers() {
   var g = state.academyGame;
   if (!g) return;
-  var keys = ['hideTimer', 'animTimer', 'tickTimer', 'unflipTimer', 'moveTimer'];
+  var keys = ['hideTimer', 'animTimer', 'tickTimer', 'unflipTimer', 'moveTimer', 'timeoutTimer', 'advanceTimer'];
   for (var i = 0; i < keys.length; i++) { academyClearTimer(g[keys[i]]); g[keys[i]] = null; }
 }
 
@@ -22374,6 +22955,133 @@ function academyStatusChipHtml(a, todayKey) {
   return '<span class="acad-chip acad-chip-pending">' + esc(dtext) + '</span>';
 }
 
+/* ============================================================
+   v1.13.0 — 🧠 스네이프의 개인 과외 UI (오클루먼시 · 👁️ 레질리먼시)
+   ============================================================ */
+function mindBarHtml(xp, mastered, cls) {
+  var pct = mastered ? 100 : Math.max(0, Math.min(100, Number(xp) || 0));
+  return '<span class="mind-bar' + (cls ? ' ' + cls : '') + '"><i style="width:' + pct + '%"></i></span>';
+}
+
+function academyMindCardHtml(acad) {
+  var mt = ensureMindTraining(acad);
+  var occ = academyMindLevelInfo(mt, 'occlumency');
+  var leg = academyMindLevelInfo(mt, 'legilimency');
+  var html = '<div class="acad-mind-card" id="acadMindCard">';
+  html += '<div class="acad-mind-head"><span class="acad-mind-title">🧠 스네이프의 개인 과외</span><span class="acad-mind-tag">일반 수업·성적과 별도 트랙</span></div>';
+  html += '<p class="acad-mind-desc">정신 마법은 <b>0~100 정직 채점</b>(최저 55점 바닥 없음) · <b>학년이 낮을수록 더 어렵다</b> · 한 판 최고 <b>+18%</b> — Lv.5 마스터까지는 긴 수련이 필요해요.</p>';
+  if (mt.nudge) {
+    var nTrack = mt.nudge.track === 'legilimency' ? 'legilimency' : 'occlumency';
+    var nLabel = nTrack === 'legilimency' ? '👁️ 레질리먼시' : '🧠 오클루먼시';
+    html += '<div class="mind-nudge" data-mind-nudge="1">' +
+      '<span class="mind-nudge-text">🕯️ 본편에서 ' + (mt.nudge.keyword ? '「' + esc(mt.nudge.keyword) + '」 ' : '') + '장면이 있었어요 — 스네이프가 ' + nLabel + ' 개인 레슨을 기다립니다</span>' +
+      '<button type="button" class="btn tiny mind-nudge-btn" data-academy-act="mind-start" data-track="' + nTrack + '">레슨 시작</button>' +
+    '</div>';
+  }
+  html += '<div class="mind-track' + (occ.mastered ? ' is-done' : ' is-active') + '" data-mind-track="occlumency">';
+  html += '<div class="mind-track-top"><span class="mind-track-name">🧠 오클루먼시</span>' +
+    '<span class="mind-track-lv">' + (occ.mastered ? '🎓 Lv.5 수료 · 마스터 완료' : ('Lv.' + occ.level + ' · ' + occ.xp + '%')) + '</span></div>';
+  html += mindBarHtml(occ.xp, occ.mastered);
+  html += '<div class="mind-track-meta">' + (occ.mastered ? '오클루먼시 개인 과외는 끝났어요 — 스네이프도 인정하는 경지.' : ('스네이프가 마음을 파고드는 침투를 막아 내는 정신 방어 수련 · Lv.' + occ.level + ' / Lv.5')) + '</div>';
+  if (occ.mastered) html += '<div class="mind-track-done">🎓 오클루먼시 수료(마스터 완료)</div>';
+  else html += '<button type="button" class="btn primary acad-mind-start-btn" data-academy-act="mind-start" data-track="occlumency">🧠 오클루먼시 개인 레슨 시작</button>';
+  html += '</div>';
+  html += '<div class="mind-track' + (leg.unlocked ? (leg.mastered ? ' is-done' : ' is-active') : ' is-locked') + '" data-mind-track="legilimency">';
+  html += '<div class="mind-track-top"><span class="mind-track-name">👁️ 레질리먼시</span>' +
+    '<span class="mind-track-lv">' + (!leg.unlocked ? '🔒 잠김' : (leg.mastered ? '🎓 Lv.5 수료 · 마스터 완료' : ('Lv.' + leg.level + ' · ' + leg.xp + '%'))) + '</span></div>';
+  html += mindBarHtml(leg.unlocked ? leg.xp : 0, leg.mastered);
+  html += '<div class="mind-track-meta">' + (!leg.unlocked ? '🔒 🧠 오클루먼시 Lv.5 마스터(수료) 시 자동 해금' : ('상대의 표면 생각을 읽어 내는 정신 침투 수련 · Lv.' + leg.level + ' / Lv.5')) + '</div>';
+  if (!leg.unlocked) html += '<div class="mind-track-locked">🔒 오클루먼시 Lv.5 마스터 후 해금</div>';
+  else if (leg.mastered) html += '<div class="mind-track-done">🎓 레질리먼시 수료(마스터 완료)</div>';
+  else html += '<button type="button" class="btn primary acad-mind-start-btn" data-academy-act="mind-start" data-track="legilimency">👁️ 레질리먼시 개인 레슨 시작</button>';
+  html += '</div>';
+  var hist = (mt.history || []).slice(-3).reverse();
+  if (hist.length) {
+    html += '<div class="mind-history"><div class="mind-history-head">🕯️ 최근 개인 레슨</div>';
+    hist.forEach(function (h) {
+      var tl = h.track === 'legilimency' ? '👁️ 레질리먼시' : '🧠 오클루먼시';
+      html += '<div class="mind-history-row"><span class="mind-hist-track">' + tl + '</span><b>' + (h.score != null ? h.score : 0) + '점 ' + esc(h.grade || '') + '</b><span class="mind-hist-xp">+' + (h.xpGain || 0) + '% → Lv.' + (h.levelAfter || 1) + ' (' + (h.xpAfter || 0) + '%)</span>' + (h.turn ? '<small>T.' + h.turn + '</small>' : '') + (h.mastered ? '<em>🎓 수료</em>' : '') + '</div>';
+    });
+    html += '</div>';
+  }
+  html += '</div>';
+  return html;
+}
+
+function renderAcademyMindHtml(g) {
+  if (g.phase === 'result') return renderAcademyMindResultHtml(g);
+  var track = g.mindTrack === 'legilimency' ? 'legilimency' : 'occlumency';
+  var isLeg = track === 'legilimency';
+  var w = g.current || (g.waves && g.waves[g.waveIndex]) || null;
+  var info = academyMindWaveInfo(track, w) || { emoji: '💭', label: '', decoy: false, hint: '', options: [] };
+  var d = g.difficulty || academyMindDifficultyForGrade(g.gradeYear);
+  var total = g.waves ? g.waves.length : d.waves;
+  var waveMs = Number(w && w.waveMs) || Number(g.windowMs) || d.windowMs;
+  var html = academyGameHeadHtml(isLeg ? '👁️' : '🧠', g, (isLeg ? '레질리먼시 · 표면 생각 읽기' : '오클루먼시 · 정신 방어') + ' · 파동 ' + Math.min(g.waveIndex + 1, total) + '/' + total);
+  html += '<div class="mind-status">' +
+    '<span class="mind-status-lv">' + (isLeg ? '👁️' : '🧠') + ' ' + (isLeg ? '레질리먼시' : '오클루먼시') + ' Lv.' + (g.levelAtStart || 1) + '</span>' +
+    '<span class="mind-stability">' + (isLeg ? '🧿 집중력' : '🛡️ 정신 안정도') + ' <b>' + Math.max(0, Math.round(g.stability)) + '</b>/100</span>' +
+    '<span class="mind-timing-hint">⏱️ ' + (waveMs / 1000).toFixed(2).replace(/\.?0+$/, '') + '초 · 실패 시 -' + d.penalty + '</span>' +
+  '</div>';
+  html += '<div class="mind-dots">';
+  for (var di = 0; di < total; di++) {
+    var lg = g.log[di];
+    var dcls = lg ? (lg.correct ? 'is-ok' : 'is-fail') : (di === g.waveIndex ? 'is-now' : '');
+    html += '<span class="mind-dot ' + dcls + '">' + (lg ? (lg.correct ? '✓' : '✕') : (di + 1)) + '</span>';
+  }
+  html += '</div>';
+  if (g.phase === 'feedback' && g.lastAnswer) {
+    var la = g.lastAnswer;
+    var ok = !!la.correct;
+    var expectOpt = null;
+    (info.options || []).forEach(function (o) { if (o.key === la.expected) expectOpt = o; });
+    var delta = (la.stabilityAfter || 0) - (la.stabilityBefore || 0);
+    html += '<div class="mind-feedback ' + (ok ? 'is-ok' : 'is-fail') + '">' +
+      '<div class="mind-feedback-title">' + (ok ? (isLeg ? '✅ 침투 성공!' : '✅ 정신 방어 성공!') : (la.timedOut ? (isLeg ? '⏰ 너무 늦었다 — 표면 생각이 닫혀 버렸다!' : '⏰ 너무 늦었다 — 스네이프가 더 깊이 파고든다!') : (isLeg ? '💥 침투 실패 — 상대가 표면 생각을 닫아 버렸다!' : '💥 방어 실패 — 스네이프가 더 깊이 파고든다!'))) + '</div>' +
+      '<div class="mind-feedback-body">정답: <b>' + (expectOpt ? (expectOpt.emoji + ' ' + esc(expectOpt.label)) : '—') + '</b>' + (la.decoy ? ' (미묘한 미끼 파동)' : '') + ' · ' + (isLeg ? '집중력' : '안정도') + ' <b>' + Math.max(0, Math.round(la.stabilityAfter || 0)) + '</b> <em class="' + (delta >= 0 ? 'is-plus' : 'is-minus') + '">(' + (delta >= 0 ? '+' : '') + delta + ')</em></div>' +
+      '<button type="button" class="btn primary mind-next-btn" data-academy-act="mind-next">' + (g.waveIndex + 1 >= total ? '→ 결과 보기' : '다음 파동 ▶') + '</button>' +
+    '</div>';
+    return html;
+  }
+  html += '<div class="mind-timer-track"><i class="mind-timer-bar" style="animation-duration:' + waveMs + 'ms"></i></div>';
+  html += '<div class="mind-intrusion' + (info.decoy ? ' is-decoy' : '') + '">' +
+    '<div class="mind-intrusion-emoji">' + info.emoji + '</div>' +
+    '<div class="mind-intrusion-label">' + esc(w ? info.label : '') + '</div>' +
+    (info.decoy ? '<div class="mind-cue">' + esc(info.hint) + '</div>' : '') +
+  '</div>';
+  html += '<p class="acad-game-tip">' + (isLeg ? '떠오르는 표면 생각에 맞는 <b>정신 침투 기술</b>을 빠르게 고르세요!' : '스네이프의 침투에 맞는 <b>정신 방어</b>를 빠르게 고르세요!') + '</p>';
+  html += '<div class="mind-counters">';
+  (info.options || []).forEach(function (o) {
+    html += '<button type="button" class="mind-counter-btn mind-opt-' + esc(o.key) + '" data-academy-act="mind-answer" data-counter="' + esc(o.key) + '"><span class="mind-counter-emoji">' + o.emoji + '</span><b>' + esc(o.label) + '</b></button>';
+  });
+  html += '</div>';
+  return html;
+}
+
+function renderAcademyMindResultHtml(g) {
+  var r = g.result || {};
+  var isLeg = g.mindTrack === 'legilimency';
+  var html = '<div class="mind-result-card">';
+  html += '<div class="acad-result-top"><span class="acad-grade grade-' + esc(r.grade || 'T') + '">' + esc(r.grade || 'T') + '</span><div><b>' + esc(g.title) + ' — ' + esc(r.gradeLabel || '') + '</b><small>' + (isLeg ? '👁️ 레질리먼시' : '🧠 오클루먼시') + ' 개인 과외 결과</small></div></div>';
+  html += '<div class="mind-result-scores">' +
+    '<span>정직 채점 <b>' + (r.score != null ? r.score : 0) + '점</b> (0~100 · 55점 바닥 없음)</span>' +
+    '<span>' + (isLeg ? '침투' : '방어') + ' <b>' + (g.correctCount || 0) + ' / ' + (g.waves ? g.waves.length : 0) + '</b></span>' +
+    '<span>' + (isLeg ? '집중력' : '안정도') + ' <b>' + Math.max(0, Math.round(g.stability || 0)) + '</b>/100</span>' +
+  '</div>';
+  html += '<div class="mind-result-xp">' + (r.alreadyMastered ? '🎓 이미 Lv.5 마스터 수료 — 복습 레슨 (경험치 없음)' : '🕯️ 숙련 +<b>' + (r.xpGain || 0) + '%</b> → <b>Lv.' + (r.levelAfter || 1) + ' (' + (r.xpAfter || 0) + '%)</b>') + '</div>';
+  html += mindBarHtml(r.xpAfter || 0, r.mastered, 'mind-result-bar');
+  if (r.leveledUp) html += '<p class="acad-spell-unlock">⬆️ 레벨 업! Lv.' + (r.levelBefore || 1) + ' → Lv.' + (r.levelAfter || 1) + '</p>';
+  if (r.mastered) html += '<p class="mind-mastered-note">🎓 <b>Lv.5 마스터 달성 — ' + (isLeg ? '레질리먼시' : '오클루먼시') + ' 개인 과외 수료!</b>' + (!isLeg ? ' 오클루먼시 레슨은 여기서 종료되고 👁️ 레질리먼시 개인 과외가 해금됐어요.' : '') + '</p>';
+  if (r.justUnlockedLegilimency) html += '<p class="mind-unlock-note">👁️ <b>레질리먼시 개인 과외 해금!</b> 이제 스네이프에게 상대의 표면 생각을 읽는 법을 배울 수 있어요.</p>';
+  html += '<div class="acad-result-actions">' +
+    (r.justUnlockedLegilimency ? '<button type="button" class="btn primary" data-academy-act="mind-start" data-track="legilimency">👁️ 레질리먼시 레슨 시작</button>' : '') +
+    ((!r.mastered && !r.justUnlockedLegilimency) ? '<button type="button" class="btn primary" data-academy-act="mind-start" data-track="' + esc(g.mindTrack) + '">🔁 한 판 더</button>' : '') +
+    '<button type="button" class="btn" data-academy-act="game-close">🎓 개인 과외로 돌아가기</button>' +
+  '</div>';
+  html += '</div>';
+  return html;
+}
+
 function renderAcademyTasksHtml() {
   var sc = state.scenario || {};
   var acad = ensureAcademyShape(sc);
@@ -22381,6 +23089,8 @@ function renderAcademyTasksHtml() {
   var pending = academyPendingAssignments(acad).slice().sort(function (a, b) { return String(a.dueDateStr).localeCompare(String(b.dueDateStr)) || a.id - b.id; });
   var missedAll = academyMissedAssignments(acad);
   var html = '';
+  /* v1.13.0: 🧠 스네이프의 개인 과외 카드 — 일반 과제와 별도 트랙, 언제든 여기서 바로 레슨 시작 */
+  html += academyMindCardHtml(acad);
   /* v1.11.6: 상단 요약 — 대기 과제 + 마감 지난 미해결 과제 수 */
   html += '<div class="acad-task-summary"><span>📅 대기 <b>' + pending.length + '</b>건</span><span>📋 미해결(마감 지남) <b>' + missedAll.length + '</b>건</span></div>';
   if (pending.length) {
@@ -22631,7 +23341,8 @@ function renderAcademyGameHtml() {
   var g = state.academyGame;
   if (!g) return '';
   var body;
-  if (g.gameType === 'duel') body = renderAcademyDuelHtml(g);
+  if (g.gameType === 'mind_occlumency' || g.gameType === 'mind_legilimency') body = renderAcademyMindHtml(g);
+  else if (g.gameType === 'duel') body = renderAcademyDuelHtml(g);
   else if (g.gameType === 'charms') body = renderAcademyCharmsHtml(g);
   else if (g.gameType === 'dada') body = renderAcademyDadaHtml(g);
   else if (g.gameType === 'herbology') body = renderAcademyHerbologyHtml(g);
@@ -23822,6 +24533,10 @@ function onAcademyClick(e) {
   }
   if (act === 'game-close') { academyStopTimers(); state.academyGame = null; renderAcademyModal(); return; }
   if (act === 'report-go') { academyStopTimers(); state.academyGame = null; state.academyTab = 'report'; renderAcademyModal(); return; }
+  /* v1.13.0: 🧠 스네이프의 개인 과외 — 레슨 시작 · 정신 방어/침투 선택 · 다음 파동 */
+  if (act === 'mind-start') { academyMindStartLesson(btn.getAttribute('data-track')); return; }
+  if (act === 'mind-answer') { academyMindAnswer(btn.getAttribute('data-counter')); return; }
+  if (act === 'mind-next') { academyMindNextWave(); return; }
   if (act === 'potion-ing') { var ing = parseInt(btn.getAttribute('data-ing'), 10); if (!isNaN(ing)) academyPotionTap(ing); return; }
   if (act === 'charms-tap') { academyCharmsTap(); return; }
   if (act === 'charms-answer') { var co = parseInt(btn.getAttribute('data-opt'), 10); if (!isNaN(co)) academyCharmsAnswer(co); return; }
@@ -26911,6 +27626,19 @@ function computePersonaStats(scenario, memory, messages) {
         add('charisma', Math.min(12, qr.wins * 3), '퀴디치 ' + qr.wins + '승');
         add('magic', Math.min(6, qr.wins * 2), '퀴디치 ' + qr.wins + '승');
       }
+      /* v1.13.0: 🧠 스네이프의 개인 과외 — 오클루먼시·레질리먼시 레벨에 따라 🧠 지혜·🪄 마력 소폭 보너스 */
+      var mind = acad.mindTraining;
+      if (mind && typeof mind === 'object') {
+        var mOcc = academyMindLevelInfo(mind, 'occlumency');
+        var mLeg = academyMindLevelInfo(mind, 'legilimency');
+        var occPts = (mOcc.level - 1) * 2 + (mOcc.mastered ? 2 : 0);
+        var legPts = mLeg.unlocked ? ((mLeg.level - 1) * 2 + (mLeg.mastered ? 2 : 0)) : 0;
+        var mindWisdom = Math.min(14, occPts + legPts);
+        var mindMagic = Math.min(10, Math.ceil(occPts / 2) + Math.ceil(legPts / 2));
+        var mindWhy = '정신 마법 개인 과외 — 🧠 오클루먼시 Lv.' + mOcc.level + (mOcc.mastered ? ' 마스터' : '') + (mLeg.unlocked ? (' · 👁️ 레질리먼시 Lv.' + mLeg.level + (mLeg.mastered ? ' 마스터' : '')) : '');
+        if (mindWisdom) add('wisdom', mindWisdom, mindWhy);
+        if (mindMagic) add('magic', mindMagic, mindWhy + ' (정신력)');
+      }
     } catch (eA) {}
   }
 
@@ -28845,6 +29573,48 @@ if (typeof globalThis !== 'undefined') {
     renderAcademyQuidditchSnitchHtml: renderAcademyQuidditchSnitchHtml,
     renderQuidditchResultBlock: renderQuidditchResultBlock,
     academyRandomScore: academyRandomScore,
+    /* v1.13.0: 🧠 스네이프의 개인 과외 — 오클루먼시(Lv.1~5) · 레질리먼시(Lv.1~5) */
+    MIND_TRAINING_MAX_LEVEL: MIND_TRAINING_MAX_LEVEL,
+    MIND_TRAINING_LEVEL_XP: MIND_TRAINING_LEVEL_XP,
+    MIND_XP_GAIN_TABLE: MIND_XP_GAIN_TABLE,
+    MIND_GRADE_BASE_MS: MIND_GRADE_BASE_MS,
+    MIND_GRADE_STEP_MS: MIND_GRADE_STEP_MS,
+    MIND_WAVES_LOW: MIND_WAVES_LOW,
+    MIND_WAVES_HIGH: MIND_WAVES_HIGH,
+    MIND_STABILITY_START: MIND_STABILITY_START,
+    MIND_HISTORY_CAP: MIND_HISTORY_CAP,
+    MIND_PROBE_TYPES: MIND_PROBE_TYPES,
+    MIND_COUNTERS: MIND_COUNTERS,
+    MIND_LEGILIMENCY_FRAGMENTS: MIND_LEGILIMENCY_FRAGMENTS,
+    MIND_LEGILIMENCY_TECHNIQUES: MIND_LEGILIMENCY_TECHNIQUES,
+    blankMindTraining: blankMindTraining,
+    ensureMindTraining: ensureMindTraining,
+    academyMindDifficultyForGrade: academyMindDifficultyForGrade,
+    academyMindXpGainForScore: academyMindXpGainForScore,
+    academyMindScore: academyMindScore,
+    academyMindOcclumencyScore: academyMindOcclumencyScore,
+    academyMindLegilimencyScore: academyMindLegilimencyScore,
+    academyMindLevelInfo: academyMindLevelInfo,
+    academyMindGrantXp: academyMindGrantXp,
+    academyMindApplyResult: academyMindApplyResult,
+    mindTrainingForBranch: mindTrainingForBranch,
+    academyMindDetectMention: academyMindDetectMention,
+    maybeMindNudgeFromText: maybeMindNudgeFromText,
+    academyMindBuildWaves: academyMindBuildWaves,
+    academyMindWaveInfo: academyMindWaveInfo,
+    academyMindStartLesson: academyMindStartLesson,
+    academyMindBeginWave: academyMindBeginWave,
+    academyMindAnswer: academyMindAnswer,
+    academyMindTimeout: academyMindTimeout,
+    academyMindResolveWave: academyMindResolveWave,
+    academyMindNextWave: academyMindNextWave,
+    academyMindFinish: academyMindFinish,
+    academyMindCardHtml: academyMindCardHtml,
+    renderAcademyMindHtml: renderAcademyMindHtml,
+    renderAcademyMindResultHtml: renderAcademyMindResultHtml,
+    academyMindPromptLines: academyMindPromptLines,
+    academyMindOcclumencyStateText: academyMindOcclumencyStateText,
+    academyMindLegilimencyStateText: academyMindLegilimencyStateText,
     /* v1.12.0: 🪴 나만의 화원 */
     GARDEN_STAGE_LABELS: GARDEN_STAGE_LABELS,
     GARDEN_BLOOM_AT: GARDEN_BLOOM_AT,

@@ -7341,3 +7341,82 @@ html.garden-open, html.garden-open body { overflow: hidden; }
 /* v1.12.8: ⚡ OpenRouter Gemini·Claude 프롬프트 캐싱 메시지 레벨 분리(buildSystemPromptParts · buildPayload cache_control) — CSS 규칙 변경 없음 · 캐시 버스터 style.css?v=68 */
 
 /* v1.12.9: 🪴 화원 만개 이벤트 인물 필터링(다른 시대·일기장·거울·유령·교직원·단역 NPC 제외 · isEligiblePeriodicLetterEntity 재사용) — CSS 규칙 변경 없음 · 캐시 버스터 style.css?v=69 */
+
+/* v1.13.0: 🧠 스네이프의 개인 과외 — 오클루먼시(Lv.1~5)·레질리먼시(Lv.1~5) 전용 카드·미니게임(일반 과제와 별도 트랙) · 캐시 버스터 style.css?v=70 */
+.acad-mind-card { border: 1px solid rgba(150, 120, 220, .45); border-radius: 16px; padding: 11px 12px; margin-bottom: 12px; background: linear-gradient(135deg, rgba(112, 84, 180, .16), var(--surface)); }
+.acad-mind-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.acad-mind-title { font-size: 14px; font-weight: 800; color: var(--text-strong); }
+.acad-mind-tag { margin-left: auto; font-size: 10px; font-weight: 700; color: var(--muted); border: 1px solid var(--line-soft); border-radius: 999px; padding: 2px 7px; white-space: nowrap; }
+.acad-mind-desc { margin: 6px 0 9px; font-size: 11px; color: var(--muted); line-height: 1.5; word-break: keep-all; }
+.acad-mind-desc b { color: var(--text); }
+.mind-nudge { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 9px; padding: 7px 9px; border-radius: 11px; border: 1px solid rgba(255, 196, 108, .55); background: rgba(255, 196, 108, .12); }
+.mind-nudge-text { flex: 1 1 160px; font-size: 11.5px; font-weight: 700; color: var(--text-strong); line-height: 1.4; }
+.mind-nudge-btn { flex: 0 0 auto; white-space: nowrap; }
+.mind-track { border: 1px solid var(--line-soft); border-radius: 12px; padding: 9px 10px; background: var(--surface); margin-top: 8px; }
+.mind-track.is-active { border-color: rgba(150, 120, 220, .5); }
+.mind-track.is-done { border-color: rgba(127, 211, 160, .45); }
+.mind-track.is-locked { opacity: .78; }
+.mind-track-top { display: flex; align-items: baseline; gap: 8px; }
+.mind-track-name { font-size: 13px; font-weight: 800; color: var(--text-strong); }
+.mind-track-lv { margin-left: auto; font-size: 11px; font-weight: 800; color: var(--accent); white-space: nowrap; }
+.mind-track.is-done .mind-track-lv { color: var(--ok); }
+.mind-track.is-locked .mind-track-lv { color: var(--muted); }
+.mind-bar { display: block; height: 8px; border-radius: 999px; background: var(--bg-soft); border: 1px solid var(--line-soft); overflow: hidden; margin: 6px 0 5px; }
+.mind-bar i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #8b6fe0, #b8a1ff); transition: width .3s ease; }
+.mind-track.is-done .mind-bar i { background: linear-gradient(90deg, #63c993, #a8e8c0); }
+.mind-track-meta { font-size: 11px; color: var(--muted); line-height: 1.45; word-break: keep-all; }
+.mind-track-done, .mind-track-locked { margin-top: 7px; font-size: 11.5px; font-weight: 800; color: var(--ok); text-align: center; padding: 7px 8px; border-radius: 9px; background: rgba(127, 211, 160, .12); border: 1px dashed rgba(127, 211, 160, .45); }
+.mind-track-locked { color: var(--muted); background: var(--bg-soft); border-color: var(--line); }
+.acad-mind-start-btn { width: 100%; margin-top: 8px; font-size: 13px; padding: 10px 12px; }
+.mind-history { margin-top: 9px; border-top: 1px dashed var(--line-soft); padding-top: 7px; }
+.mind-history-head { font-size: 10.5px; font-weight: 800; color: var(--muted); margin-bottom: 4px; }
+.mind-history-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 10.5px; color: var(--muted); padding: 3px 0; }
+.mind-history-row b { color: var(--text-strong); }
+.mind-history-row em { font-style: normal; font-weight: 800; color: var(--ok); }
+.mind-history-row small { margin-left: auto; color: var(--muted); }
+.mind-status { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 11px; color: var(--muted); margin-bottom: 7px; }
+.mind-status-lv { font-weight: 800; color: var(--text-strong); }
+.mind-stability { margin-left: auto; }
+.mind-stability b { color: var(--text-strong); font-variant-numeric: tabular-nums; }
+.mind-timing-hint { flex: 1 1 100%; font-size: 10.5px; color: var(--warn); font-weight: 700; }
+.mind-dots { display: flex; gap: 5px; justify-content: center; margin: 4px 0 8px; }
+.mind-dot { width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 10.5px; font-weight: 800; border: 1px solid var(--line); background: var(--surface); color: var(--muted); }
+.mind-dot.is-now { border-color: var(--accent); color: var(--accent); }
+.mind-dot.is-ok { background: rgba(127, 211, 160, .18); border-color: rgba(127, 211, 160, .5); color: var(--ok); }
+.mind-dot.is-fail { background: rgba(255, 138, 138, .16); border-color: rgba(255, 138, 138, .45); color: var(--danger); }
+.mind-timer-track { height: 6px; border-radius: 999px; background: var(--bg-soft); border: 1px solid var(--line-soft); overflow: hidden; margin-bottom: 10px; }
+.mind-timer-bar { display: block; height: 100%; width: 100%; border-radius: 999px; background: linear-gradient(90deg, #ff8a8a, #ffd76a 55%, #7fd3a0); animation-name: mindTimerShrink; animation-timing-function: linear; animation-fill-mode: forwards; }
+@keyframes mindTimerShrink { from { width: 100%; } to { width: 0%; } }
+.mind-intrusion { border: 1px solid rgba(150, 120, 220, .5); border-radius: 16px; padding: 16px 12px; text-align: center; background: radial-gradient(circle at 50% 0%, rgba(150, 120, 220, .22), var(--surface)); }
+.mind-intrusion.is-decoy { border-style: dashed; border-color: rgba(255, 196, 108, .65); background: radial-gradient(circle at 50% 0%, rgba(255, 196, 108, .2), var(--surface)); }
+.mind-intrusion-emoji { font-size: 34px; line-height: 1.1; }
+.mind-intrusion-label { margin-top: 5px; font-size: 17px; font-weight: 900; color: var(--text-strong); letter-spacing: -0.01em; }
+.mind-cue { margin-top: 7px; font-size: 11.5px; font-weight: 700; color: var(--warn); line-height: 1.45; }
+.mind-counters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+.mind-counter-btn { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 4px; border-radius: 13px; border: 1px solid var(--line); background: var(--surface); color: var(--text-strong); font-family: inherit; cursor: pointer; touch-action: manipulation; }
+.mind-counter-btn:active { transform: scale(.97); background: var(--accent-soft); border-color: var(--accent); }
+.mind-counter-emoji { font-size: 22px; }
+.mind-counter-btn b { font-size: 11.5px; font-weight: 800; word-break: keep-all; }
+.mind-feedback { border-radius: 16px; padding: 14px 12px; text-align: center; border: 1px solid var(--line); background: var(--surface); }
+.mind-feedback.is-ok { border-color: rgba(127, 211, 160, .55); background: linear-gradient(135deg, rgba(127, 211, 160, .14), var(--surface)); }
+.mind-feedback.is-fail { border-color: rgba(255, 138, 138, .5); background: linear-gradient(135deg, rgba(255, 138, 138, .12), var(--surface)); }
+.mind-feedback-title { font-size: 15px; font-weight: 900; color: var(--text-strong); }
+.mind-feedback-body { margin: 8px 0 11px; font-size: 12px; color: var(--text); line-height: 1.5; }
+.mind-feedback-body em { font-style: normal; font-weight: 800; }
+.mind-feedback-body em.is-plus { color: var(--ok); }
+.mind-feedback-body em.is-minus { color: var(--danger); }
+.mind-next-btn { width: 100%; }
+.mind-result-card { display: flex; flex-direction: column; gap: 8px; }
+.mind-result-scores { display: flex; flex-wrap: wrap; gap: 5px 10px; font-size: 11.5px; color: var(--muted); }
+.mind-result-scores b { color: var(--text-strong); }
+.mind-result-xp { font-size: 12.5px; font-weight: 700; color: var(--text); }
+.mind-result-xp b { color: var(--accent); }
+.mind-result-bar { height: 10px; }
+.mind-mastered-note, .mind-unlock-note { margin: 2px 0 0; padding: 9px 10px; border-radius: 11px; font-size: 12px; line-height: 1.5; color: var(--text-strong); background: rgba(127, 211, 160, .14); border: 1px solid rgba(127, 211, 160, .45); }
+.mind-unlock-note { background: rgba(150, 120, 220, .14); border-color: rgba(150, 120, 220, .5); }
+@media (max-width: 420px) {
+  .acad-mind-card { padding: 10px 9px; }
+  .mind-counter-btn b { font-size: 10.5px; }
+  .mind-intrusion-label { font-size: 15.5px; }
+  .mind-history-row { font-size: 10px; }
+}
