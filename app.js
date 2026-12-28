@@ -10,7 +10,7 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 4;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.12.7';
+var APP_VERSION = '1.12.8';
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
@@ -865,12 +865,30 @@ function safetySettingsFor(model) {
   });
 }
 
+/* v1.12.8: OpenRouter 프롬프트 캐싱 — Google Gemini·Anthropic Claude는 system 메시지를
+   content 블록 배열로 바꿔 cache_control: { type: 'ephemeral' } 브레이크포인트를 붙인다.
+   (OpenRouter 공식 Prompt Caching 문서: 2,000자 이상의 대용량 system 메시지에 적용) */
+var PROMPT_CACHE_MIN_CHARS = 2000;
+
+function supportsPromptCacheControl(model) {
+  var m = String(model == null ? '' : model).toLowerCase();
+  return m.indexOf('google/gemini-') === 0 || m.indexOf('anthropic/') === 0;
+}
+
 function buildPayload(model, messages, opts) {
   opts = opts || {};
   var effort = (opts.reasoningMode && opts.reasoningMode !== 'auto') ? opts.reasoningMode : reasoningEffortFor(model, 'auto');
+  /* v1.12.8: 원본 messages 배열은 절대 mutate하지 않고, 캐시 브레이크포인트가 필요할 때만 복사본을 만든다 */
+  var outMessages = messages;
+  if (supportsPromptCacheControl(model) && Array.isArray(messages) && messages.length
+      && messages[0] && messages[0].role === 'system' && typeof messages[0].content === 'string'
+      && messages[0].content.length >= PROMPT_CACHE_MIN_CHARS) {
+    outMessages = messages.slice();
+    outMessages[0] = { role: 'system', content: [{ type: 'text', text: messages[0].content, cache_control: { type: 'ephemeral' } }] };
+  }
   var payload = {
     model: model,
-    messages: messages,
+    messages: outMessages,
     temperature: opts.temperature != null ? opts.temperature : 1.0,
     max_tokens: opts.maxTokens != null ? opts.maxTokens : 2200,
     stream: !!opts.stream,
@@ -1036,7 +1054,13 @@ function describeEntity(e) {
   return '- [' + catLabel(e.category) + '] ' + e.name + first + ' | ' + body;
 }
 
-function buildSystemPrompt(scenario, settings, memory, related, introText) {
+/* v1.12.8: 프롬프트 캐싱 메시지 레벨 분리 — staticPrompt(system)와 dynamicPrompt(user)를 따로 돌려준다.
+   Google Gemini는 systemInstruction 전체를 하나의 불변 덩어리로 해시하므로, 매 턴 바뀌는 동적 블록은
+   system에 넣지 않고 buildContext가 마지막 user 메시지 앞에 '[현재 장면 맥락 — 매 턴 갱신]' 헤더와 함께 붙인다. */
+var DYNAMIC_CONTEXT_HEADER = '[현재 장면 맥락 — 매 턴 갱신]\n';
+var DYNAMIC_CONTEXT_SEPARATOR = '\n\n[이번 턴 플레이어 입력]\n';
+
+function buildSystemPromptParts(scenario, settings, memory, related, introText) {
   scenario = scenario || {};
   settings = settings || {};
   memory = memory || {};
@@ -1145,8 +1169,12 @@ function buildSystemPrompt(scenario, settings, memory, related, introText) {
     parts.push('\n══════════ [최근 사건 기록] ══════════\n' + eLines.join('\n'));
   }
 
+  /* v1.12.8: 여기까지가 정적(고정) 프리픽스 — system 메시지로 나간다 */
+  var staticPrompt = parts.join('');
+  parts = [];
+
   /* ============================================================
-     [뒷부분 — 동적 서픽스] 매 턴 또는 자주 바뀌는 블록 (여기부터는 프리픽스 캐시 밖)
+     [뒷부분 — 동적 서픽스] 매 턴 또는 자주 바뀌는 블록 (system이 아니라 마지막 user 메시지로 간다)
      ============================================================ */
 
   var w = scenario.world || {};
@@ -1254,7 +1282,13 @@ function buildSystemPrompt(scenario, settings, memory, related, introText) {
     if (communitySyncBlock) parts.push('\n\n' + communitySyncBlock);
   }
 
-  return parts.join('');
+  var dynamicPrompt = parts.join('');
+  return { staticPrompt: staticPrompt, dynamicPrompt: dynamicPrompt, fullPrompt: staticPrompt + dynamicPrompt };
+}
+
+/* v1.12.8: 기존 호출부·호환 유지 — buildSystemPrompt(...)는 정적+동적 전체 문자열을 그대로 돌려준다. */
+function buildSystemPrompt(scenario, settings, memory, related, introText) {
+  return buildSystemPromptParts(scenario, settings, memory, related, introText).fullPrompt;
 }
 
 /* ---------------- 서술 렌더링: 대사 / *행동·심리* ---------------- */
@@ -5294,9 +5328,11 @@ function buildContext(targetMsg, opts) {
 
   var related = retrieveRelevant(queryText, state.memory, currentTurn, recentEventIds);
   var introText = introParts.join('\n\n');
-  var system = buildSystemPrompt(state.scenario, settings, state.memory, related, introText);
+  /* v1.12.8: system에는 정적(고정) 프리픽스만 넣어 턴마다 byte-for-byte 동일하게 유지하고,
+     매 턴 바뀌는 동적 프롬프트는 아래에서 마지막 user 턴 본문 앞에 합쳐 넣는다. */
+  var sysParts = buildSystemPromptParts(state.scenario, settings, state.memory, related, introText);
 
-  var msgs = [{ role: 'system', content: system }];
+  var msgs = [{ role: 'system', content: sysParts.staticPrompt }];
   for (var k = 0; k < history.length; k++) msgs.push(history[k]);
   /* v1.9.0: 돌발 이벤트 요청의 마지막 system 지시 — 이번 답변에만 개연성 있는 새 국면을 전개하라는 디렉션.
      v1.12.7: history가 비어 있거나 마지막이 assistant면(🌸 화원 이벤트·👻 호러 /이벤트·상급 마법 시전·결투 직후처럼
@@ -5316,6 +5352,21 @@ function buildContext(targetMsg, opts) {
   var direction = (opts && opts.direction) ? String(opts.direction).trim() : '';
   if (direction) {
     msgs.push({ role: 'system', content: '[이번 재생성 방향 지시: ' + direction + ']\n이번 재생성 답변 하나에만 이 지시를 반영하고, 앞으로의 대화 기록에는 남기지 마세요.' });
+  }
+  /* v1.12.8: 동적 프롬프트([현재 세계 상태]·[관련 기억 소환]·내면 심리 등)를 마지막 user 턴 본문 앞에 붙인다.
+     user/assistant 교대 규칙을 깨지 않도록 별도 메시지를 끼워 넣지 않고, 마지막 user 턴의 content만 새 객체로 합친다.
+     (user 턴이 하나도 없으면 마지막이 user로 끝나도록 새 user 메시지를 추가한다) */
+  if (sysParts.dynamicPrompt) {
+    var dynamicContent = DYNAMIC_CONTEXT_HEADER + sysParts.dynamicPrompt;
+    var lastUserIdx = -1;
+    for (var dy = msgs.length - 1; dy >= 0; dy--) {
+      if (msgs[dy] && msgs[dy].role === 'user') { lastUserIdx = dy; break; }
+    }
+    if (lastUserIdx >= 0) {
+      msgs[lastUserIdx] = { role: 'user', content: dynamicContent + DYNAMIC_CONTEXT_SEPARATOR + (msgs[lastUserIdx].content || '') };
+    } else {
+      msgs.push({ role: 'user', content: dynamicContent });
+    }
   }
   return msgs;
 }
@@ -27724,6 +27775,10 @@ if (typeof globalThis !== 'undefined') {
     onMemoryClick: onMemoryClick,
     reasoningEffortFor: reasoningEffortFor,
     buildPayload: buildPayload,
+    supportsPromptCacheControl: supportsPromptCacheControl,
+    PROMPT_CACHE_MIN_CHARS: PROMPT_CACHE_MIN_CHARS,
+    DYNAMIC_CONTEXT_HEADER: DYNAMIC_CONTEXT_HEADER,
+    DYNAMIC_CONTEXT_SEPARATOR: DYNAMIC_CONTEXT_SEPARATOR,
     isGoogleModel: isGoogleModel,
     safetySettingsFor: safetySettingsFor,
     GEMINI_SAFETY_SETTINGS: GEMINI_SAFETY_SETTINGS,
@@ -27778,6 +27833,7 @@ if (typeof globalThis !== 'undefined') {
     retrieveRelevant: retrieveRelevant,
     describeEntity: describeEntity,
     buildSystemPrompt: buildSystemPrompt,
+    buildSystemPromptParts: buildSystemPromptParts,
     buildStatusReport: buildStatusReport,
     renderNarrative: renderNarrative,
     renderBlockHtml: renderBlockHtml,
