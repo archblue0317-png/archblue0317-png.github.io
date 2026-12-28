@@ -10,7 +10,7 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 4;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.12.6';
+var APP_VERSION = '1.12.7';
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
@@ -5298,9 +5298,19 @@ function buildContext(targetMsg, opts) {
 
   var msgs = [{ role: 'system', content: system }];
   for (var k = 0; k < history.length; k++) msgs.push(history[k]);
-  /* v1.9.0: 돌발 이벤트 요청의 마지막 system 지시 — 이번 답변에만 개연성 있는 새 국면을 전개하라는 디렉션 */
+  /* v1.9.0: 돌발 이벤트 요청의 마지막 system 지시 — 이번 답변에만 개연성 있는 새 국면을 전개하라는 디렉션.
+     v1.12.7: history가 비어 있거나 마지막이 assistant면(🌸 화원 이벤트·👻 호러 /이벤트·상급 마법 시전·결투 직후처럼
+     userText 없는 eventTag 턴) 후행 system으로 넣지 않고 role: 'user'로 마지막에 추가해 대화가 반드시 user 턴으로
+     끝나게 한다 — OpenRouter Gemini(플래시 3 등)가 assistant + 후행 system으로 끝나면 응답을 생성하지 못하고
+     'OpenRouter: empty response'를 돌려주는 문제 방지.
+     history가 이미 user 턴으로 끝나면(📖 본편에 반영 단축키·userText를 함께 적은 이벤트) 기존처럼 후행 system 지시로 넣는다. */
   if (eventDirective) {
-    msgs.push({ role: 'system', content: eventDirective });
+    var lastHistoryRole = history.length ? history[history.length - 1].role : '';
+    if (!history.length || lastHistoryRole !== 'user') {
+      msgs.push({ role: 'user', content: eventDirective });
+    } else {
+      msgs.push({ role: 'system', content: eventDirective });
+    }
   }
   /* 재생성 방향 지시는 이번 요청 프롬프트에만 넣고 대화 기록에는 저장하지 않는다 */
   var direction = (opts && opts.direction) ? String(opts.direction).trim() : '';
@@ -26001,6 +26011,18 @@ var ROOM_LETTER_SENIOR_NAMES = [
 var ROOM_LETTER_SENIOR_CARD_RE = /선배|상급생|고학년|반장/;
 /* v1.12.5: 비주기 편지 최소 호감 점수 — 확인차 한 번 본 단역이 아니라 실제 호감·친분이 쌓인 인물만 */
 var ROOM_LETTER_MIN_PERIODIC_SCORE = 3;
+/* v1.12.7: 비주기 편지 빈도 완화·인물 분산·안 읽은 편지 과적 방지
+   - 최소 12턴 간격(ROOM_LETTER_PERIODIC_COOLDOWN_TURNS) 뒤 12~17턴 사이엔 결정론적 60% 확률로 발송,
+     18턴 이상 지났으면 확정 발송(ROOM_LETTER_PERIODIC_GUARANTEE_TURNS) → 평균 12~18턴에 1통
+   - 같은 인물은 마지막으로 보낸 편지로부터 28턴이 지나야 다시 비주기 편지를 보낼 수 있다
+   - 후보 풀은 적격 인물 상위 12명, 최근 발신 이력이 가장 오래된 인물(한 번도 안 보낸 인물 우선) 선택
+   - 안 읽은 비주기 편지(kind === 'letter' && !read)가 3통 이상이면 읽을 때까지 새 비주기 편지 억제 */
+var ROOM_LETTER_PERIODIC_COOLDOWN_TURNS = 12;
+var ROOM_LETTER_PERIODIC_GUARANTEE_TURNS = 18;
+var ROOM_LETTER_PERIODIC_CHANCE_PCT = 60;
+var ROOM_LETTER_PERIODIC_POOL_SIZE = 12;
+var ROOM_LETTER_SAME_SENDER_COOLDOWN = 28;
+var ROOM_LETTER_UNREAD_PERIODIC_LIMIT = 3;
 
 /* v1.12.5: 편지에 쓰는 장소 — 마크다운 기호(** * _ `·)를 걷어 낸 깔끔한 한 줄 */
 function roomLetterCleanLocation(scenario) {
@@ -26161,6 +26183,89 @@ function buildPeriodicLetterText(ent, turn, playerName, scenario, messages) {
   return playerName + '에게\n\n' + bodies[t % bodies.length] + '\n\n— ' + name;
 }
 
+/* v1.12.7: 안 읽은 비주기 편지(kind 'letter' && !read) 수 — 3통 이상이면 사용자가 읽을 때까지 새 비주기 편지를 보내지 않는다 */
+function roomUnreadPeriodicLetterCount(scenario) {
+  var list = (scenario && Array.isArray(scenario.roomLetters)) ? scenario.roomLetters : [];
+  var n = 0;
+  for (var i = 0; i < list.length; i++) if (list[i] && list[i].kind === 'letter' && !list[i].read) n++;
+  return n;
+}
+
+/* v1.12.7: 편지함에서 이 인물이 보낸 마지막 편지의 턴 (보낸 적 없으면 -1) — 같은 인물 반복 방지용 */
+function roomLetterLastFromTurn(scenario, ent) {
+  if (!ent) return -1;
+  var list = (scenario && Array.isArray(scenario.roomLetters)) ? scenario.roomLetters : [];
+  var nm = String(ent.name || '').trim();
+  var eid = (ent.id != null && ent.id !== '') ? String(ent.id) : '';
+  var key = '';
+  if (nm) { try { key = illustNameKey(stripEntityNameParens(nm) || nm); } catch (e0) { key = nm; } }
+  var last = -1;
+  for (var i = 0; i < list.length; i++) {
+    var l = list[i];
+    if (!l) continue;
+    var same = false;
+    if (eid && l.fromEntityId != null && l.fromEntityId !== '' && String(l.fromEntityId) === eid) same = true;
+    if (!same) {
+      var lf = String(l.from || '').trim();
+      if (lf && nm && lf === nm) same = true;
+      else if (lf && key) {
+        try { if (illustNameKey(stripEntityNameParens(lf) || lf) === key) same = true; } catch (e1) {}
+      }
+    }
+    if (!same) continue;
+    var lt = parseInt(l.turn, 10);
+    if (!isFinite(lt)) lt = 0;
+    if (lt > last) last = lt;
+  }
+  return last;
+}
+
+/* v1.12.7: 비주기 편지 발송 게이트 — 12턴 미만 false, 18턴 이상 true, 그 사이는 결정론적 60%(5번 중 3번).
+   턴·시나리오 id·직전 비주기 턴·경과 턴으로 결정론적으로 분산해 매번 같은 간격으로 오지 않게 한다. */
+function roomLetterPeriodicGatePass(scenario, turn, sinceLast) {
+  var since = parseInt(sinceLast, 10);
+  if (!isFinite(since)) since = 0;
+  if (since < ROOM_LETTER_PERIODIC_COOLDOWN_TURNS) return false;
+  if (since >= ROOM_LETTER_PERIODIC_GUARANTEE_TURNS) return true;
+  var t = Math.abs(parseInt(turn, 10) || 0);
+  var sid = Math.abs(parseInt((scenario && scenario.id) || 0, 10) || 0);
+  var lastP = Math.abs(parseInt((scenario && scenario.roomLetterState && scenario.roomLetterState.lastPeriodicTurn) || 0, 10) || 0);
+  var slot = (t * 7 + sid * 13 + lastP * 3 + since) % 5;
+  return slot * 100 < ROOM_LETTER_PERIODIC_CHANCE_PCT * 5; /* 60% = 5칸 중 3칸 */
+}
+
+/* v1.12.7: 비주기 편지 발신자 선택 — 같은 인물 28턴 쿨다운을 지키고, 최근 편지 이력이 가장 오래된 인물
+   (아직 한 번도 편지를 안 보낸 인물 최우선)을 고른다. 이력이 같으면 직전 3통 발신자와 겹치지 않는 쪽을
+   우선하고, 그래도 같으면 후보 순(호감순)으로 고른다. */
+function roomPickPeriodicLetterSender(scenario, candidates, turn) {
+  var t = parseInt(turn, 10);
+  if (!isFinite(t)) t = 0;
+  var list = (scenario && Array.isArray(scenario.roomLetters)) ? scenario.roomLetters : [];
+  var recentSenders = [];
+  var sorted = list.slice().sort(function (a, b) { return ((b && b.turn || 0) - (a && a.turn || 0)) || ((b && b.id || 0) - (a && a.id || 0)); });
+  for (var r = 0; r < sorted.length && recentSenders.length < 3; r++) {
+    if (sorted[r] && sorted[r].from) recentSenders.push(String(sorted[r].from).trim());
+  }
+  var cands = [];
+  var candList = candidates || [];
+  for (var i = 0; i < candList.length; i++) {
+    var ent = candList[i];
+    if (!ent) continue;
+    var last = roomLetterLastFromTurn(scenario, ent);
+    if (last >= 0 && (t - last) < ROOM_LETTER_SAME_SENDER_COOLDOWN) continue;
+    var nm = String(ent.name || '').trim();
+    var inRecent = nm && recentSenders.indexOf(nm) >= 0;
+    cands.push({ ent: ent, last: last, order: i, recent: inRecent ? 1 : 0 });
+  }
+  if (!cands.length) return null;
+  cands.sort(function (a, b) {
+    if (a.last !== b.last) return a.last - b.last;
+    if (a.recent !== b.recent) return a.recent - b.recent;
+    return a.order - b.order;
+  });
+  return cands[0].ent;
+}
+
 /* 턴 종료 때 호출 — 생일·결투·시험·비주기 호감 편지와 주인공 생일 선물을 만든다 (저장 없음) */
 function roomLettersProcessTurn(scenario, turn, messages, memory) {
   var empty = { added: 0, letters: [], items: [] };
@@ -26230,19 +26335,19 @@ function roomLettersProcessTurn(scenario, turn, messages, memory) {
     }
   }
 
-  /* 5) 비주기 — 3턴마다 호감·친분이 쌓인 또래·선후배 학생 중 한 명이 안부 편지를 보낸다 (호감 3 이상 · 적격 인물만) */
-  if (t > 0 && t % 3 === 0) {
+  /* 5) 비주기 — 12턴 이상 간격(12~17턴 60% · 18턴 이상 확정 → 평균 12~18턴에 1통)으로
+        호감·친분이 쌓인 또래·선후배 학생 중 한 명이 안부 편지를 보낸다 (호감 3 이상 · 적격 인물 상위 12명).
+        v1.12.7: 안 읽은 비주기 편지 3통 이상이면 읽을 때까지 억제 · 같은 인물 28턴 쿨다운 · 최근 발신 이력이 가장 오래된 인물 우선 */
+  if (t > 0) {
     var ls = scenario.roomLetterState;
     var lastP = parseInt(ls.lastPeriodicTurn, 10) || 0;
-    if (lastP < t) {
+    var sinceP = t - lastP;
+    if (sinceP >= ROOM_LETTER_PERIODIC_COOLDOWN_TURNS
+        && roomUnreadPeriodicLetterCount(scenario) < ROOM_LETTER_UNREAD_PERIODIC_LIMIT
+        && roomLetterPeriodicGatePass(scenario, t, sinceP)) {
       var pool = roomTopAffinityEntities(scenario, mem, msgs, 30, ROOM_LETTER_MIN_PERIODIC_SCORE);
-      var top = pool.filter(function (e) { return isEligiblePeriodicLetterEntity(e, scenario, mem); }).slice(0, 4);
-      var picked = null;
-      for (var ci = 0; ci < top.length; ci++) {
-        var nm = top[ci].name || '';
-        var recentSame = scenario.roomLetters.some(function (l) { return l && l.from === nm && (t - (l.turn || 0)) < 6; });
-        if (!recentSame) { picked = top[ci]; break; }
-      }
+      var eligible = pool.filter(function (e) { return isEligiblePeriodicLetterEntity(e, scenario, mem); }).slice(0, ROOM_LETTER_PERIODIC_POOL_SIZE);
+      var picked = roomPickPeriodicLetterSender(scenario, eligible, t);
       if (picked) {
         var pk = 'periodic:' + t + ':' + (picked.name || '');
         var recP = addRoomLetter(scenario, {
@@ -26251,9 +26356,8 @@ function roomLettersProcessTurn(scenario, turn, messages, memory) {
           content: buildPeriodicLetterText(picked, t, scenarioPersonaNameOf(scenario), scenario, msgs),
           turn: t, dateStr: dateStr
         });
-        if (recP) addedLetters.push(recP);
+        if (recP) { addedLetters.push(recP); ls.lastPeriodicTurn = t; }
       }
-      ls.lastPeriodicTurn = t;
     }
   }
 
@@ -27108,7 +27212,7 @@ async function generateRoomLetterReplyDraft(id) {
 
 var ROOM_LETTER_AI_TEMPERATURE = 0.85;
 var ROOM_LETTER_AI_MAX_TOKENS = 700;
-var ROOM_LETTER_AI_SYSTEM = '너는 장편 인터랙티브 소설 속 인물이 주인공에게 보내는 부엉이 편지를 대신 써 주는 작가다. 아래 인물 카드·작중 맥락·관계를 지켜, 그 인물이 직접 쓴 것처럼 자연스러운 편지 한 통을 쓴다.\n- 인물 고유의 말투(존댓말/반말, 나이, 선배·동급생·교직원 관계, 성격)와 시대상을 반드시 지킨다.\n- 마크다운 기호(**, *, #, _, `)를 쓰지 않는다. 제목·불릿·강조 없이 편지 본문만 쓴다.\n- 인사말로 시작해 2~5문장, 400자 이내로 짧고 자연스럽게. 마지막에 "— 이름" 서명을 넣는다.\n- 작중에 없던 사건을 지어내지 말고, 주어진 최근 대화·기억·편지 맥락 안에서만 쓴다.\n- 출력은 반드시 JSON 객체 하나만: {"subject": "...", "content": "..."}';
+var ROOM_LETTER_AI_SYSTEM = '너는 장편 인터랙티브 소설 속 인물이 주인공에게 보내는 부엉이 편지를 대신 써 주는 작가다. 아래 인물 카드·작중 맥락·관계를 지켜, 그 인물이 직접 쓴 것처럼 자연스러운 편지 한 통을 쓴다.\n- 인물 고유의 말투(존댓말/반말, 나이, 선배·동급생·교직원 관계, 성격)와 시대상을 반드시 지킨다.\n- 마크다운 기호(**, *, #, _, `)를 쓰지 않는다. 제목·불릿·강조 없이 편지 본문만 쓴다.\n- 인사말로 시작해 2~5문장, 400자 이내로 짧고 자연스럽게. 마지막에 "— 이름" 서명을 넣는다.\n- 작중에 없던 사건을 지어내지 말고, 주어진 최근 대화·기억·편지 맥락 안에서만 쓴다.\n- 이미 다른 사람이나 본인이 최근 편지에서 다룬 인사·사건·소재(예: 크리스마스 인사, 단상 활약, 스웨터, 화분 안부 등)는 반복하지 말고, 이번 편지만의 새로운 일상·감정·이야깃거리를 쓴다.\n- 출력은 반드시 JSON 객체 하나만: {"subject": "...", "content": "..."}';
 
 /* 🦉 AI 편지 작성용 보조 모델 — 대나무숲 전용 모델 → 요약(summaryModel) → 메인 대화 모델 */
 function effectiveRoomLetterAiModel() {
@@ -27164,7 +27268,7 @@ function roomLetterFindSenderEntity(scenario, letter, memory) {
 function roomLetterAiKindLabel(kind, manual) {
   if (manual) return '즉석 안부 편지 (주인공이 부엉이 편지함에서 새 편지를 맨 위에서 받음)';
   return {
-    'letter': '비주기 안부 편지 (3턴마다 친분이 쌓인 또래·선후배 학생이 보내는 안부)',
+    'letter': '비주기 안부 편지 (12~18턴 사이 비주기로 친분이 쌓인 또래·선후배 학생이 보내는 안부)',
     'birthday-self': '생일 편지 (오늘이 생일인 인물이 주인공에게 먼저 알림)',
     'birthday-greeting': '생일 축하 편지 (주인공 생일을 축하)',
     'duel': '결투 직후 편지 (1대1 마법 결투를 언급)',
@@ -27242,17 +27346,19 @@ function buildRoomLetterAiMessages(ent, scenario, opts) {
     turns.unshift('- ' + (m.role === 'user' ? (playerName + '(주인공)') : '본편 서술') + ': ' + clip(c.replace(/\s+/g, ' '), m.role === 'user' ? 180 : 320));
   }
   if (turns.length) lines.push('[최근 본편 대화 발췌]\n' + turns.join('\n'));
+  /* v1.12.7: 최근 편지함 6통의 발신자·제목·한 줄 요약을 넘겨 이미 다룬 인사·사건·소재의 반복을 막는다 */
   var letters = Array.isArray(sc.roomLetters) ? sc.roomLetters.slice() : [];
   var prior = letters.filter(function (l) { return l && (!opts.letter || String(l.id) !== String(opts.letter.id)); })
-    .sort(function (a, b) { return ((b.turn || 0) - (a.turn || 0)) || ((b.id || 0) - (a.id || 0)); }).slice(0, 3);
+    .sort(function (a, b) { return ((b.turn || 0) - (a.turn || 0)) || ((b.id || 0) - (a.id || 0)); }).slice(0, 6);
   if (prior.length) {
-    lines.push('[직전 주고받은 편지]');
+    lines.push('[최근 편지함 6통 — 발신자·제목·한 줄 요약]');
     prior.forEach(function (l) {
       if (!l) return;
-      var ln = '- ' + (l.from || '인물') + ' → 「' + (l.subject || '') + '」: ' + clip(String(l.content || '').replace(/\s+/g, ' '), 140);
-      if (l.reply && l.reply.content) ln += ' / 주인공 답장: ' + clip(String(l.reply.content).replace(/\s+/g, ' '), 100);
+      var ln = '- ' + (l.from || '인물') + ' → 「' + (l.subject || '') + '」: ' + clip(String(l.content || '').replace(/\s+/g, ' '), 90);
+      if (l.reply && l.reply.content) ln += ' / 주인공 답장: ' + clip(String(l.reply.content).replace(/\s+/g, ' '), 70);
       lines.push(ln);
     });
+    lines.push('- 소재 중복 금지: 이미 다른 사람이나 본인이 최근 편지에서 다룬 인사·사건·소재(예: 크리스마스 인사, 단상 활약, 스웨터, 화분 안부 등)는 반복하지 말고, 새로운 일상·감정·이야깃거리를 쓸 것.');
   }
   lines.push('[말투·관계 규칙]');
   if (opts.kind === 'exam') {
@@ -28907,6 +29013,17 @@ if (typeof globalThis !== 'undefined') {
     ROOM_LETTER_STAFF_RE: ROOM_LETTER_STAFF_RE,
     ROOM_LETTER_SENIOR_NAMES: ROOM_LETTER_SENIOR_NAMES,
     ROOM_LETTER_MIN_PERIODIC_SCORE: ROOM_LETTER_MIN_PERIODIC_SCORE,
+    /* v1.12.7: 🦉 비주기 편지 빈도·인물 분산·안 읽은 편지 억제 */
+    ROOM_LETTER_PERIODIC_COOLDOWN_TURNS: ROOM_LETTER_PERIODIC_COOLDOWN_TURNS,
+    ROOM_LETTER_PERIODIC_GUARANTEE_TURNS: ROOM_LETTER_PERIODIC_GUARANTEE_TURNS,
+    ROOM_LETTER_PERIODIC_CHANCE_PCT: ROOM_LETTER_PERIODIC_CHANCE_PCT,
+    ROOM_LETTER_PERIODIC_POOL_SIZE: ROOM_LETTER_PERIODIC_POOL_SIZE,
+    ROOM_LETTER_SAME_SENDER_COOLDOWN: ROOM_LETTER_SAME_SENDER_COOLDOWN,
+    ROOM_LETTER_UNREAD_PERIODIC_LIMIT: ROOM_LETTER_UNREAD_PERIODIC_LIMIT,
+    roomUnreadPeriodicLetterCount: roomUnreadPeriodicLetterCount,
+    roomLetterLastFromTurn: roomLetterLastFromTurn,
+    roomLetterPeriodicGatePass: roomLetterPeriodicGatePass,
+    roomPickPeriodicLetterSender: roomPickPeriodicLetterSender,
     roomLetterLooksLikeGenericNpc: roomLetterLooksLikeGenericNpc,
     roomLetterAdultStaffInfo: roomLetterAdultStaffInfo,
     roomLetterSeniorInfo: roomLetterSeniorInfo,
