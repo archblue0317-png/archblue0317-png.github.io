@@ -17,15 +17,14 @@ var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 /* v1.3.16: 답변 비교 시 위에서부터 차례로 눌러볼 수 있도록 활용도·가성비·성능 기준 우선순위로 정렬.
    v1.13.3: 제미나이 헬륨(google/gemini-helium)·MiMo-V2.6-Pro(xiaomi/mimo-v2.6-pro) 추가,
    프로 3.1(google/gemini-3.1-pro-preview)·하이드로젠 4(google/gemini-4-hydrogen)·클로드 소넷 5(anthropic/claude-sonnet-5)·
-   딥시크 V4 프로(deepseek/deepseek-v4-pro) 삭제. 두 새 ID 모두 OpenRouter /api/v1/models에서 실제 제공 확인.
-   남은 네 모델의 ID·라벨·태그는 그대로다. */
+   딥시크 V4 프로(deepseek/deepseek-v4-pro)·플래시 2.5 라이트(google/gemini-2.5-flash-lite) 삭제. 두 새 ID 모두
+   OpenRouter /api/v1/models에서 실제 제공 확인. 남은 세 모델의 ID·라벨·태그는 그대로다. */
 var MODELS = [
   { id: 'google/gemini-helium', label: '제미나이 헬륨', tag: '최신 상위·감정선' },
   { id: 'google/gemini-3-flash-preview', label: '플래시 3', tag: '가볍고 빠름' },
   { id: 'xiaomi/mimo-v2.6-pro', label: 'MiMo-V2.6-Pro', tag: '가성비 문체·RP' },
   { id: 'google/gemini-3.8-flash', label: '플래시 3.8', tag: '묘사·설정 파악 최상급' },
-  { id: 'deepseek/deepseek-v4-flash', label: '딥시크 V4 플래시', tag: '초가성비' },
-  { id: 'google/gemini-2.5-flash-lite', label: '플래시 2.5 라이트', tag: '저가 균형' }
+  { id: 'deepseek/deepseek-v4-flash', label: '딥시크 V4 플래시', tag: '초가성비' }
 ];
 var CUSTOM_MODEL_VALUE = '__custom__';
 
@@ -838,7 +837,7 @@ var MODEL_ID_MIGRATIONS = {
 
 /* v1.3.15: 설정 마이그레이션과 별개로, 과거 메시지 메타에 기록된 프로 2.5 ID는 라벨만 '프로 2.5'로 남긴다.
    (modelLabel은 마이그레이션 전 원래 ID로 먼저 찾으므로 과거 답변의 모델 표시가 프로 3.1로 바뀌지 않는다)
-   v1.13.3: 목록에서 빠진 프로 3.1·하이드로젠 4·클로드 소넷 5·딥시크 V4 프로도 과거 답변 메타에서는 원래 라벨을 유지한다.
+   v1.13.3: 목록에서 빠진 프로 3.1·하이드로젠 4·클로드 소넷 5·딥시크 V4 프로·플래시 2.5 라이트도 과거 답변 메타에서는 원래 라벨을 유지한다.
    (설정에 저장된 값은 목록에 없으므로 modelSelect가 '직접 입력: <id>' 항목으로 그대로 보여 주고 호출도 막지 않는다) */
 var LEGACY_MODEL_LABELS = {
   'google/gemini-2.5-pro': '프로 2.5',
@@ -846,7 +845,8 @@ var LEGACY_MODEL_LABELS = {
   'google/gemini-3.1-pro-preview': '프로 3.1',
   'google/gemini-4-hydrogen': '하이드로젠 4',
   'anthropic/claude-sonnet-5': '클로드 소넷 5',
-  'deepseek/deepseek-v4-pro': '딥시크 V4 프로'
+  'deepseek/deepseek-v4-pro': '딥시크 V4 프로',
+  'google/gemini-2.5-flash-lite': '플래시 2.5 라이트'
 };
 
 function migrateModelId(id) {
