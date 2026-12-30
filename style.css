@@ -5879,9 +5879,29 @@ html.academy-open, html.academy-open body { overflow: hidden; }
 /* ✨ 주문학 */
 .acad-timing-track { position: relative; height: 30px; margin: 10px 0 12px; border-radius: 999px; border: 1px solid var(--line); background: linear-gradient(90deg, var(--bg-soft), var(--surface), var(--bg-soft)); overflow: hidden; }
 .acad-timing-zone { position: absolute; top: 0; bottom: 0; left: 44%; width: 12%; background: linear-gradient(180deg, rgba(255, 215, 106, .30), rgba(255, 215, 106, .60)); border-left: 1px solid rgba(255, 215, 106, .8); border-right: 1px solid rgba(255, 215, 106, .8); }
-.acad-timing-marker { position: absolute; top: -2px; bottom: -2px; width: 4px; margin-left: -2px; border-radius: 2px; background: var(--text-strong); box-shadow: 0 0 10px var(--accent); }
+.acad-timing-marker { position: absolute; top: -2px; bottom: -2px; z-index: 3; width: 4px; margin-left: -2px; border-radius: 2px; background: var(--text-strong); box-shadow: 0 0 10px var(--accent); }
 .acad-timing-progress { display: flex; align-items: center; justify-content: center; gap: 6px; margin-bottom: 12px; font-size: 12px; color: var(--muted); }
 .acad-tap-dot { font-size: 16px; }
+/* v1.13.2: ✨ 주문학 정중앙 퍼펙트 존(진한 중앙) · 탭 판정 피드백(퍼펙트/굿/보통/빗나감) */
+.acad-timing-perfect { position: absolute; top: 0; bottom: 0; z-index: 1; background: linear-gradient(180deg, #ffd76a 0%, #ff8a4c 48%, #e0654f 100%); border-left: 2px solid #fff3c4; border-right: 2px solid #fff3c4; box-shadow: 0 0 14px rgba(255, 120, 70, .95), inset 0 0 8px rgba(255, 255, 255, .55); }
+.acad-timing-perfect::after { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #fffbe6; box-shadow: 0 0 6px #fff; opacity: .95; }
+.acad-timing-legend { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 2px 10px; margin: -6px 0 8px; font-size: 10.5px; font-weight: 700; color: var(--muted); }
+.acad-timing-legend .legend-perfect { color: var(--danger); font-weight: 800; }
+.acad-timing-legend .legend-good { color: var(--warn); }
+.acad-tap-last { margin: 0 0 8px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-soft); font-size: 13px; font-weight: 700; text-align: center; color: var(--text-strong); }
+.acad-tap-last b { font-weight: 800; }
+.acad-tap-last small { color: var(--muted); font-weight: 600; }
+.acad-tap-last.is-perfect { border-color: rgba(224, 101, 79, .65); background: rgba(224, 101, 79, .14); color: var(--danger); }
+.acad-tap-last.is-good { border-color: var(--warn-line); background: var(--warn-soft); color: var(--warn); }
+.acad-tap-last.is-ok { color: var(--text); }
+.acad-tap-last.is-miss { color: var(--muted); }
+.acad-timing-progress { flex-wrap: wrap; }
+.acad-tap-chip { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); font-size: 11px; font-weight: 800; line-height: 1.55; white-space: nowrap; }
+.acad-tap-chip.is-perfect { color: #fff; background: linear-gradient(90deg, #e0654f, #d64a4a); border-color: rgba(224, 101, 79, .9); box-shadow: 0 0 8px rgba(224, 101, 79, .45); }
+.acad-tap-chip.is-good { color: var(--warn); border-color: var(--warn-line); background: var(--warn-soft); }
+.acad-tap-chip.is-ok { color: var(--text-strong); }
+.acad-tap-chip.is-miss { color: var(--muted); }
+.acad-tap-pending { font-size: 14px; color: var(--dim); }
 .acad-cast-btn { width: 100%; padding: 14px 12px; font-size: 16px; font-weight: 800; }
 .acad-quiz-options { display: flex; flex-direction: column; gap: 7px; }
 .acad-quiz-opt { width: 100%; text-align: left; padding: 11px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--text-strong); font-size: 13px; font-family: inherit; cursor: pointer; line-height: 1.4; }
@@ -7443,3 +7463,5 @@ html.garden-open, html.garden-open body { overflow: hidden; }
   .letters-select-bar .btn.tiny { flex: 1 1 auto; }
   .letters-select-count { flex-basis: auto; }
 }
+
+/* v1.13.2: ✨ 주문학 정중앙 퍼펙트 존(.acad-timing-perfect) · 탭 판정 피드백(.acad-tap-last/.acad-tap-chip) · 캐시 버스터 style.css?v=72 */

@@ -10,7 +10,7 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 4;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.13.1';
+var APP_VERSION = '1.13.2';
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
@@ -144,7 +144,7 @@ var SUMMARIZER_PROMPT = `너는 오픈월드 시뮬레이터의 '기억 관리�
     "mystery_clues": "핵심 단서 / 로 구분"
   },
   "new_events": [{"title": "짧은 제목", "detail": "무슨 일이 있었고 결과가 어땠는지 1문장", "location": "장소", "importance": "높음 또는 보통", "turn_num": 0, "date_str": "이 사건이 일어난 작중 날짜 (예: 1991년 9월 4일, 모르면 빈 문자열)", "time_str": "이 사건이 일어난 작중 시각 (예: 오후 8:40, 밤 10시, 모르면 빈 문자열)"}],
-  "entity_updates": [{"name": "인물/존재 이름", "category": "current|mirror|lore", "traits": "성격/특징 1문장", "attitude": "주인공과의 관계성/태도 1문장", "new_facts": ["새로 밝혀진 사실"], "first_turn": 0}],
+  "entity_updates": [{"name": "인물/존재 이름", "category": "current|mirror|lore", "traits": "성격/특징 1문장", "attitude": "주인공과의 관계성/태도 1문장", "relationTone": "warm|tense|subtle|neutral", "new_facts": ["새로 밝혀진 사실"], "first_turn": 0}],
   "foreshadowing_add": [{"title": "떡밥 제목", "detail": "복선·의문·약속·미해결 1문장", "importance": "높음 또는 보통", "date_str": "약속·일정이면 그 날짜 (예: 1991년 9월 7일, 없으면 빈 문자열)"}],
   "foreshadowing_resolve": [{"id": 0, "note": "회수 경위"}],
   "room_items_add": [{"name": "소품 이름", "from": "준 사람(없으면 빈 문자열)", "turn_num": 0, "note": "어떤 상황에서 받았거나 얻었는지 1문장", "icon": "potion|quill|letter|book|charm|cloth|tea|box"}],
@@ -156,6 +156,7 @@ var SUMMARIZER_PROMPT = `너는 오픈월드 시뮬레이터의 '기억 관리�
 - 대화에 실제 나온 사실만 간결히 기록. 원작·시나리오상 인물 본질(예: 톰 리들의 계산적·지배적 성격)을 순화하지 말고 사건에 따라 서서히 갱신.
 - 기존 인물 목록에 이미 있는 인물이라면 반드시 기존 \`name\`을 글자 그대로 재사용하고, 이름 뒤에 \`(1938)\`, \`(Su Li)\`, \`(mirror)\` 같은 괄호 부연을 절대 붙이지 마라.
 - \`entity_updates\`의 \`new_facts\`에는 '간식을 먹어봄', '인사를 나눔', '잠깐 대화를 함' 같은 일회성 자잘한 행동이나 이미 지나간 소소한 장면은 절대 적지 마라. 앞으로의 전개·관계·비밀·소지·목표·배경에 계속 영향을 주는 핵심 사실만 기록하라.
+- \`entity_updates\`의 \`relationTone\`은 그 인물이 **주인공(플레이어)에게 향하는** 관계 톤이다. \`warm\`(호감·우호·신뢰·보호·편듦) · \`tense\`(적대·경계·원망·지배) · \`subtle\`(미묘·양가·관망) · \`neutral\`(중립·미지) 중 하나만 적어라. 상급생·라이벌 같은 제3자에게 화를 내거나 주인공을 감싸고 편드는 문맥은 \`tense\`가 아니라 \`warm\`이다 — 분노·비난·험담의 대상이 누구인지 꼭 구분하라. 기존 카드의 태도가 그대로라면 빈 문자열로 둬도 된다.
 - new_events 최대 3개, foreshadowing_add 최대 2개.
 - \`new_events\`의 \`date_str\`에는 그 사건이 실제로 일어난 작중 날짜를 '1991년 9월 4일' 형식으로 적어라. 대화의 장면 머리글(날짜)과 현재 세계 상태의 날짜를 기준으로 삼고, 알 수 없으면 빈 문자열로 둬라. (달력에 날짜별로 꽂히는 값이다)
 - \`new_events\`의 \`time_str\`에는 그 사건이 일어난 작중 시각을 '오후 8:40', '밤 10시'처럼 적어라. 대화의 장면 머리글(시각)과 현재 세계 상태의 시간을 기준으로 삼고, 알 수 없으면 빈 문자열로 둬라. (달력 카드에 🕒 로 표시되는 값이다)
@@ -193,7 +194,7 @@ var RELATION_TONES = {
   subtle: { key: 'subtle', label: '미묘·복잡', color: '#9b7fd4' },
   neutral: { key: 'neutral', label: '중립·미지', color: '#8a8f98' }
 };
-var RELATION_WARM_WORDS = ['호감', '관심', '우호', '친근', '다정', '신뢰', '좋아', '애정', '따뜻', '친밀', '의지', '감사', '존경', '호의', '친구', '동료', '사랑', '반함', '흐뭇', '편안', '믿', '아끼', '소중', '보살', '안심', '안도', '친절', '안위', '걱정', '걱정스', '염려', '챙겨', '챙기', '배려', '휘말릴까', '다칠까'];
+var RELATION_WARM_WORDS = ['호감', '관심', '우호', '친근', '다정', '신뢰', '좋아', '애정', '따뜻', '친밀', '의지', '감사', '존경', '호의', '친구', '동료', '사랑', '반함', '흐뭇', '편안', '믿', '아끼', '소중', '보살', '안심', '안도', '친절', '안위', '걱정', '걱정스', '염려', '챙겨', '챙기', '배려', '휘말릴까', '다칠까', '감싸', '편을 들', '편들', '옹호', '두둔', '의리', '지켜주', '지켜 주', '보호하', '변호'];
 /* v1.8.1: 적대가 아닌 상황성 '긴장' — '긴장했으나/긴장했지만/긴장 잘' 등은 긴장·적대 가중치에서 뺀다 */
 /* v1.13.1: '웃'은 남을 묘사하는 문장(예: '웃고 떠드는 헤일리')에서 우호 오탐을 만들어 제거 · 걱정/안위/배려는 우호 신호로 추가 */
 var RELATION_WARM_CUE_WORDS = ['안심', '안도', '친절', '우호', '편안', '호감', '친근', '다정', '친밀', '감사', '안위', '걱정', '챙겨', '배려', '휘말릴까', '다칠까'];
@@ -207,6 +208,38 @@ var RELATION_TONE_MASK_PHRASES = ['긴장을 풀', '긴장이 풀', '긴장 풀'
 var RELATION_TONE_PRIMARY_WEIGHT = 4;
 var RELATION_TONE_SECONDARY_WEIGHT = 1;
 var RELATION_TONE_AUX_WEIGHT = 1;
+/* v1.13.2: 주인공을 감싸고 편드는 충성·보호 문맥('함께 ~을 고르다/선택하다')도 우호 신호로 더한다 */
+var RELATION_WARM_PATTERNS = [
+  /(?:함께|같이)[^.\n]{0,48}(?:고르|선택|골랐|나섰|동참|행동|참여|주장|항의)/
+];
+/* v1.13.2: 제3자(상급생·라이벌 등)를 향한 분노·항의 문맥 마스킹 —
+   '상급생들의 비난에 정면으로 분노하며 헤일리를 감싸고 나섬'처럼 주인공을 편드는 문장을 주인공 적대로 오인하지 않는다. */
+var RELATION_TONE_THIRD_PARTY_CUES = ['비난', '험담', '모욕', '멸시', '무시', '따돌림', '괴롭힘', '폭언', '악담', '불의', '누명', '모략', '음해', '해코지', '트집', '흉보'];
+var RELATION_TONE_THIRD_PARTY_ANGER_RE = /분노|분개|격분|항의|참지\s*못|불쾌|짜증|원망|미워|싫어|증오|경멸|멸시/g;
+var RELATION_TONE_THIRD_PARTY_WINDOW = 32;
+/* v1.13.2: 기억 정리 AI가 저장하는 relationTone(warm|tense|subtle|neutral) — relationshipTone의 최우선 값 */
+var RELATION_TONE_KEYS = ['warm', 'tense', 'subtle', 'neutral'];
+function normalizeRelationTone(v) {
+  var s = String(v == null ? '' : v).trim().toLowerCase();
+  if (!s) return '';
+  if (s === 'warm' || s.indexOf('호감') === 0 || s === '우호') return 'warm';
+  if (s === 'tense' || s.indexOf('긴장') === 0 || s === '적대') return 'tense';
+  if (s === 'subtle' || s.indexOf('미묘') === 0) return 'subtle';
+  if (s === 'neutral' || s.indexOf('중립') === 0) return 'neutral';
+  return '';
+}
+function maskThirdPartyAngerText(raw) {
+  var src = String(raw || '');
+  return src.replace(RELATION_TONE_THIRD_PARTY_ANGER_RE, function (m, offset, whole) {
+    var before = whole.slice(Math.max(0, offset - RELATION_TONE_THIRD_PARTY_WINDOW), offset);
+    var cut = Math.max(before.lastIndexOf('.'), before.lastIndexOf('!'), before.lastIndexOf('?'), before.lastIndexOf('\n'));
+    if (cut >= 0) before = before.slice(cut + 1);
+    for (var c = 0; c < RELATION_TONE_THIRD_PARTY_CUES.length; c++) {
+      if (before.indexOf(RELATION_TONE_THIRD_PARTY_CUES[c]) >= 0) return ' ';
+    }
+    return m;
+  });
+}
 
 var POV_TURN_WINDOW = 12;        /* 이 인물과 마지막으로 마주친 턴을 포함해 앞선 맥락 최대 12턴 */
 var POV_MAX_MESSAGES = 28;
@@ -11337,6 +11370,7 @@ async function summarizeChunk(chunkMsgs, chunkTurns) {
   var entLines = entities.map(function (e) {
     return '- id=' + e.id + ' | ' + e.name + ' (' + e.category + ') | 성격/특징: ' + (clip(e.traits, 160) || '-') +
       ' | 관계성/태도: ' + (clip(e.attitude, 160) || '-') +
+      ' | 관계 톤: ' + (normalizeRelationTone(e.relationTone) || '미정') +
       ' | 알려진 사실: ' + (clip((e.facts || []).join(' ; '), 240) || '-');
   });
 
@@ -11452,6 +11486,8 @@ async function applySummaryResult(parsed, ctx) {
       var cat = validCategory(eu.category);
       var traits = String(eu.traits || '').trim().slice(0, 2000);
       var attitude = String(eu.attitude || '').trim().slice(0, 2000);
+      /* v1.13.2: AI가 판단한 주인공 향한 관계 톤(warm|tense|subtle|neutral) — 있으면 relationshipTone 최우선 값으로 저장 */
+      var relTone = normalizeRelationTone(eu.relationTone != null ? eu.relationTone : eu.relation_tone);
       var newFacts = splitFacts(eu.new_facts != null ? eu.new_facts : eu.fact);
       var firstTurnV = eu.first_turn != null && eu.first_turn !== '' ? parseInt(eu.first_turn, 10) : NaN;
 
@@ -11471,7 +11507,7 @@ async function applySummaryResult(parsed, ctx) {
       if (!existing) {
         var newEnt = {
           scenarioId: state.activeScenarioId, name: name, category: cat || 'current',
-          traits: traits, attitude: attitude, facts: newFacts.slice(0, 30),
+          traits: traits, attitude: attitude, relationTone: relTone, facts: newFacts.slice(0, 30),
           firstTurn: (!isNaN(firstTurnV) && firstTurnV > 0) ? firstTurnV : ctx.maxTurn,
           fixedNote: traits, active: 1, createdAt: ts, updatedAt: ts
         };
@@ -11483,6 +11519,7 @@ async function applySummaryResult(parsed, ctx) {
         existing.category = cat || existing.category || 'current';
         if (traits) existing.traits = traits;
         if (attitude) existing.attitude = attitude;
+        if (relTone) existing.relationTone = relTone;
         var facts = Array.isArray(existing.facts) ? existing.facts.slice() : [];
         var freshFacts = [];
         var seenFactKeys = {};
@@ -11722,6 +11759,11 @@ async function mergeDuplicateEntities() {
     merged.category = cat || 'current';
     merged.traits = pickMergedEntityText(ordered, 'traits');
     merged.attitude = pickMergedEntityText(ordered, 'attitude');
+    merged.relationTone = '';
+    for (var rt = 0; rt < ordered.length; rt++) {
+      var rtv = normalizeRelationTone(ordered[rt] && ordered[rt].relationTone);
+      if (rtv) { merged.relationTone = rtv; break; }
+    }
     merged.facts = collectMergedFacts(ordered);
     merged.firstTurn = earliest || primary.firstTurn || 0;
     merged.pinned = anyPinned ? 1 : 0;
@@ -11885,6 +11927,8 @@ async function mergeEntitiesFlow(sourceId, targetId) {
   /* 3) traits / attitude: target 이 비어 있을 때만 source 값으로 채운다 */
   if (!String(target.traits || '').trim() && String(source.traits || '').trim()) target.traits = String(source.traits).trim();
   if (!String(target.attitude || '').trim() && String(source.attitude || '').trim()) target.attitude = String(source.attitude).trim();
+  /* v1.13.2: 합치기 할 때 AI 관계 톤도 이어받는다 */
+  if (!normalizeRelationTone(target.relationTone) && normalizeRelationTone(source.relationTone)) target.relationTone = normalizeRelationTone(source.relationTone);
   if (!target.fixedNote && target.traits) target.fixedNote = target.traits;
 
   /* 4) firstTurn: 더 이른 양수 턴 유지 */
@@ -12174,6 +12218,13 @@ function memWorldHtml() {
 /* ---------------- v1.5.0: 🕸️ 나 중심 인물 관계도 망 ---------------- */
 
 function relationshipTone(entity) {
+  /* v1.13.2: 기억 정리 AI가 저장한 relationTone이 유효하면 최우선 — '헤일리를 감싸느라 분노'와
+     '헤일리에게 분노'를 문맥으로 구분해 저장한 값을 그대로 쓴다. 없으면 아래 키워드 점수제로 폴백. */
+  var explicitTone = normalizeRelationTone(entity && entity.relationTone);
+  if (explicitTone && RELATION_TONES[explicitTone]) {
+    var xt = RELATION_TONES[explicitTone];
+    return { key: explicitTone, label: xt.label, color: xt.color, scores: { warm: 0, tense: 0, subtle: 0 }, source: 'ai' };
+  }
   /* v1.13.1: 관계 톤 정확도 개선 — 관계·태도(relationship/attitude)를 최우선(가중치 4)으로 보고,
      성격(traits)·최신 사실(facts)·숨은 내면 동인(innerPsyche)은 보조 가중치(1)로만 더한다.
      '긴장을 풀다' 같은 표현은 스캔 전에 지우고, '웃'처럼 우호 오탐을 만들던 키워드는 뺐다. */
@@ -12200,7 +12251,8 @@ function relationshipTone(entity) {
   function maskText(raw) {
     var s = String(raw || '').toLowerCase();
     for (var m = 0; m < RELATION_TONE_MASK_PHRASES.length; m++) s = s.split(RELATION_TONE_MASK_PHRASES[m]).join(' ');
-    return s;
+    /* v1.13.2: 제3자를 향한 분노·항의('비난에 분노'·'험담을 참지 못')는 주인공 적대가 아니므로 지운다 */
+    return maskThirdPartyAngerText(s);
   }
   var warm = 0, tense = 0, subtle = 0;
   for (var s = 0; s < sections.length; s++) {
@@ -12222,6 +12274,10 @@ function relationshipTone(entity) {
       return n * weight;
     }
     warm += hits(RELATION_WARM_WORDS);
+    /* v1.13.2: '헤일리와 함께 ~을 고르다/선택하다' 같은 충성 문맥도 우호 가중치로 더한다 */
+    for (var wpi = 0; wpi < RELATION_WARM_PATTERNS.length; wpi++) {
+      if (RELATION_WARM_PATTERNS[wpi].test(text)) { warm += weight; break; }
+    }
     tense += hits(RELATION_TENSE_WORDS);
     subtle += hits(RELATION_SUBTLE_WORDS);
   }
@@ -18680,6 +18736,13 @@ function memEntitiesHtml() {
       '<option value="lore"' + (cat === 'lore' ? ' selected' : '') + '>세계관 메모</option></select></label>';
     html += '<label class="field"><span>성격/특징</span><textarea rows="2" data-ent="traits">' + esc(e.traits || '') + '</textarea></label>';
     html += '<label class="field"><span>관계성/태도</span><textarea rows="2" data-ent="attitude">' + esc(e.attitude || '') + '</textarea></label>';
+    var relToneSel = normalizeRelationTone(e.relationTone);
+    html += '<label class="field"><span>관계 톤 (관계도 색)</span><select data-ent="relationTone">' +
+      '<option value=""' + (!relToneSel ? ' selected' : '') + '>자동 (관계·태도 문장으로 판정)</option>' +
+      '<option value="warm"' + (relToneSel === 'warm' ? ' selected' : '') + '>🟢 호감·우호</option>' +
+      '<option value="tense"' + (relToneSel === 'tense' ? ' selected' : '') + '>🔴 긴장·적대</option>' +
+      '<option value="subtle"' + (relToneSel === 'subtle' ? ' selected' : '') + '>🟣 미묘·복잡</option>' +
+      '<option value="neutral"' + (relToneSel === 'neutral' ? ' selected' : '') + '>⚪ 중립·미지</option></select></label>';
     html += '<label class="field"><span>알려진 사실 (한 줄에 하나)</span><textarea rows="4" data-ent="facts">' + esc((e.facts || []).join('\n')) + '</textarea></label>';
     html += '<label class="field"><span>첫 등장 턴</span><input type="number" inputmode="numeric" data-ent="firstTurn" value="' + (e.firstTurn || 0) + '"></label>';
     html += '<div class="mem-actions"><label class="check-field"><input type="checkbox" data-ent="active"' + (e.active !== 0 ? ' checked' : '') + '><span>프롬프트에 사용</span></label>' +
@@ -19087,9 +19150,10 @@ async function onMemoryClick(e) {
       if (!ent) return;
       var ev2 = readCardValues(ecard, 'data-ent', [
         { key: 'name', type: 'text' }, { key: 'category', type: 'text' }, { key: 'traits', type: 'text' },
-        { key: 'attitude', type: 'text' }, { key: 'facts', type: 'lines' }, { key: 'firstTurn', type: 'num' },
+        { key: 'attitude', type: 'text' }, { key: 'relationTone', type: 'text' }, { key: 'facts', type: 'lines' }, { key: 'firstTurn', type: 'num' },
         { key: 'active', type: 'check' }
       ]);
+      ev2.relationTone = normalizeRelationTone(ev2.relationTone);
       if (!ev2.name) ev2.name = ent.name || '이름 없음';
       Object.assign(ent, ev2, { updatedAt: ts, fixedNote: ent.fixedNote || ev2.traits || '' });
       await dbPut('entities', ent);
@@ -21245,6 +21309,22 @@ function academyCharmsScore(taps, quizCorrect) {
   return academyClampScore(Math.round(avg * 0.6 + (quizCorrect ? 100 : 0) * 0.4));
 }
 
+/* v1.13.2: ✨ 주문학 탭 판정 피드백 — 점수(100/75/50/20)를 누르자마자 읽히는 판정 배지로 바꾼다.
+   academyTimingPoints · academyCharmsScore · 학년별 ACADEMY_CHARMS_WINDOWS 수치는 그대로 유지. */
+var ACADEMY_TIMING_JUDGEMENTS = {
+  100: { key: 'perfect', emoji: '🎯', label: '퍼펙트', points: 100, text: '🎯 퍼펙트 (100)' },
+  75:  { key: 'good',    emoji: '✨', label: '굿',     points: 75,  text: '✨ 굿 (75)' },
+  50:  { key: 'ok',      emoji: '👌', label: '보통',   points: 50,  text: '👌 보통 (50)' },
+  20:  { key: 'miss',    emoji: '💨', label: '빗나감', points: 20,  text: '💨 빗나감 (20)' }
+};
+function academyTimingJudgement(points) {
+  var p = Number(points);
+  if (p >= 100) return ACADEMY_TIMING_JUDGEMENTS[100];
+  if (p >= 75) return ACADEMY_TIMING_JUDGEMENTS[75];
+  if (p >= 50) return ACADEMY_TIMING_JUDGEMENTS[50];
+  return ACADEMY_TIMING_JUDGEMENTS[20];
+}
+
 function academyDadaQuestionPoints(correct, remainMs) {
   if (!correct) return 0;
   var r = Math.max(0, Math.min(1, (Number(remainMs) || 0) / ACADEMY_DADA_TIME_MS));
@@ -22002,6 +22082,67 @@ function academyAutoAssignInterval(scenario, lastTurn) {
   return ACADEMY_AUTO_MIN_TURNS + academyPseudoInt(sid * 11 + (parseInt(lastTurn, 10) || 0) * 13 + 7, ACADEMY_AUTO_MAX_TURNS - ACADEMY_AUTO_MIN_TURNS + 1);
 }
 
+/* ============================================================
+   v1.13.2 — 📚 과목 균형 배정
+   - academyPseudoInt(sin 해시)는 시드가 일정 간격(턴 ×31 · nextAssignId ×23)으로 움직이면
+     결과가 서로 상관돼 같은 과목이 4~6번 연속 나오거나 특정 과목(마법약)이 수십 턴 빠지는 일이 있었다.
+   - 과목 선택은 상관이 적은 정수 해시(academyHashIndex)로 동점 후보를 고르고,
+     최근 4건 등장 횟수(×4) + 대기 중인 과제 수(+1)가 가장 낮은 후보만 남겨 골고루 나오게 한다.
+   ============================================================ */
+var ACADEMY_SUBJECT_BALANCE_RECENT = 4;
+var ACADEMY_AUTO_SUBJECTS = ['마법약', '주문학', '어둠의 마법 방어술', '약초학'];
+
+function academyHashIndex(seed, mod) {
+  var n = Math.max(1, parseInt(mod, 10) || 1);
+  var x = (Math.floor(Number(seed) || 0) % 2147483647) | 0;
+  x = Math.imul(x ^ (x >>> 15), 0x2c1b3c6d);
+  x = Math.imul(x ^ (x >>> 12), 0x297a2d39);
+  x = (x ^ (x >>> 15)) >>> 0;
+  return x % n;
+}
+
+function academyRecentAssignments(acad, limit) {
+  var n = Math.max(1, parseInt(limit, 10) || ACADEMY_SUBJECT_BALANCE_RECENT);
+  var list = (acad && Array.isArray(acad.assignments)) ? acad.assignments.slice() : [];
+  list.sort(function (a, b) {
+    var ta = parseInt(a && a.assignedTurn, 10) || 0;
+    var tb = parseInt(b && b.assignedTurn, 10) || 0;
+    if (ta !== tb) return tb - ta;
+    return (parseInt(b && b.id, 10) || 0) - (parseInt(a && a.id, 10) || 0);
+  });
+  return list.slice(0, n);
+}
+
+function academySubjectBalanceReport(acad, pool, limit) {
+  var names = [];
+  (pool || []).forEach(function (s) {
+    var nm = typeof s === 'string' ? s : (s && s.name);
+    if (nm && names.indexOf(nm) < 0) names.push(nm);
+  });
+  var recent = academyRecentAssignments(acad, limit);
+  var pending = academyPendingAssignments(acad);
+  var counts = {};
+  var bestScore = Infinity;
+  names.forEach(function (nm) {
+    var rc = 0, pc = 0;
+    for (var i = 0; i < recent.length; i++) if (recent[i] && recent[i].subject === nm) rc++;
+    for (var j = 0; j < pending.length; j++) if (pending[j] && pending[j].subject === nm) pc++;
+    var score = rc * 4 + pc;
+    counts[nm] = { recentCount: rc, pendingCount: pc, score: score, priority: 0 };
+    if (score < bestScore) bestScore = score;
+  });
+  names.forEach(function (nm) { counts[nm].priority = (counts[nm].score === bestScore) ? 1 : 0; });
+  return { names: names, counts: counts, bestScore: bestScore };
+}
+
+function academyPickBalancedSubject(acad, pool, seed) {
+  var rep = academySubjectBalanceReport(acad, pool, ACADEMY_SUBJECT_BALANCE_RECENT);
+  var cand = rep.names.filter(function (nm) { return rep.counts[nm].priority === 1; });
+  if (!cand.length) cand = rep.names;
+  if (!cand.length) return '';
+  return cand[academyHashIndex(seed, cand.length)];
+}
+
 function academyRollAssignment(scenario, messages, turn) {
   var sc = scenario || {};
   var t = (turn != null) ? turn : (typeof maxTurn === 'function' ? maxTurn() : 0);
@@ -22011,7 +22152,8 @@ function academyRollAssignment(scenario, messages, turn) {
   var kind = kindRoll < 60 ? 'homework' : (kindRoll < 82 ? 'exam' : 'quidditch');
   var subject;
   if (kind === 'quidditch') subject = '퀴디치';
-  else subject = ACADEMY_SUBJECTS[academyPseudoInt(seed + 1, 4)].name;
+  /* v1.13.2: 4과목(마법약·주문학·어둠의 마법 방어술·약초학) 균형 배정 — 최근 4건에 덜 나온 과목·대기 중 아닌 과목 우선 */
+  else subject = academyPickBalancedSubject(ensureAcademyShape(sc), ACADEMY_AUTO_SUBJECTS, seed + 1);
   var title;
   if (kind === 'quidditch') title = ACADEMY_QUIDDITCH_MATCHES[academyPseudoInt(seed + 2, ACADEMY_QUIDDITCH_MATCHES.length)];
   else if (kind === 'exam') title = subject + ' 정기 시험';
@@ -22042,6 +22184,11 @@ function maybeAutoAssignAcademy(scenario, messages, turn, extraText) {
   spec.auto = true;
   spec.source = 'auto';
   var created = academyAddAssignment(scenario, spec);
+  /* v1.13.2: 같은 과목·종류·마감일 대기 과제와 겹쳐 무시되면 마감일을 하루씩 미뤄 다시 넣는다(조용히 사라지지 않게) */
+  for (var retry = 0; !created && retry < 2; retry++) {
+    spec.dueDateStr = academyAddDays(spec.dueDateStr, 1);
+    created = academyAddAssignment(scenario, spec);
+  }
   acad.lastAutoAssignTurn = t;
   return created;
 }
@@ -23239,17 +23386,38 @@ function renderAcademyPotionHtml(g) {
 function renderAcademyCharmsHtml(g) {
   if (g.phase === 'result') return renderAcademyResultHtml(g);
   var html = academyGameHeadHtml('✨', g, '주문학 · 타이밍 시전');
+  var taps = Array.isArray(g.taps) ? g.taps : [];
+  function tapChipsHtml(list) {
+    return list.map(function (p) {
+      var j = academyTimingJudgement(p);
+      return '<span class="acad-tap-chip is-' + j.key + '">' + esc(j.text) + '</span>';
+    }).join('');
+  }
   if (g.phase === 'timing') {
     var win = ACADEMY_CHARMS_WINDOWS[g.diffTier || 1] || ACADEMY_CHARMS_WINDOWS[1];
     var zoneLeft = Math.max(0, 50 - win.good);
     var zoneWidth = Math.min(100, win.good * 2);
-    html += '<p class="acad-game-tip">지팡이 게이지가 <b>황금 구간</b>에 올 때 <b>시전!</b>을 누르세요. (3회)</p>' +
-      '<div class="acad-timing-track" id="academyTimingTrack"><span class="acad-timing-zone" style="left:' + zoneLeft + '%;width:' + zoneWidth + '%"></span><span class="acad-timing-marker" id="academyTimingMarker" style="left:' + (Number(g.timingPos) || 0) + '%"></span></div>' +
-      '<div class="acad-timing-progress">' + g.taps.map(function (p, i) { return '<span class="acad-tap-dot">' + (i < g.taps.length ? (p >= 75 ? '🎯' : '✨') : '○') + '</span>'; }).join('') + ' <small>' + g.taps.length + ' / 3</small></div>' +
+    /* v1.13.2: 정중앙 퍼펙트 존 — 황금 구간 안쪽에 진한 색·빛나는 중앙선으로 따로 그린다 */
+    var perfLeft = Math.max(0, 50 - win.perfect);
+    var perfWidth = Math.min(100, win.perfect * 2);
+    var remaining = '';
+    for (var ti = taps.length; ti < 3; ti++) remaining += '<span class="acad-tap-pending">○</span>';
+    var lastJudge = taps.length ? academyTimingJudgement(taps[taps.length - 1]) : null;
+    html += '<p class="acad-game-tip">지팡이 게이지가 <b>진한 중앙(퍼펙트 100점)</b>에 오면 <b>시전!</b> · 바깥 <b>황금 구간(굿 75점)</b>에 맞으면 굿! (3회)</p>' +
+      '<div class="acad-timing-track" id="academyTimingTrack">' +
+        '<span class="acad-timing-zone" style="left:' + zoneLeft + '%;width:' + zoneWidth + '%"></span>' +
+        '<span class="acad-timing-perfect" style="left:' + perfLeft + '%;width:' + perfWidth + '%"></span>' +
+        '<span class="acad-timing-marker" id="academyTimingMarker" style="left:' + (Number(g.timingPos) || 0) + '%"></span>' +
+      '</div>' +
+      '<div class="acad-timing-legend"><span class="legend-perfect">■ 진한 중앙 · 퍼펙트 100</span><span class="legend-good">■ 황금 구간 · 굿 75</span></div>' +
+      (lastJudge ? '<div class="acad-tap-last is-' + lastJudge.key + '" role="status">직전 판정: <b>' + esc(lastJudge.text) + '</b> <small>(' + taps.length + ' / 3)</small></div>' : '') +
+      '<div class="acad-timing-progress">' + tapChipsHtml(taps) + remaining + ' <small>' + taps.length + ' / 3</small></div>' +
       '<button type="button" class="btn primary acad-cast-btn" data-academy-act="charms-tap">✨ 시전!</button>';
   } else {
     var q = g.quiz;
-    html += '<p class="acad-game-tip">' + esc(q.q) + '</p><div class="acad-quiz-options">';
+    html += '<p class="acad-game-tip">' + esc(q.q) + '</p>' +
+      (taps.length ? '<div class="acad-timing-progress acad-tap-summary">' + tapChipsHtml(taps) + '</div>' : '') +
+      '<div class="acad-quiz-options">';
     q.options.forEach(function (opt, i) { html += '<button type="button" class="acad-quiz-opt" data-academy-act="charms-answer" data-opt="' + i + '">' + esc(opt) + '</button>'; });
     html += '</div>';
   }
@@ -24504,8 +24672,8 @@ function academyNewChallenge() {
   var acad = ensureAcademyShape(sc);
   var turn = (typeof maxTurn === 'function' ? maxTurn() : 0);
   var seed = acad.nextAssignId * 23 + turn * 7 + (parseInt(sc.id, 10) || 1);
-  var subjectDef = ACADEMY_SUBJECTS[academyPseudoInt(seed + 1, ACADEMY_SUBJECTS.length)];
-  var subject = subjectDef.name;
+  /* v1.13.2: 랜덤 도전도 5과목(퀴디치 포함) 균형 배정 — 최근 4건에 없는 과목이 있으면 그 과목을 먼저 고른다 */
+  var subject = academyPickBalancedSubject(acad, ACADEMY_SUBJECTS, seed + 1);
   var kind = subject === '퀴디치' ? 'quidditch' : (academyPseudoInt(seed, 100) < 70 ? 'homework' : 'exam');
   var title;
   if (kind === 'quidditch') title = ACADEMY_QUIDDITCH_MATCHES[academyPseudoInt(seed + 2, ACADEMY_QUIDDITCH_MATCHES.length)];
@@ -29206,6 +29374,11 @@ if (typeof globalThis !== 'undefined') {
     RELATION_TONE_MASK_PHRASES: RELATION_TONE_MASK_PHRASES,
     RELATION_TONE_PRIMARY_WEIGHT: RELATION_TONE_PRIMARY_WEIGHT,
     RELATION_TONE_AUX_WEIGHT: RELATION_TONE_AUX_WEIGHT,
+    RELATION_WARM_PATTERNS: RELATION_WARM_PATTERNS,
+    RELATION_TONE_THIRD_PARTY_CUES: RELATION_TONE_THIRD_PARTY_CUES,
+    RELATION_TONE_KEYS: RELATION_TONE_KEYS,
+    normalizeRelationTone: normalizeRelationTone,
+    maskThirdPartyAngerText: maskThirdPartyAngerText,
     POV_TURN_WINDOW: POV_TURN_WINDOW,
     POV_MAX_MESSAGES: POV_MAX_MESSAGES,
     POV_MAX_FACTS: POV_MAX_FACTS,
@@ -29646,6 +29819,7 @@ if (typeof globalThis !== 'undefined') {
     ACADEMY_MISSED_LIMIT: ACADEMY_MISSED_LIMIT,
     ACADEMY_DIFFICULTY_TIERS: ACADEMY_DIFFICULTY_TIERS,
     ACADEMY_CHARMS_WINDOWS: ACADEMY_CHARMS_WINDOWS,
+    ACADEMY_TIMING_JUDGEMENTS: ACADEMY_TIMING_JUDGEMENTS,
     ACADEMY_HERB_QUESTIONS: ACADEMY_HERB_QUESTIONS,
     ACADEMY_POTION_SHOW_MS: ACADEMY_POTION_SHOW_MS,
     ACADEMY_DADA_TIME_MS: ACADEMY_DADA_TIME_MS,
@@ -29684,6 +29858,7 @@ if (typeof globalThis !== 'undefined') {
     academyAddAssignment: academyAddAssignment,
     academyPotionScore: academyPotionScore,
     academyTimingPoints: academyTimingPoints,
+    academyTimingJudgement: academyTimingJudgement,
     academyCharmsScore: academyCharmsScore,
     academyDadaQuestionPoints: academyDadaQuestionPoints,
     academyDadaScore: academyDadaScore,
@@ -29713,6 +29888,12 @@ if (typeof globalThis !== 'undefined') {
     academyReleaseAssignment: academyReleaseAssignment,
     clearAcademyAlarmToast: clearAcademyAlarmToast,
     academyAutoAssignInterval: academyAutoAssignInterval,
+    ACADEMY_SUBJECT_BALANCE_RECENT: ACADEMY_SUBJECT_BALANCE_RECENT,
+    ACADEMY_AUTO_SUBJECTS: ACADEMY_AUTO_SUBJECTS,
+    academyHashIndex: academyHashIndex,
+    academyRecentAssignments: academyRecentAssignments,
+    academySubjectBalanceReport: academySubjectBalanceReport,
+    academyPickBalancedSubject: academyPickBalancedSubject,
     academyRollAssignment: academyRollAssignment,
     maybeAutoAssignAcademy: maybeAutoAssignAcademy,
     academySubjectFromSentence: academySubjectFromSentence,
