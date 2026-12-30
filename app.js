@@ -10,7 +10,7 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 4;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.13.3';
+var APP_VERSION = '1.13.4';
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
@@ -924,6 +924,18 @@ function supportsPromptCacheControl(model) {
   return m.indexOf('google/gemini-') === 0 || m.indexOf('anthropic/') === 0;
 }
 
+/* v1.13.4: OpenRouter sticky routing 세션 키.
+   OpenRouter는 기본적으로 '첫 system 메시지 + 첫 비-system 메시지'를 해시해 대화별 sticky 라우팅 키를 만들지만,
+   이 앱은 최근 대화 창(historyWindow)이 매 턴 2개씩 슬라이딩해 첫 비-system 메시지가 매 턴 바뀐다 → 기본 키가 매 턴 달라져
+   같은 대화인데도 다른 프로바이더 엔드포인트로 흩어질 수 있고, 그러면 프롬프트 캐시(프로바이더별)가 빗나간다.
+   session_id를 직접 보내면 OpenRouter가 이 값을 sticky 라우팅 키로 쓰고, 캐시 히트가 관측되기 전부터 같은 세션을 같은 엔드포인트로 묶는다.
+   (OpenRouter Prompt Caching 문서 — Provider Sticky Routing · Using session_id for sticky sessions · 최대 256자) */
+function promptCacheSessionId(opts) {
+  if (opts && opts.sessionId) return String(opts.sessionId).slice(0, 256);
+  var sid = (typeof state !== 'undefined' && state && state.activeScenarioId != null) ? String(state.activeScenarioId) : '0';
+  return 'my-story-web-s' + sid;
+}
+
 function buildPayload(model, messages, opts) {
   opts = opts || {};
   var effort = (opts.reasoningMode && opts.reasoningMode !== 'auto') ? opts.reasoningMode : reasoningEffortFor(model, 'auto');
@@ -949,6 +961,10 @@ function buildPayload(model, messages, opts) {
   var safetySettings = safetySettingsFor(model);
   if (safetySettings) payload.safety_settings = safetySettings;
   if (opts.stream) payload.usage = { include: true };
+  /* v1.13.4: 같은 이야기(시나리오)의 요청을 같은 프로바이더에 고정(sticky routing) — 프롬프트 캐시는 프로바이더별로 저장된다.
+     google/gemini-helium은 모든 엔드포인트가 supports_implicit_caching: true(캐시 읽기만 유료, 쓰기 가격 없음)라
+     캐시 브레이크포인트(cache_control)와 무관하게 같은 접두사가 암묵적(implicit)으로 캐시된다. */
+  payload.session_id = promptCacheSessionId(opts);
   return payload;
 }
 
@@ -4145,6 +4161,27 @@ function formatApproxKrw(costUsd) {
   return krw < 1 ? krw.toFixed(1) : Math.round(krw).toLocaleString();
 }
 
+/* v1.13.4: OpenRouter usage에서 캐시 히트(캐시 읽기) 토큰 수를 꺼낸다.
+   Chat Completions 표준 위치는 usage.prompt_tokens_details.cached_tokens(Responses는 input_tokens_details.cached_tokens).
+   캐시 정보가 없는 응답이면 null → 메타 줄에서 캐시 표기를 깔끔하게 생략한다. */
+function extractCachedTokens(usage) {
+  if (!usage || typeof usage !== 'object') return null;
+  var det = usage.prompt_tokens_details || usage.input_tokens_details || null;
+  var raw = (det && det.cached_tokens != null) ? det.cached_tokens : (usage.cached_tokens != null ? usage.cached_tokens : null);
+  if (raw == null) return null;
+  var n = Number(raw);
+  return (isFinite(n) && n >= 0) ? n : null;
+}
+
+/* 캐시 히트 비율(%) = cached_tokens / prompt_tokens — prompt_tokens에는 캐시로 읽은 토큰이 포함된다. */
+function cachedTokensPercent(promptTokens, cachedTokens) {
+  if (promptTokens == null || cachedTokens == null) return null;
+  var p = Number(promptTokens), c = Number(cachedTokens);
+  if (!isFinite(p) || !isFinite(c) || p <= 0 || c < 0) return null;
+  var pct = Math.round((c / p) * 100);
+  return Math.max(0, Math.min(100, pct));
+}
+
 function buildMetaParts(m) {
   var parts = [];
   if (!m || m.role === 'user' || m.kind === 'status' || m.kind === 'diary') return parts;
@@ -4155,7 +4192,9 @@ function buildMetaParts(m) {
     var pTok = (av.promptTokens != null && isFinite(Number(av.promptTokens))) ? Number(av.promptTokens) : null;
     var cTok = (av.completionTokens != null && isFinite(Number(av.completionTokens))) ? Number(av.completionTokens) : null;
     if (pTok != null && cTok != null) {
-      parts.push('입력 ' + pTok.toLocaleString() + ' · 출력 ' + cTok.toLocaleString());
+      /* v1.13.4: 캐시 히트 토큰이 기록된 답변은 '입력 35,341 (캐시 82%) · 출력 573'처럼 표시 — 0이면 '캐시 0%', 정보가 없으면 생략 */
+      var cachePct = cachedTokensPercent(pTok, av.cachedTokens);
+      parts.push('입력 ' + pTok.toLocaleString() + (cachePct != null ? ' (캐시 ' + cachePct + '%)' : '') + ' · 출력 ' + cTok.toLocaleString());
     } else if (cTok != null) {
       parts.push('출력 ' + cTok.toLocaleString() + ' tok');
     }
@@ -4276,6 +4315,7 @@ function msgHtmlCacheKey(m, lastRegenId) {
     m.model || '',
     av && av.promptTokens != null ? av.promptTokens : '',
     av && av.completionTokens != null ? av.completionTokens : '',
+    av && av.cachedTokens != null ? av.cachedTokens : '',
     av && av.costUsd != null ? av.costUsd : '',
     av && av.editedAt ? av.editedAt : '',
     av && av.createdAt ? av.createdAt : ''
@@ -5355,9 +5395,12 @@ function buildContext(targetMsg, opts) {
   var win = Math.max(4, parseInt(settings.historyWindow, 10) || 32);
   if (history.length > win) history = history.slice(-win);
 
-  while (history.length && history[0].role === 'assistant') {
-    introParts.push(history.shift().content);
-  }
+  /* v1.13.4: 창 끝에서 잘려 나온 선두 assistant 메시지는 [첫 장면 — 인트로]로 옮기지 않고 버린다.
+     introText는 정적 system 블록([첫 장면 — 인트로])으로 들어가는데, 창이 슬라이딩하면 그 조각이 매 턴 다른 답변으로 바뀌어
+     system 프롬프트가 턴마다 달라지고, system에 건 cache_control 브레이크포인트가 매 턴 새 접두사가 되어
+     프롬프트 캐싱이 0%가 된다(제미나이 헬륨 T.829→T.830 정가 100% 청구의 원인).
+     이제 introParts에는 시나리오의 진짜 인트로(kind === 'intro')만 들어가 system이 턴마다 byte-for-byte 동일하다. */
+  while (history.length && history[0].role === 'assistant') history.shift();
   history = normalizeAlternation(history);
 
   var lastUserText = '';
@@ -5503,6 +5546,9 @@ async function runStream(targetMsg, mode, turn, opts) {
       if (usage.prompt_tokens != null) newVariant.promptTokens = usage.prompt_tokens;
       if (usage.completion_tokens != null) newVariant.completionTokens = usage.completion_tokens;
       if (usage.cost != null) newVariant.costUsd = usage.cost;
+      /* v1.13.4: 캐시 히트 토큰 수(prompt_tokens_details.cached_tokens)도 저장 — 메타 줄에 캐시 % 표시용 */
+      var cachedTok = extractCachedTokens(usage);
+      if (cachedTok != null) newVariant.cachedTokens = cachedTok;
     }
 
     try {
@@ -28916,6 +28962,9 @@ if (typeof globalThis !== 'undefined') {
     buildPayload: buildPayload,
     supportsPromptCacheControl: supportsPromptCacheControl,
     PROMPT_CACHE_MIN_CHARS: PROMPT_CACHE_MIN_CHARS,
+    promptCacheSessionId: promptCacheSessionId,
+    extractCachedTokens: extractCachedTokens,
+    cachedTokensPercent: cachedTokensPercent,
     DYNAMIC_CONTEXT_HEADER: DYNAMIC_CONTEXT_HEADER,
     DYNAMIC_CONTEXT_SEPARATOR: DYNAMIC_CONTEXT_SEPARATOR,
     isGoogleModel: isGoogleModel,
