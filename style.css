@@ -7420,3 +7420,26 @@ html.garden-open, html.garden-open body { overflow: hidden; }
   .mind-intrusion-label { font-size: 15.5px; }
   .mind-history-row { font-size: 10px; }
 }
+
+/* v1.13.1: 🦉 부엉이 편지함 선택 삭제 · 일괄 비우기(모바일 터치 영역·줄바꿈 대응) · 관계도 관계 톤 정확도 개선(가중치 스코어) · 캐시 버스터 style.css?v=71 */
+.letters-manage-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; margin: 0 0 10px; padding: 8px 10px; border: 1px solid var(--line-soft); border-radius: 12px; background: var(--surface); }
+.letters-manage-bar .btn.tiny { flex: 0 0 auto; min-height: 34px; padding: 7px 11px; font-size: 12px; white-space: nowrap; touch-action: manipulation; }
+.letters-sel-btn.is-active { border-color: var(--accent); background: var(--accent-soft); color: var(--text-strong); font-weight: 800; }
+.letters-clear-btn { color: var(--danger); border-color: var(--line); }
+.letters-clear-btn:active { background: var(--surface-2); }
+.letters-manage-hint { flex: 1 1 110px; min-width: 0; font-size: 11px; line-height: 1.45; color: var(--muted); word-break: keep-all; }
+.letters-select-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; margin: 0 0 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--accent-soft); }
+.letters-select-bar .btn.tiny { flex: 0 0 auto; min-height: 34px; padding: 7px 11px; font-size: 12px; white-space: nowrap; touch-action: manipulation; }
+.letters-select-count { flex: 1 1 60px; min-width: 0; font-size: 11.5px; font-weight: 700; color: var(--text); white-space: nowrap; }
+.letters-select-del-btn { color: var(--danger); border-color: var(--line); }
+.letters-select-del-btn:not([disabled]) { background: rgba(255, 138, 138, 0.16); font-weight: 800; }
+.letter-card.is-selecting .letter-card-head { min-height: 54px; }
+.letter-card.is-selected { border-color: var(--accent); background: var(--accent-soft); }
+.letter-check { flex: 0 0 auto; font-size: 19px; line-height: 1; width: 24px; text-align: center; }
+.letter-selected-tag { flex: 0 0 auto; font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); }
+@media (max-width: 420px) {
+  .letters-manage-bar, .letters-select-bar { gap: 6px; padding: 7px 8px; }
+  .letters-manage-hint { flex-basis: 100%; font-size: 10.5px; }
+  .letters-select-bar .btn.tiny { flex: 1 1 auto; }
+  .letters-select-count { flex-basis: auto; }
+}

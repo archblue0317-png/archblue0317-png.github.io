@@ -10,7 +10,7 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 4;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.13.0';
+var APP_VERSION = '1.13.1';
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
@@ -193,12 +193,20 @@ var RELATION_TONES = {
   subtle: { key: 'subtle', label: '미묘·복잡', color: '#9b7fd4' },
   neutral: { key: 'neutral', label: '중립·미지', color: '#8a8f98' }
 };
-var RELATION_WARM_WORDS = ['호감', '관심', '우호', '친근', '다정', '신뢰', '좋아', '애정', '따뜻', '친밀', '의지', '감사', '존경', '호의', '친구', '동료', '사랑', '반함', '흐뭇', '편안', '믿', '아끼', '소중', '보살', '다가', '웃', '안심', '안도', '친절'];
+var RELATION_WARM_WORDS = ['호감', '관심', '우호', '친근', '다정', '신뢰', '좋아', '애정', '따뜻', '친밀', '의지', '감사', '존경', '호의', '친구', '동료', '사랑', '반함', '흐뭇', '편안', '믿', '아끼', '소중', '보살', '안심', '안도', '친절', '안위', '걱정', '걱정스', '염려', '챙겨', '챙기', '배려', '휘말릴까', '다칠까'];
 /* v1.8.1: 적대가 아닌 상황성 '긴장' — '긴장했으나/긴장했지만/긴장 잘' 등은 긴장·적대 가중치에서 뺀다 */
-var RELATION_WARM_CUE_WORDS = ['안심', '안도', '친절', '우호', '편안', '호감', '친근', '다정', '친밀', '감사', '웃'];
+/* v1.13.1: '웃'은 남을 묘사하는 문장(예: '웃고 떠드는 헤일리')에서 우호 오탐을 만들어 제거 · 걱정/안위/배려는 우호 신호로 추가 */
+var RELATION_WARM_CUE_WORDS = ['안심', '안도', '친절', '우호', '편안', '호감', '친근', '다정', '친밀', '감사', '안위', '걱정', '챙겨', '배려', '휘말릴까', '다칠까'];
 var RELATION_SOFT_TENSION_RE = /긴장(?:했으나|했지만|했어도|했던|하지만|하면서|하며|하느라|해서|해도|스러운|스러워|된|잘|많이)|(?:약간|살짝|조금|처음에[는]?)\s*긴장|긴장(?:은|도)?\s*(?:안|없|하지\s*않)/;
-var RELATION_TENSE_WORDS = ['적대', '경계', '의심', '긴장', '증오', '분노', '싫어', '원망', '질투', '대립', '위협', '불신', '냉소', '냉담', '경쟁', '거만', '짜증', '불쾌', '두려', '공포', '집착', '지배', '이용', '무시', '멸시', '적의', '불만'];
-var RELATION_SUBTLE_WORDS = ['미묘', '양가', '복잡', '호기심', '궁금', '낯설', '조심', '탐색', '반신반의', '수상', '알 수 없', '모르는', '중립', '모호', '기묘', '어색'];
+/* v1.13.1: 명백한 적대·갈등 신호 확대 — 굴욕·모욕·경멸·독설·노려보·독기·희생양·선동·박차고 나감 등 */
+var RELATION_TENSE_WORDS = ['적대', '적의', '증오', '원수', '복수', '분노', '악의', '멸시', '경멸', '독설', '굴욕', '모욕', '박차고', '노려', '독기', '희생양', '선동', '위협', '협박', '모략', '음해', '괴롭', '왕따', '따돌', '혐오', '분개', '격분', '냉소', '비웃', '조롱', '싫어', '미워', '원망', '질투', '대립', '불신', '냉담', '경쟁', '거만', '짜증', '불쾌', '두려', '공포', '집착', '지배', '이용', '무시', '불만', '배신', '경계', '의심', '긴장'];
+var RELATION_SUBTLE_WORDS = ['미묘', '양가', '복잡', '호기심', '궁금', '낯설', '조심', '탐색', '반신반의', '수상', '알 수 없', '모르는', '중립', '모호', '기묘', '어색', '소외'];
+/* v1.13.1: '긴장을 풀다'처럼 적대가 아닌 표현은 키워드 스캔 전에 지운다 */
+var RELATION_TONE_MASK_PHRASES = ['긴장을 풀', '긴장이 풀', '긴장 풀', '긴장을 녹', '긴장이 녹', '긴장감을 풀', '긴장감이 풀', '긴장을 가라앉', '긴장을 내려놓'];
+/* v1.13.1: 관계·태도(최우선) > 성격(traits) > 최신 사실·숨은 내면 동인(보조) 가중치 */
+var RELATION_TONE_PRIMARY_WEIGHT = 4;
+var RELATION_TONE_SECONDARY_WEIGHT = 1;
+var RELATION_TONE_AUX_WEIGHT = 1;
 
 var POV_TURN_WINDOW = 12;        /* 이 인물과 마지막으로 마주친 턴을 포함해 앞선 맥락 최대 12턴 */
 var POV_MAX_MESSAGES = 28;
@@ -3498,7 +3506,10 @@ var state = {
   roomGiftRecipient: '',
   /* v1.12.5: ✨ AI 편지 작성 상태 — 즉석 새 편지 버튼 진행 중 · 편지별 AI 작성 중복 방지 맵 */
   roomLetterAiNewBusy: false,
-  roomLetterAiBusy: {}
+  roomLetterAiBusy: {},
+  /* v1.13.1: 🦉 부엉이 편지함 선택 삭제 모드 · 선택된 편지 id 맵({'1': true}) */
+  roomLetterSelectMode: false,
+  roomLetterSelected: {}
 };
 
 var DOM_IDS = [
@@ -12163,27 +12174,57 @@ function memWorldHtml() {
 /* ---------------- v1.5.0: 🕸️ 나 중심 인물 관계도 망 ---------------- */
 
 function relationshipTone(entity) {
-  /* 관계·태도(relationship/attitude)를 우선 근거로 삼고, 비어 있을 때만 traits 를 본다.
-     (성격 traits 의 '지배적' 같은 단어가 관계 톤을 덮어쓰지 않게) */
+  /* v1.13.1: 관계 톤 정확도 개선 — 관계·태도(relationship/attitude)를 최우선(가중치 4)으로 보고,
+     성격(traits)·최신 사실(facts)·숨은 내면 동인(innerPsyche)은 보조 가중치(1)로만 더한다.
+     '긴장을 풀다' 같은 표현은 스캔 전에 지우고, '웃'처럼 우호 오탐을 만들던 키워드는 뺐다. */
   var rel = String((entity && (entity.relationship || entity.attitude)) || '').trim();
-  var traits = String((entity && entity.traits) || '');
-  var text = (rel ? (rel + ' ' + rel) : traits).toLowerCase();
-  /* v1.8.1: '긴장했으나 … 안심함'처럼 웜한 단서가 함께 있거나 상황성 긴장 표현이면 '긴장'을 적대 가중치에서 제외 */
-  var softTension = false;
-  for (var sw = 0; sw < RELATION_WARM_CUE_WORDS.length; sw++) {
-    if (text.indexOf(RELATION_WARM_CUE_WORDS[sw]) !== -1) { softTension = true; break; }
-  }
-  if (!softTension && RELATION_SOFT_TENSION_RE.test(text)) softTension = true;
-  function hits(words) {
-    var n = 0;
-    for (var i = 0; i < words.length; i++) {
-      var w = String(words[i]).toLowerCase();
-      if (w === '긴장' && softTension) continue;
-      if (text.indexOf(w) !== -1) n++;
+  var traits = String((entity && entity.traits) || '').trim();
+  var auxParts = [];
+  if (entity && Array.isArray(entity.facts)) auxParts.push(entity.facts.join(' '));
+  if (entity && entity.relation) auxParts.push(String(entity.relation));
+  try {
+    if (entity && typeof innerPsycheText === 'function') {
+      var psy = innerPsycheText(entity);
+      if (psy) auxParts.push(psy);
     }
-    return n;
+  } catch (ePsy) {}
+  var sections = [];
+  if (rel) {
+    sections.push({ text: rel, weight: RELATION_TONE_PRIMARY_WEIGHT });
+    if (traits) sections.push({ text: traits, weight: RELATION_TONE_SECONDARY_WEIGHT });
+  } else if (traits) {
+    sections.push({ text: traits, weight: RELATION_TONE_PRIMARY_WEIGHT });
   }
-  var warm = hits(RELATION_WARM_WORDS), tense = hits(RELATION_TENSE_WORDS), subtle = hits(RELATION_SUBTLE_WORDS);
+  if (auxParts.length) sections.push({ text: auxParts.join(' '), weight: RELATION_TONE_AUX_WEIGHT });
+
+  function maskText(raw) {
+    var s = String(raw || '').toLowerCase();
+    for (var m = 0; m < RELATION_TONE_MASK_PHRASES.length; m++) s = s.split(RELATION_TONE_MASK_PHRASES[m]).join(' ');
+    return s;
+  }
+  var warm = 0, tense = 0, subtle = 0;
+  for (var s = 0; s < sections.length; s++) {
+    var text = maskText(sections[s].text);
+    var weight = sections[s].weight;
+    /* v1.8.1: '긴장했으나 … 안심함'처럼 웜한 단서가 함께 있거나 상황성 긴장 표현이면 '긴장'을 적대 가중치에서 제외 */
+    var softTension = false;
+    for (var sw = 0; sw < RELATION_WARM_CUE_WORDS.length; sw++) {
+      if (text.indexOf(RELATION_WARM_CUE_WORDS[sw]) !== -1) { softTension = true; break; }
+    }
+    if (!softTension && RELATION_SOFT_TENSION_RE.test(text)) softTension = true;
+    function hits(words) {
+      var n = 0;
+      for (var i = 0; i < words.length; i++) {
+        var w = String(words[i]).toLowerCase();
+        if (w === '긴장' && softTension) continue;
+        if (text.indexOf(w) !== -1) n++;
+      }
+      return n * weight;
+    }
+    warm += hits(RELATION_WARM_WORDS);
+    tense += hits(RELATION_TENSE_WORDS);
+    subtle += hits(RELATION_SUBTLE_WORDS);
+  }
   var key = 'neutral';
   if (warm || tense || subtle) {
     if (tense >= warm && tense >= subtle) key = 'tense';
@@ -12191,7 +12232,7 @@ function relationshipTone(entity) {
     else key = 'subtle';
   }
   var t = RELATION_TONES[key];
-  return { key: key, label: t.label, color: t.color };
+  return { key: key, label: t.label, color: t.color, scores: { warm: warm, tense: tense, subtle: subtle } };
 }
 
 function graphEntityMentionTokens(entity) {
@@ -26489,6 +26530,94 @@ function deleteRoomLetter(scenario, id) {
   return null;
 }
 
+/* v1.13.1: ☑️ 선택 삭제 — 여러 편지 id를 한 번에 제거한다 (저장 없음 · 제거된 편지 배열 반환) */
+function deleteRoomLetters(scenario, ids) {
+  var list = ensureRoomLettersShape(scenario);
+  var arr = Array.isArray(ids) ? ids : [ids];
+  var want = {};
+  for (var k = 0; k < arr.length; k++) {
+    if (arr[k] != null && arr[k] !== '') want[String(arr[k])] = true;
+  }
+  var removed = [];
+  for (var i = list.length - 1; i >= 0; i--) {
+    if (list[i] && want[String(list[i].id)]) removed.unshift(list.splice(i, 1)[0]);
+  }
+  return removed;
+}
+
+/* v1.13.1: 선택 모드 — 현재 편지함에 남아 있는 편지 중 선택된 id만(원래 순서대로) */
+function roomLetterSelectedIds(scenario) {
+  var sc = scenario || (typeof state !== 'undefined' && state ? state.scenario : null);
+  var map = (typeof state !== 'undefined' && state && state.roomLetterSelected) ? state.roomLetterSelected : {};
+  var list = (sc && Array.isArray(sc.roomLetters)) ? sc.roomLetters : [];
+  var out = [];
+  for (var i = 0; i < list.length; i++) {
+    if (list[i] && map[String(list[i].id)]) out.push(list[i].id);
+  }
+  return out;
+}
+
+function roomLetterIsSelected(id) {
+  if (id == null || id === '') return false;
+  var map = (typeof state !== 'undefined' && state && state.roomLetterSelected) ? state.roomLetterSelected : null;
+  return !!(map && map[String(id)]);
+}
+
+function roomLetterResetSelection() {
+  if (typeof state === 'undefined' || !state) return;
+  state.roomLetterSelectMode = false;
+  state.roomLetterSelected = {};
+}
+
+/* v1.13.1: ☑️ 선택 삭제 플로우 — 확인 모달 → 선택한 편지만 제거 → 저장 → 모달·내 방 갱신 → 토스트 */
+async function deleteRoomLettersFlow(ids) {
+  if (!state.scenario) return 0;
+  ensureRoomLettersShape(state.scenario);
+  var arr = Array.isArray(ids) ? ids.slice() : [ids];
+  var valid = [];
+  for (var i = 0; i < arr.length; i++) {
+    if (arr[i] != null && arr[i] !== '' && findRoomLetter(state.scenario, arr[i])) valid.push(arr[i]);
+  }
+  if (!valid.length) { showToast('삭제할 편지를 선택해 주세요.', '', 1800); return 0; }
+  var ok = await confirmModal('선택한 편지 삭제', '선택한 편지 ' + valid.length + '통을 삭제할까요?\n삭제하면 되돌릴 수 없어요.', '삭제', true);
+  if (!ok) return 0;
+  var removed = deleteRoomLetters(state.scenario, valid);
+  if (!removed.length) return 0;
+  var gone = {};
+  for (var r = 0; r < removed.length; r++) gone[String(removed[r].id)] = true;
+  if (state.roomLetterOpenId != null && gone[String(state.roomLetterOpenId)]) {
+    state.roomLetterOpenId = null;
+    state.roomLetterDraft = '';
+  }
+  state.roomLetterSelected = {};
+  try { touchScenario(); } catch (eT) {}
+  try { await persistScenarioRoom(); } catch (eP) {}
+  renderRoomLettersModal();
+  refreshRoomIfOpen();
+  showToast('🗑 편지 ' + removed.length + '통을 삭제했어요.', 'ok', 2200);
+  return removed.length;
+}
+
+/* v1.13.1: 🗑 모두 비우기 플로우 — 확인 모달 → 편지함 전체 비움 → 저장 → 모달·내 방 갱신 → 토스트 */
+async function clearAllRoomLettersFlow() {
+  if (!state.scenario) return 0;
+  var list = ensureRoomLettersShape(state.scenario);
+  var count = list.length;
+  if (!count) { showToast('비울 편지가 없어요.', '', 1800); return 0; }
+  var ok = await confirmModal('부엉이 편지함 비우기', '편지함의 편지 ' + count + '통을 모두 비울까요?\n비우면 되돌릴 수 없어요.', '모두 비우기', true);
+  if (!ok) return 0;
+  list.length = 0;
+  state.roomLetterOpenId = null;
+  state.roomLetterDraft = '';
+  roomLetterResetSelection();
+  try { touchScenario(); } catch (eT) {}
+  try { await persistScenarioRoom(); } catch (eP) {}
+  renderRoomLettersModal();
+  refreshRoomIfOpen();
+  showToast('🗑 부엉이 편지함을 비웠어요. (' + count + '통)', 'ok', 2400);
+  return count;
+}
+
 /* v1.12.5: 🗑 편지 삭제 플로우 — 제거 → 저장 → 모달·내 방 갱신 → 토스트 */
 async function deleteRoomLetterFlow(id) {
   if (!state.scenario) return false;
@@ -27784,18 +27913,29 @@ function roomBirthdayBannerHtml(sc) {
 }
 
 function roomLetterCardHtml(l, open) {
+  var selecting = !!state.roomLetterSelectMode;
+  /* v1.13.1: 선택 모드에서는 편지 본문·답장·단건 삭제를 펼치지 않고 체크박스로 고른다 */
+  if (selecting) open = false;
+  var selected = selecting && roomLetterIsSelected(l.id);
   var unread = !l.read;
   var kindLabel = ROOM_LETTER_KIND_LABELS[l.kind] || '🦉 편지';
   var when = (l.turn ? ('T.' + l.turn) : '') + (l.dateStr ? ((l.turn ? ' · ' : '') + academyFormatDateKey(l.dateStr)) : '');
-  var html = '<div class="letter-card' + (open ? ' is-open' : '') + (unread ? ' is-unread' : '') + '" data-letter-id="' + l.id + '">' +
-    '<button type="button" class="letter-card-head" data-letter-act="toggle" data-letter-id="' + l.id + '" aria-expanded="' + (open ? 'true' : 'false') + '">' +
+  var headAttr = selecting ? 'data-letter-act="select-toggle"' : 'data-letter-act="toggle"';
+  var headAria = selecting
+    ? (' role="checkbox" aria-checked="' + (selected ? 'true' : 'false') + '"')
+    : (' aria-expanded="' + (open ? 'true' : 'false') + '"');
+  var html = '<div class="letter-card' + (open ? ' is-open' : '') + (unread ? ' is-unread' : '') + (selecting ? ' is-selecting' : '') + (selected ? ' is-selected' : '') + '" data-letter-id="' + l.id + '">' +
+    '<button type="button" class="letter-card-head" ' + headAttr + ' data-letter-id="' + l.id + '"' + headAria + '>' +
+      (selecting ? '<span class="letter-check' + (selected ? ' is-on' : '') + '" aria-hidden="true">' + (selected ? '☑️' : '⬜') + '</span>' : '') +
       '<span class="letter-wax" aria-hidden="true">' + (unread ? '🟡' : '✉️') + '</span>' +
       '<span class="letter-head-main">' +
         '<b class="letter-from">' + esc(l.from) + '</b>' +
         '<span class="letter-subject">' + esc(l.subject) + '</span>' +
         '<span class="letter-meta">' + esc(kindLabel) + (when ? ' · ' + esc(when) : '') + (l.replied ? ' · ✉️ 답장 보냄' : ' · 답장 전') + (l.ai ? ' · ✨ AI' : '') + '</span>' +
       '</span>' +
-      (unread ? '<span class="letter-unread-dot">NEW</span>' : '<span class="letter-chev">' + (open ? '▾' : '▸') + '</span>') +
+      (selecting
+        ? (selected ? '<span class="letter-selected-tag">선택</span>' : '')
+        : (unread ? '<span class="letter-unread-dot">NEW</span>' : '<span class="letter-chev">' + (open ? '▾' : '▸') + '</span>')) +
     '</button>';
   if (open) {
     html += '<div class="letter-body">' +
@@ -27823,16 +27963,39 @@ function roomLetterCardHtml(l, open) {
   return html;
 }
 
+/* v1.13.1: 선택 모드 상단·하단 선택 도구 줄 — 전체 선택/해제 · 선택 삭제 (N) */
+function roomLettersSelectBarHtml(letters) {
+  var list = Array.isArray(letters) ? letters : [];
+  var total = list.length;
+  var selN = 0;
+  for (var i = 0; i < list.length; i++) if (list[i] && roomLetterIsSelected(list[i].id)) selN++;
+  var allSelected = total > 0 && selN === total;
+  return '<div class="letters-select-bar">' +
+    '<button type="button" class="btn tiny letters-select-all-btn" data-letter-act="select-all">' + (allSelected ? '☐ 전체 해제' : '☑ 전체 선택') + '</button>' +
+    '<span class="letters-select-count">' + selN + ' / ' + total + ' 선택</span>' +
+    '<button type="button" class="btn tiny letters-select-del-btn" data-letter-act="select-delete"' + (selN ? '' : ' disabled') + '>🗑 선택 삭제 (' + selN + ')</button>' +
+  '</div>';
+}
+
 function roomLettersHtml() {
   var sc = state.scenario || {};
   ensureRoomLettersShape(sc);
   var letters = sc.roomLetters.slice().sort(function (a, b) { return ((b.turn || 0) - (a.turn || 0)) || ((b.id || 0) - (a.id || 0)); });
+  var selMode = !!state.roomLetterSelectMode;
+  if (!letters.length && selMode) { roomLetterResetSelection(); selMode = false; }
   var html = '';
   /* v1.12.5: ✨ AI 새 편지 받기 — 모달 상단 도구 줄 */
   html += '<div class="letters-ai-bar">' +
     '<button type="button" class="btn tiny primary letters-ai-btn" data-letter-act="ai-new"' + (state.roomLetterAiNewBusy ? ' disabled' : '') + '>' + (state.roomLetterAiNewBusy ? '✨ 부엉이가 편지를 쓰는 중…' : '✨ AI 새 편지 받기') + '</button>' +
     '<span class="letters-ai-hint">' + (state.roomLetterAiNewBusy ? '잠시만 기다려 주세요…' : '지금 이야기 맥락으로 가까운 인물이 부엉이 편지를 써 보내요') + '</span>' +
   '</div>';
+  /* v1.13.1: ☑️ 선택 · 🗑 모두 비우기 — 편지함 상단 툴바 (편지 0통이면 비활성) */
+  html += '<div class="letters-manage-bar">' +
+    '<button type="button" class="btn tiny letters-sel-btn' + (selMode ? ' is-active' : '') + '" data-letter-act="select-mode" aria-pressed="' + (selMode ? 'true' : 'false') + '"' + (letters.length ? '' : ' disabled') + '>' + (selMode ? '✅ 선택 완료' : '☑️ 선택') + '</button>' +
+    '<button type="button" class="btn tiny letters-clear-btn" data-letter-act="clear-all"' + (letters.length ? '' : ' disabled') + '>🗑 모두 비우기</button>' +
+    '<span class="letters-manage-hint">' + (selMode ? '편지를 눌러 골라 한꺼번에 지울 수 있어요' : (letters.length ? ('전체 ' + letters.length + '통') : '편지 없음')) + '</span>' +
+  '</div>';
+  if (selMode) html += roomLettersSelectBarHtml(letters);
   try {
     var pb = roomPlayerBirthdayInfo(sc, state.memory, state.messages);
     if (pb && pb.birthdayToday) html += '<div class="letters-bday-note is-self">🎂 오늘은 ' + esc(personaDisplayName()) + '의 생일이에요! 친구들이 축하 편지와 선물을 보내왔어요.</div>';
@@ -27860,6 +28023,7 @@ function roomLettersHtml() {
     html += roomLetterCardHtml(l, open);
   });
   html += '</div>';
+  if (selMode) html += roomLettersSelectBarHtml(letters);
   return html;
 }
 
@@ -27875,6 +28039,8 @@ function renderRoomLettersModal() {
 function openRoomLettersModal() {
   if (!state.scenario) { showToast('먼저 이야기를 열어 주세요.', '', 2000); return false; }
   ensureRoomLettersShape(state.scenario);
+  /* v1.13.1: 편지함을 열면 선택 모드·선택 상태를 초기화한다 */
+  roomLetterResetSelection();
   var t = maxTurn();
   var res = roomLettersProcessTurn(state.scenario, t, state.messages, state.memory);
   if (res && res.added) { try { touchScenario(); } catch (eT) {} }
@@ -27895,6 +28061,7 @@ function closeRoomLettersModal() {
   if (dom.roomLettersModal) dom.roomLettersModal.hidden = true;
   state.roomLetterOpenId = null;
   state.roomLetterDraft = '';
+  roomLetterResetSelection();
 }
 
 async function onRoomLettersClick(e) {
@@ -27944,6 +28111,50 @@ async function onRoomLettersClick(e) {
     var delId = parseInt(btn.getAttribute('data-letter-id'), 10);
     if (!isFinite(delId)) return;
     await deleteRoomLetterFlow(delId);
+    return;
+  }
+  /* v1.13.1: ☑️ 선택 모드 토글 · 편지 선택 · 전체 선택/해제 · 선택 삭제 · 🗑 모두 비우기 */
+  if (act === 'select-mode') {
+    ensureRoomLettersShape(state.scenario);
+    if (!state.roomLetterSelectMode && !state.scenario.roomLetters.length) return;
+    state.roomLetterSelectMode = !state.roomLetterSelectMode;
+    state.roomLetterSelected = {};
+    state.roomLetterDraft = '';
+    if (state.roomLetterSelectMode) state.roomLetterOpenId = null;
+    renderRoomLettersModal();
+    return;
+  }
+  if (act === 'select-toggle') {
+    if (!state.roomLetterSelectMode) return;
+    var sid = parseInt(btn.getAttribute('data-letter-id'), 10);
+    if (!isFinite(sid)) return;
+    ensureRoomLettersShape(state.scenario);
+    if (!findRoomLetter(state.scenario, sid)) return;
+    if (!state.roomLetterSelected || typeof state.roomLetterSelected !== 'object') state.roomLetterSelected = {};
+    if (roomLetterIsSelected(sid)) delete state.roomLetterSelected[String(sid)];
+    else state.roomLetterSelected[String(sid)] = true;
+    renderRoomLettersModal();
+    return;
+  }
+  if (act === 'select-all') {
+    ensureRoomLettersShape(state.scenario);
+    var allIds = state.scenario.roomLetters.map(function (l) { return String(l.id); });
+    var picked = roomLetterSelectedIds(state.scenario);
+    if (allIds.length && picked.length === allIds.length) {
+      state.roomLetterSelected = {};
+    } else {
+      state.roomLetterSelected = {};
+      allIds.forEach(function (lid) { state.roomLetterSelected[lid] = true; });
+    }
+    renderRoomLettersModal();
+    return;
+  }
+  if (act === 'select-delete') {
+    await deleteRoomLettersFlow(roomLetterSelectedIds(state.scenario));
+    return;
+  }
+  if (act === 'clear-all') {
+    await clearAllRoomLettersFlow();
     return;
   }
   if (act === 'ai-new') {
@@ -28989,6 +29200,12 @@ if (typeof globalThis !== 'undefined') {
     GRAPH_OUTER_MAX: GRAPH_OUTER_MAX,
     GRAPH_IMPORTANT_MAX: GRAPH_IMPORTANT_MAX,
     RELATION_TONES: RELATION_TONES,
+    RELATION_WARM_WORDS: RELATION_WARM_WORDS,
+    RELATION_TENSE_WORDS: RELATION_TENSE_WORDS,
+    RELATION_SUBTLE_WORDS: RELATION_SUBTLE_WORDS,
+    RELATION_TONE_MASK_PHRASES: RELATION_TONE_MASK_PHRASES,
+    RELATION_TONE_PRIMARY_WEIGHT: RELATION_TONE_PRIMARY_WEIGHT,
+    RELATION_TONE_AUX_WEIGHT: RELATION_TONE_AUX_WEIGHT,
     POV_TURN_WINDOW: POV_TURN_WINDOW,
     POV_MAX_MESSAGES: POV_MAX_MESSAGES,
     POV_MAX_FACTS: POV_MAX_FACTS,
@@ -29853,6 +30070,13 @@ if (typeof globalThis !== 'undefined') {
     updateRoomLettersQuickBadge: updateRoomLettersQuickBadge,
     deleteRoomLetter: deleteRoomLetter,
     deleteRoomLetterFlow: deleteRoomLetterFlow,
+    deleteRoomLetters: deleteRoomLetters,
+    deleteRoomLettersFlow: deleteRoomLettersFlow,
+    clearAllRoomLettersFlow: clearAllRoomLettersFlow,
+    roomLetterSelectedIds: roomLetterSelectedIds,
+    roomLetterIsSelected: roomLetterIsSelected,
+    roomLetterResetSelection: roomLetterResetSelection,
+    roomLettersSelectBarHtml: roomLettersSelectBarHtml,
     stripStoryMarkdownChars: stripStoryMarkdownChars,
     ACADEMY_DADA_PROFESSORS: ACADEMY_DADA_PROFESSORS,
     ACADEMY_POTIONS_PROFESSORS: ACADEMY_POTIONS_PROFESSORS,
