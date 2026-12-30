@@ -918,13 +918,29 @@ function safetySettingsFor(model) {
 }
 
 /* v1.12.8: OpenRouter 프롬프트 캐싱 — Google Gemini·Anthropic Claude는 system 메시지를
-   content 블록 배열로 바꿔 cache_control: { type: 'ephemeral' } 브레이크포인트를 붙인다.
+   content 블록 배열로 바꿔 cache_control: { type: 'ephemeral' } 브레이크포인트를 붙인다(명시적 캐싱).
    (OpenRouter 공식 Prompt Caching 문서: 2,000자 이상의 대용량 system 메시지에 적용)
-   v1.13.3: google/gemini-helium도 같은 'google/gemini-' 접두사라 그대로 캐싱 대상에 포함된다. */
+   v1.13.3: google/gemini-helium도 같은 'google/gemini-' 접두사라 그대로 캐싱 대상에 포함했다.
+   v1.13.5: 그러나 Gemini 4 계열(gemini-helium·gemini-4-neon·gemini-4-carbon)은 **명시적 캐싱을 지원하지 않고 implicit(암묵) 캐싱만 지원**한다.
+   (Google AI Studio 문서: 'All Gemini 4 models support implicit caching only' · Gemini Helium 최소 4,096토큰부터 95% 할인, 공유 접두사가 토큰 0부터 일치해야 함)
+   OpenRouter endpoints API에서도 helium의 모든 엔드포인트가 supports_implicit_caching: true·input_cache_write 없음(= implicit 전용)인데,
+   flash 3.8 엔드포인트는 supports_implicit_caching: false·input_cache_write 있음(= 명시적 캐싱 전용)이다.
+   실기기 T.831·T.832에서 helium이 계속 cached_tokens 0·정가 100%로 청구된 것은 이 모델에 cache_control(명시적 브레이크포인트)을 건 탓이므로,
+   implicit 전용 모델은 평문 문자열 system 그대로 보내 Google이 접두사(정적 system)를 암묵 캐시하게 한다. */
 var PROMPT_CACHE_MIN_CHARS = 2000;
+var IMPLICIT_ONLY_CACHE_MODELS = ['google/gemini-helium', 'google/gemini-neon', 'google/gemini-carbon',
+  'google/gemini-4-helium', 'google/gemini-4-neon', 'google/gemini-4-carbon', 'google/gemini-4-hydrogen'];
+
+function isImplicitOnlyCachingModel(model) {
+  var m = String(model == null ? '' : model).toLowerCase();
+  if (IMPLICIT_ONLY_CACHE_MODELS.indexOf(m) !== -1) return true;
+  return /^google\/gemini-(helium|neon|carbon)/.test(m);
+}
 
 function supportsPromptCacheControl(model) {
   var m = String(model == null ? '' : model).toLowerCase();
+  /* v1.13.5: implicit 전용 모델(Gemini 4 계열)은 cache_control 브레이크포인트를 붙이지 않고 평문 system을 보낸다 */
+  if (isImplicitOnlyCachingModel(m)) return false;
   return m.indexOf('google/gemini-') === 0 || m.indexOf('anthropic/') === 0;
 }
 
@@ -966,8 +982,8 @@ function buildPayload(model, messages, opts) {
   if (safetySettings) payload.safety_settings = safetySettings;
   if (opts.stream) payload.usage = { include: true };
   /* v1.13.4: 같은 이야기(시나리오)의 요청을 같은 프로바이더에 고정(sticky routing) — 프롬프트 캐시는 프로바이더별로 저장된다.
-     google/gemini-helium은 모든 엔드포인트가 supports_implicit_caching: true(캐시 읽기만 유료, 쓰기 가격 없음)라
-     캐시 브레이크포인트(cache_control)와 무관하게 같은 접두사가 암묵적(implicit)으로 캐시된다. */
+     v1.13.5: google/gemini-helium은 provider가 Google AI Studio든 Vertex든 모든 엔드포인트가 supports_implicit_caching: true(implicit 전용)라
+     cache_control 없이 평문 system을 보내야 암묵 캐시(공유 접두사 4,096토큰 이상)가 걸린다. (위 isImplicitOnlyCachingModel 참고) */
   payload.session_id = promptCacheSessionId(opts);
   return payload;
 }
@@ -4186,6 +4202,30 @@ function cachedTokensPercent(promptTokens, cachedTokens) {
   return Math.max(0, Math.min(100, pct));
 }
 
+/* v1.13.5: 실기기 캐시 진단용 4자리 해시 — 보낸 정적 system 문자열을 FNV-1a 32비트로 해싱하고 앞 4자리 hex만 쓴다.
+   연속 두 턴의 메타 줄 해시가 같으면 시스템 프롬프트가 바이트 단위로 동일했다는 증거(해시가 다르면 입력이 바뀐 것). */
+function systemPromptHash4(text) {
+  var s = String(text == null ? '' : text);
+  var h = 0x811c9dc5 >>> 0;
+  for (var i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  var hex = (h >>> 0).toString(16);
+  while (hex.length < 8) hex = '0' + hex;
+  return hex.slice(0, 4);
+}
+
+/* v1.13.5: OpenRouter 응답 provider 이름을 메타 줄에 짧게 표시 — 'Google AI Studio' → 'AIStudio' · 'Google'(Vertex) → 'Vertex' */
+function shortProviderLabel(p) {
+  var s = String(p == null ? '' : p).trim();
+  if (!s) return '';
+  var low = s.toLowerCase();
+  if (low.indexOf('google ai studio') === 0) return 'AIStudio';
+  if (low === 'google' || low.indexOf('vertex') !== -1) return 'Vertex';
+  return s.replace(/\s+/g, '').slice(0, 12);
+}
+
 function buildMetaParts(m) {
   var parts = [];
   if (!m || m.role === 'user' || m.kind === 'status' || m.kind === 'diary') return parts;
@@ -4195,12 +4235,21 @@ function buildMetaParts(m) {
   if (av) {
     var pTok = (av.promptTokens != null && isFinite(Number(av.promptTokens))) ? Number(av.promptTokens) : null;
     var cTok = (av.completionTokens != null && isFinite(Number(av.completionTokens))) ? Number(av.completionTokens) : null;
+    /* v1.13.5: 진단 꼬리 — 캐시 표기 옆에 '· #a3f1 · AIStudio'처럼 시스템 해시 4자리와 응답 프로바이더를 작게 붙인다.
+       (예: '입력 34,507 (캐시 0% · #a3f1 · AIStudio) · 출력 462') 기록이 없는 구버전 답변은 기존 그대로. */
+    var cacheBits = [];
+    var cachePct = cachedTokensPercent(pTok, av.cachedTokens);
+    if (cachePct != null) cacheBits.push('캐시 ' + cachePct + '%');
+    if (av.systemHash) cacheBits.push('#' + av.systemHash);
+    var provLabel = av.provider ? shortProviderLabel(av.provider) : '';
+    if (provLabel) cacheBits.push(provLabel);
+    var cacheSuffix = cacheBits.length ? (' (' + cacheBits.join(' · ') + ')') : '';
     if (pTok != null && cTok != null) {
-      /* v1.13.4: 캐시 히트 토큰이 기록된 답변은 '입력 35,341 (캐시 82%) · 출력 573'처럼 표시 — 0이면 '캐시 0%', 정보가 없으면 생략 */
-      var cachePct = cachedTokensPercent(pTok, av.cachedTokens);
-      parts.push('입력 ' + pTok.toLocaleString() + (cachePct != null ? ' (캐시 ' + cachePct + '%)' : '') + ' · 출력 ' + cTok.toLocaleString());
+      parts.push('입력 ' + pTok.toLocaleString() + cacheSuffix + ' · 출력 ' + cTok.toLocaleString());
     } else if (cTok != null) {
-      parts.push('출력 ' + cTok.toLocaleString() + ' tok');
+      parts.push('출력 ' + cTok.toLocaleString() + ' tok' + cacheSuffix);
+    } else if (cacheBits.length) {
+      parts.push(cacheBits.join(' · '));
     }
     var usd = (av.costUsd != null) ? Number(av.costUsd) : NaN;
     if (isFinite(usd)) {
@@ -4320,6 +4369,8 @@ function msgHtmlCacheKey(m, lastRegenId) {
     av && av.promptTokens != null ? av.promptTokens : '',
     av && av.completionTokens != null ? av.completionTokens : '',
     av && av.cachedTokens != null ? av.cachedTokens : '',
+    av && av.systemHash ? av.systemHash : '',
+    av && av.provider ? av.provider : '',
     av && av.costUsd != null ? av.costUsd : '',
     av && av.editedAt ? av.editedAt : '',
     av && av.createdAt ? av.createdAt : ''
@@ -5280,7 +5331,7 @@ async function apiErrorFromResponse(res) {
   return err;
 }
 
-function handleSSELine(line, onDelta, onUsage, onFinish) {
+function handleSSELine(line, onDelta, onUsage, onFinish, onProvider) {
   var t = String(line || '').trim();
   if (!t || t.charAt(0) === ':') return;
   if (t.indexOf('data:') !== 0) return;
@@ -5293,6 +5344,9 @@ function handleSSELine(line, onDelta, onUsage, onFinish) {
     if (isSafetyFilterText(em)) throw new Error(FILTER_HIT_MESSAGE + ' (' + em + ')');
     throw new Error('OpenRouter 스트리밍 오류: ' + em);
   }
+  /* v1.13.5: 스트리밍 청크에는 최상위 provider 필드가 실린다(예: 'Google AI Studio' · 'Google' · 'DeepSeek').
+     실기기에서 어느 프로바이더가 응답했는지 메타 줄에 한 단어로 보여 진단에 쓴다. */
+  if (obj && obj.provider && onProvider) onProvider(String(obj.provider));
   if (obj && obj.usage && onUsage) onUsage(obj.usage);
   var ch = obj && obj.choices && obj.choices[0];
   if (!ch) return;
@@ -5301,7 +5355,7 @@ function handleSSELine(line, onDelta, onUsage, onFinish) {
   if (ch.finish_reason && onFinish) onFinish(String(ch.finish_reason));
 }
 
-async function readSSE(res, onDelta, onUsage, onFinish) {
+async function readSSE(res, onDelta, onUsage, onFinish, onProvider) {
   var reader = res.body.getReader();
   var decoder = new TextDecoder('utf-8');
   var buffer = '';
@@ -5313,11 +5367,11 @@ async function readSSE(res, onDelta, onUsage, onFinish) {
     while ((idx = buffer.indexOf('\n')) >= 0) {
       var line = buffer.slice(0, idx).replace(/\r$/, '');
       buffer = buffer.slice(idx + 1);
-      handleSSELine(line, onDelta, onUsage, onFinish);
+      handleSSELine(line, onDelta, onUsage, onFinish, onProvider);
     }
   }
   buffer += decoder.decode();
-  if (buffer.trim()) handleSSELine(buffer, onDelta, onUsage, onFinish);
+  if (buffer.trim()) handleSSELine(buffer, onDelta, onUsage, onFinish, onProvider);
 }
 
 async function callOnce(messages, opts) {
@@ -5506,9 +5560,14 @@ async function runStream(targetMsg, mode, turn, opts) {
   var streamError = null;
   var stopped = false;
   var persistTimer = null;
+  /* v1.13.5: 실기기 캐시 진단 — 보낸 정적 system 문자열의 4자리 해시(#a3f1)와 응답 프로바이더(AIStudio 등)를 답변 변형에 저장 */
+  var systemHash = null;
+  var provider = null;
 
   try {
     var llmMessages = buildContext(targetMsg, opts);
+    var sysForHash = (llmMessages && llmMessages[0] && llmMessages[0].role === 'system' && typeof llmMessages[0].content === 'string') ? llmMessages[0].content : '';
+    systemHash = sysForHash ? systemPromptHash4(sysForHash) : null;
     var payload = buildPayload(startModel, llmMessages, {
       temperature: state.settings.temperature,
       maxTokens: state.settings.maxTokens,
@@ -5535,7 +5594,7 @@ async function runStream(targetMsg, mode, turn, opts) {
           persistPartial(targetMsg, acc);
         }, 800);
       }
-    }, function (u) { usage = u; }, function (reason) { finishReason = reason; });
+    }, function (u) { usage = u; }, function (reason) { finishReason = reason; }, function (pv) { provider = pv; });
     if (isFilterFinishReason(finishReason)) throw new Error(FILTER_STOP_MESSAGE);
   } catch (err) {
     if (err && err.name === 'AbortError') stopped = true;
@@ -5546,6 +5605,9 @@ async function runStream(targetMsg, mode, turn, opts) {
     state.streaming = false;
 
     var newVariant = { content: acc, model: startModel, createdAt: nowIso() };
+    /* v1.13.5: 캐시 진단용 — 다음 턴에 같은 해시가 나오면 system이 바이트 단위로 동일했다는 증거 */
+    if (systemHash) newVariant.systemHash = systemHash;
+    if (provider) newVariant.provider = provider;
     if (usage) {
       if (usage.prompt_tokens != null) newVariant.promptTokens = usage.prompt_tokens;
       if (usage.completion_tokens != null) newVariant.completionTokens = usage.completion_tokens;
@@ -28974,6 +29036,10 @@ if (typeof globalThis !== 'undefined') {
     promptCacheSessionId: promptCacheSessionId,
     extractCachedTokens: extractCachedTokens,
     cachedTokensPercent: cachedTokensPercent,
+    systemPromptHash4: systemPromptHash4,
+    shortProviderLabel: shortProviderLabel,
+    isImplicitOnlyCachingModel: isImplicitOnlyCachingModel,
+    IMPLICIT_ONLY_CACHE_MODELS: IMPLICIT_ONLY_CACHE_MODELS,
     DYNAMIC_CONTEXT_HEADER: DYNAMIC_CONTEXT_HEADER,
     DYNAMIC_CONTEXT_SEPARATOR: DYNAMIC_CONTEXT_SEPARATOR,
     isGoogleModel: isGoogleModel,
