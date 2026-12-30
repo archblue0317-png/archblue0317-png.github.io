@@ -10,7 +10,11 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 4;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.13.4';
+var APP_VERSION = '1.13.5';
+/* v1.13.5: 자동 기억 정리 주기(턴) — 기존 8턴 → 12턴.
+   최근 대화 창(historyWindow 32개 메시지 = 16턴)이 슬라이딩해도 직전 대화가 창 밖으로 밀리기 전에 4턴 여유를 두고 요약되고,
+   system 프롬프트(요약·인물·사건)가 바뀌는 주기가 1.5배 길어져 프롬프트 캐시가 더 오래 유지된다. */
+var AUTO_SUMMARIZE_TURNS = 12;
 var LEGACY_SCENARIO_ID = 1;
 var ACTIVE_SCENARIO_KEY = 'activeScenarioId';
 
@@ -5104,7 +5108,7 @@ function updateBusyUI() {
 function updateMemBadge() {
   if (!dom.memDot) return;
   var pending = pendingTurns();
-  var dot = state.summarizing || pending >= 8;
+  var dot = state.summarizing || pending >= AUTO_SUMMARIZE_TURNS;
   dom.memDot.hidden = !dot;
   if (dom.memPending) {
     if (state.summarizing) dom.memPending.textContent = '기억 정리 중…';
@@ -11314,11 +11318,11 @@ async function onSuggestClick() {
   }
 }
 
-/* ---------------- 장편 기억 엔진: 8턴 자동 요약 / 수동 정리 ---------------- */
+/* ---------------- 장편 기억 엔진: 12턴 자동 요약 / 수동 정리 (AUTO_SUMMARIZE_TURNS) ---------------- */
 
 function maybeAutoSummarize() {
   if (!state.scenario || state.summarizing || state.compacting) return;
-  if (pendingTurns() >= 8) {
+  if (pendingTurns() >= AUTO_SUMMARIZE_TURNS) {
     summarizePending(false);
   }
   updateMemBadge();
@@ -18879,7 +18883,7 @@ function memSummariesHtml() {
   var sums = (state.memory.summaries || []).slice().sort(compareTurnRangeNewestFirst);
   var chrs = (state.memory.chronicles || []).slice().sort(compareTurnRangeNewestFirst);
   var pending = pendingTurns();
-  var html = '<p class="hint mem-tip">8턴마다 자동으로 정리되고, 요약이 10개를 넘으면 오래된 5개가 연대기 한 장으로 압축돼요. 최신 ' + OPEN_NEWEST + '개만 펼쳐 두고 나머지는 서랍처럼 접혀 있어요. 위 <b>🧹 기억 정리</b> 버튼으로 바로 정리할 수 있어요.' +
+  var html = '<p class="hint mem-tip">' + AUTO_SUMMARIZE_TURNS + '턴마다 자동으로 정리되고, 요약이 10개를 넘으면 오래된 5개가 연대기 한 장으로 압축돼요. 최신 ' + OPEN_NEWEST + '개만 펼쳐 두고 나머지는 서랍처럼 접혀 있어요. 위 <b>🧹 기억 정리</b> 버튼으로 바로 정리할 수 있어요.' +
     (pending > 0 ? (' 현재 미정리 <b>' + pending + '턴</b>.') : '') + '</p>';
 
   html += '<h3 class="sec-title">연대기 <span class="count">' + chrs.length + '개</span></h3>';
@@ -28956,6 +28960,11 @@ if (typeof globalThis !== 'undefined') {
     memEventsHtml: memEventsHtml,
     memForeshadowingHtml: memForeshadowingHtml,
     memSummariesHtml: memSummariesHtml,
+    /* v1.13.5: 자동 기억 정리 12턴 주기 */
+    AUTO_SUMMARIZE_TURNS: AUTO_SUMMARIZE_TURNS,
+    pendingTurns: pendingTurns,
+    maybeAutoSummarize: maybeAutoSummarize,
+    updateMemBadge: updateMemBadge,
     sortForeshadowingForSheet: sortForeshadowingForSheet,
     onMemoryClick: onMemoryClick,
     reasoningEffortFor: reasoningEffortFor,

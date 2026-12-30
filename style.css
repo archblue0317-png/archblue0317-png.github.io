@@ -7469,3 +7469,5 @@ html.garden-open, html.garden-open body { overflow: hidden; }
 /* v1.13.3: 🔀 모델 목록 정리(제미나이 헬륨·MiMo-V2.6-Pro 추가 · 프로 3.1·하이드로젠 4·클로드 소넷 5·딥시크 V4 프로·플래시 2.5 라이트 삭제) — CSS 규칙 변경 없음 · 캐시 버스터 style.css?v=74 */
 
 /* v1.13.4: ⚡ 제미나이 헬륨 프롬프트 캐싱 진단·수정 — [첫 장면 — 인트로] 정적 system 블록에 슬라이딩 창 조각이 섞이지 않게(buildContext) · session_id sticky routing · 메타 줄 캐시 ○○% 표기 — CSS 규칙 변경 없음 · 캐시 버스터 style.css?v=75 */
+
+/* v1.13.5: 🧠 자동 기억 정리 주기 8턴 → 12턴(AUTO_SUMMARIZE_TURNS) — CSS 규칙 변경 없음 · 캐시 버스터 style.css?v=76 */
