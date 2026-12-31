@@ -1973,7 +1973,8 @@ details.mem-details.resolved-drawer > summary .count {
   align-items: center;
   justify-content: center;
   padding: 20px;
-  z-index: 95;
+  /* v1.13.6: 확인/입력 모달은 모든 모달(#roomLettersModal 100 · #roomGiftModal 110 포함) 위에 — z-index 95 → 120 */
+  z-index: 120;
   background: rgba(0, 0, 0, 0.55);
 }
 .modal[hidden] { display: none; }
@@ -2013,7 +2014,8 @@ details.mem-details.resolved-drawer > summary .count {
   left: 0;
   right: 0;
   bottom: calc(102px + env(safe-area-inset-bottom, 0px));
-  z-index: 99;
+  /* v1.13.6: 토스트는 확인 모달(120) 위 최상단 — z-index 99 → 130 */
+  z-index: 130;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -7471,3 +7473,5 @@ html.garden-open, html.garden-open body { overflow: hidden; }
 /* v1.13.4: ⚡ 제미나이 헬륨 프롬프트 캐싱 진단·수정 — [첫 장면 — 인트로] 정적 system 블록에 슬라이딩 창 조각이 섞이지 않게(buildContext) · session_id sticky routing · 메타 줄 캐시 ○○% 표기 — CSS 규칙 변경 없음 · 캐시 버스터 style.css?v=75 */
 
 /* v1.13.5: 🧠 자동 기억 정리 주기 8턴 → 12턴(AUTO_SUMMARIZE_TURNS) — CSS 규칙 변경 없음 · 캐시 버스터 style.css?v=76 */
+
+/* v1.13.6: 🦉 부엉이 편지함 '선택 삭제'·'모두 비우기' 확인 모달이 편지함 뒤에 깔려 안 보이던 z-index 역전 수정 — .modal z-index 95 → 120(모든 모달 위) · #toastWrap z-index 99 → 130(확인 모달 위) · 캐시 버스터 style.css?v=77 */
