@@ -10,7 +10,7 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 4;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.13.7';
+var APP_VERSION = '1.13.8';
 /* v1.13.5: 자동 기억 정리 주기(턴) — 기존 8턴 → 12턴.
    최근 대화 창(historyWindow 32개 메시지 = 16턴)이 슬라이딩해도 직전 대화가 창 밖으로 밀리기 전에 4턴 여유를 두고 요약되고,
    system 프롬프트(요약·인물·사건)가 바뀌는 주기가 1.5배 길어져 프롬프트 캐시가 더 오래 유지된다. */
@@ -22455,6 +22455,49 @@ function academyFinishAssignment(scenario, assignmentId, rawScore, opts) {
   if (!acad) return null;
   var a = academyFindAssignment(acad, assignmentId);
   if (!a) return null;
+  /* v1.13.8: 🔁 재시험 — 이미 완료된 과제를 다시 도전하면 지연 보정 없이 채점하되, 최고 점수만 자동 유지한다.
+     이번 점수가 기존 점수보다 높으면 점수·등급·시험 보정·상급 마법 보너스를 갱신하고,
+     낮거나 같으면 기존 점수·등급은 그대로 둔 채 재시험 횟수(retriedCount)·시각(retriedAt)만 기록한다. */
+  if (opts.retry === true && a.status === 'done') {
+    var rRaw = academyClampScore(rawScore);
+    var rAdj = 0;
+    var rSpInfo = { bonus: 0, spellId: '', spellName: '', level: 0, levelLabel: '' };
+    if (a.kind === 'exam') {
+      rAdj = academyExamAdjustment(acad, a.subject, a.id);
+      rSpInfo = academySpellExamBonusInfo(acad, a.subject);
+    }
+    var rBonus = rSpInfo.bonus || 0;
+    var rFinal = academyClampScore(rRaw + rAdj + rBonus);
+    var rGrade = academyGradeForScore(rFinal);
+    var prevScore = Number(a.score) || 0;
+    a.retriedCount = (parseInt(a.retriedCount, 10) || 0) + 1;
+    a.retriedAt = nowIso();
+    acad.updatedAt = nowIso();
+    if (rFinal > prevScore) {
+      a.score = rFinal;
+      a.rawScore = rRaw;
+      a.adjustment = rAdj;
+      a.spellBonus = rBonus;
+      a.spellBonusSpellId = rSpInfo.spellId || '';
+      a.spellBonusSpellName = rSpInfo.spellName || '';
+      a.spellBonusLevel = rSpInfo.level || 0;
+      a.late = false;
+      a.latePenalty = 0;
+      a.grade = rGrade;
+      a.completedTurn = (opts.turn != null ? opts.turn : (typeof maxTurn === 'function' ? maxTurn() : 0));
+      a.completedAt = nowIso();
+      a.scoreEdited = false;
+      delete a.scoreEditedFrom;
+      delete a.scoreEditedAt;
+      delete a.lateCompletedAt;
+      academyRefreshGrades(scenario);
+      var rSpellInfo = academyRecalcSpells(scenario);
+      academyPersistScenario(scenario);
+      return { assignment: a, raw: rRaw, adjustment: rAdj, spellBonus: rBonus, spellBonusSpellId: rSpInfo.spellId || '', spellBonusSpellName: rSpInfo.spellName || '', spellBonusLevel: rSpInfo.level || 0, late: false, latePenalty: 0, score: rFinal, grade: rGrade, gradeLabel: academyGradeLabel(rGrade), newSpells: rSpellInfo.newlyUnlocked, unlockedSpells: rSpellInfo.unlocked, retry: true, retryImproved: true, previousScore: prevScore, attemptScore: rFinal, keptPrevious: false };
+    }
+    academyPersistScenario(scenario);
+    return { assignment: a, raw: rRaw, adjustment: rAdj, spellBonus: rBonus, spellBonusSpellId: rSpInfo.spellId || '', spellBonusSpellName: rSpInfo.spellName || '', spellBonusLevel: rSpInfo.level || 0, late: !!a.late, latePenalty: a.latePenalty || 0, score: prevScore, attemptScore: rFinal, grade: a.grade, gradeLabel: academyGradeLabel(a.grade), newSpells: [], unlockedSpells: [], retry: true, retryImproved: false, previousScore: prevScore, keptPrevious: true };
+  }
   var isLate = (a.status === 'missed') || opts.late === true;
   if (a.status !== 'pending' && a.status !== 'missed') return { assignment: a, already: true, grade: a.grade, score: a.score, raw: a.rawScore, adjustment: a.adjustment || 0, spellBonus: a.spellBonus || 0, spellBonusSpellName: a.spellBonusSpellName || '', spellBonusLevel: a.spellBonusLevel || 0, late: !!a.late, latePenalty: a.latePenalty || 0, newSpells: [], unlockedSpells: [] };
   var raw = academyClampScore(rawScore);
@@ -23510,9 +23553,14 @@ function renderAcademyTasksHtml() {
     html += '<div class="acad-section-head">✅ 최근 결과</div><div class="acad-result-list">';
     recent.forEach(function (a) {
       var info = ACADEMY_GAME_TYPES[a.gameType] || ACADEMY_GAME_TYPES.potion;
-      html += '<div class="acad-result-row"><span class="acad-emoji sm">' + info.emoji + '</span><span class="acad-result-main"><b>' + esc(a.title) + '</b><small>' + esc(a.subject) + ' · ' + esc(academyKindLabel(a.kind)) + (a.late ? (' · 🔄 지연 도전 -' + (a.latePenalty || ACADEMY_LATE_PENALTY)) : '') + (a.adjustment ? (' · 과제 보정 ' + (a.adjustment > 0 ? '+' : '') + a.adjustment) : '') + (a.scoreEdited ? ' · ✏️ 직접 수정' : '') + '</small></span><span class="acad-grade grade-' + esc(a.grade || 'T') + '">' + esc(a.grade || 'T') + '</span><span class="acad-score">' + a.score + '점</span>' +
+      var retryCount = parseInt(a.retriedCount, 10) || 0;
+      html += '<div class="acad-result-row"><span class="acad-emoji sm">' + info.emoji + '</span><span class="acad-result-main"><b>' + esc(a.title) + '</b><small>' + esc(a.subject) + ' · ' + esc(academyKindLabel(a.kind)) + (a.late ? (' · 🔄 지연 도전 -' + (a.latePenalty || ACADEMY_LATE_PENALTY)) : '') + (a.adjustment ? (' · 과제 보정 ' + (a.adjustment > 0 ? '+' : '') + a.adjustment) : '') + (a.scoreEdited ? ' · ✏️ 직접 수정' : '') + (retryCount > 0 ? (' · 🔁 재시험 ' + retryCount + '회') : '') + '</small></span><span class="acad-grade grade-' + esc(a.grade || 'T') + '">' + esc(a.grade || 'T') + '</span><span class="acad-score">' + a.score + '점</span>' +
         /* v1.13.7: ✏️ 점수 수정 — 완료된 과제의 최종 점수를 직접 고쳐 평균·등급·석차·상급 마법을 다시 계산 */
-        '<button type="button" class="acad-edit-score-btn" data-academy-act="edit-score" data-assign-id="' + a.id + '" aria-label="점수 수정">✏️ 수정</button></div>';
+        /* v1.13.8: 🔁 재시험 — 완료된 과제의 같은 미니게임에 다시 도전(최고 점수 자동 유지) */
+        '<span class="acad-result-btns">' +
+        '<button type="button" class="acad-edit-score-btn" data-academy-act="edit-score" data-assign-id="' + a.id + '" aria-label="점수 수정">✏️ 수정</button>' +
+        '<button type="button" class="acad-retry-btn" data-academy-act="retry" data-assign-id="' + a.id + '" aria-label="재시험">🔁 재시험</button>' +
+        '</span></div>';
     });
     html += '</div>';
   }
@@ -23535,13 +23583,19 @@ function renderAcademyResultHtml(g) {
   if (g.gameType === 'dada' && Array.isArray(g.details) && g.details.length) html += renderAcademyDadaSummaryHtml(g.details);
   if (a.kind === 'exam' && r.spellBonus) html += '<p class="acad-spell-bonus-note">✨ 상급 마법 패시브 발동 — ' + esc(r.spellBonusSpellName || '') + ' Lv.' + (r.spellBonusLevel || 1) + ' 시험 가산점 +' + r.spellBonus + '점</p>';
   if (r.late) html += '<p class="acad-late-note">🔄 지연 도전 완료 · 마감 지남 보정 -' + (r.latePenalty || ACADEMY_LATE_PENALTY) + '점</p>';
+  /* v1.13.8: 🔁 재시험 결과 안내 — 최고 점수 갱신 / 기존 최고 점수 유지 */
+  if (r.retry && r.retryImproved) html += '<p class="acad-retry-note is-improved">🔁 재시험 최고 점수 갱신! (이전 ' + (r.previousScore != null ? r.previousScore : 0) + '점 → 새 ' + (r.score != null ? r.score : 0) + '점)</p>';
+  else if (r.retry && r.keptPrevious) html += '<p class="acad-retry-note is-kept">🔁 재시험 이번 점수 ' + (r.attemptScore != null ? r.attemptScore : 0) + '점 · 기존 최고 점수 ' + (r.score != null ? r.score : 0) + '점 유지</p>';
   if (r.newSpells && r.newSpells.length) html += '<p class="acad-spell-unlock">✨ 새 상급 마법 해금: ' + r.newSpells.map(function (s) { return esc(s.name) + ' ' + esc(s.levelLabel); }).join(' · ') + '</p>';
   if (g.quidResult) {
     var qRec = null;
     try { qRec = (state.scenario ? ensureAcademyShape(state.scenario).quidditchRecord : null) || r.quidditchRecord || null; } catch (eQr) {}
     if (qRec) html += '<p class="acad-quid-record-line">🧹 퀴디치 전적: <b>' + (qRec.wins || 0) + '승 ' + (qRec.losses || 0) + '패</b></p>';
   }
-  html += '<div class="acad-result-actions"><button type="button" class="btn primary" data-academy-act="report-go">📜 성적표 · 순위 보기</button><button type="button" class="btn" data-academy-act="game-close">🎮 과제 목록으로</button></div>';
+  /* v1.13.8: 🔁 다시 도전 — 완료된 과제의 같은 미니게임에 지연 보정 없이 다시 도전 */
+  var retryId = (a && a.id != null) ? a.id : g.assignmentId;
+  var retryBtn = (retryId != null && a.status === 'done') ? '<button type="button" class="btn" data-academy-act="retry" data-assign-id="' + retryId + '">🔁 다시 도전</button>' : '';
+  html += '<div class="acad-result-actions"><button type="button" class="btn primary" data-academy-act="report-go">📜 성적표 · 순위 보기</button>' + retryBtn + '<button type="button" class="btn" data-academy-act="game-close">🎮 과제 목록으로</button></div>';
   html += '</div>';
   return html;
 }
@@ -23714,7 +23768,7 @@ function renderAcademyQuidditchChooseHtml(g) {
     '<button type="button" class="acad-quid-mode-btn random" data-academy-act="quidditch-mode" data-mode="random"><span class="qmode-emoji">🎲</span><span class="qmode-body"><b>🎲 랜덤 경기</b><small>이 경기에 랜덤 배정된 방식으로 시작 — ' + esc(autoLabel) + '</small></span></button>' +
     '<button type="button" class="acad-quid-mode-btn" data-academy-act="quidditch-mode" data-mode="penalty"><span class="qmode-emoji">🥅</span><span class="qmode-body"><b>🥅 함정 승부차기</b><small>' + diff.quidditchRounds + '라운드 · ' + (diff.quidditchReactMs / 1000) + '초 안에 🧤키퍼·💥블러저·💨돌풍을 피해 빈틈을 슛! (우리 기숙사 vs 상대 기숙사 점수판 · 동점이면 ✨연장 슛)</small></span></button>' +
     '<button type="button" class="acad-quid-mode-btn" data-academy-act="quidditch-mode" data-mode="snitch"><span class="qmode-emoji">🟡</span><span class="qmode-body"><b>🟡 스니치 ' + diff.quidditchSnitchTarget + '회 추격전</b><small>' + (diff.quidditchSnitchMs / 1000) + '초 안에 튀는 🟡골든 스니치를 ' + diff.quidditchSnitchTarget + '회 터치하면 스니치 포획(+150점) 승리! 💥블러저를 누르면 감점 + 잠깐 튕김</small></span></button>' +
-    '<button type="button" class="btn tiny acad-quid-random-score" data-academy-act="random-score" data-assign-id="' + g.assignmentId + '">🎲 랜덤 성적으로 바로 완료</button>' +
+    (g.retry === true ? '' : '<button type="button" class="btn tiny acad-quid-random-score" data-academy-act="random-score" data-assign-id="' + g.assignmentId + '">🎲 랜덤 성적으로 바로 완료</button>') +
   '</div>';
   return html;
 }
@@ -24882,13 +24936,15 @@ function academyStartGame(assignmentId, opts) {
   if (!sc) return false;
   var acad = ensureAcademyShape(sc);
   var a = academyFindAssignment(acad, assignmentId);
+  /* v1.13.8: 🔁 재시험(opts.retry) — 완료된 과제도 같은 미니게임을 새로 시작할 수 있고, 지연 보정은 적용하지 않는다 */
+  var isRetry = !!(opts.retry === true && a && a.status === 'done');
   var isLate = !!(a && a.status === 'missed');
-  if (!a || (a.status !== 'pending' && a.status !== 'missed')) { showToast('이미 끝났거나 찾을 수 없는 과제예요.', '', 1800); return false; }
+  if (!a || (!isRetry && a.status !== 'pending' && a.status !== 'missed')) { showToast('이미 끝났거나 찾을 수 없는 과제예요.', '', 1800); return false; }
   academyStopTimers();
   var gameType = a.gameType || academyGameTypeForSubject(a.subject);
   /* v1.11.6: 해당 과제의 학년(없으면 현재 학년)을 g.gradeYear로 넘겨 학년별 난이도를 적용한다 */
   var gradeYear = String(a.gradeYear || academyGradeNumber(sc, state.messages));
-  var g = { assignmentId: a.id, subject: a.subject, kind: a.kind, title: a.title, gameType: gameType, gradeYear: gradeYear, late: isLate || opts.late === true, phase: 'play', startedAt: Date.now(), result: null };
+  var g = { assignmentId: a.id, subject: a.subject, kind: a.kind, title: a.title, gameType: gameType, gradeYear: gradeYear, late: isRetry ? false : (isLate || opts.late === true), retry: isRetry, phase: 'play', startedAt: Date.now(), result: null };
   state.academyGame = g;
   /* v1.12.0: 🧹 퀴디치는 경기 방식 선택 화면(🎲 랜덤 경기 · 🥅 함정 승부차기 · 🟡 스니치 추격전)을 먼지 보여 준다.
      opts.mode('penalty'|'snitch'|'random')를 넘긴 자동 시작 경로는 모드 선택 없이 바로 입장한다. */
@@ -24925,12 +24981,14 @@ function academyCompleteGame(rawScore, opts) {
   var directRaw = Math.max(0, Math.round(Number(rawScore) || 0));
   var finalRaw = opts.randomScore ? directRaw : Math.max(ACADEMY_PLAY_FLOOR_SCORE, directRaw);
   g.floorApplied = !opts.randomScore && finalRaw > directRaw;
-  var res = academyFinishAssignment(state.scenario, g.assignmentId, finalRaw, { turn: (typeof maxTurn === 'function' ? maxTurn() : 0), late: g.late === true });
+  /* v1.13.8: 🔁 재시험은 retry: true로 채점해 최고 점수만 자동 유지(지연 보정 없음) */
+  var res = academyFinishAssignment(state.scenario, g.assignmentId, finalRaw, { turn: (typeof maxTurn === 'function' ? maxTurn() : 0), late: g.late === true, retry: g.retry === true });
   g.phase = 'result';
   g.result = res;
-  /* v1.12.0: 🧹 퀴디치 승부차기·스니치 추격전 결과를 acad.quidditchRecord(승/패 전적)에 누적 */
+  /* v1.12.0: 🧹 퀴디치 승부차기·스니치 추격전 결과를 acad.quidditchRecord(승/패 전적)에 누적
+     v1.13.8: 🔁 재시험 경기는 공식 승/패 전적에 누적하지 않는다(같은 경기 반복 도전으로 전적이 부풀지 않게) */
   if (g.gameType === 'quidditch' && g.quidResult) {
-    var qRec = academyRecordQuidditchResult(state.scenario, g.quidResult);
+    var qRec = (g.retry === true) ? academyQuidditchRecord(state.scenario) : academyRecordQuidditchResult(state.scenario, g.quidResult);
     if (res) { res.quidditchRecord = qRec; res.quidditchResult = g.quidResult; }
     g.result = res;
   }
@@ -24940,17 +24998,36 @@ function academyCompleteGame(rawScore, opts) {
   renderAcademyModal();
   if (res && !res.already) {
     var msg;
-    if (g.gameType === 'quidditch' && g.quidResult) {
-      msg = (g.quidResult.won ? '🏆 승리! ' : '😢 패배… ') + g.quidResult.house + ' ' + g.quidResult.ourScore + ' : ' + g.quidResult.oppScore + ' ' + g.quidResult.opponent + ' · ' + academyGradeLabel(res.grade) + ' · ' + res.score + '점';
+    if (res.retry) {
+      /* v1.13.8: 🔁 재시험 결과 토스트 — 최고 점수 갱신 / 기존 최고 점수 유지 */
+      if (res.retryImproved) msg = '🔁 재시험 최고 점수 갱신! ' + res.assignment.subject + ' ' + academyGradeLabel(res.grade) + ' · ' + res.previousScore + '점 → ' + res.score + '점';
+      else msg = '🔁 재시험 이번 점수 ' + res.attemptScore + '점 · 기존 최고 ' + res.score + '점 유지';
+      if (res.newSpells && res.newSpells.length) msg += ' · ✨ ' + res.newSpells.map(function (s) { return s.name + ' 해금!'; }).join(' ');
+      showToast(msg, res.retryImproved ? 'ok' : '', 3600);
     } else {
-      msg = '🎓 ' + res.assignment.subject + ' ' + academyGradeLabel(res.grade) + ' · ' + res.score + '점';
+      if (g.gameType === 'quidditch' && g.quidResult) {
+        msg = (g.quidResult.won ? '🏆 승리! ' : '😢 패배… ') + g.quidResult.house + ' ' + g.quidResult.ourScore + ' : ' + g.quidResult.oppScore + ' ' + g.quidResult.opponent + ' · ' + academyGradeLabel(res.grade) + ' · ' + res.score + '점';
+      } else {
+        msg = '🎓 ' + res.assignment.subject + ' ' + academyGradeLabel(res.grade) + ' · ' + res.score + '점';
+      }
+      if (g.floorApplied) msg += ' · ✅ 최저 ' + ACADEMY_PLAY_FLOOR_SCORE + '점 보장';
+      if (res.late) msg += ' · 🔄 지연 도전 -' + (res.latePenalty || ACADEMY_LATE_PENALTY) + '점 보정';
+      if (res.newSpells && res.newSpells.length) msg += ' · ✨ ' + res.newSpells.map(function (s) { return s.name + ' 해금!'; }).join(' ');
+      showToast(msg, (res.grade === 'T' || res.grade === 'D') ? '' : 'ok', 3600);
     }
-    if (g.floorApplied) msg += ' · ✅ 최저 ' + ACADEMY_PLAY_FLOOR_SCORE + '점 보장';
-    if (res.late) msg += ' · 🔄 지연 도전 -' + (res.latePenalty || ACADEMY_LATE_PENALTY) + '점 보정';
-    if (res.newSpells && res.newSpells.length) msg += ' · ✨ ' + res.newSpells.map(function (s) { return s.name + ' 해금!'; }).join(' ');
-    showToast(msg, (res.grade === 'T' || res.grade === 'D') ? '' : 'ok', 3600);
   }
   return res;
+}
+
+/* v1.13.8: 🔁 재시험 — 완료된 과제의 같은 미니게임을 지연 보정·패널티 없이 처음부터 다시 시작한다.
+   실제 점수 반영(최고 점수 유지)은 academyCompleteGame → academyFinishAssignment({ retry: true })에서 처리한다. */
+function academyRetryGame(assignmentId) {
+  var sc = state.scenario;
+  if (!sc) return false;
+  var acad = ensureAcademyShape(sc);
+  var a = academyFindAssignment(acad, assignmentId);
+  if (!a || a.status !== 'done') { showToast('재시험할 수 있는 완료 과제가 아니에요.', '', 1800); return false; }
+  return academyStartGame(a.id, { retry: true });
 }
 
 /* v1.12.0: 🎲 랜덤 성적 — 0점부터 100점까지 완전 랜덤 정수로 즉시 과제 완료(바닥 55점·지연 도전 적용 제외) */
@@ -25036,6 +25113,12 @@ function onAcademyClick(e) {
   if (act === 'start-late') {
     var lateId = parseInt(btn.getAttribute('data-assign-id'), 10);
     if (!isNaN(lateId)) academyStartGame(lateId, { late: true });
+    return;
+  }
+  /* v1.13.8: 🔁 재시험 — 완료된 과제의 같은 미니게임에 다시 도전(최고 점수 자동 유지) */
+  if (act === 'retry') {
+    var rtId = parseInt(btn.getAttribute('data-assign-id'), 10);
+    if (!isNaN(rtId)) academyRetryGame(rtId);
     return;
   }
   if (act === 'new-challenge') { academyNewChallenge(); return; }
@@ -30282,6 +30365,7 @@ if (typeof globalThis !== 'undefined') {
     academyQuidditchTap: academyQuidditchTap,
     academyStartGame: academyStartGame,
     academyCompleteGame: academyCompleteGame,
+    academyRetryGame: academyRetryGame,
     academyNewChallenge: academyNewChallenge,
     onAcademyClick: onAcademyClick,
     /* v1.12.0: 🧹 퀴디치 개편(함정 승부차기 · 스니치 추격전 · 전적) · 🎲 랜덤 성적 · 최저 55점 바닥 */

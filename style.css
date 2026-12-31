@@ -7505,9 +7505,20 @@ html.garden-open, html.garden-open body { overflow: hidden; }
 .adsr-mine { color: var(--danger); }
 .acad-edit-score-btn { flex: 0 0 auto; min-height: 28px; padding: 4px 7px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg-soft); color: var(--text-strong); font-family: inherit; font-size: 10.5px; font-weight: 800; white-space: nowrap; cursor: pointer; touch-action: manipulation; }
 .acad-edit-score-btn:active { background: var(--accent-soft); border-color: var(--accent); transform: scale(.97); }
+/* v1.13.8: 🔁 재시험 — ✅ 최근 결과 행 버튼 묶음 · 결과 카드 재시험 안내 */
+.acad-result-btns { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; }
+.acad-retry-btn { flex: 0 0 auto; min-height: 28px; padding: 4px 7px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg-soft); color: var(--text-strong); font-family: inherit; font-size: 10.5px; font-weight: 800; white-space: nowrap; cursor: pointer; touch-action: manipulation; }
+.acad-retry-btn:active { background: var(--accent-soft); border-color: var(--accent); transform: scale(.97); }
+.acad-retry-note { margin: 6px 0; padding: 7px 9px; border-radius: 9px; font-size: 12px; font-weight: 800; line-height: 1.45; word-break: keep-all; overflow-wrap: anywhere; }
+.acad-retry-note.is-improved { color: var(--ok); background: rgba(127, 211, 160, .12); border: 1px solid rgba(127, 211, 160, .35); }
+.acad-retry-note.is-kept { color: var(--warn); background: var(--warn-soft); border: 1px solid rgba(229, 184, 110, .35); }
 @media (max-width: 420px) {
   .acad-result-row { gap: 5px; padding: 8px 7px; }
   .acad-edit-score-btn { padding: 4px 6px; font-size: 10px; }
+  .acad-retry-btn { padding: 4px 6px; font-size: 10px; }
+  .acad-result-btns { gap: 3px; }
   .acad-score { min-width: 34px; }
   .acad-dada-feedback { font-size: 12px; padding: 8px 9px; }
 }
+
+/* v1.13.8: 🔁 수업·시험 재시험 — ✅ 최근 결과 재시험 버튼(.acad-retry-btn) · 버튼 묶음(.acad-result-btns) · 결과 카드 재시험 안내(.acad-retry-note.is-improved/.is-kept) · 캐시 버스터 style.css?v=79 */
