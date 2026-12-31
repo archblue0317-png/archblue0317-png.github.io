@@ -7475,3 +7475,39 @@ html.garden-open, html.garden-open body { overflow: hidden; }
 /* v1.13.5: 🧠 자동 기억 정리 주기 8턴 → 12턴(AUTO_SUMMARIZE_TURNS) — CSS 규칙 변경 없음 · 캐시 버스터 style.css?v=76 */
 
 /* v1.13.6: 🦉 부엉이 편지함 '선택 삭제'·'모두 비우기' 확인 모달이 편지함 뒤에 깔려 안 보이던 z-index 역전 수정 — .modal z-index 95 → 120(모든 모달 위) · #toastWrap z-index 99 → 130(확인 모달 위) · 캐시 버스터 style.css?v=77 */
+
+/* v1.13.7: 🪄 어둠의 마법 방어술 문항 피드백 배너·정답 표시(진행 중 배너·전환 화면·결과 요약) · ✏️ 최근 결과 점수 수정 버튼 · 캐시 버스터 style.css?v=78 */
+.acad-dada-feedback { margin: 0 0 10px; padding: 9px 11px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--bg-soft); font-size: 12.5px; font-weight: 800; line-height: 1.5; text-align: center; color: var(--text-strong); word-break: keep-all; overflow-wrap: anywhere; }
+.acad-dada-feedback.is-ok { border-color: rgba(127, 211, 160, .75); background: rgba(127, 211, 160, .16); color: var(--ok); }
+.acad-dada-feedback.is-wrong { border-color: rgba(255, 138, 138, .7); background: rgba(255, 138, 138, .14); color: var(--danger); }
+.acad-dada-feedback.is-timeout { border-color: var(--warn-line); background: var(--warn-soft); color: var(--warn); }
+.acad-dada-next-hint { font-size: 11px; font-weight: 700; color: var(--muted); }
+.acad-quiz-opt.is-correct { border-color: rgba(127, 211, 160, .85); background: rgba(127, 211, 160, .2); color: var(--text-strong); font-weight: 800; }
+.acad-quiz-opt.is-wrong { border-color: rgba(255, 138, 138, .75); background: rgba(255, 138, 138, .14); color: var(--danger); }
+.acad-quiz-opt[disabled] { cursor: default; }
+.acad-opt-mark { display: inline-block; margin-left: 4px; font-size: 11px; font-weight: 800; white-space: nowrap; }
+.acad-dada-summary { margin: 10px 0 2px; text-align: left; }
+.acad-dada-summary-head { margin: 0 0 6px; font-size: 12px; font-weight: 800; color: var(--text-strong); }
+.acad-dada-summary-row { margin-bottom: 6px; padding: 8px 9px; border: 1px solid var(--line-soft); border-left: 3px solid var(--line); border-radius: 10px; background: var(--bg-soft); }
+.acad-dada-summary-row.is-ok { border-left-color: var(--ok); }
+.acad-dada-summary-row.is-wrong { border-left-color: var(--danger); }
+.acad-dada-summary-row.is-timeout { border-left-color: var(--warn); }
+.adsr-top { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; font-size: 11.5px; font-weight: 800; }
+.adsr-qno { color: var(--text-strong); }
+.adsr-mark { color: var(--text-strong); }
+.acad-dada-summary-row.is-ok .adsr-mark { color: var(--ok); }
+.acad-dada-summary-row.is-wrong .adsr-mark { color: var(--danger); }
+.acad-dada-summary-row.is-timeout .adsr-mark { color: var(--warn); }
+.adsr-pts { margin-left: auto; color: var(--text-strong); white-space: nowrap; }
+.adsr-q { margin-top: 3px; font-size: 11.5px; line-height: 1.45; color: var(--text); word-break: keep-all; overflow-wrap: anywhere; }
+.adsr-ans { margin-top: 4px; font-size: 11.5px; line-height: 1.45; color: var(--text); word-break: keep-all; overflow-wrap: anywhere; }
+.adsr-ans b { color: var(--text-strong); font-weight: 800; }
+.adsr-mine { color: var(--danger); }
+.acad-edit-score-btn { flex: 0 0 auto; min-height: 28px; padding: 4px 7px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg-soft); color: var(--text-strong); font-family: inherit; font-size: 10.5px; font-weight: 800; white-space: nowrap; cursor: pointer; touch-action: manipulation; }
+.acad-edit-score-btn:active { background: var(--accent-soft); border-color: var(--accent); transform: scale(.97); }
+@media (max-width: 420px) {
+  .acad-result-row { gap: 5px; padding: 8px 7px; }
+  .acad-edit-score-btn { padding: 4px 6px; font-size: 10px; }
+  .acad-score { min-width: 34px; }
+  .acad-dada-feedback { font-size: 12px; padding: 8px 9px; }
+}

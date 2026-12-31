@@ -10,7 +10,7 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 4;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.13.6';
+var APP_VERSION = '1.13.7';
 /* v1.13.5: 자동 기억 정리 주기(턴) — 기존 8턴 → 12턴.
    최근 대화 창(historyWindow 32개 메시지 = 16턴)이 슬라이딩해도 직전 대화가 창 밖으로 밀리기 전에 4턴 여유를 두고 요약되고,
    system 프롬프트(요약·인물·사건)가 바뀌는 주기가 1.5배 길어져 프롬프트 캐시가 더 오래 유지된다. */
@@ -21003,6 +21003,9 @@ var ACADEMY_POTION_SHOW_MS = 3000;
 var ACADEMY_CHARMS_CYCLE_MS = 1800;
 var ACADEMY_CHARMS_FRAME_MS = 30;
 var ACADEMY_DADA_TIME_MS = 5000;
+/* v1.13.7: 🪄 어둠의 마법 방어술 — 문항 전환 직후 더블탭 오입력 방지(250ms 잠금) + 정답 피드백 전환 시간(850ms) */
+var ACADEMY_DADA_LOCK_MS = 250;
+var ACADEMY_DADA_FEEDBACK_MS = 850;
 var ACADEMY_HERB_UNFLIP_MS = 700;
 var ACADEMY_QUIDDITCH_TIME_MS = 12000;
 var ACADEMY_QUIDDITCH_MOVE_MS = 750;
@@ -22486,6 +22489,71 @@ function academyFinishAssignment(scenario, assignmentId, rawScore, opts) {
   return { assignment: a, raw: raw, adjustment: adj, spellBonus: spellBonus, spellBonusSpellId: spBonusInfo.spellId || '', spellBonusSpellName: spBonusInfo.spellName || '', spellBonusLevel: spBonusInfo.level || 0, late: isLate, latePenalty: latePenalty, score: finalScore, grade: grade, gradeLabel: academyGradeLabel(grade), newSpells: spellInfo.newlyUnlocked, unlockedSpells: spellInfo.unlocked };
 }
 
+/* v1.13.7: ✏️ 점수 수정 — 완료된 과제의 최종 점수를 직접 고쳐 평균·등급·석차·상급 마법 해금을 다시 계산한다.
+   일반 과제 기준으로 최종 점수에 바로 반영(rawScore = score = clampedScore)하고, 이미 반영된 시험 보정(adjustment)·
+   지연 보정(latePenalty)·상급 마법 가산점(spellBonus)은 표시와 어긋나지 않도록 0으로 정리한다. */
+function academyUpdateAssignmentScore(scenario, assignmentId, newScore) {
+  var sc = scenario;
+  var acad = ensureAcademyShape(sc);
+  if (!acad) return null;
+  var a = academyFindAssignment(acad, assignmentId);
+  if (!a || a.status !== 'done' || a.score == null) return null;
+  var prevScore = Number(a.score);
+  var prevGrade = a.grade || academyGradeForScore(prevScore);
+  var s = academyClampScore(newScore);
+  a.rawScore = s;
+  a.score = s;
+  a.grade = academyGradeForScore(s);
+  a.adjustment = 0;
+  a.spellBonus = 0;
+  a.spellBonusSpellId = '';
+  a.spellBonusSpellName = '';
+  a.spellBonusLevel = 0;
+  a.late = false;
+  a.latePenalty = 0;
+  a.scoreEdited = true;
+  a.scoreEditedFrom = prevScore;
+  a.scoreEditedAt = nowIso();
+  academyRefreshGrades(sc);
+  var spellInfo = academyRecalcSpells(sc);
+  acad.updatedAt = nowIso();
+  academyPersistScenario(sc);
+  updateAcademyBadge();
+  renderAcademyModal();
+  return {
+    ok: true, assignment: a, previousScore: prevScore, previousGrade: prevGrade,
+    score: s, grade: a.grade, gradeLabel: academyGradeLabel(a.grade),
+    newSpells: spellInfo.newlyUnlocked, unlockedSpells: spellInfo.unlocked
+  };
+}
+
+/* v1.13.7: ✏️ 점수 수정 흐름 — promptModal(#modal이 v1.13.6에서 #academyModal 위로 올라옴)로 0~100 정수를 받아 반영한다.
+   취소·빈 값이면 아무 변경 없이 닫히고, 0~100 밖의 값·정수가 아니면 안내만 띄운다. */
+async function academyEditScoreFlow(assignmentId) {
+  var sc = state.scenario;
+  if (!sc) return null;
+  var acad = ensureAcademyShape(sc);
+  var id = parseInt(assignmentId, 10);
+  var a = academyFindAssignment(acad, id);
+  if (!a || a.status !== 'done' || a.score == null) {
+    showToast('수정할 수 있는 완료 과제가 아니에요.', '', 2200);
+    return null;
+  }
+  var curGrade = a.grade || academyGradeForScore(a.score);
+  var message = '현재 ' + a.subject + ' · ' + a.title + ': ' + a.score + '점 (' + academyGradeLabel(curGrade) + ')\n0~100 사이 정수를 입력하면 최종 점수로 반영하고 평균·등급·석차·상급 마법을 다시 계산해요.';
+  var raw = await promptModal('✏️ 점수 수정', message, '0~100', String(a.score));
+  if (raw == null) return null;
+  var txt = String(raw).trim();
+  if (!txt) return null;
+  if (!/^\d{1,3}$/.test(txt)) { showToast('0~100 사이의 정수를 입력해 주세요.', '', 2400); return null; }
+  var n = parseInt(txt, 10);
+  if (!(n >= 0 && n <= 100)) { showToast('0~100 사이의 정수를 입력해 주세요.', '', 2400); return null; }
+  var res = academyUpdateAssignmentScore(sc, id, n);
+  if (!res) return null;
+  showToast('✏️ ' + a.subject + ' 점수를 ' + res.score + '점 (' + academyGradeLabel(res.grade) + ')으로 수정했어요.', 'ok', 3600);
+  return res;
+}
+
 function academyForBranch(srcAcademy, branchTurn) {
   if (!srcAcademy || typeof srcAcademy !== 'object') return null;
   var cloned;
@@ -23442,7 +23510,9 @@ function renderAcademyTasksHtml() {
     html += '<div class="acad-section-head">✅ 최근 결과</div><div class="acad-result-list">';
     recent.forEach(function (a) {
       var info = ACADEMY_GAME_TYPES[a.gameType] || ACADEMY_GAME_TYPES.potion;
-      html += '<div class="acad-result-row"><span class="acad-emoji sm">' + info.emoji + '</span><span class="acad-result-main"><b>' + esc(a.title) + '</b><small>' + esc(a.subject) + ' · ' + esc(academyKindLabel(a.kind)) + (a.late ? (' · 🔄 지연 도전 -' + (a.latePenalty || ACADEMY_LATE_PENALTY)) : '') + (a.adjustment ? (' · 과제 보정 ' + (a.adjustment > 0 ? '+' : '') + a.adjustment) : '') + '</small></span><span class="acad-grade grade-' + esc(a.grade || 'T') + '">' + esc(a.grade || 'T') + '</span><span class="acad-score">' + a.score + '점</span></div>';
+      html += '<div class="acad-result-row"><span class="acad-emoji sm">' + info.emoji + '</span><span class="acad-result-main"><b>' + esc(a.title) + '</b><small>' + esc(a.subject) + ' · ' + esc(academyKindLabel(a.kind)) + (a.late ? (' · 🔄 지연 도전 -' + (a.latePenalty || ACADEMY_LATE_PENALTY)) : '') + (a.adjustment ? (' · 과제 보정 ' + (a.adjustment > 0 ? '+' : '') + a.adjustment) : '') + (a.scoreEdited ? ' · ✏️ 직접 수정' : '') + '</small></span><span class="acad-grade grade-' + esc(a.grade || 'T') + '">' + esc(a.grade || 'T') + '</span><span class="acad-score">' + a.score + '점</span>' +
+        /* v1.13.7: ✏️ 점수 수정 — 완료된 과제의 최종 점수를 직접 고쳐 평균·등급·석차·상급 마법을 다시 계산 */
+        '<button type="button" class="acad-edit-score-btn" data-academy-act="edit-score" data-assign-id="' + a.id + '" aria-label="점수 수정">✏️ 수정</button></div>';
     });
     html += '</div>';
   }
@@ -23461,6 +23531,8 @@ function renderAcademyResultHtml(g) {
     (a.kind === 'exam' && r.spellBonus ? '<span>✨ 상급 마법 숙련도 보너스 <b>+' + r.spellBonus + '점</b> (' + esc(r.spellBonusSpellName || '') + ' Lv.' + (r.spellBonusLevel || 1) + ')</span>' : '') +
     (r.late ? '<span>마감 지남 보정 <b>-' + (r.latePenalty || ACADEMY_LATE_PENALTY) + '점</b> (지연 도전)</span>' : '') +
     ((a.kind === 'exam' || r.late) && r.raw != null ? '<span>미니게임 원점수 ' + r.raw + '점</span>' : '') + '</div>';
+  /* v1.13.7: 🪄 어둠의 마법 방어술 — 결과 카드에 문제별 결과·내 답·정답 요약을 보여 준다 */
+  if (g.gameType === 'dada' && Array.isArray(g.details) && g.details.length) html += renderAcademyDadaSummaryHtml(g.details);
   if (a.kind === 'exam' && r.spellBonus) html += '<p class="acad-spell-bonus-note">✨ 상급 마법 패시브 발동 — ' + esc(r.spellBonusSpellName || '') + ' Lv.' + (r.spellBonusLevel || 1) + ' 시험 가산점 +' + r.spellBonus + '점</p>';
   if (r.late) html += '<p class="acad-late-note">🔄 지연 도전 완료 · 마감 지남 보정 -' + (r.latePenalty || ACADEMY_LATE_PENALTY) + '점</p>';
   if (r.newSpells && r.newSpells.length) html += '<p class="acad-spell-unlock">✨ 새 상급 마법 해금: ' + r.newSpells.map(function (s) { return esc(s.name) + ' ' + esc(s.levelLabel); }).join(' · ') + '</p>';
@@ -23544,18 +23616,69 @@ function renderAcademyCharmsHtml(g) {
   return html;
 }
 
+/* v1.13.7: 🪄 직전 문항 피드백 배너 — 정답/오답/시간 초과를 색과 함께 구분(is-ok · is-wrong · is-timeout)해 항상 화면 맨 위에 보여 준다 */
+function academyDadaFeedbackBannerHtml(fb) {
+  if (!fb) return '';
+  var cls = fb.timedOut ? 'is-timeout' : (fb.correct ? 'is-ok' : 'is-wrong');
+  return '<div class="acad-dada-feedback ' + cls + '" role="status">' + esc(fb.text || academyDadaFeedbackText(fb)) + '</div>';
+}
+
 function renderAcademyDadaHtml(g) {
   if (g.phase === 'result') return renderAcademyResultHtml(g);
+  var total = g.questions.length;
+  var banner = academyDadaFeedbackBannerHtml(g.lastFeedback);
+  /* v1.13.7: 피드백 전환 화면 — 방금 푼 문항과 정답 보기를 표시(버튼 비활성)하고 다음 문항을 준비한다 */
+  if (g.phase === 'feedback') {
+    var gd = (g.details && g.details.length) ? g.details[g.details.length - 1] : null;
+    var fq = gd ? g.questions[gd.index - 1] : null;
+    if (!gd || !fq) return renderAcademyResultHtml(g);
+    var fcls = gd.timedOut ? 'is-timeout' : (gd.correct ? 'is-ok' : 'is-wrong');
+    var fopts = fq.options.map(function (opt, i) {
+      var oc = 'acad-quiz-opt';
+      var mark = '';
+      if (i === gd.correctIdx) { oc += ' is-correct'; mark = ' <span class="acad-opt-mark">✓ 정답</span>'; }
+      else if (!gd.timedOut && i === gd.selectedIdx) { oc += ' is-wrong'; mark = ' <span class="acad-opt-mark">✗ 내 답</span>'; }
+      return '<button type="button" class="' + oc + '" data-academy-act="dada-answer" data-opt="' + i + '" disabled>' + esc(opt) + mark + '</button>';
+    }).join('');
+    return academyGameHeadHtml('🪄', g, '어둠의 마법 방어술 · 5초 타임어택 퀴즈') +
+      banner +
+      '<div class="acad-dada-feedback-q ' + fcls + '">' +
+        '<div class="acad-dada-top"><span>문제 ' + gd.index + ' / ' + total + '</span><span class="acad-dada-next-hint">다음 문제 준비 중…</span></div>' +
+        '<p class="acad-game-tip">' + esc(gd.q) + '</p>' +
+        '<div class="acad-quiz-options">' + fopts + '</div>' +
+      '</div>';
+  }
   var q = g.questions[g.qIndex];
   if (!q) return renderAcademyResultHtml(g);
   var remain = Math.max(0, ACADEMY_DADA_TIME_MS - (Date.now() - g.questionStartedAt));
   var pct = Math.round((remain / ACADEMY_DADA_TIME_MS) * 100);
   return academyGameHeadHtml('🪄', g, '어둠의 마법 방어술 · 5초 타임어택 퀴즈') +
+    banner +
     '<div class="acad-dada-top"><span>문제 ' + (g.qIndex + 1) + ' / ' + g.questions.length + '</span><span class="acad-dada-timer">⏱ <b id="academyDadaTimer">' + (remain / 1000).toFixed(1) + '</b>초</span></div>' +
     '<div class="acad-dada-bar"><span id="academyDadaTimerFill" style="width:' + pct + '%"></span></div>' +
     '<p class="acad-game-tip">' + esc(q.q) + '</p><div class="acad-quiz-options">' +
     q.options.map(function (opt, i) { return '<button type="button" class="acad-quiz-opt" data-academy-act="dada-answer" data-opt="' + i + '">' + esc(opt) + '</button>'; }).join('') +
     '</div>';
+}
+
+/* v1.13.7: 🪄 어둠의 마법 방어술 결과 카드 — 문제별 결과 & 정답 요약 목록 */
+function renderAcademyDadaSummaryHtml(details) {
+  var list = Array.isArray(details) ? details : [];
+  if (!list.length) return '';
+  var html = '<div class="acad-dada-summary"><div class="acad-dada-summary-head">📋 문제별 결과 &amp; 정답</div>';
+  list.forEach(function (d) {
+    if (!d) return;
+    var cls = d.timedOut ? 'is-timeout' : (d.correct ? 'is-ok' : 'is-wrong');
+    var label = d.timedOut ? '⏰ 시간 초과' : (d.correct ? '⭕ 정답' : '❌ 오답');
+    var ans;
+    if (d.timedOut || d.correct) ans = '<div class="adsr-ans">정답: <b>' + esc(d.correctText || '') + '</b></div>';
+    else ans = '<div class="adsr-ans"><span class="adsr-mine">내 답: ' + esc(d.selectedText || '') + '</span> · 정답: <b>' + esc(d.correctText || '') + '</b></div>';
+    html += '<div class="acad-dada-summary-row ' + cls + '">' +
+      '<div class="adsr-top"><span class="adsr-qno">Q' + (parseInt(d.index, 10) || 0) + '</span><span class="adsr-mark">' + label + '</span><span class="adsr-pts">' + (Number(d.points) || 0) + '점</span></div>' +
+      '<div class="adsr-q">' + esc(d.q || '') + '</div>' + ans + '</div>';
+  });
+  html += '</div>';
+  return html;
 }
 
 function renderAcademyHerbologyHtml(g) {
@@ -24125,18 +24248,23 @@ function academyInitDadaGame(g) {
   g.phase = 'play';
   g.qIndex = 0;
   g.points = [];
+  /* v1.13.7: 🪄 문항별 결과·정답 기록 · 직전 피드백 배너 · 문항 전환 더블탭 잠금 */
+  g.details = [];
+  g.lastFeedback = null;
+  g.lockUntil = 0;
   var diff = academyDifficultyForGrade(g.gradeYear);
   g.diffTier = diff.tier;
   g.quizCount = diff.quizCount;
   g.questions = academyPickQuizQuestions(ACADEMY_DADA_QUESTIONS, g.gradeYear, diff.quizCount, g.assignmentId * 11 + 5);
   g.questionStartedAt = Date.now();
+  g.lockUntil = g.questionStartedAt + ACADEMY_DADA_LOCK_MS;
   academyDadaTick(g);
 }
 
 function academyDadaTick(g) {
   if (state.academyGame !== g || g.gameType !== 'dada' || g.phase !== 'play') return;
   var remain = ACADEMY_DADA_TIME_MS - (Date.now() - g.questionStartedAt);
-  if (remain <= 0) { academyDadaRecord(g, false, 0); return; }
+  if (remain <= 0) { academyDadaRecord(g, false, 0, { timedOut: true, selectedIdx: -1 }); return; }
   if (typeof document !== 'undefined' && document.getElementById) {
     var t = document.getElementById('academyDadaTimer');
     if (t) t.textContent = (Math.max(0, remain) / 1000).toFixed(1);
@@ -24146,26 +24274,98 @@ function academyDadaTick(g) {
   g.tickTimer = setTimeout(function () { academyDadaTick(g); }, 100);
 }
 
-function academyDadaRecord(g, correct, remainOverride) {
+/* v1.13.7: 🪄 문항 결과 한 줄 피드백 문장 — 정답/오답/시간 초과 모두 정답 보기 텍스트를 함께 보여 준다 */
+function academyDadaFeedbackText(d) {
+  if (!d) return '';
+  if (d.timedOut) return '⏰ 시간 초과 (0점) · 정답: ' + d.correctText;
+  if (d.correct) return '⭕ 정답! (+' + d.points + '점) · 정답: ' + d.correctText;
+  return '❌ 오답 (0점) · 내 답: ' + d.selectedText + ' → 정답: ' + d.correctText;
+}
+
+function academyDadaFeedbackFromDetail(d) {
+  if (!d) return null;
+  return {
+    index: d.index, q: d.q, correct: !!d.correct, timedOut: !!d.timedOut, points: d.points,
+    selectedIdx: d.selectedIdx, selectedText: d.selectedText, correctIdx: d.correctIdx, correctText: d.correctText,
+    kind: d.timedOut ? 'timeout' : (d.correct ? 'ok' : 'wrong'),
+    text: academyDadaFeedbackText(d)
+  };
+}
+
+/* v1.13.7: 🪄 academyDadaRecord(g, correct, remainOverride, meta)
+   meta = { selectedIdx, timedOut } — 각 문항의 선택·정답·시간 초과·남은 시간·점수를 g.details에 남기고,
+   상단 피드백 배너(g.lastFeedback)를 만든 뒤 850ms 동안 결과를 보여 주고 다음 문항으로 넘어간다.
+   점수 공식(academyDadaQuestionPoints·academyDadaScore)은 그대로 유지한다. */
+function academyDadaRecord(g, correct, remainOverride, meta) {
+  meta = meta || {};
   academyClearTimer(g.tickTimer); g.tickTimer = null;
-  var remain = (remainOverride != null) ? remainOverride : Math.max(0, ACADEMY_DADA_TIME_MS - (Date.now() - g.questionStartedAt));
-  g.points.push(academyDadaQuestionPoints(correct, remain));
+  academyClearTimer(g.advanceTimer); g.advanceTimer = null;
+  var q = g.questions[g.qIndex];
+  if (!q) return null;
+  var timedOut = !!meta.timedOut;
+  var selectedIdx = timedOut ? -1 : parseInt(meta.selectedIdx, 10);
+  if (isNaN(selectedIdx) || selectedIdx < 0 || selectedIdx >= q.options.length) selectedIdx = -1;
+  var selectedText = (selectedIdx >= 0 && q.options[selectedIdx] != null) ? String(q.options[selectedIdx]) : '';
+  var correctIdx = parseInt(q.answer, 10);
+  if (isNaN(correctIdx) || correctIdx < 0 || correctIdx >= q.options.length) correctIdx = 0;
+  var correctText = String(q.options[correctIdx] == null ? '' : q.options[correctIdx]);
+  var remain = (remainOverride != null) ? Number(remainOverride) : Math.max(0, ACADEMY_DADA_TIME_MS - (Date.now() - g.questionStartedAt));
+  if (!(remain >= 0)) remain = 0;
+  remain = Math.round(remain);
+  var isCorrect = !!correct && !timedOut;
+  var points = academyDadaQuestionPoints(isCorrect, remain);
+  var detail = {
+    index: g.qIndex + 1,
+    q: String(q.q || ''),
+    selectedIdx: selectedIdx,
+    selectedText: selectedText,
+    correctIdx: correctIdx,
+    correctText: correctText,
+    correct: isCorrect,
+    timedOut: timedOut,
+    remainMs: remain,
+    points: points
+  };
+  if (!Array.isArray(g.details)) g.details = [];
+  g.details.push(detail);
+  g.points.push(points);
+  g.lastFeedback = academyDadaFeedbackFromDetail(detail);
   g.qIndex++;
   if (g.qIndex >= g.questions.length) {
+    g.lockUntil = 0;
     academyCompleteGame(academyDadaScore(g.points, g.questions.length));
-    return;
+    return detail;
   }
+  /* 다음 문항 전 전환 피드백 — 5초 타이머는 멈춘 채 방금 문항의 정답을 잠깐 보여 준다 */
+  g.phase = 'feedback';
+  g.lockUntil = 0;
+  renderAcademyModal();
+  g.advanceTimer = setTimeout(function () { academyDadaAdvance(g); }, ACADEMY_DADA_FEEDBACK_MS);
+  return detail;
+}
+
+/* v1.13.7: 🪄 피드백 전환 종료 — 다음 문항을 열고 5초 타이머와 더블탭 잠금(250ms)을 새로 시작 */
+function academyDadaAdvance(g) {
+  if (!g || state.academyGame !== g || g.gameType !== 'dada' || g.phase !== 'feedback') return false;
+  g.advanceTimer = null;
+  g.phase = 'play';
   g.questionStartedAt = Date.now();
+  g.lockUntil = g.questionStartedAt + ACADEMY_DADA_LOCK_MS;
   renderAcademyModal();
   academyDadaTick(g);
+  return true;
 }
 
 function academyDadaAnswer(optIdx) {
   var g = state.academyGame;
   if (!g || g.gameType !== 'dada' || g.phase !== 'play') return;
+  /* v1.13.7: 문항이 열린 직후 250ms 동안의 더블탭·직전 문항 오입력 무시 */
+  if (Date.now() < (g.lockUntil || 0)) return;
   var q = g.questions[g.qIndex];
   if (!q) return;
-  academyDadaRecord(g, optIdx === q.answer);
+  var idx = parseInt(optIdx, 10);
+  if (isNaN(idx)) return;
+  academyDadaRecord(g, idx === q.answer, null, { selectedIdx: idx, timedOut: false });
 }
 
 function academyInitHerbologyGame(g) {
@@ -24839,6 +25039,12 @@ function onAcademyClick(e) {
     return;
   }
   if (act === 'new-challenge') { academyNewChallenge(); return; }
+  /* v1.13.7: ✏️ 최근 결과 행의 점수 수정 */
+  if (act === 'edit-score') {
+    var esId = parseInt(btn.getAttribute('data-assign-id'), 10);
+    if (!isNaN(esId)) academyEditScoreFlow(esId);
+    return;
+  }
   if (act === 'release') {
     var relId = parseInt(btn.getAttribute('data-assign-id'), 10);
     if (!isNaN(relId) && academyReleaseAssignment(state.scenario, relId)) {
@@ -29994,6 +30200,13 @@ if (typeof globalThis !== 'undefined') {
     academyCharmsScore: academyCharmsScore,
     academyDadaQuestionPoints: academyDadaQuestionPoints,
     academyDadaScore: academyDadaScore,
+    /* v1.13.7: 🪄 DADA 문항 피드백·정답 기록 · ✏️ 점수 수정 */
+    ACADEMY_DADA_LOCK_MS: ACADEMY_DADA_LOCK_MS,
+    ACADEMY_DADA_FEEDBACK_MS: ACADEMY_DADA_FEEDBACK_MS,
+    academyDadaFeedbackText: academyDadaFeedbackText,
+    academyDadaFeedbackFromDetail: academyDadaFeedbackFromDetail,
+    academyDadaAdvance: academyDadaAdvance,
+    renderAcademyDadaSummaryHtml: renderAcademyDadaSummaryHtml,
     academyHerbologyScore: academyHerbologyScore,
     academyQuidditchScore: academyQuidditchScore,
     academyExamAdjustment: academyExamAdjustment,
@@ -30032,6 +30245,8 @@ if (typeof globalThis !== 'undefined') {
     detectAcademyScheduleFromText: detectAcademyScheduleFromText,
     academyProcessTurn: academyProcessTurn,
     academyFinishAssignment: academyFinishAssignment,
+    academyUpdateAssignmentScore: academyUpdateAssignmentScore,
+    academyEditScoreFlow: academyEditScoreFlow,
     academyForBranch: academyForBranch,
     buildAcademyPromptBlock: buildAcademyPromptBlock,
     academyStopTimers: academyStopTimers,
