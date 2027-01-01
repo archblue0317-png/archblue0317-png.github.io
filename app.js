@@ -10,7 +10,7 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 4;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.13.10';
+var APP_VERSION = '1.13.11';
 /* v1.13.5: 자동 기억 정리 주기(턴) — 기존 8턴 → 12턴.
    최근 대화 창(historyWindow 32개 메시지 = 16턴)이 슬라이딩해도 직전 대화가 창 밖으로 밀리기 전에 4턴 여유를 두고 요약되고,
    system 프롬프트(요약·인물·사건)가 바뀌는 주기가 1.5배 길어져 프롬프트 캐시가 더 오래 유지된다. */
@@ -957,32 +957,36 @@ function promptCacheSessionId(opts) {
 }
 
 /* v1.13.10: OpenRouter 프로바이더 라우팅 — google/gemini-helium을 반값 google-ai-studio/flex 한 곳에 고정한다.
-   - google-ai-studio/flex (Google AI Studio · service_tier flex · supports_implicit_caching true) : 입력 $0.75/M · 출력 $3.75/M · 캐시 읽기 $0.0375/M (표준의 절반)
-   - google-ai-studio (Google AI Studio · 표준) · google-vertex/global (Google Vertex · 표준) · priority 티어 : 입력 $1.50/M · 출력 $7.50/M (v1.13.9에서 폴백으로 쓰임)
+   v1.13.11: 같은 반값 Flex 고정을 google/gemini-3.8-flash에도 적용한다(두 번째 Flex 엔드포인트 google-vertex/global/flex 포함 · allow_fallbacks: false).
+   - google/gemini-helium : google-ai-studio/flex 한 곳 · 입력 $0.75/M · 출력 $3.75/M · 캐시 읽기 $0.0375/M (표준의 절반 · Flex라 429·503 때 과금 0원)
+   - google/gemini-3.8-flash : google-ai-studio/flex → google-vertex/global/flex 두 곳 · 둘 다 입력 $0.75/M · 출력 $3.75/M · 캐시 읽기 $0.075/M
+     (표준 google-ai-studio · google-vertex/global 은 $1.50/M · $7.50/M · $0.15/M · priority 는 $2.70/M · $13.50/M · $0.27/M — Flex는 표준의 절반, priority의 약 1/4)
    OpenRouter 공식 문서(Provider Routing › Targeting Specific Provider Endpoints · Disabling Fallbacks · Service Tiers):
-   엔드포인트 슬러그는 provider[/variant][/region][/tier] 모양이고, tier 슬러그(google-ai-studio/flex)를 순서 목록에 넣으면 그 티어 엔드포인트만 opt-in된다
+   엔드포인트 슬러그는 provider[/variant][/region][/tier] 모양이고, tier 슬러그(google-ai-studio/flex · google-vertex/global/flex)를 순서 목록에 넣으면 그 티어 엔드포인트만 opt-in된다
    (문서 예시도 { order: ['deepinfra/turbo'], allow_fallbacks: false }로 특정 엔드포인트 하나에 고정한다).
-   allow_fallbacks: false면 order에 적은 프로바이더 밖으로 폴백하지 않는다 → Flex가 바쁘거나 용량이 없으면
-   표준 AI Studio · Vertex · priority로 조용히 넘어가지 않고 오류로 끝난다(실패한 요청은 과금 0원).
-   v1.13.9에서는 allow_fallbacks: true + 표준/Vertex 폴백을 두었는데, Flex가 바쁠 때 Vertex 표준가로 청구되는 일이 있어 반값 고정으로 바꾼다.
-   최상위 service_tier는 쓰지 않는다. 모델 slug(google/gemini-helium)는 그대로 — 같은 모델을 서버 쪽에서 Flex로만 보내는 것뿐이다.
-   다른 모델은 null을 돌려 provider 오버라이드를 붙이지 않는다(기존 라우팅 그대로). */
+   allow_fallbacks: false면 order에 적은 엔드포인트 밖으로 폴백하지 않는다 → Flex가 바쁘거나 용량이 없으면
+   표준·priority 티어로 조용히 넘어가지 않고 오류로 끝난다(실패한 요청은 과금 0원).
+   두 모델 모두 order에는 Flex 슬러그만 넣고 표준·priority 슬러그는 절대 넣지 않는다.
+   최상위 service_tier는 쓰지 않는다. 모델 slug는 그대로 — 같은 모델을 서버 쪽에서 Flex로만 보내는 것뿐이다.
+   다른 모델(플래시 3 · 딥시크 V4 플래시 · MiMo-V2.6-Pro)은 null을 돌려 provider 오버라이드를 붙이지 않는다(기존 라우팅 그대로). */
 var HELIUM_PROVIDER_ORDER = ['google-ai-studio/flex'];
+var FLASH38_PROVIDER_ORDER = ['google-ai-studio/flex', 'google-vertex/global/flex'];
 
 function providerRoutingFor(model) {
   var m = String(model == null ? '' : model).trim().toLowerCase();
-  if (m !== 'google/gemini-helium') return null;
-  return { order: HELIUM_PROVIDER_ORDER.slice(), allow_fallbacks: false };
+  if (m === 'google/gemini-helium') return { order: HELIUM_PROVIDER_ORDER.slice(), allow_fallbacks: false };
+  if (m === 'google/gemini-3.8-flash') return { order: FLASH38_PROVIDER_ORDER.slice(), allow_fallbacks: false };
+  return null;
 }
 
 /* v1.13.10: Flex 한 곳에 고정했으므로 Flex가 잠시 혼잡하면(429·503·용량 없음) 다른 유료 엔드포인트로 넘기지 않고 오류로 끝난다.
-   그 실패는 과금 0원이므로, google/gemini-helium 오류에만 짧게 안내를 덧붙인다(다른 모델·다른 오류 문구는 그대로). */
+   v1.13.11: Flex에 고정된 두 모델(google/gemini-helium · google/gemini-3.8-flash — providerRoutingFor가 non-null인 모델) 모두에 같은 안내를 덧붙인다.
+   그 실패는 과금 0원이므로, Flex 고정 모델 오류에만 짧게 안내를 덧붙인다(다른 모델·다른 오류 문구는 그대로). */
 var HELIUM_FLEX_BUSY_RE = /(429|503|capacity|no available provider|no endpoints|no endpoint|overloaded|resource exhausted|temporarily unavailable)/i;
 var HELIUM_FLEX_BUSY_HINT = '반값 Flex가 잠시 혼잡해요. 다른 유료 엔드포인트로 넘기지 않고 멈췄어요(이 요청 과금 0원). 잠시 후 다시 보내 주세요.';
 function heliumFlexErrorHint(message, model) {
   var msg = String(message == null ? '' : message);
-  var m = String(model == null ? '' : model).trim().toLowerCase();
-  if (m !== 'google/gemini-helium') return msg;
+  if (!providerRoutingFor(model)) return msg;
   if (!HELIUM_FLEX_BUSY_RE.test(msg)) return msg;
   if (msg.indexOf(HELIUM_FLEX_BUSY_HINT) >= 0) return msg;
   return msg + ' · ' + HELIUM_FLEX_BUSY_HINT;
@@ -1017,7 +1021,7 @@ function buildPayload(model, messages, opts) {
      v1.13.5: google/gemini-helium은 provider가 Google AI Studio든 Vertex든 모든 엔드포인트가 supports_implicit_caching: true(implicit 전용)라
      cache_control 없이 평문 system을 보내야 암묵 캐시(공유 접두사 4,096토큰 이상)가 걸린다. (위 isImplicitOnlyCachingModel 참고) */
   payload.session_id = promptCacheSessionId(opts);
-  /* v1.13.10: google/gemini-helium만 반값 AI Studio Flex 한 곳에 고정(allow_fallbacks: false) — 표준·Vertex·priority로 폴백하지 않는다 */
+  /* v1.13.11: google/gemini-helium · google/gemini-3.8-flash만 반값 Flex 엔드포인트에 고정(allow_fallbacks: false) — 표준·priority로 폴백하지 않는다 */
   var providerRouting = providerRoutingFor(model);
   if (providerRouting) payload.provider = providerRouting;
   return payload;
@@ -29357,7 +29361,10 @@ if (typeof globalThis !== 'undefined') {
     buildPayload: buildPayload,
     providerRoutingFor: providerRoutingFor,
     HELIUM_PROVIDER_ORDER: HELIUM_PROVIDER_ORDER,
+    FLASH38_PROVIDER_ORDER: FLASH38_PROVIDER_ORDER,
     heliumFlexErrorHint: heliumFlexErrorHint,
+    HELIUM_FLEX_BUSY_HINT: HELIUM_FLEX_BUSY_HINT,
+    HELIUM_FLEX_BUSY_RE: HELIUM_FLEX_BUSY_RE,
     supportsPromptCacheControl: supportsPromptCacheControl,
     PROMPT_CACHE_MIN_CHARS: PROMPT_CACHE_MIN_CHARS,
     promptCacheSessionId: promptCacheSessionId,
