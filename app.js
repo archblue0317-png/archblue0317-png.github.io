@@ -10,7 +10,7 @@
 var DB_NAME = 'my_story_web';
 var DB_VERSION = 4;
 var OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-var APP_VERSION = '1.13.8';
+var APP_VERSION = '1.13.9';
 /* v1.13.5: 자동 기억 정리 주기(턴) — 기존 8턴 → 12턴.
    최근 대화 창(historyWindow 32개 메시지 = 16턴)이 슬라이딩해도 직전 대화가 창 밖으로 밀리기 전에 4턴 여유를 두고 요약되고,
    system 프롬프트(요약·인물·사건)가 바뀌는 주기가 1.5배 길어져 프롬프트 캐시가 더 오래 유지된다. */
@@ -956,6 +956,24 @@ function promptCacheSessionId(opts) {
   return 'my-story-web-s' + sid;
 }
 
+/* v1.13.9: OpenRouter 프로바이더 라우팅 — google/gemini-helium은 같은 모델의 엔드포인트가 여러 개이고 가격이 다르다.
+   - google-ai-studio/flex (Google AI Studio · service_tier flex · supports_implicit_caching true) : 입력 $0.75/M · 출력 $3.75/M · 캐시 읽기 $0.0375/M (표준의 절반)
+   - google-ai-studio (Google AI Studio · 표준 · supports_implicit_caching true) : 입력 $1.50/M · 출력 $7.50/M · 캐시 읽기 $0.075/M
+   - google-vertex/global (Google Vertex · 표준 · supports_implicit_caching true) : 입력 $1.50/M · 출력 $7.50/M · 캐시 읽기 $0.075/M
+   OpenRouter 공식 문서(Provider Routing › Targeting Specific Provider Endpoints · Service Tiers):
+   provider.order에는 엔드포인트 tag(provider[/variant][/region][/tier])를 그대로 쓸 수 있고, tier 슬러그(google-ai-studio/flex)를 넣으면 그 티어가 opt-in된다.
+   allow_fallbacks: true면 나열한 순서대로 시도하고, 모두 안 되면 나머지 엔드포인트로 폴백한다(priority 티어는 opt-in하지 않아 끼어들지 않는다).
+   참고: 최상위 service_tier: 'flex'는 폴백 가격을 flex 이하로 제한해 flex가 바쁠 때 표준으로 못 넘어가므로 쓰지 않는다.
+   모델 slug(google/gemini-helium)는 그대로 — 같은 모델을 서버 쪽에서 Flex로 먼저 보내는 것뿐이다.
+   다른 모델은 null을 돌려 provider 오버라이드를 붙이지 않는다(기존 라우팅 그대로). */
+var HELIUM_PROVIDER_ORDER = ['google-ai-studio/flex', 'google-ai-studio', 'google-vertex/global'];
+
+function providerRoutingFor(model) {
+  var m = String(model == null ? '' : model).trim().toLowerCase();
+  if (m !== 'google/gemini-helium') return null;
+  return { order: HELIUM_PROVIDER_ORDER.slice(), allow_fallbacks: true };
+}
+
 function buildPayload(model, messages, opts) {
   opts = opts || {};
   var effort = (opts.reasoningMode && opts.reasoningMode !== 'auto') ? opts.reasoningMode : reasoningEffortFor(model, 'auto');
@@ -985,6 +1003,9 @@ function buildPayload(model, messages, opts) {
      v1.13.5: google/gemini-helium은 provider가 Google AI Studio든 Vertex든 모든 엔드포인트가 supports_implicit_caching: true(implicit 전용)라
      cache_control 없이 평문 system을 보내야 암묵 캐시(공유 접두사 4,096토큰 이상)가 걸린다. (위 isImplicitOnlyCachingModel 참고) */
   payload.session_id = promptCacheSessionId(opts);
+  /* v1.13.9: google/gemini-helium만 AI Studio Flex(반값) 우선 → 바쁘면 표준 AI Studio → Vertex 순 자동 전환 */
+  var providerRouting = providerRoutingFor(model);
+  if (providerRouting) payload.provider = providerRouting;
   return payload;
 }
 
@@ -29320,6 +29341,8 @@ if (typeof globalThis !== 'undefined') {
     onMemoryClick: onMemoryClick,
     reasoningEffortFor: reasoningEffortFor,
     buildPayload: buildPayload,
+    providerRoutingFor: providerRoutingFor,
+    HELIUM_PROVIDER_ORDER: HELIUM_PROVIDER_ORDER,
     supportsPromptCacheControl: supportsPromptCacheControl,
     PROMPT_CACHE_MIN_CHARS: PROMPT_CACHE_MIN_CHARS,
     promptCacheSessionId: promptCacheSessionId,
